@@ -56,11 +56,15 @@ bool CheckHardwareSupport()
     }
 
     LOG_PRINT("Current SOC: %s\n", socName);
-    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr) {
+    // The operator is registered through ArchConfigHelper::DAV_3510, i.e. both Ascend950 and
+    // Ascend350 share the same arch35 kernel.
+    if (strstr(socName, "Ascend950") != nullptr || strstr(socName, "ascend950") != nullptr ||
+        strstr(socName, "Ascend350") != nullptr || strstr(socName, "ascend350") != nullptr) {
         return true;
     }
 
-    LOG_PRINT("Warning: SituGluGroup only supports Ascend950, current SOC '%s' is not supported. Skip test.\n",
+    LOG_PRINT("Warning: SituGluGroup only supports Ascend950/Ascend350, current SOC '%s' is not supported. "
+              "Skip test.\n",
               socName);
     return false;
 }

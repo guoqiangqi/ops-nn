@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_kernel.h
- * \brief SituGluGroup Arch35 (Ascend 950) kernel (VF activation + VF group-index reduce).
+ * \brief SituGluGroup Arch35 (Ascend 950/350) kernel (VF activation + VF group-index reduce).
  *
  * y = beta * tanh(gate / beta) * sigmoid(gate) * up'  (up' = linear_beta * tanh(up / linear_beta)
  * when linear_beta > 0, else up), optionally scaled per row by weight and truncated to the first
@@ -21,6 +21,7 @@
 #define SITU_GLU_GROUP_KERNEL_H
 
 #include "kernel_operator.h"
+#include "situ_glu_group_tiling_data.h"
 #include "situ_glu_group_tiling_key.h"
 
 namespace NsSituGluGroup {
@@ -288,14 +289,42 @@ __aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, cons
     }
 }
 
+// Saturating accumulation for the count-mode row total. The caller only consumes
+// min(trueSum, cap), so the running value is kept inside [0, cap]: the addend is clamped to cap and
+// the sum is re-clamped after every step. Both inputs are then bounded by cap, hence sum + x <=
+// 2 * cap and no signed int64 add can overflow (Host rejects cap > INT64_MAX / 64).
+// A negative user element survives the clamp and is still caught by the independent Min probe /
+// Trap path; clamping the sum to zero only keeps that invalid data from corrupting the saturating
+// arithmetic. Clamping at cap is exact for min(trueSum, cap) because a partial sum that reaches cap
+// can only grow further.
+template <typename T>
+__simd_callee__ inline void VFAccumulateGroupIndex(RegTensor<T>& sum, RegTensor<T>& x, RegTensor<T>& capReg,
+                                                   RegTensor<T>& zeroReg, MaskReg preg)
+{
+    Min(x, x, capReg, preg);
+    Add(sum, sum, x, preg);
+    Max(sum, sum, zeroReg, preg);
+    Min(sum, sum, capReg, preg);
+}
+
+template <typename T>
+__simd_callee__ inline void VFClampGroupIndexSum(RegTensor<T>& sum, RegTensor<T>& capReg, RegTensor<T>& zeroReg,
+                                                 MaskReg preg)
+{
+    Max(sum, sum, zeroReg, preg);
+    Min(sum, sum, capReg, preg);
+}
+
 // group_index helpers, mirrored from swiglu_group_base.h. The reduce always yields the min probe;
 // the sum is only accumulated in count mode (withSum=true). The mode-specific total is derived in
 // ProcessGroupIndexTiling:
 //   count  : realBs = min(sum(group_index), bs)
 //   cumsum : realBs = min(group_index[last], bs)
+// `cap` is bs (the positive row count that saturates the sum); the caller returns early for an
+// empty output, so the accumulator never sees cap <= 0.
 template <typename T, bool withUbReduce = false, bool withSum = true>
 __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubuf__ T* xLocalAddr, uint16_t curColNum,
-                                                   uint16_t vlLen, uint16_t loopCount)
+                                                   uint16_t vlLen, uint16_t loopCount, int64_t cap)
 {
     RegTensor<T> x;
     RegTensor<T> sum;
@@ -303,28 +332,39 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
     // non-negative counts: the reduced minimum stays 0 for valid data and turns negative only when
     // an element is negative.
     RegTensor<T> minValue;
+    RegTensor<T> capReg;
+    RegTensor<T> zeroReg;
     MaskReg pregMain = CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     MaskReg pregMerge = CreateMask<T, AscendC::Reg::MaskPattern::VL1>();
     Duplicate(sum, static_cast<T>(0), pregMain);
     Duplicate(minValue, static_cast<T>(0), pregMain);
+    if constexpr (withSum) {
+        Duplicate(capReg, static_cast<T>(cap), pregMain);
+        Duplicate(zeroReg, static_cast<T>(0), pregMain);
+    }
     uint32_t sreg = curColNum;
     MaskReg pregLoop;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<T>(sreg);
         LoadAlign(x, xLocalAddr + i * vlLen);
         Adds(x, x, static_cast<T>(0), pregLoop);
-        if constexpr (withSum) {
-            Add(sum, sum, x, pregMain);
-        }
         Min(minValue, minValue, x, pregMain);
+        if constexpr (withSum) {
+            VFAccumulateGroupIndex(sum, x, capReg, zeroReg, pregMain);
+        }
     }
-    Reduce<ReduceType::SUM>(sum, sum, pregMain);
+    if constexpr (withSum) {
+        // Each lane is <= cap, so the cross-lane reduction stays <= 32 * cap (bounded by cap above).
+        Reduce<ReduceType::SUM>(sum, sum, pregMain);
+        VFClampGroupIndexSum(sum, capReg, zeroReg, pregMain);
+    }
     Reduce<ReduceType::MIN>(minValue, minValue, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
         if constexpr (withSum) {
             LoadAlign(origin, yLocalAddr);
             Add(sum, sum, origin, pregMerge);
+            VFClampGroupIndexSum(sum, capReg, zeroReg, pregMain);
         }
         LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
         Min(minValue, minValue, origin, pregMerge);
@@ -337,7 +377,8 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
 
 template <typename T, bool withUbReduce = false, bool withSum = true>
 __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubuf__ T* xLocalAddr, uint16_t vlLen,
-                                                   uint16_t fourLoopCount, uint16_t tailLoopNum, uint32_t tailReminder)
+                                                   uint16_t fourLoopCount, uint16_t tailLoopNum, uint32_t tailReminder,
+                                                   int64_t cap)
 {
     RegTensor<T> x0;
     RegTensor<T> x1;
@@ -352,6 +393,8 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     RegTensor<T> min1;
     RegTensor<T> min2;
     RegTensor<T> min3;
+    RegTensor<T> capReg;
+    RegTensor<T> zeroReg;
     MaskReg pregMain = CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     MaskReg pregMerge = CreateMask<T, AscendC::Reg::MaskPattern::VL1>();
     Duplicate(sum0, static_cast<T>(0), pregMain);
@@ -362,54 +405,67 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     Duplicate(min1, static_cast<T>(0), pregMain);
     Duplicate(min2, static_cast<T>(0), pregMain);
     Duplicate(min3, static_cast<T>(0), pregMain);
+    if constexpr (withSum) {
+        Duplicate(capReg, static_cast<T>(cap), pregMain);
+        Duplicate(zeroReg, static_cast<T>(0), pregMain);
+    }
     MaskReg pregLoop;
     for (uint16_t i = 0; i < fourLoopCount; i++) {
         LoadAlign(x0, xLocalAddr + i * FOUR_UNFOLD * vlLen);
-        if constexpr (withSum) {
-            Add(sum0, sum0, x0, pregMain);
-        }
         Min(min0, min0, x0, pregMain);
+        if constexpr (withSum) {
+            VFAccumulateGroupIndex(sum0, x0, capReg, zeroReg, pregMain);
+        }
         LoadAlign(x1, xLocalAddr + (i * FOUR_UNFOLD + 1) * vlLen);
-        if constexpr (withSum) {
-            Add(sum1, sum1, x1, pregMain);
-        }
         Min(min1, min1, x1, pregMain);
+        if constexpr (withSum) {
+            VFAccumulateGroupIndex(sum1, x1, capReg, zeroReg, pregMain);
+        }
         LoadAlign(x2, xLocalAddr + (i * FOUR_UNFOLD + 2) * vlLen);
-        if constexpr (withSum) {
-            Add(sum2, sum2, x2, pregMain);
-        }
         Min(min2, min2, x2, pregMain);
-        LoadAlign(x3, xLocalAddr + (i * FOUR_UNFOLD + 3) * vlLen);
         if constexpr (withSum) {
-            Add(sum3, sum3, x3, pregMain);
+            VFAccumulateGroupIndex(sum2, x2, capReg, zeroReg, pregMain);
         }
+        LoadAlign(x3, xLocalAddr + (i * FOUR_UNFOLD + 3) * vlLen);
         Min(min3, min3, x3, pregMain);
+        if constexpr (withSum) {
+            VFAccumulateGroupIndex(sum3, x3, capReg, zeroReg, pregMain);
+        }
     }
     uint32_t sreg = tailReminder;
     for (uint16_t i = 0; i < tailLoopNum; i++) {
         pregLoop = UpdateMask<T>(sreg);
         LoadAlign(x0, xLocalAddr + (fourLoopCount * FOUR_UNFOLD + i) * vlLen);
         Adds(x0, x0, static_cast<T>(0), pregLoop);
-        if constexpr (withSum) {
-            Add(sum0, sum0, x0, pregMain);
-        }
         Min(min0, min0, x0, pregMain);
+        if constexpr (withSum) {
+            VFAccumulateGroupIndex(sum0, x0, capReg, zeroReg, pregMain);
+        }
     }
+    // Every lane is already <= cap, so the pairwise merges stay <= 2 * cap and cannot overflow.
     if constexpr (withSum) {
         Add(sum0, sum0, sum1, pregMain);
+        VFClampGroupIndexSum(sum0, capReg, zeroReg, pregMain);
         Add(sum2, sum2, sum3, pregMain);
+        VFClampGroupIndexSum(sum2, capReg, zeroReg, pregMain);
         Add(sum0, sum0, sum2, pregMain);
+        VFClampGroupIndexSum(sum0, capReg, zeroReg, pregMain);
     }
     Min(min0, min0, min1, pregMain);
     Min(min2, min2, min3, pregMain);
     Min(min0, min0, min2, pregMain);
-    Reduce<ReduceType::SUM>(sum0, sum0, pregMain);
+    if constexpr (withSum) {
+        // Each lane is <= cap, so the cross-lane reduction stays <= 32 * cap (bounded by cap above).
+        Reduce<ReduceType::SUM>(sum0, sum0, pregMain);
+        VFClampGroupIndexSum(sum0, capReg, zeroReg, pregMain);
+    }
     Reduce<ReduceType::MIN>(min0, min0, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
         if constexpr (withSum) {
             LoadAlign(origin, yLocalAddr);
             Add(sum0, sum0, origin, pregMerge);
+            VFClampGroupIndexSum(sum0, capReg, zeroReg, pregMain);
         }
         LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
         Min(min0, min0, origin, pregMerge);
@@ -422,7 +478,7 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
 
 template <typename T, bool withUbReduce = false, bool withSum = true>
 __aicore__ inline void VFProcessGroupIndex(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
-                                           uint16_t curColNum)
+                                           uint16_t curColNum, int64_t cap)
 {
     __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
     __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
@@ -434,10 +490,10 @@ __aicore__ inline void VFProcessGroupIndex(const LocalTensor<T>& yLocal, const L
     uint32_t tailReminder = curColNum - fourLoopCount * vlLen * FOUR_UNFOLD;
     if (loopCount < FOUR_UNFOLD) {
         AscendC::VF_CALL<VFProcessGroupIndexSmallVf<T, withUbReduce, withSum>>(yLocalAddr, xLocalAddr, curColNum, vlLen,
-                                                                               loopCount);
+                                                                               loopCount, cap);
     } else {
         AscendC::VF_CALL<VFProcessGroupIndexLargeVf<T, withUbReduce, withSum>>(
-            yLocalAddr, xLocalAddr, vlLen, fourLoopCount, tailLoopNum, tailReminder);
+            yLocalAddr, xLocalAddr, vlLen, fourLoopCount, tailLoopNum, tailReminder, cap);
     }
 }
 
@@ -521,6 +577,12 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
                                                int64_t& tailRowFactorOfTailBlock)
 {
+    // Empty output (zero row count or zero cut extent): no tile plan is consumed, and running the
+    // plan math would evaluate CeilDiv(bs, blockNum) on a bs that d == 0 leaves unbounded.
+    if (tilingData->bs <= 0 || tilingData->splitD <= 0) {
+        usedCoreNums = 0;
+        return;
+    }
     // Follow the host-side presence decision: a non-null pointer with a null shape is treated as
     // absent by Tiling (no groupIndexLoop/groupIndexFactor), so the kernel must take the default
     // path instead of reading an uninitialized group sum.
@@ -531,21 +593,16 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     }
     if (groupIndex == nullptr) {
         // Tiling sets hasGroupIndex only when the group_index shape is present and non-empty, so a
-        // null GM address is an inconsistent launch. With bs > 0 the output would be left unwritten
-        // while the caller still sees success, so fail loudly instead of returning a silent no-op.
-        // Falling back to GetBlockNum() is not an option either: with group_index the blockDim equals
-        // coreNum while the row tiling is based on usedCoreNums, so treating all blocks as active
-        // would read/write past bs.
-        if (tilingData->bs > 0) {
-            KERNEL_LOG(KERNEL_ERROR,
-                       "SituGluGroup: tiling reports group_index present but its GM address is null, bs is %ld",
-                       static_cast<int64_t>(tilingData->bs));
-            // Trap does not return; no fallthrough reset is needed here.
-            AscendC::Trap();
-        }
-        // bs == 0: y has no elements to write, so skipping the whole tile plan is the correct no-op.
-        usedCoreNums = 0;
-        return;
+        // null GM address is an inconsistent launch. bs > 0 is guaranteed by the empty-output guard
+        // above, so the output would be left unwritten while the caller still sees success; fail
+        // loudly instead of returning a silent no-op. Falling back to GetBlockNum() is not an option
+        // either: with group_index the blockDim equals coreNum while the row tiling is based on
+        // usedCoreNums, so treating all blocks as active would read/write past bs.
+        KERNEL_LOG(KERNEL_ERROR,
+                   "SituGluGroup: tiling reports group_index present but its GM address is null, bs is %ld",
+                   static_cast<int64_t>(tilingData->bs));
+        // Trap does not return; no fallthrough reset is needed here.
+        AscendC::Trap();
     }
 
     groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex, static_cast<uint64_t>(tilingData->groupIndexElemNum));
@@ -555,10 +612,13 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     tBufPool.InitBuffer(groupIndexSumBuf, GROUP_INDEX_SUM_SLOT_NUM * BLOCK_SIZE);
     groupSumLocal = groupIndexSumBuf.Get<int64_t>();
     // cumsum mode only needs the negative probe and the last cumulative offset; skip the per-element
-    // sum accumulation (and its potential int64 overflow) when the sum is not consumed.
+    // sum accumulation when the sum is not consumed.
     const bool needSum = (tilingData->groupListType != 0);
+    // Count mode only consumes min(sum(group_index), bs). The VF accumulator saturates at bs so no
+    // signed int64 add can overflow; the empty-output guard above keeps bs positive here.
+    const int64_t sumCap = tilingData->bs;
     // V->S edge: the VF reduce writes groupSumLocal on the V pipe and the scalar GetValue below must
-    // observe it. Ascend 950 provides Mutex::Lock/Unlock, which is preferred over the ISASI
+    // observe it. Arch35 (Ascend 950/350) provides Mutex::Lock/Unlock, which is preferred over the ISASI
     // SetFlag/WaitFlag pair because it is version-portable and cannot leak an event token on the
     // early-return paths.
     AscendC::MutexID mutexId = AscendC::AllocMutexID();
@@ -572,15 +632,15 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         groupIndexLocal = groupIndexQue.template DeQue<int64_t>();
         if (idx == 0) {
             if (needSum) {
-                VFProcessGroupIndex<int64_t, false, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+                VFProcessGroupIndex<int64_t, false, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor, sumCap);
             } else {
-                VFProcessGroupIndex<int64_t, false, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+                VFProcessGroupIndex<int64_t, false, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor, sumCap);
             }
         } else {
             if (needSum) {
-                VFProcessGroupIndex<int64_t, true, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+                VFProcessGroupIndex<int64_t, true, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor, sumCap);
             } else {
-                VFProcessGroupIndex<int64_t, true, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+                VFProcessGroupIndex<int64_t, true, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor, sumCap);
             }
         }
         groupIndexQue.template FreeTensor(groupIndexLocal);
@@ -594,6 +654,8 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     // group_list_type selects how group_index is interpreted:
     //   0 = cumsum: each element is a cumulative row end offset, so the last element gives realBs;
     //   1 = count : each element is a per-group row count, so their sum gives realBs.
+    // In count mode groupSum is already saturated at bs, so it equals min(trueSum, bs) for any
+    // non-negative input and no int64 accumulated value can overflow.
     // Both modes must reject negative elements: a negative value would corrupt realBs and the
     // operator would silently leave rows untouched, so fail explicitly instead.
     int64_t realBs = 0;

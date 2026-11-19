@@ -9,10 +9,14 @@
  */
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <limits>
+#include <vector>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
+#include "../../../op_kernel/arch35/situ_glu_group_tiling_data.h"
 
 // The kernel entry is templated on schMode; the data type comes from DTYPE_X (half in this UT).
 template <uint64_t schMode>
@@ -288,6 +292,68 @@ void RunKernelGroupTail(int64_t bs, int64_t d, int64_t gLen, int64_t realBs)
         for (int64_t c = 0; c < splitD; c++) {
             EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
                 << "gLen=" << gLen << " wrote row " << r << " beyond realBs=" << realBs;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
+// count-mode group_index with an explicit value list. Covers the saturating accumulator: a true
+// sum that overflows int64 must saturate at bs, so every row is produced. y is pre-filled with a
+// sentinel, so an under-count (rows left untouched) also fails the golden comparison.
+void RunKernelGroupSaturate(int64_t bs, int64_t d, const std::vector<int64_t>& giValues)
+{
+    const int64_t splitD = d / 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+    const int64_t gLen = static_cast<int64_t>(giValues.size());
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        gi[i] = giValues[static_cast<std::size_t>(i)];
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1);
+    tilingData->hasWeight = 0;
+    tilingData->groupIndexLoop = 1;
+    tilingData->groupIndexFactor = gLen;
+    tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
+    ICPU_RUN_KF((situ_glu_group<0>), blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    // realBs saturates at bs, so all rows must be written and match the CPU golden.
+    for (int64_t r = 0; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const float gate = static_cast<float>(xH[r * d + c]);
+            const float up = static_cast<float>(xH[r * d + splitD + c]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2)
+                << "gLen=" << gLen << " row " << r << " col " << c;
         }
     }
 
@@ -612,6 +678,24 @@ TEST_F(SituGluGroupKernelTest, group_index_tail_97) { RunKernelGroupTail(8, 256,
 // 257 -> loopCount 9, fourLoopCount 2, tailLoopNum 1: exercises the four-unfold main loop
 // together with a 1-element tail.
 TEST_F(SituGluGroupKernelTest, group_index_tail_257) { RunKernelGroupTail(8, 256, 257, 5); }
+
+// count-mode int64 saturation. True totals:
+//   (2^63-1) + (2^63-1) + 6 = 2^64 + 4  -> wraps to +4 without saturation (silent partial write)
+//   (2^63-1) + (2^63-1)     = 2^64 - 2  -> wraps negative without saturation (Trap)
+//   [100, 100]              = 200 > bs  -> exercises the ordinary min(sum, bs) clamp
+TEST_F(SituGluGroupKernelTest, group_index_count_saturate_2pow64_plus_4)
+{
+    const int64_t int64Max = std::numeric_limits<int64_t>::max();
+    RunKernelGroupSaturate(8, 256, {int64Max, int64Max, 6});
+}
+
+TEST_F(SituGluGroupKernelTest, group_index_count_saturate_2pow64_minus_2)
+{
+    const int64_t int64Max = std::numeric_limits<int64_t>::max();
+    RunKernelGroupSaturate(8, 256, {int64Max, int64Max});
+}
+
+TEST_F(SituGluGroupKernelTest, group_index_count_clamp_above_rows) { RunKernelGroupSaturate(8, 256, {100, 100}); }
 
 // groupIndexLoop = 3 with a 33-element tail (double-buffer recycle path, withUbReduce=true).
 TEST_F(SituGluGroupKernelTest, group_index_multichunk_tail) { RunKernelMultiChunkTail(); }

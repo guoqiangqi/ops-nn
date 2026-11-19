@@ -214,6 +214,20 @@ TEST_F(SituGluGroupTilingTest, tiling_error_empty_group_index)
     ExecuteTilingCase(tc);
 }
 
+TEST_F(SituGluGroupTilingTest, tiling_error_group_index_bs_too_large)
+{
+    // With group_index present, bs is capped at INT64_MAX/64 so the kernel's saturating int64 sum
+    // and its 32-lane reduction can never overflow. bs = 2^58, d = 2 keeps bs*d representable.
+    constexpr int64_t bs2pow58 = 1LL << 58;
+    SituGluGroupTilingCase tc;
+    tc.hasGroupIndex = true;
+    tc.groupIndexShape = {{8}, {8}};
+    tc.xShape = {{bs2pow58, 2}, {bs2pow58, 2}};
+    tc.yShape = {{bs2pow58, 1}, {bs2pow58, 1}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
 TEST_F(SituGluGroupTilingTest, tiling_dim_non_last)
 {
     // dim=1: rows = 8, d = 128*8192, weight element count = 8.

@@ -128,6 +128,8 @@ cann_ops_nn.situ_glu_group(
 - `weight`、`group_index`为可选输入，元素个数/形状约束见参数说明。
 - `group_index`传入时，元素值必须大于等于0且总量大于0：count模式下`sum(group_index) > 0`，cumsum模式下仅`group_index[-1] > 0`（中间元素不参与计算，不要求单调）；仅前realBs行写出，其余行内容未定义，调用方需自行掩码；realBs超过行数时按行数截断。
 - `group_list_type`支持`0`（cumsum模式）和`1`（count模式），默认`0`；不传`group_index`时无影响，传count语义数据时须显式传`1`；传入其他值返回参数校验失败。
+- 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
+- count模式下`sum(group_index)`按行数饱和累加，不会发生int64溢出；`group_index`含负值或总量不大于0时算子内部报错终止。
 
 ## 确定性计算
 

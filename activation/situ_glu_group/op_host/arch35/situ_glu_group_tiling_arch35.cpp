@@ -10,7 +10,7 @@
 
 /*!
  * \file situ_glu_group_tiling_arch35.cpp
- * \brief Tiling implementation for SituGluGroup Arch35 (Ascend 950), with optional weight / group_index.
+ * \brief Tiling implementation for SituGluGroup Arch35 (Ascend 950/350), with optional weight / group_index.
  * Tiling structure mirrors SwigluGroup.
  */
 
@@ -47,7 +47,7 @@ constexpr int64_t DOUBLE_BUFFER = 2;
 constexpr int64_t B16_BYTES = 2;
 constexpr int64_t B32_BYTES = 4;
 constexpr int64_t B32_ALIGN_NUM = BLOCK_SIZE / B32_BYTES;
-// Ascend950 cacheline size is 512B. Split d-factor by one cacheline so each chunk is cacheline
+// Arch35 (Ascend 950/350) cacheline size is 512B. Split d-factor by one cacheline so each chunk is cacheline
 // aligned; the element count per cacheline depends on the x dtype size.
 constexpr int64_t ASCEND950_CACHE_LINE_BYTES = 512;
 // The group_index groupIndexFactor is aligned down to this many elements (16 * 8B = 128B).
@@ -67,6 +67,11 @@ constexpr float LINEAR_BETA_DEFAULT = 0.0f;
 
 constexpr int64_t INT64_MAX_VALUE = std::numeric_limits<int64_t>::max();
 constexpr int64_t UINT32_MAX_VALUE = std::numeric_limits<uint32_t>::max();
+// The group_index count-mode sum is accumulated in int64 vector registers (256B / 8B = 32 lanes)
+// and the kernel saturates every lane at bs before the cross-lane reduction, so the widest
+// intermediate is 32 * bs. Keep that representable; 2 * lanes leaves margin for the saturating add.
+constexpr int64_t GROUP_INDEX_VF_LANES = 32;
+constexpr int64_t MAX_GROUP_INDEX_BS = INT64_MAX_VALUE / (2 * GROUP_INDEX_VF_LANES);
 
 // The Tiling layer is the only layer that observes these platform facts, so it owns the
 // single formal first report instead of only writing a PLOG. EZ1008 is Execution_Error
@@ -419,6 +424,13 @@ ge::graphStatus SituGluGroupArch35Tiling::CheckGroupIndexInfo()
                                                                   std::to_string(groupIndexElemNum_),
                                                                   "group_index must be non-empty"),
                         return ge::GRAPH_FAILED);
+            // A row count this large cannot be materialized, but reject it explicitly so the
+            // kernel's saturating sum never has to rely on an unstated platform bound.
+            OP_CHECK_IF(
+                (bs_ > MAX_GROUP_INDEX_BS),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "x row count", std::to_string(bs_),
+                                                      "row count exceeds the group_index reduce limit"),
+                return ge::GRAPH_FAILED);
             hasGroupIndex_ = true;
         }
     }
@@ -489,21 +501,27 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcGroupIndexTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t base = MIN_GROUP_INDEX_SPLIT_FACTOR;
-    int64_t maxBase = std::max(groupIndexElemNum_, base);
-    while (base <= maxBase) {
-        groupIndexFactor_ = CeilDiv(groupIndexElemNum_, base);
-        groupIndexSize = SaturatingMul(SaturatingMul(RoundUp(groupIndexFactor_, int64Align), DOUBLE_BUFFER),
-                                       static_cast<int64_t>(sizeof(int64_t)));
-        if (SaturatingAdd(groupIndexSize, groupIndexSumSize) < static_cast<int64_t>(ubSize_)) {
-            break;
+    // groupIndexFactor_ = ceil(groupIndexElemNum_ / base) is non-increasing in `base`, so the
+    // "fits in UB" predicate is monotone. Bisect for the smallest fitting base instead of the
+    // previous linear scan, which could iterate O(groupIndexElemNum_ / factor) times for a very
+    // long group_index.
+    int64_t lo = MIN_GROUP_INDEX_SPLIT_FACTOR;
+    int64_t hi = std::max(groupIndexElemNum_, lo);
+    int64_t bestBase = hi;
+    while (lo <= hi) {
+        int64_t mid = lo + (hi - lo) / 2;
+        int64_t tryFactor = CeilDiv(groupIndexElemNum_, mid);
+        int64_t trySize = SaturatingMul(SaturatingMul(RoundUp(tryFactor, int64Align), DOUBLE_BUFFER),
+                                        static_cast<int64_t>(sizeof(int64_t)));
+        if (SaturatingAdd(trySize, groupIndexSumSize) < static_cast<int64_t>(ubSize_)) {
+            bestBase = mid;
+            hi = mid - 1;
+        } else {
+            lo = mid + 1;
         }
-        if (base >= maxBase) {
-            break;
-        }
-        base++;
     }
-    groupIndexFactor_ = std::max(groupIndexFactor_, static_cast<int64_t>(1));
+    // bestBase == hi == max(elementNum, 2) gives factor 1, whose buffer always fits the UB budget.
+    groupIndexFactor_ = std::max(CeilDiv(groupIndexElemNum_, bestBase), static_cast<int64_t>(1));
     if (groupIndexFactor_ > GROUP_INDEX_ALIGN_ELEMS) {
         groupIndexFactor_ = DownAlign(groupIndexFactor_, GROUP_INDEX_ALIGN_ELEMS);
         groupIndexFactor_ = std::max(groupIndexFactor_, static_cast<int64_t>(1));
@@ -609,10 +627,8 @@ void SituGluGroupArch35Tiling::SetEmptyTiling()
 {
     // Zero workload: one core is launched whose row loop count is 0, so the kernel returns without
     // touching global memory. rowFactor/dFactor stay positive to keep kernel queue buffers valid.
-    // Group-index tiling (groupIndexFactor/groupIndexLoop) is still computed by CalcGroupIndexTiling so the kernel
-    // derives realBs = min(sum(group_index), bs) = 0 and exits from the group path as well. The
-    // kernel also returns directly when splitD is 0, which covers d == 0 with a non-empty
-    // group_index (realBs > 0 recomputes non-zero row loops in that path).
+    // The kernel also returns directly from ProcessGroupIndexTiling when bs <= 0 or splitD <= 0, so
+    // an empty output never reads group_index or derives a row plan from it.
     rowOfFormerBlock_ = 0;
     rowFactor_ = 1;
     dLoop_ = 1;

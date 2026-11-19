@@ -183,7 +183,8 @@ def _real_bs(group_index_np, group_list_type, rows):
 
     count  : total = sum(group_index)
     cumsum : total = group_index[-1] (the last cumulative end offset)
-    The total is clamped to [0, rows] exactly like the kernel.
+    The total is accumulated in Python integers (an int64 sum would wrap) and clamped to [0, rows];
+    the kernel saturates at `rows`, so this mirrors its result for every non-negative input.
     """
     gi = np.asarray(group_index_np).reshape(-1)
     if gi.size == 0:
@@ -191,7 +192,9 @@ def _real_bs(group_index_np, group_list_type, rows):
     if group_list_type == GROUP_LIST_TYPE_CUMSUM:
         total = int(gi[-1])
     else:
-        total = int(np.sum(gi.astype(np.int64)))
+        # Accumulate in Python integers: np.int64 wraps for a total >= 2^63, while the kernel
+        # saturates at `rows`, so a wrapping sum would make the golden reject valid operator output.
+        total = sum(int(v) for v in gi.reshape(-1))
     return max(0, min(total, rows))
 
 
@@ -423,7 +426,8 @@ class _SituGluGroupTorchCompose:
         if group_list_type == GROUP_LIST_TYPE_CUMSUM:
             real_bs = int(gi[-1].item())
         else:
-            real_bs = int(gi.sum().item())
+            # Same reason as _real_bs: sum in Python integers, not in int64 (which would wrap).
+            real_bs = sum(int(v) for v in gi.tolist())
         real_bs = max(0, min(real_bs, rows))
         if real_bs <= 0 or real_bs >= rows:
             return y

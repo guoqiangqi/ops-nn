@@ -19,8 +19,8 @@
 
 namespace ge {
 /**
-* @brief SiTU gated linear unit activation.
-
+ * @brief SiTU gated linear unit activation.
+ *
  * @par Inputs:
  * Three inputs:
  * @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
@@ -32,11 +32,11 @@ namespace ge {
  *   (group_list_type=1) the total is sum(group_index); in cumsum mode (group_list_type=0) only the last element
  *   group_index[-1] is used (intermediate elements do not participate and need not be monotonic). Only the first
  *   min(total, row count) rows are computed and written; the remaining rows are left untouched (contents undefined).
-
+ *
  * @par Outputs:
  * One output:
- * y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
-
+ * @li y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
+ *
  * @par Attributes:
  * Five attributes:
  * @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
@@ -48,11 +48,11 @@ namespace ge {
  *   up is the back half; false: gate is the back half and up is the front half. default is true.
  * @li group_list_type: An optional int. Semantics of group_index: 0 = cumsum mode (each element is a cumulative
  *   group end offset), 1 = count mode (each element is a per-group row count). Defaults to 0.
-
-* @attention Constraints:
-* The dim dimension of x must be divisible by 2, the dim dimension of y must be equal to the dim dimension of x
-* divided by 2, and beta must be non-zero.
-*/
+ *
+ * @attention Constraints:
+ * The dim dimension of x must be divisible by 2, the dim dimension of y must be equal to the dim dimension of x
+ * divided by 2, and beta must be non-zero.
+ */
 REG_OP(SituGluGroup)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))

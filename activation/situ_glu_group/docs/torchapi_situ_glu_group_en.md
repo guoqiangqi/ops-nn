@@ -128,6 +128,8 @@ cann_ops_nn.situ_glu_group(
 - `weight` and `group_index` are optional inputs. For their element count and shape constraints, see the parameter description.
 - When `group_index` is passed, its elements must be greater than or equal to 0 and the total must be greater than 0: `sum(group_index) > 0` in count mode, and only `group_index[-1] > 0` in cumsum mode (intermediate elements are not used and monotonicity is not required). Only the first realBs rows are written; the content of the remaining rows is undefined, and the caller must apply masking. If realBs exceeds the row count, it is clamped to the row count.
 - `group_list_type` supports `0` (cumsum mode) and `1` (count mode); the default is `0`. It has no effect when `group_index` is not passed; callers passing count-semantics data must explicitly pass `1`. Any other value returns a parameter validation failure.
+- This operator supports both Ascend 950 and Ascend 350 (they share the same arch35 implementation and have identical support).
+- In count mode, `sum(group_index)` is accumulated with saturation at the row count and cannot overflow int64; negative elements or a total <= 0 make the operator terminate with an error.
 
 ## Deterministic Computation
 
