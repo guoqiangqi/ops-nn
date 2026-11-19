@@ -16,6 +16,18 @@ import os
 OP_ALL = "__ALLOP__"
 SOC_ALL = "__ALLSOC__"
 SOC_TO_SHORT_SOC_MAP = {
+    "ascend031": "ascend031",
+    "ascend035": "ascend035",
+    "ascend310b": "ascend310b",
+    "ascend310p": "ascend310p",
+    "ascend910": "ascend910",
+    "ascend910_93": "ascend910_93",
+    "ascend950": "ascend950",
+    "ascend350": "ascend350",
+    "ascend5162": "ascend5162",
+    "ascend960dt": "ascend960dt",
+    "ascend960pr": "ascend960pr",
+    "mc62": "mc62",
     "ascend910a": "ascend910",
     "ascend910proa": "ascend910",
     "ascend910b": "ascend910",
