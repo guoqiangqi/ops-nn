@@ -265,6 +265,13 @@ uint64_t ConvBaseDeci::CalcTotalCostMsplitMode(uint32_t batchDim, uint32_t mDim,
                                   ConvCeilDiv(shapeInfo_.dout, doDim) *
                                   ConvCeilDiv(ConvAlignB(shapeInfo_.hi * shapeInfo_.wi, m0_), mDim) * shapeInfo_.kd *
                                   ci1 * k0_;
+    // N split duplicates the feature-map traffic: each of the nDim N cores
+    // re-reads the same input window into its own L1. Charge the extra passes
+    // through the shared L2/DDR, otherwise the search treats an N split as
+    // free and massively re-transfers the fmap.
+    if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
+        loadFeatureMapCost *= nDim;
+    }
 
     uint64_t loadWeightCost = ConvCeilDiv(curGroups, groupDim) * shapeInfo_.kd * ci1 * shapeInfo_.kh * shapeInfo_.kw *
                               k0_ * ConvCeilDiv(shapeInfo_.batch, batchDim);
@@ -477,11 +484,16 @@ uint64_t ConvBaseDeci::CalcCostHWsplitMode(const NumBlocksRes& numBlocksRes, con
     const uint64_t curGroups = flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV ? optGroupInfo_.groupOpt :
                                                                                           attrInfo_.groups;
 
-    const uint64_t loadFeatureMapCost = ConvCeilDiv(shapeInfo_.batch, numBlocksRes.batchDim) *
-                                        ConvCeilDiv(curGroups, numBlocksRes.groupDim) *
-                                        ConvCeilDiv(shapeInfo_.dout, numBlocksRes.doDim) * shapeInfo_.kd * ci1 *
-                                        ConvCeilDiv(shapeInfo_.hi, numBlocksRes.hoDim) *
-                                        ConvCeilDiv(shapeInfo_.wi, numBlocksRes.woDim) * ci0;
+    uint64_t loadFeatureMapCost = ConvCeilDiv(shapeInfo_.batch, numBlocksRes.batchDim) *
+                                  ConvCeilDiv(curGroups, numBlocksRes.groupDim) *
+                                  ConvCeilDiv(shapeInfo_.dout, numBlocksRes.doDim) * shapeInfo_.kd * ci1 *
+                                  ConvCeilDiv(shapeInfo_.hi, numBlocksRes.hoDim) *
+                                  ConvCeilDiv(shapeInfo_.wi, numBlocksRes.woDim) * ci0;
+    // N split duplicates the feature-map traffic: each of the nDim N cores
+    // re-reads the same input window into its own L1 (see the M-split variant).
+    if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
+        loadFeatureMapCost *= numBlocksRes.nDim;
+    }
 
     const uint64_t weightKSize = flagInfo_.enableC04Flag ?
                                      static_cast<uint64_t>(
