@@ -22,14 +22,15 @@ Only writable ACLNN output buffers are filled with the disabled-output sentinel.
 Kernel inference computes dx only: its two unspecified auxiliary outputs, and
 masked Kernel outputs, return None. TTK reports those slots as SUPPRESSED; they
 are not numerical comparisons. ACLNN inference computes all requested outputs.
-Torch/E2E targets the 950/960 torch_npu binding, including ACLNN's 0/1
+Torch/E2E targets the torch_npu ACLNN binding, including its 0/1
 default-fill policy. Disabled Torch outputs remain None. Raw CPU ATen does not
 accept every optional combination supported by that binding.
 
 Kernel Enable honors output_dtypes; Promote retains FP64. ACLNN and Torch retain
-FP64 truth for Promote. On Ascend 950, training comparisons with half-precision
-inputs reflect the rounding of the device outputs, including parameter gradients
-written in the weight dtype before conversion to the API output dtype.
+FP64 truth for Promote. ACLNN and Torch NPU training comparisons with
+half-precision inputs reflect the rounding of the device outputs, including
+parameter gradients written in the weight dtype before conversion to the API
+output dtype.
 Third-party outputs use normal interface dtypes and stay on their input CPU/CUDA
 device. NPU native backward is deliberately not used as an oracle for itself.
 """
@@ -326,10 +327,17 @@ def _check_truth_device(kwargs):
         )
 
 
-def _round_950_training_outputs(values, input, weight, training, output_mask, kwargs):
-    soc = str(kwargs.get("short_soc_version", "")).lower()
+def _round_training_outputs(values, input, weight, training, output_mask, kwargs):
     mode = str(kwargs.get("golden_mode", "Enable")).lower()
-    if not training or not soc.startswith("ascend950") or mode != "enable":
+    if not training or mode != "enable":
+        return values
+    backend = kwargs.get("backend")
+    # ACLNN supplies the SoC metadata in place of the backend name.
+    if backend is None:
+        backend = (
+            "npu" if kwargs.get("short_soc_version") not in (None, "", "cpu") else "cpu"
+        )
+    if backend != "npu":
         return values
 
     x = _as_tensor(input)
@@ -587,7 +595,7 @@ class AclnnBatchNormBackwardTestSpec:
             grad_bias,
             data_format=_format(kwargs, "aclnn"),
         )
-        values = _round_950_training_outputs(
+        values = _round_training_outputs(
             values, input, weight, training, output_mask, kwargs
         )
         return (
@@ -641,7 +649,7 @@ class TorchBatchNormBackwardTestSpec:
             eps,
             output_mask,
         )
-        values = _round_950_training_outputs(
+        values = _round_training_outputs(
             values, input, weight, train, output_mask, kwargs
         )
         return (
