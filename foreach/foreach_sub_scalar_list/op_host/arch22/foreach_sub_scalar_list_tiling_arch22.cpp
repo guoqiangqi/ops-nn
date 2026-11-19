@@ -44,8 +44,9 @@ static ge::graphStatus CheckOutputSizeEqualsInput(gert::TilingContext* context)
         int64_t xSize = xShapePtr->GetStorageShape().GetShapeSize();
         int64_t ySize = yShapePtr->GetStorageShape().GetShapeSize();
         if (xSize != ySize) {
-            OP_LOGE(context, "The shape size of y[%lu] must be the same as that of x[%lu], but got %ld and %ld.", i, i,
-                    ySize, xSize);
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), ("y[" + std::to_string(i) + "]").c_str(), std::to_string(ySize).c_str(),
+                ("shape size of y must be the same as that of x (" + std::to_string(xSize) + ")").c_str());
             return ge::GRAPH_FAILED;
         }
     }
