@@ -712,6 +712,64 @@ TEST(MxL0TilePlan, BoundsComputeKBeforeAlignmentAndDivisibility)
     }
 }
 
+TEST(MxL0TilePlan, BoundsComputeMAndNIndependentlyOfCapacity)
+{
+    // Deliberately enlarge capacity so it cannot hide an MMAD dimension overflow.
+    constexpr uint64_t LARGE_L0_BYTES = 16UL * 1024UL * 1024UL;
+    MxTiling tiling;
+    const auto choose = [&tiling](uint64_t m, uint64_t n) {
+        return tiling.SelectMxL0TilePlan(m, n, 128, LARGE_L0_BYTES, LARGE_L0_BYTES, LARGE_L0_BYTES, false, true);
+    };
+    EXPECT_EQ(choose(4080, 16).mL0, 4080U);
+    EXPECT_EQ(choose(16, 4080).nL0, 4080U);
+    // The L1 dimension may exceed the instruction range if a legal compute split exists.
+    EXPECT_EQ(choose(4096, 16).mL0, 2048U);
+    EXPECT_EQ(choose(16, 4096).nL0, 2048U);
+    EXPECT_EQ(choose(8192, 16).mL0, 0U);
+    EXPECT_EQ(choose(16, 8192).nL0, 0U);
+}
+
+TEST(QuantBatchMatmulMxState, ChecksBiasTableUsingL1StrideBeforeSelectingL0Plan)
+{
+    for (auto dtype : {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E4M3FN}) {
+        for (bool explicitPlan : {false, true}) {
+            for (uint8_t dbL0C : {1U, 2U}) {
+                for (uint32_t baseN : {512U, 528U, 1024U}) {
+                    MxStateProbe tiling;
+                    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = dtype;
+                    tiling.inputParams_.transA = false;
+                    tiling.inputParams_.transB = true;
+                    tiling.inputParams_.hasBias = true;
+                    tiling.inputParams_.biasDtype = ge::DT_FLOAT;
+                    tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = L0_AB_BYTES;
+                    tiling.compileInfo_.l0cSize = L0_C_BYTES;
+                    tiling.mxL0CPingpongEligibility_ = {explicitPlan, !explicitPlan};
+                    auto& cube = tiling.tilingData_.matmulTiling;
+                    cube.baseM = 16;
+                    cube.baseN = baseN;
+                    cube.baseK = 64;
+                    cube.kAL1 = cube.kBL1 = 128;
+                    cube.dbL0C = dbL0C;
+                    SCOPED_TRACE(::testing::Message() << "dtype=" << dtype << ", baseN=" << baseN
+                                                      << ", explicit=" << explicitPlan << ", dbL0C=" << +dbL0C);
+                    EXPECT_EQ(tiling.ApplyMxL0CPingpongPlan(), baseN == 512U);
+                    if (baseN > 512U) {
+                        EXPECT_EQ(cube.dbL0C, dbL0C);
+                        EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+                    }
+                    // No-bias callers, including InplaceAdd, do not consume BT.
+                    tiling.inputParams_.hasBias = false;
+                    EXPECT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+                    // Paths outside MX ping-pong eligibility retain their existing validation.
+                    tiling.inputParams_.hasBias = true;
+                    tiling.mxL0CPingpongEligibility_ = {};
+                    EXPECT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+                }
+            }
+        }
+    }
+}
+
 TEST(MxL0TilePlan, KeepsComputeDimensionsLegalAcrossMxTypesAndTransposes)
 {
     // Match the dtypes admitted by IsMxBasicApiCapable; FP4 E1M2 is not an enabled route.

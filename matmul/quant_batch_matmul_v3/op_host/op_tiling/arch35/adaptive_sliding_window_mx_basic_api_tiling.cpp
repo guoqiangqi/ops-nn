@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <limits>
 
+#include "error_util.h"
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "base_block_calculator.h"
@@ -28,8 +29,9 @@
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
-// MMAD encodes K in 12 bits; L0 capacity alone does not guarantee a legal compute tile.
-constexpr uint64_t BASEK_LIMIT = 4095UL;
+// L0 capacity alone does not guarantee encodable MMAD dimensions.
+constexpr uint64_t MMAD_DIM_LIMIT = 4095UL;
+constexpr uint64_t MX_BIAS_TABLE_SIZE = 4UL * 1024UL;
 // Empirical value for the L0C ping-pong template.
 constexpr uint64_t MX_L0C_PINGPONG_SCALE_KL1_TARGET = 2048UL;
 constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
@@ -252,13 +254,20 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
         DeriveScaleKL1(basicTiling_.scaleFactorA, basicTiling_.stepKa, basicTiling_.scaleFactorB, basicTiling_.stepKb,
                        basicTiling_.baseK));
     CalculateNBufferNum();
-    ApplyMxL0CPingpongPlan();
-    return true;
+    return ApplyMxL0CPingpongPlan();
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
+bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
 {
     auto& cube = tilingData_.matmulTiling;
+    // BT uses two FP32 slots indexed by the scale buffer, independently of dbL0C.
+    // Its stride is the L1 baseN, so splitting nL0 or disabling L0C DB cannot make it fit.
+    OP_TILING_CHECK(
+        (mxL0CPingpongEligibility_.explicitPlan || mxL0CPingpongEligibility_.legacyTail) && inputParams_.hasBias &&
+            cube.baseN > MX_BIAS_TABLE_SIZE / sizeof(float) / qmmv3_tiling_const::DOUBLE_BUFFER_NUM,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "MX bias table exceeds capacity: baseN(%u), BT size(%lu).",
+                             cube.baseN, MX_BIAS_TABLE_SIZE),
+        return false);
     MxL0TilePlan plan{};
     if (mxL0CPingpongEligibility_.explicitPlan) {
         plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
@@ -271,6 +280,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
         cube.baseK = plan.baseK;
         cube.dbL0C = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     }
+    return true;
 }
 
 ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
@@ -303,11 +313,11 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL0TilePlan AdaptiveSlidingWindowMXBasic
         }
         const uint64_t m = baseM / split[0];
         const uint64_t n = baseN / split[1];
-        if (m % mAlign != 0 || n % nAlign != 0 ||
+        if (m > MMAD_DIM_LIMIT || n > MMAD_DIM_LIMIT || m % mAlign != 0 || n % nAlign != 0 ||
             m * n * sizeof(float) > l0cBytes / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
             continue;
         }
-        uint64_t k = std::min({BASEK_LIMIT, l0aElements / m, l0bElements / n,
+        uint64_t k = std::min({MMAD_DIM_LIMIT, l0aElements / m, l0bElements / n,
                                std::max(qmmv3_tiling_const::MXFP_DIVISOR_SIZE, kL1 / qmmv3_tiling_const::NUM_HALF)});
         k = k / qmmv3_tiling_const::MXFP_DIVISOR_SIZE * qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
         while (k != 0 && kL1 % k != 0) {
