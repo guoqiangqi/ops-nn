@@ -17,8 +17,11 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <iterator>
+#include <tuple>
 
 #include "batch_matmul_v3_asw_bl1_full_load_basic_tiling.h"
+#include "batch_matmul_v3_asw_basic_tiling.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -30,114 +33,90 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 
 namespace {
-// Rounded DV120 ND->NZ efficiency trends, not absolute bandwidth. Above
-// 64 KiB / 256-byte rows we assume saturation. Source-stride effects and
-// pipeline overlap are deliberately not predicted by this host heuristic.
+constexpr uint64_t MIN_RESIDENT_BYTES = 16384;
+constexpr uint64_t MIN_STREAM_TRANSFER_BYTES = 16384;
+constexpr uint64_t MIN_STREAM_K_ELEMENTS = ALIGN_128 / DATA_SIZE_FP16;
+constexpr uint64_t MAX_STREAM_K_STEPS = 4;
+constexpr uint64_t STREAM_ALIGNMENT_ELEMENTS = ALIGN_128 / DATA_SIZE_FP16;
+constexpr double MIN_RESIDENT_BATCH_BALANCE = 0.8;
+
+// 按分片字节数和连续内轴宽度插值得到相对搬移效率。
 inline double ResidentImportEfficiency(uint64_t bytes, uint64_t rowBytes)
 {
-    constexpr uint64_t sizes[] = {4096, 8192, 16384, 65536};
-    constexpr double narrow[] = {0.30, 0.55, 0.60, 0.60};
-    constexpr double wide[] = {0.35, 0.60, 0.90, 1.00};
-    double a = narrow[3], b = wide[3];
-    if (bytes < sizes[0]) {
-        a = narrow[0] * bytes / sizes[0];
-        b = wide[0] * bytes / sizes[0];
-    } else {
-        for (uint32_t i = 1; i < 4; ++i) {
-            if (bytes <= sizes[i]) {
-                const double w = std::log2(static_cast<double>(bytes) / sizes[i - 1]) /
-                                 std::log2(static_cast<double>(sizes[i]) / sizes[i - 1]);
-                a = narrow[i - 1] + w * (narrow[i] - narrow[i - 1]);
-                b = wide[i - 1] + w * (wide[i] - wide[i - 1]);
+    constexpr uint64_t IMPORT_SIZE_BYTES[] = {4096, 8192, 16384, 65536};
+    constexpr uint64_t IMPORT_D_VALUES_BYTES[2] = {128, 256};
+    constexpr double IMPORT_BANDWIDTH_RATIOS[std::size(IMPORT_SIZE_BYTES)][2] = {
+        {0.30, 0.35}, {0.55, 0.60}, {0.60, 0.90}, {0.60, 1.00}};
+    double ratios[2];
+    for (uint32_t row = 0; row < std::size(ratios); ++row) {
+        ratios[row] = IMPORT_BANDWIDTH_RATIOS[std::size(IMPORT_SIZE_BYTES) - 1][row];
+        if (bytes < IMPORT_SIZE_BYTES[0]) {
+            ratios[row] = IMPORT_BANDWIDTH_RATIOS[0][row] * bytes / IMPORT_SIZE_BYTES[0];
+            continue;
+        }
+        for (uint32_t i = 1; i < std::size(IMPORT_SIZE_BYTES); ++i) {
+            if (bytes <= IMPORT_SIZE_BYTES[i]) {
+                const double weight = std::log2(static_cast<double>(bytes) / IMPORT_SIZE_BYTES[i - 1]) /
+                                      std::log2(static_cast<double>(IMPORT_SIZE_BYTES[i]) / IMPORT_SIZE_BYTES[i - 1]);
+                ratios[row] = IMPORT_BANDWIDTH_RATIOS[i - 1][row] +
+                              weight * (IMPORT_BANDWIDTH_RATIOS[i][row] - IMPORT_BANDWIDTH_RATIOS[i - 1][row]);
                 break;
             }
         }
     }
-    if (rowBytes < 128) {
-        return a * rowBytes / 128;
+    if (rowBytes < IMPORT_D_VALUES_BYTES[0]) {
+        return ratios[0] * rowBytes / IMPORT_D_VALUES_BYTES[0];
     }
-    return a + (b - a) * std::min(1.0, static_cast<double>(rowBytes - 128) / 128);
+    const double weight = std::min(1.0, static_cast<double>(rowBytes - IMPORT_D_VALUES_BYTES[0]) /
+                                            (IMPORT_D_VALUES_BYTES[1] - IMPORT_D_VALUES_BYTES[0]));
+    return ratios[0] + (ratios[1] - ratios[0]) * weight;
 }
 
-inline double ResidentImportCost(bool residentA, uint64_t axis, uint64_t fixed, uint64_t k, uint64_t panel, uint64_t kl)
-{
-    const uint64_t residentBytes = 2 * k * fixed;
-    double cost = residentBytes / ResidentImportEfficiency(residentBytes, 2 * (residentA ? k : fixed));
-    // Four groups suffice: full/full, MN tail/full, full/K tail, tail/tail.
-    const uint64_t ps[] = {panel, axis % panel}, pn[] = {axis / panel, axis % panel != 0};
-    const uint64_t ks[] = {kl, k % kl}, kn[] = {k / kl, k % kl != 0};
-    for (uint32_t i = 0; i < 2; ++i) {
-        for (uint32_t j = 0; j < 2; ++j) {
-            if (pn[i] && kn[j]) {
-                const uint64_t bytes = 2 * ps[i] * ks[j];
-                cost += pn[i] * kn[j] * bytes / ResidentImportEfficiency(bytes, 2 * (residentA ? ps[i] : ks[j]));
-            }
-        }
-    }
-    return cost;
-}
+struct ResidentScore {
+    double importCost = std::numeric_limits<double>::infinity();
+    uint64_t mmads = UINT64_MAX;
+    uint64_t copies = UINT64_MAX;
+    uint64_t l0cRegions = 0;
+    uint64_t panel = 0;
 
-// Keep complete-panel admission and use its plan as the fallback. Score only the new
-// residency mode; legacy broadcast planners and shared ASW helpers are untouched.
-inline void ImproveResidentPlan(bool residentA, uint64_t axis, uint64_t fixed, uint64_t k, uint64_t l1,
-                                uint64_t l0Stream, uint64_t l0Resident, uint64_t l0c, uint32_t& panelOut,
-                                uint32_t& bkOut, uint32_t& klOut)
+    bool IsBetterThan(const ResidentScore& other) const
+    {
+        // GM→L1 搬入成本按各分片的字节数 / 搬移效率求和。成本相同时，依次减少 MMAD 和流式搬移次数。
+        const auto work = std::tie(importCost, mmads, copies);
+        const auto otherWork = std::tie(other.importCost, other.mmads, other.copies);
+        if (work != otherWork) {
+            return work < otherWork;
+        }
+        // 工作量相同时优先 L0C 双槽，以便计算与写出重叠；槽数也相同时选较大的 panel。
+        return std::tie(l0cRegions, panel) > std::tie(other.l0cRegions, other.panel);
+    }
+};
+
+// 通过回调接收普通 ASW 的 tiling 结果，供驻留准入判断。
+class AswProbeConfig : public MatMulTilingCfg {
+public:
+    AswProbeConfig(const MatmulV3CompileInfo& info, const MatMulV3Args& args) : MatMulTilingCfg(true, &info, &args) {}
+    ge::graphStatus Update(const TilingResult& value) override
+    {
+        result = value;
+        return ge::GRAPH_SUCCESS;
+    }
+    TilingResult result{};
+};
+
+class AswReloadProbe : public BatchMatMulV3AswBasicTiling {
+public:
+    using BatchMatMulV3AswBasicTiling::BatchMatMulV3AswBasicTiling;
+
+protected:
+    void DumpTilingInfo() override {}
+};
+
+inline bool IsFp16OrBf16(ge::DataType type) { return type == ge::DT_FLOAT16 || type == ge::DT_BF16; }
+
+inline bool IsStreamAligned(uint64_t block, uint64_t total)
 {
-    const double original = ResidentImportCost(residentA, axis, fixed, k, panelOut, klOut);
-    // FP16/BF16 NN: B's streamed inner axis is N for A residency;
-    // A's streamed inner axis is K for B residency. Only ordinary chunks
-    // must be 128-byte aligned; their final effective tails may be shorter.
-    const bool originalAligned = residentA ? panelOut % 64 == 0 : klOut % 64 == 0;
-    double best = originalAligned ? original : std::numeric_limits<double>::infinity();
-    uint64_t bestMmad = UINT64_MAX, bestCopies = UINT64_MAX;
-    uint64_t bestDb = 0;
-    uint32_t bp = panelOut, bb = bkOut, bl = klOut;
-    const uint64_t residentBytes = 2 * k * fixed;
-    const uint64_t maxPanel = std::min({axis, uint64_t(4080), l0c / (4 * fixed)}) / 16 * 16;
-    for (uint64_t p = 16; p <= maxPanel; p += 16) {
-        if (p * fixed < 4096 || (residentA && p % 64 != 0)) {
-            continue;
-        }
-        const uint64_t maxBk = std::min({l0Stream / (4 * p), l0Resident / (4 * fixed), k}) / 16 * 16;
-        for (uint64_t bk = 16; bk <= maxBk; bk += 16) {
-            for (uint64_t step = 1; step <= 4; ++step) {
-                const uint64_t kl = bk * step;
-                if ((!residentA && kl % 64 != 0) || kl < 64 || kl > k || 2 * p * kl < 16384 ||
-                    2 * residentBytes + 4 * p * kl > l1) {
-                    continue;
-                }
-                const double cost = ResidentImportCost(residentA, axis, fixed, k, p, kl);
-                const uint64_t panels = (axis + p - 1) / p;
-                const uint64_t mmads = panels * ((k + bk - 1) / bk);
-                const uint64_t copies = panels * ((k + kl - 1) / kl);
-                const uint64_t db = 8 * p * fixed <= l0c ? 2 : 1;
-                const bool tie = std::abs(cost - best) < 1e-6;
-                if (cost < best - 1e-6 ||
-                    (tie && (mmads < bestMmad ||
-                             (mmads == bestMmad && (copies < bestCopies || (copies == bestCopies && db > bestDb)))))) {
-                    best = cost;
-                    bestMmad = mmads;
-                    bestCopies = copies;
-                    bestDb = db;
-                    bp = p;
-                    bb = bk;
-                    bl = kl;
-                }
-            }
-        }
-    }
-    // Never restore an unaligned reference plan, even if the estimated cost
-    // is unchanged. If no aligned candidate exists, decline this strategy.
-    if (!originalAligned && bestDb == 0) {
-        panelOut = bkOut = klOut = 0;
-        return;
-    }
-    // Do not chase sub-1% differences when the reference itself is aligned.
-    if (!originalAligned || best < original * 0.99) {
-        panelOut = bp;
-        bkOut = bb;
-        klOut = bl;
-    }
+    return block % STREAM_ALIGNMENT_ELEMENTS == 0 || (total < STREAM_ALIGNMENT_ELEMENTS && block >= total);
 }
 
 } // namespace
@@ -149,75 +128,158 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTilin
 // supportMmadS8S4平台
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBL1FullLoadBasicTiling, DAV_RESV, BL1_FULL_LOAD_BASIC);
 
-// Select a complete-panel reference before scoring full-K and tail candidates.
-bool BatchMatMulV3AswBL1FullLoadBasicTiling::SelectBL1BatchPlan(uint64_t batch, uint64_t m, uint64_t k, uint64_t n,
-                                                                uint64_t cores, uint64_t l1, uint64_t l0a, uint64_t l0b,
-                                                                uint64_t l0c, BL1BatchPlan& result)
+// 转置仅改变连续内轴的选择，NN/NT/TN/TT 复用同一套枚举与计分。
+double BatchMatMulV3AswBL1FullLoadBasicTiling::ResidentImportCost(uint64_t panelM, uint64_t kL1) const
 {
-    result = {};
-    if (!cores || batch <= cores || batch > UINT32_MAX || m <= 256 || !k || n < 64 || n > 256 || m > 65520 ||
-        k > 65520 || m % 16 || k % 16 || n % 16) {
-        return false;
-    }
-    // Only intercept shapes where ordinary ASW splits M and rereads B.
-    const uint64_t resident = 2 * k * n;
-    // Match the physical layout: A0 | A1 | B0 | B1. Reserve both
-    // resident B slots before budgeting the two streamed A slots.
-    if (resident < 16384 || 2 * resident >= l1) {
-        return false;
-    }
-    const uint64_t streamBudget = l1 - 2 * resident;
-    uint64_t bestCopies = UINT64_MAX;
-    for (uint64_t panel = std::min<uint64_t>(m, 4080) / 16 * 16; panel >= 16; panel -= 16) {
-        if (m % panel || panel * n < 4096 || 8 * panel * n > l0c) {
-            continue;
-        }
-        const uint64_t maxKl = std::min(k, streamBudget / (4 * panel));
-        for (uint64_t kl = 64; kl <= maxKl; kl += 16) {
-            const uint64_t stream = 2 * panel * kl;
-            if (k % kl || stream < 16384) {
+    const uint64_t mValue = args_.mValue;
+    const uint64_t kValue = args_.kValue;
+    const uint64_t residentBytes = DATA_SIZE_FP16 * args_.nValue * kValue;
+    const uint64_t residentInner = args_.isBTrans ? args_.kValue : args_.nValue;
+    // 每个 batch 的 B 完整搬入一次，A 按普通块和尾块分别累计。
+    double cost = residentBytes / ResidentImportEfficiency(residentBytes, DATA_SIZE_FP16 * residentInner);
+    const uint64_t panelLengths[] = {panelM, mValue % panelM};
+    const uint64_t panelCounts[] = {mValue / panelM, mValue % panelM != 0};
+    const uint64_t kLengths[] = {kL1, kValue % kL1};
+    const uint64_t kCounts[] = {kValue / kL1, kValue % kL1 != 0};
+    for (uint32_t i = 0; i < 2; ++i) {
+        for (uint32_t j = 0; j < 2; ++j) {
+            // 空尾块不能参与效率计算，否则零字节除以零效率会产生NaN。
+            if (panelCounts[i] == 0 || kCounts[j] == 0) {
                 continue;
             }
-            uint64_t bk = std::min({l0a / (4 * panel), l0b / (4 * n), kl, uint64_t(4080)});
-            for (bk = bk / 16 * 16; bk >= 16; bk -= 16) {
-                if (kl % bk == 0 && kl / bk <= 4) {
-                    break;
+            const uint64_t bytes = DATA_SIZE_FP16 * panelLengths[i] * kLengths[j];
+            const uint64_t inner = !args_.isATrans ? kLengths[j] : panelLengths[i];
+            cost += panelCounts[i] * kCounts[j] * bytes / ResidentImportEfficiency(bytes, DATA_SIZE_FP16 * inner);
+        }
+    }
+    return cost;
+}
+
+BatchMatMulV3AswBL1FullLoadBasicTiling::BL1BatchPlan BatchMatMulV3AswBL1FullLoadBasicTiling::SearchModelPlan() const
+{
+    const uint64_t mValue = args_.mValue;
+    const uint64_t kValue = args_.kValue;
+    const uint64_t nAlignedValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
+    const uint64_t kAlignedValue = ops::CeilAlign(kValue, BASIC_BLOCK_SIZE_16);
+    const uint64_t residentBytes = DATA_SIZE_FP16 * nAlignedValue * kAlignedValue;
+    // L1 先预留两个驻留槽，剩余空间用于流式侧双缓冲。
+    const uint64_t streamBudget = compileInfo_.l1Size - 2 * residentBytes;
+    const bool streamKInner = !args_.isATrans;
+    ResidentScore bestScore;
+    BL1BatchPlan bestPlan{};
+    const uint64_t maxPanel = ops::FloorAlign(
+        std::min(ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16), compileInfo_.l0CSize / (DATA_SIZE_FP32 * nAlignedValue)),
+        BASIC_BLOCK_SIZE_16);
+    // 普通分片按实际连续内轴对齐；整轴不足128B时仅允许覆盖它的单一尾块。
+    const uint64_t panelStep = !streamKInner && mValue >= STREAM_ALIGNMENT_ELEMENTS ? STREAM_ALIGNMENT_ELEMENTS :
+                                                                                      BASIC_BLOCK_SIZE_16;
+    const uint64_t firstPanel = !streamKInner && mValue < STREAM_ALIGNMENT_ELEMENTS ?
+                                    ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) :
+                                    panelStep;
+    for (uint64_t panelM = firstPanel; panelM <= maxPanel; panelM += panelStep) {
+        const uint64_t maxKL1 = std::min(kAlignedValue, streamBudget / (2 * DATA_SIZE_FP16 * panelM));
+        const uint64_t maxBaseK = ops::FloorAlign(
+            std::min({compileInfo_.l0ASize / (2 * DATA_SIZE_FP16 * panelM),
+                      compileInfo_.l0BSize / (2 * DATA_SIZE_FP16 * nAlignedValue), kAlignedValue}),
+            BASIC_BLOCK_SIZE_16);
+        for (uint64_t baseK = BASIC_BLOCK_SIZE_16; baseK <= maxBaseK; baseK += BASIC_BLOCK_SIZE_16) {
+            // 将K范围和L1容量合并到枚举上界，循环内无需重复过滤。
+            const uint64_t maxStep = std::min(MAX_STREAM_K_STEPS, maxKL1 / baseK);
+            for (uint64_t step = 1; step <= maxStep; ++step) {
+                const uint64_t kL1 = baseK * step;
+                // K为连续内轴时，128B对齐已覆盖普通K块的最小长度要求。
+                const bool validKFragment = streamKInner ? IsStreamAligned(kL1, kValue) :
+                                                           (kL1 >= MIN_STREAM_K_ELEMENTS || kL1 >= kValue);
+                if (!validKFragment ||
+                    DATA_SIZE_FP16 * std::min(mValue, panelM) * std::min(kValue, kL1) < MIN_STREAM_TRANSFER_BYTES) {
+                    continue;
+                }
+                const uint64_t panels = ops::CeilDiv(mValue, panelM);
+                // panelM 同时是 baseM；每个 panel 按 baseK 计算，按 kL1 搬入。
+                const ResidentScore score{
+                    ResidentImportCost(panelM, kL1), panels * ops::CeilDiv(kValue, baseK),
+                    panels * ops::CeilDiv(kValue, kL1),
+                    2 * DATA_SIZE_FP32 * panelM * nAlignedValue <= compileInfo_.l0CSize ? 2UL : 1UL, panelM};
+                if (score.IsBetterThan(bestScore)) {
+                    bestScore = score;
+                    bestPlan = {static_cast<uint32_t>(panelM), static_cast<uint32_t>(baseK),
+                                static_cast<uint32_t>(kL1)};
                 }
             }
-            if (bk < 16) {
-                continue;
-            }
-            const uint64_t copies = 1 + (m / panel) * (k / kl);
-            if (copies < bestCopies ||
-                (copies == bestCopies &&
-                 (panel > result.panelM ||
-                  (panel == result.panelM && (bk > result.baseK || (bk == result.baseK && kl > result.kL1)))))) {
-                result = {static_cast<uint32_t>(panel), static_cast<uint32_t>(bk), static_cast<uint32_t>(kl)};
-                bestCopies = copies;
-            }
         }
     }
-    if (result.baseK != 0) {
-        ImproveResidentPlan(false, m, n, k, l1, l0a, l0b, l0c, result.panelM, result.baseK, result.kL1);
+    return bestPlan;
+}
+
+bool BatchMatMulV3AswBL1FullLoadBasicTiling::SelectBL1BatchPlan(BL1BatchPlan& result) const
+{
+    result = {};
+    const uint64_t batch = batchInfo_->batchC;
+    if (batch <= compileInfo_.aicNum || batch > UINT32_MAX || args_.mValue == 0 || args_.nValue == 0 ||
+        args_.kValue == 0 || GetResidentBatchBalance(batch, compileInfo_.aicNum) < MIN_RESIDENT_BATCH_BALANCE) {
+        return false;
     }
+    const uint64_t residentBytes = DATA_SIZE_FP16 * ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) *
+                                   ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+    if (DATA_SIZE_FP16 * args_.nValue * args_.kValue < MIN_RESIDENT_BYTES || residentBytes >= compileInfo_.l1Size / 2) {
+        return false;
+    }
+    result = SearchModelPlan();
     return result.baseK != 0;
+}
+
+bool BatchMatMulV3AswBL1FullLoadBasicTiling::HasAswOperandReload() const
+{
+    if (context_ == nullptr || context_->GetPlatformInfo() == nullptr) {
+        return false;
+    }
+    AswProbeConfig probeConfig(compileInfo_, args_);
+    AswReloadProbe probe(context_, probeConfig);
+    if (probe.DoTiling() != ge::GRAPH_SUCCESS || probeConfig.result.tilingData == nullptr) {
+        return false;
+    }
+    const auto data = std::static_pointer_cast<BatchMatMulV3BasicTilingData>(probeConfig.result.tilingData);
+    // 普通 ASW 沿 M 切成多个 L1 块时，同一 batch 的 B 会被重复搬入。
+    const uint64_t tile = data->matMulTilingData.mL1;
+    return tile != 0 && args_.mValue > tile;
 }
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::TryBatchedResident()
 {
-    const bool equalAxes = batchInfo_->batchA0 == batchInfo_->batchB0 && batchInfo_->batchA1 == batchInfo_->batchB1 &&
-                           batchInfo_->batchA2 == batchInfo_->batchB2 && batchInfo_->batchA3 == batchInfo_->batchB3;
-    if (compileInfo_.npuArch != NpuArch::DAV_3510 || args_.isAvoidTensorApi ||
-        strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 || args_.hasBias || args_.isATrans || args_.isBTrans ||
-        !equalAxes || args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND ||
-        args_.outFormat != ge::FORMAT_ND || args_.aType != args_.bType || args_.aType != args_.cType ||
-        (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) ||
-        MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+    if (compileInfo_.npuArch != NpuArch::DAV_3510 || args_.isAvoidTensorApi) {
         return false;
     }
-    return SelectBL1BatchPlan(batchInfo_->batchC, args_.mValue, args_.kValue, args_.nValue, compileInfo_.aicNum,
-                              compileInfo_.l1Size, compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize,
-                              batchPlan_);
+    if (strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 || args_.hasBias) {
+        return false;
+    }
+    // 逐轴匹配 batch 形状，保证 A、B 能按 batch 序号一一配对。
+    const bool sameBatchShape = batchInfo_->batchA0 == batchInfo_->batchB0 &&
+                                batchInfo_->batchA1 == batchInfo_->batchB1 &&
+                                batchInfo_->batchA2 == batchInfo_->batchB2 &&
+                                batchInfo_->batchA3 == batchInfo_->batchB3;
+    if (!sameBatchShape) {
+        return false;
+    }
+    if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND) {
+        return false;
+    }
+    if (!IsFp16OrBf16(args_.aType) || args_.aType != args_.bType || args_.aType != args_.cType) {
+        return false;
+    }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        OP_LOGD(args_.opName, "Non-contiguous tensors do not support batched BL1 full load.");
+        return false;
+    }
+    if (!SelectBL1BatchPlan(batchPlan_)) {
+        OP_LOGD(args_.opName, "No valid plan for batched BL1 full load.");
+        return false;
+    }
+    if (!HasAswOperandReload()) {
+        OP_LOGD(args_.opName, "ASW probe did not confirm repeated reads of B for batched BL1 full load.");
+        batchPlan_ = {};
+        return false;
+    }
+    return true;
 }
 
 bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
@@ -232,9 +294,8 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
         OP_LOGD(args_.opName, "Non-contiguous transpose does not support BL1 full load.");
         return false;
     }
-    bool isSupportType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
-                         (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
-                         (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
+    bool isSupportType = IsFp16OrBf16(args_.aType) && IsFp16OrBf16(args_.bType) &&
+                         (IsFp16OrBf16(args_.cType) || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMAT(
             args_.opName, "mat2", Ops::Base::ToString(args_.bFormat).c_str(),
@@ -270,50 +331,50 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     if (batchedResident_) {
         MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
         runInfo_.baseM = batchPlan_.panelM;
-        runInfo_.baseN = args_.nValue;
+        runInfo_.baseN = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
         runInfo_.baseK = batchPlan_.baseK;
         runInfo_.stepM = runInfo_.stepN = 1;
-        runInfo_.stepKa = batchPlan_.kL1 / batchPlan_.baseK;
-        runInfo_.stepKb = ops::CeilDiv(args_.kValue, static_cast<uint64_t>(batchPlan_.baseK));
+        runInfo_.stepKa = runInfo_.stepKb = batchPlan_.kL1 / batchPlan_.baseK;
         runInfo_.singleCoreM = batchPlan_.panelM;
         runInfo_.singleCoreN = args_.nValue;
         runInfo_.usedCoreNum = compileInfo_.aicNum;
         runInfo_.l1BufferNum = 2;
-        runInfo_.dbL0C = 8UL * runInfo_.baseM * runInfo_.baseN <= compileInfo_.l0CSize ? 2 : 1;
+        runInfo_.dbL0C = 2 * DATA_SIZE_FP32 * runInfo_.baseM * runInfo_.baseN <= compileInfo_.l0CSize ? 2 : 1;
         apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
         OP_LOGI(args_.opName,
                 "[bl1_batch_resident] B=%lu M=%lu K=%lu N=%lu panelM=%u baseK=%u kL1=%u residentSlots=2 l0cSlots=%lu",
                 batchInfo_->batchC, args_.mValue, args_.kValue, args_.nValue, batchPlan_.panelM, batchPlan_.baseK,
                 batchPlan_.kL1, runInfo_.dbL0C);
         return ge::GRAPH_SUCCESS;
-    }
-    MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
-    // 复用基础API B全载
-    MatMulV3BasicAswtTiling::DoBL1FullLoad();
-
-    // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
-    uint64_t alignKbValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
-    uint64_t alignNValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
-    uint64_t bL1TensorSize = alignKbValue * alignNValue * args_.bDtypeSize;
-
-    uint64_t aL1TensorSize = runInfo_.baseM * runInfo_.baseK * runInfo_.stepKa * args_.aDtypeSize;
-    uint64_t bias4BufferSize = args_.hasBias ? alignNValue * GetSizeByDataType(args_.biasType) * NUM_FOUR : 0UL;
-    uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
-    runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
-    runInfo_.stepN = ops::CeilDiv(args_.nValue, runInfo_.baseN);
-    if (aL1TensorSize * NUM_FOUR + bL1TensorSize + bias4BufferSize <= compileInfo_.l1Size) {
-        runInfo_.l1BufferNum = NUM_FOUR;
     } else {
-        runInfo_.l1BufferNum = NUM_TWO;
-    }
-    // DAV_RESV当前只支持基础API 、后融合场景不支持TensorAPI
-    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
-    apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
-                    MatMulV3ApiLevel::BASIC_LEVEL :
-                    MatMulV3ApiLevel::TENSOR_LEVEL;
+        MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
+        MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+        // 复用基础API B全载
+        MatMulV3BasicAswtTiling::DoBL1FullLoad();
 
-    return ge::GRAPH_SUCCESS;
+        // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
+        uint64_t alignKbValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
+        uint64_t alignNValue = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
+        uint64_t bL1TensorSize = alignKbValue * alignNValue * args_.bDtypeSize;
+
+        uint64_t aL1TensorSize = runInfo_.baseM * runInfo_.baseK * runInfo_.stepKa * args_.aDtypeSize;
+        uint64_t bias4BufferSize = args_.hasBias ? alignNValue * GetSizeByDataType(args_.biasType) * NUM_FOUR : 0UL;
+        uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
+        runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+        runInfo_.stepN = ops::CeilDiv(args_.nValue, runInfo_.baseN);
+        if (aL1TensorSize * NUM_FOUR + bL1TensorSize + bias4BufferSize <= compileInfo_.l1Size) {
+            runInfo_.l1BufferNum = NUM_FOUR;
+        } else {
+            runInfo_.l1BufferNum = NUM_TWO;
+        }
+        // DAV_RESV当前只支持基础API 、后融合场景不支持TensorAPI
+        bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+        apiLevel_ = (args_.isAvoidTensorApi || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+                        MatMulV3ApiLevel::BASIC_LEVEL :
+                        MatMulV3ApiLevel::TENSOR_LEVEL;
+
+        return ge::GRAPH_SUCCESS;
+    }
 }
 
 uint64_t BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingKey() const
@@ -331,8 +392,9 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::GetTilingData(TilingResu
     const auto status = GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
     if (status == ge::GRAPH_SUCCESS && batchedResident_) {
         auto data = std::static_pointer_cast<BatchMatMulV3BasicTilingData>(tiling.tilingData);
+        // GM 中相邻 batch 的步长按实际元素数计算，L1 的对齐补齐不计入。
         data->residentBatchStride = args_.kValue * args_.nValue;
-        data->matMulTilingData.rowStride = args_.kValue;
+        data->matMulTilingData.rowStride = args_.isATrans ? 1 : args_.kValue;
     }
     return status;
 }
