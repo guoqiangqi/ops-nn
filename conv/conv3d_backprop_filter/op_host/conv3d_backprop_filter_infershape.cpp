@@ -24,9 +24,15 @@ namespace Conv {
 static constexpr size_t kConv2dDimSizeLimit = 4;
 static constexpr size_t kConv3dDimSizeLimit = 5;
 static constexpr size_t kFilterSizeIndex = 1;
+// legacy def布局：strides(0) pads(1) dilations(2) groups(3) data_format(4) output_padding(5)
+static constexpr size_t kOutputPaddingAttrIdx = 5;
 
 static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* context)
 {
+    auto padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit);
+    if (padding_ret != ge::GRAPH_SUCCESS) {
+        return padding_ret;
+    }
     auto const_tensor = context->GetInputTensor(kFilterSizeIndex);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);

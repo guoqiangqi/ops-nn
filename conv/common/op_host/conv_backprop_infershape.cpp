@@ -55,6 +55,29 @@ constexpr size_t kNDimIndexOfHWCN = 3;
 // 通道后置format中C维在倒数第二位(HWCN/DHWCN)时距末维的偏移
 constexpr size_t kSecondLastDimOffset = 2;
 
+ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, size_t output_padding_attr_idx,
+                                           size_t expected_list_size)
+{
+    const auto runtime_attrs = context->GetAttrs();
+    OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
+                return ge::GRAPH_FAILED);
+    // 当前def布局无output_padding属性(属性总数不足)时跳过，兼容旧布局
+    if (runtime_attrs->GetAttrNum() <= output_padding_attr_idx) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto output_padding_list = runtime_attrs->GetAttrPointer<gert::ContinuousVector>(output_padding_attr_idx);
+    // OPTIONAL属性未设置时走def默认值，无需拦截
+    if (output_padding_list == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    OP_CHECK_IF(output_padding_list->GetSize() != expected_list_size,
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_padding",
+                                             std::to_string(output_padding_list->GetSize()).c_str(),
+                                             std::to_string(expected_list_size).c_str()),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size_t const_tensor_idx,
                                           const char* const_tensor_name, size_t dim_num)
 {
