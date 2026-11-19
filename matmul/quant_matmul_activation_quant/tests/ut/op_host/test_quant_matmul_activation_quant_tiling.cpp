@@ -36,7 +36,7 @@
 #include "platform/platform_infos_def.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
-#include "../../../op_host/op_tiling/quant_matmul_activation_quant_helper.h"
+#include "../../../op_host/op_tiling/quant_matmul_activation_mx_quant_tiling.h"
 #include "../../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
 #include "ut_string_utils.h"
 #undef private
@@ -47,6 +47,9 @@ using namespace std;
 using namespace ge;
 using namespace ut_util;
 using namespace optiling;
+
+constexpr uint32_t kArch92CubeCores = 36;
+constexpr uint32_t kArch92WindowLength = 6;
 
 static const string kDav3510CompileInfo = R"({
     "hardware_info": {
@@ -91,6 +94,8 @@ struct QuantMatmulActivationQuantTilingParam {
     float dstTypeMax = 6.0f;
     bool expectResult = true;
     int64_t expectTilingKey = -1;
+    uint32_t vectorCoresOverride = 0;
+    uint32_t ubBytesOverride = 0;
 };
 
 struct QuantMatmulActivationQuantTilingCsvLoadResult {
@@ -190,13 +195,37 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::strin
     return result;
 }
 
-static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult()
+static const std::array<QuantMatmulActivationQuantTilingCsvLoadResult, 3>& GetParamsLoadResults()
 {
-    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams("Dav3510");
+    static const std::array<QuantMatmulActivationQuantTilingCsvLoadResult, 3> kCases{
+        LoadParams("Dav3510"), LoadParams("Dav9201"), LoadParams("Dav9202")};
     return kCases;
 }
 
-static std::vector<QuantMatmulActivationQuantTilingParam> GetParams() { return GetParamsLoadResult().params; }
+static std::vector<QuantMatmulActivationQuantTilingParam> GetParams()
+{
+    std::vector<QuantMatmulActivationQuantTilingParam> params;
+    for (const auto& cases : GetParamsLoadResults()) {
+        params.insert(params.end(), cases.params.begin(), cases.params.end());
+        if (cases.params.empty() || cases.params.front().socVersion == "Dav3510") {
+            continue;
+        }
+        // Reuse the valid SiLU case with only its platform resources changed.
+        const auto& valid = cases.params.front();
+        auto badRatio = valid;
+        badRatio.caseName += "_rejects_1_to_2";
+        badRatio.vectorCoresOverride = 2 * kArch92CubeCores;
+        badRatio.expectResult = false;
+        params.push_back(badRatio);
+
+        auto smallUb = valid;
+        smallUb.caseName += "_rejects_small_ub";
+        smallUb.ubBytesOverride = QMMAQ::ARCH92_EPILOGUE_UB_BYTES - 1;
+        smallUb.expectResult = false;
+        params.push_back(smallUb);
+    }
+    return params;
+}
 
 using QuantMatmulActivationQuantMxHelper = QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>;
 
@@ -262,32 +291,79 @@ TEST(QuantMatmulActivationQuantTailSplit, SwiGluAFullLoadKeepsTailRoundUnsplit)
     ResetQuantBatchMatmulV3InputParams();
 }
 
-static void SetupTilingParse(const string& opType, const string& compileInfoStr, fe::PlatFormInfos& platformInfo,
-                             QuantBatchMatmulV3CompileInfo& compileInfo)
+TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
+{
+    auto rawTiling = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(rawTiling, nullptr);
+    auto
+        holder = gert::TilingContextFaker().SetOpType("QuantMatmulActivationQuant").TilingData(rawTiling.get()).Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(context->GetRawTilingData(), nullptr);
+
+    for (const auto arch : {Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
+        SCOPED_TRACE(static_cast<int32_t>(arch));
+        QuantMatmulActivationQuantMXBasicAPITiling tiling(context);
+        tiling.compileInfo_.npuArch = arch;
+        tiling.activationType_ = QMMAQ::ActivationAlg::SILU;
+        tiling.adaptiveWin_.baseN = 128UL;
+        tiling.adaptiveWin_.nTail = 96UL;
+        // Four slices of the actual N=224 tail would be 24 columns wide.
+        tiling.adaptiveWin_.nTailTile = 4UL;
+        tiling.adaptiveWin_.mTailTile = 2UL;
+
+        tiling.CalcTailRoundBasicBlockSplit();
+
+        EXPECT_EQ(tiling.adaptiveWin_.nTailTile, 1UL);
+        EXPECT_EQ(tiling.adaptiveWin_.mTailTile, 1UL);
+    }
+}
+
+static void SetPlatformResources(fe::PlatFormInfos& platformInfo, const QuantMatmulActivationQuantTilingParam& param)
 {
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    GetPlatFormInfos(kDav3510CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1800";
 
+    const bool isArch92 = param.socVersion != "Dav3510";
+    const char* arch = isArch92 ? (param.socVersion == "Dav9201" ? "9201" : "9202") : "3510";
+    if (isArch92) {
+        socInfos["ai_core_cnt"] = to_string(kArch92CubeCores);
+        socInfos["cube_core_cnt"] = to_string(kArch92CubeCores);
+        socInfos["vector_core_cnt"] = to_string(param.vectorCoresOverride != 0 ? param.vectorCoresOverride :
+                                                                                 kArch92CubeCores);
+        aicoreSpec["l0_c_size"] = param.socVersion == "Dav9202" ? "524288" : "262144";
+        if (param.ubBytesOverride != 0) {
+            aicoreSpec["ub_size"] = to_string(param.ubBytesOverride);
+        }
+        intrinsics.erase("Intrinsic_data_move_l12bt");
+    }
+
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetCoreNumByCoreType("AICore");
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> socVersionInfos{{"NpuArch", arch}};
+    platformInfo.SetPlatformRes("version", socVersionInfos);
+}
+
+static void SetupTilingParse(const string& opType, const QuantMatmulActivationQuantTilingParam& param,
+                             fe::PlatFormInfos& platformInfo, QuantBatchMatmulV3CompileInfo& compileInfo)
+{
     platformInfo.Init();
 
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
-                            .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Inputs({const_cast<char*>(kDav3510CompileInfo.c_str()),
+                                     reinterpret_cast<void*>(&platformInfo)})
                             .Outputs({&compileInfo})
                             .Build();
 
-    ASSERT_NE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), nullptr);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                           intrinsics);
-    map<string, string> socVersionInfos = {{{"NpuArch", "3510"}}};
-    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    auto* parsePlatform = kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
+    ASSERT_NE(parsePlatform, nullptr);
+    parsePlatform->Init();
+    SetPlatformResources(*parsePlatform, param);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -324,6 +400,7 @@ static void CheckBatchDims(const std::array<uint32_t, 4>& dims, const gert::Shap
 TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 {
     const auto& param = GetParam();
+    SCOPED_TRACE(param.caseName);
     const string opType = "QuantMatmulActivationQuant";
 
     gert::StorageShape x1Shape;
@@ -360,19 +437,22 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 
     fe::PlatFormInfos platformInfo;
     QuantBatchMatmulV3CompileInfo compileInfo;
-    SetupTilingParse(opType, kDav3510CompileInfo, platformInfo, compileInfo);
+    ASSERT_NO_FATAL_FAILURE(SetupTilingParse(opType, param, platformInfo, compileInfo));
+    const bool isArch92 = param.socVersion != "Dav3510";
+    if (isArch92) {
+        ASSERT_EQ(compileInfo.npuArch, param.socVersion == "Dav9201" ? Ops::Base::DAV_9201 : Ops::Base::DAV_9202);
+        ASSERT_EQ(compileInfo.aicNum, kArch92CubeCores);
+        ASSERT_EQ(compileInfo.aivNum, param.vectorCoresOverride != 0 ? param.vectorCoresOverride : kArch92CubeCores);
+        ASSERT_FALSE(compileInfo.supportL12BtBf16);
+        if (param.ubBytesOverride != 0) {
+            ASSERT_EQ(compileInfo.ubSize, param.ubBytesOverride);
+        }
+    }
 
     auto tilingData = gert::TilingData::CreateCap(4096);
     ASSERT_NE(tilingData, nullptr);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
-
-    map<string, string> socInfos;
-    map<string, string> aicoreSpec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(kDav3510CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
-    aicoreSpec["cube_freq"] = "1800";
-    map<string, string> socVersionInfos = {{"NpuArch", "3510"}};
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
@@ -408,11 +488,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    tilingContext->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
+    SetPlatformResources(*tilingContext->GetPlatformInfo(), param);
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr) << "caseName=" << param.caseName;
@@ -420,7 +496,8 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     if (param.expectResult) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "caseName=" << param.caseName;
         using namespace QuantMatmulActivationQuantArch35TilingKey;
-        const bool withoutBatch = GetBatchCount(param.x1Shape) == 1 && GetBatchCount(param.x2OriginShape) == 1;
+        const bool withoutBatch = !isArch92 && GetBatchCount(param.x1Shape) == 1 &&
+                                  GetBatchCount(param.x2OriginShape) == 1;
         const uint64_t batchMode = withoutBatch ? TPL_WITHOUT_BATCH : TPL_WITH_BATCH;
         auto* rawTiling = tilingContext->GetRawTilingData();
         const auto checkTilingFields = [&param](const auto& data) {
@@ -452,8 +529,33 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
             const auto* data = static_cast<const QMMAQ::QMMAQWithoutBatchTilingData*>(rawTiling->GetData());
             checkTilingFields(*data);
         } else {
-            ASSERT_EQ(rawTiling->GetDataSize(), sizeof(QMMAQ::QMMAQTilingData));
-            const auto* batchData = static_cast<const QMMAQ::QMMAQTilingData*>(rawTiling->GetData());
+            const QMMAQ::QMMAQTilingData* batchData = nullptr;
+            if (isArch92) {
+                ASSERT_EQ(rawTiling->GetDataSize(), sizeof(QMMAQ::QMMAQArch92TilingData));
+                const auto& data = *static_cast<const QMMAQ::QMMAQArch92TilingData*>(rawTiling->GetData());
+                batchData = &data.matmul;
+                EXPECT_EQ(data.windowLen, kArch92WindowLength);
+                EXPECT_GT(tilingContext->GetBlockDim(), 0U);
+                EXPECT_LE(tilingContext->GetBlockDim(), kArch92CubeCores);
+                EXPECT_GT(batchData->baseM, 0U);
+                EXPECT_GT(batchData->baseN, 0U);
+                EXPECT_GT(batchData->baseK, 0U);
+                EXPECT_LE(batchData->baseM, QMMAQ::ARCH92_MAX_TILE_ROWS);
+                EXPECT_LE(batchData->baseN, QMMAQ::ARCH92_MAX_CUBE_TILE_COLUMNS);
+                EXPECT_LE(batchData->baseK, QMMAQ::ARCH92_MAX_TILE_BASE_K);
+                EXPECT_EQ(batchData->mTailTile, 1U);
+                EXPECT_EQ(batchData->nTailTile, 1U);
+                EXPECT_EQ(batchData->mBaseTailSplitCnt, 1U);
+                EXPECT_EQ(batchData->nBaseTailSplitCnt, 1U);
+                EXPECT_EQ(batchData->mTailMain, 0U);
+                EXPECT_EQ(batchData->nTailMain, 0U);
+                EXPECT_EQ(batchData->roundMode, param.roundMode == "floor" ? QMMAQ::MX_QUANT_ROUND_MODE::FLOOR :
+                                                                             QMMAQ::MX_QUANT_ROUND_MODE::RINT);
+                EXPECT_FLOAT_EQ(batchData->dstTypeMax, param.dstTypeMax);
+            } else {
+                ASSERT_EQ(rawTiling->GetDataSize(), sizeof(QMMAQ::QMMAQTilingData));
+                batchData = static_cast<const QMMAQ::QMMAQTilingData*>(rawTiling->GetData());
+            }
             EXPECT_EQ(batchData->batchCount, GetBatchCount(param.yShape));
             CheckBatchDims({batchData->batchA1, batchData->batchA2, batchData->batchA3, batchData->batchA4},
                            param.x1Shape);
@@ -473,7 +575,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
                                                         static_cast<uint64_t>(param.transposeX2), batchMode,
                                                         TPL_A_FULLLOAD, epilogueType);
         const uint64_t actualTilingKey = tilingContext->GetTilingKey();
-        EXPECT_TRUE(actualTilingKey == noFullLoadKey || actualTilingKey == fullLoadKey)
+        EXPECT_TRUE(actualTilingKey == noFullLoadKey || (!isArch92 && actualTilingKey == fullLoadKey))
             << "caseName=" << param.caseName
             << " activation/transpose/batch kernel dispatch mismatch, tilingKey=" << actualTilingKey;
         if (param.expectTilingKey >= 0) {
@@ -488,11 +590,12 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
 
 TEST(QuantMatmulActivationQuantTilingCsv, ShouldLoadValidCases)
 {
-    const auto& loadResult = GetParamsLoadResult();
-    for (const auto& error : loadResult.errors) {
-        ADD_FAILURE() << error;
+    for (const auto& loadResult : GetParamsLoadResults()) {
+        for (const auto& error : loadResult.errors) {
+            ADD_FAILURE() << error;
+        }
+        EXPECT_FALSE(loadResult.params.empty());
     }
-    EXPECT_FALSE(loadResult.params.empty());
 }
 
 INSTANTIATE_TEST_CASE_P(QuantMatmulActivationQuantTilingCsv, TestQuantMatmulActivationQuantTiling,

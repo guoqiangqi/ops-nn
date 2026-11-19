@@ -56,8 +56,11 @@ static ge::graphStatus QuantMatmulActivationQuantTilingFunc(gert::TilingContext*
 
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, opName, "compileInfoPtr is null.");
-    if (!compileInfoPtr->supportL12BtBf16) {
-        OP_LOGE(opName, "Tiling failed: only Ascend 950PR and Ascend 950DT are supported.");
+    const auto arch = compileInfoPtr->npuArch;
+    const bool supported = (arch == Ops::Base::DAV_3510 && compileInfoPtr->supportL12BtBf16) ||
+                           arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
+    if (!supported) {
+        OP_LOGE(opName, "Tiling failed: unsupported architecture or platform capability.");
         return ge::GRAPH_FAILED;
     }
 

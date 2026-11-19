@@ -285,7 +285,9 @@ TEST(QuantMatmulActivationQuantOutputFormat, RejectsNzScaleForBothInterfaces)
     }
 }
 
-TEST(QuantMatmulActivationQuantSingletonView, SupportedModesKeepM1ForBothInterfaces)
+class QuantMatmulActivationQuantSingletonView : public testing::TestWithParam<op::SocVersion> {};
+
+TEST_P(QuantMatmulActivationQuantSingletonView, SupportedModesKeepM1ForBothInterfaces)
 {
     // Singleton-axis strides cannot be expressed in the CSV. Check API acceptance for the affected restrictions.
     struct ModeCase {
@@ -296,7 +298,7 @@ TEST(QuantMatmulActivationQuantSingletonView, SupportedModesKeepM1ForBothInterfa
                                       {ACL_FLOAT8_E4M3FN, "gelu_tanh"},
                                       {ACL_FLOAT8_E4M3FN, "silu"},
                                       {ACL_FLOAT8_E4M3FN, "swiglu"}};
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::SocVersionManager versionManager(GetParam());
     for (bool weightNz : {false, true}) {
         for (bool transposeX1 : {false, true}) {
             for (const auto& test : cases) {
@@ -335,6 +337,10 @@ TEST(QuantMatmulActivationQuantSingletonView, SupportedModesKeepM1ForBothInterfa
         }
     }
 }
+
+INSTANTIATE_TEST_SUITE_P(SupportedPlatforms, QuantMatmulActivationQuantSingletonView,
+                         testing::Values(op::SocVersion::ASCEND950, op::SocVersion::ASCEND960DT,
+                                         op::SocVersion::ASCEND960PR));
 
 static const auto kCsvCases = GetParams();
 
