@@ -138,7 +138,7 @@ def parse_filelist_ops(
 ) -> Tuple[dict, Set[str], Set[str]]:
     """解析pr_filelist（纯路径列表），返回(name_prefixes, involved_dirs, involved_names)。
 
-    name_prefixes: 算子名 -> 命名空间前缀集合（'<category>'或'experimental/<category>'）；
+    name_prefixes: 算子名或'<category>.common' -> 相关命名空间前缀集合；
     involved_dirs: 实际存在的算子目录绝对路径集合（跳过common与公共库目录名）；
     involved_names: 算子名集合（类目公共目录记为'<category>.common'）。
     """
@@ -159,7 +159,13 @@ def parse_filelist_ops(
                 continue
             prefix, second, is_common = resolved
             if is_common:
-                involved_names.add(f"{prefix.split('/')[-1]}.common")
+                common_name = f"{prefix.split('/')[-1]}.common"
+                involved_names.add(common_name)
+                prefixes = name_prefixes.setdefault(common_name, set())
+                prefixes.add(prefix)
+                # Main-category common headers may also be used by experimental operators.
+                if not prefix.startswith("experimental/"):
+                    prefixes.add(f"experimental/{prefix}")
                 continue
             if is_common_lib(second):
                 continue
@@ -182,6 +188,7 @@ def expand_ops_with_dependencies(
 
     返回(全部算子目录, 直接涉及算子目录)。算子名反查目录时按命名空间限定：
     优先取PR涉及算子所在的命名空间，避免主类目与experimental的同名算子互相误伤；
+    主类目的common变更同时考虑使用公共文件的experimental算子；其他变更按所属命名空间匹配。
     命名空间未命中时仅当该算子名全仓目录唯一才回退取唯一目录，存在歧义的算子名跳过。
     依赖图不可用（未cmake configure等）时降级为仅直接涉及算子。
     """
@@ -200,7 +207,11 @@ def expand_ops_with_dependencies(
             file=sys.stderr,
         )
         return sorted(involved), sorted(direct)
-    allowed_prefixes = set().union(*name_prefixes.values()) if name_prefixes else set()
+    allowed_prefixes = {
+        os.path.normpath(prefix)
+        for prefixes in name_prefixes.values()
+        for prefix in prefixes
+    }
     dirs_by_name: dict = {}
     dirs_index: dict = {}
     for op_dir in iter_op_dirs(repo_root):
