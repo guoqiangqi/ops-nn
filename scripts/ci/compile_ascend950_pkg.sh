@@ -177,7 +177,7 @@ builtin_ops_name=()
 experimental_ops_name=()
 build_all=${build_all:-"false"}
 
-mapfile -t lines < ${pr_file}
+mapfile -t lines < "${pr_file}"
 
 for file_path in "${lines[@]}"
 do

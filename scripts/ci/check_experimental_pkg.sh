@@ -36,7 +36,7 @@ fi
 
 # 检测镜像文件更新，执行experimental构建
 mirror_updated=0
-mapfile -t lines < ${pr_file}
+mapfile -t lines < "${pr_file}"
 for file_path in "${lines[@]}"
 do
     file_path=$(echo "$file_path" | xargs)

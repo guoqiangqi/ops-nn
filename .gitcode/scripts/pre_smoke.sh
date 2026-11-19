@@ -77,7 +77,10 @@ for op in "${ops[@]}"; do
   [ "$op" = "crop_and_resize" ] && mode="graph"
   source /usr/local/Ascend/cann/set_env.sh
   if [ "${SINGLE_OK}" -eq 1 ]; then
-    bash ${WORKSPACE}/scripts/ci/check_example.sh ${WORKSPACE}/pr_filelist.txt  2>&1 | tee -a ./run_test.log
+    if ! (set -o pipefail; bash "${WORKSPACE}/scripts/ci/check_example.sh" "${WORKSPACE}/pr_filelist.txt" 2>&1 | tee -a ./run_test.log); then
+      echo "ERROR: example check failed" >&2
+      exit 1
+    fi
   fi
   fatrel_arm_package=$(basename "${fatrelu_run_url}")
   wget -nv ${fatrelu_run_url}
