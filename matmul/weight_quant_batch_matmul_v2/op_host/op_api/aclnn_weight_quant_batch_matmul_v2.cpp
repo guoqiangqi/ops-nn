@@ -128,7 +128,7 @@ static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSuppo
             return ASCEND310P_X_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_3510:
             return DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST;
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
             return DAV9201_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST;
         default: {
@@ -147,6 +147,7 @@ static inline bool IsDav960Platform()
 {
     return IsDav960Arch(op::GetCurrentPlatformInfo().GetCurNpuArch());
 }
+static inline bool IsSupportV9201() { return op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201; }
 
 static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
 {
@@ -155,7 +156,7 @@ static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
     switch (npuArch) {
         case NpuArch::DAV_2201:
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
             return ASCEND910B_X_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
@@ -175,7 +176,7 @@ static inline const std::initializer_list<DataType>& GetYDtypeSupportList()
         case NpuArch::DAV_2201:
             return ASCEND910B_Y_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
             return DAV3510_Y_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
@@ -196,7 +197,7 @@ static inline const std::initializer_list<DataType>& GetWeightDtypeSupportList()
             return ASCEND910B_WEIGHT_DTYPE_SUPPORT_LIST;
         case Ops::Base::DAV_3510:
             return DAV3510_WEIGHT_DTYPE_SUPPORT_LIST;
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
             return DAV9201_WEIGHT_DTYPE_SUPPORT_LIST;
         case NpuArch::DAV_2002:
@@ -446,7 +447,7 @@ static bool CheckAntiquantParamShape(const aclTensor* weight, const aclTensor* a
     // 仅在310P weightNz场景，aclnn接口的weight为（n, k）输入
     bool isWeightNk310P = weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                           GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P;
-    // 在960DT A16MxFP4、A16W8 per_channel、A16W4 per_channel、A16HiF4的NZ场景
+    // 在DAV_9201 A16MxFP4、A16W8 per_channel、A16W4 per_channel、A16HiF4的NZ场景
     // 以及A16W8 per_channel、A16W4 per_channel的ND场景，aclnn接口的scale是转置的
     bool a16MxFp4 = weight->GetDataType() == DataType::DT_FLOAT4_E2M1 &&
                     antiquantScale->GetDataType() == DataType::DT_FLOAT8_E8M0;
@@ -889,7 +890,7 @@ static bool CheckValForWeightInt8Nz(const aclTensor* x, const aclTensor* weight,
     return true;
 }
 
-static bool CheckValForWeightB4Nz9201(const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
+static bool CheckValForWeightB4Nz9201(const aclTensor* weight, const aclTensor* antiquantScale,
                                       const aclTensor* antiquantOffsetOptional, int antiquantGroupSize)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -905,7 +906,7 @@ static bool CheckValForWeightB4Nz9201(const aclTensor* x, const aclTensor* weigh
     auto storageShape = weight->GetStorageShape();
     auto storageShapeDim = storageShape.GetDimNum();
     if (antiquantGroupSize > 0) {
-        // ASCEND960DT 上的 C + V 性能场景，NZC0为64，不支持 offset
+        // dav9201 上的 C + V 性能场景，NZC0为64，不支持 offset
         // C+V模板(C064模板)PerGroup仅支持groupSize为64/128 , V+C模板(C016模板)PerGroup支持32/64/128/256
         bool soc96CVTemplate = antiquantOffsetOptional == nullptr &&
                                storageShape[storageShapeDim - 1] == ALIGN_VALUE_B4_SOC96 &&
@@ -1050,8 +1051,7 @@ static bool CheckValForWeightC032B89201(const aclTensor* weight, bool transposeW
     return true;
 }
 
-static bool CheckValForWeightC016B89201(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
-                                        int antiquantGroupSize)
+static bool CheckValForWeightC016B89201(bool transposeWeight, int antiquantGroupSize)
 {
     // per-group场景 C016 B8系列不存在perchannel/perTensor场景
     OP_CHECK(!transposeWeight,
@@ -1096,7 +1096,7 @@ static bool CheckValForWeightB89201(const aclTensor* x, const aclTensor* weight,
         return CheckValForWeightC032B89201(weight, transposeWeight, antiquantGroupSize, antiquantScale,
                                            antiquantOffsetOptional);
     } else if (soc96C0Size == ALIGN_VALUE_VC_SOC96) {
-        return CheckValForWeightC016B89201(x, weight, transposeWeight, antiquantGroupSize);
+        return CheckValForWeightC016B89201(transposeWeight, antiquantGroupSize);
     } else {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             kOpName, "weight C0", std::to_string(soc96C0Size).c_str(),
@@ -1270,7 +1270,7 @@ static aclnnStatus CheckSocValid()
     switch (npuArch) {
         case NpuArch::DAV_2201:
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
         case NpuArch::DAV_2002:
             break;
@@ -1288,7 +1288,7 @@ static aclnnStatus CheckNzSocValid()
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
         case Ops::Base::DAV_3510:
-        case NpuArch::DAV_9201:
+        case Ops::Base::DAV_9201:
         case Ops::Base::DAV_9202:
             break;
         default: {
@@ -2218,7 +2218,7 @@ static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleTensor optiona
     CHECK_RET(advanceCheckRes, ACLNN_ERR_PARAM_INVALID);
 
     advanceCheckRes = AdvancedParamsCheck(x, tensorWeight, antiquantScale, antiquantGroupSize, transposeWeight) &&
-                      CheckValForWeightB4Nz9201(x, tensorWeight, antiquantScale, antiquantOffsetOptional,
+                      CheckValForWeightB4Nz9201(tensorWeight, antiquantScale, antiquantOffsetOptional,
                                                 antiquantGroupSize) &&
                       CheckValForWeightB89201(x, tensorWeight, antiquantGroupSize, antiquantScale,
                                               antiquantOffsetOptional);
