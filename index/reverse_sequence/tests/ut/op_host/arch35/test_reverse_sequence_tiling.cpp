@@ -29,6 +29,7 @@
 #include "../../../../op_host/arch35/reverse_sequence_tiling.h"
 #include "../../../../op_host/arch35/reverse_sequence_simt_tiling.h"
 #include "../../../../op_host/arch35/reverse_sequence_bs_tiling.h"
+#include "../../../../op_host/arch35/reverse_sequence_sba_common_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -236,4 +237,66 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int8) // SAB
     int64_t seqDim = 0;
 
     ExecuteTestCase(ge::DT_INT8, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0);
+}
+
+class TestableReverseSequenceSBACommonTiling : public optiling::ReverseSequenceSBACommonTiling {
+public:
+    explicit TestableReverseSequenceSBACommonTiling(gert::TilingContext* context)
+        : ReverseSequenceSBACommonTiling(context)
+    {
+        coreNum_ = 64;
+        ubSize_ = 245760;
+        availableUb_ = 16384;
+        oneBlockNum_ = 8;
+        sbaResvervedNum_ = 1024;
+        inputData_.xDtypeSize = 4;
+        inputData_.inputDim[0] = 64;
+        inputData_.inputDim[1] = 2;
+        inputData_.inputDim[2] = 2;
+        inputData_.inputDim[3] = 64;
+    }
+
+    void SetCombineType(int64_t combineType) { inputData_.comBineType = combineType; }
+
+    bool CallIsCapable() { return IsCapable(); }
+};
+
+TEST_F(ReverseSequenceTiling, test_sba_common_tiling_is_capable)
+{
+    gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
+    gert::StorageShape shape2 = {{2}, {2}};
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("ReverseSequence")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&shape1, &shape2})
+                      .OutputShapes({&shape1})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+
+    constexpr int64_t typeSba = 4;
+    constexpr int64_t typeA1Sba = 9;
+    constexpr int64_t typeSb = 0;
+    constexpr int64_t typeOther = 8;
+
+    TestableReverseSequenceSBACommonTiling tilingSba(tiling_context);
+    tilingSba.SetCombineType(typeSba);
+    EXPECT_TRUE(tilingSba.CallIsCapable());
+
+    TestableReverseSequenceSBACommonTiling tilingA1Sba(tiling_context);
+    tilingA1Sba.SetCombineType(typeA1Sba);
+    EXPECT_TRUE(tilingA1Sba.CallIsCapable());
+
+    TestableReverseSequenceSBACommonTiling tilingSb(tiling_context);
+    tilingSb.SetCombineType(typeSb);
+    EXPECT_FALSE(tilingSb.CallIsCapable());
+
+    TestableReverseSequenceSBACommonTiling tilingOther(tiling_context);
+    tilingOther.SetCombineType(typeOther);
+    EXPECT_FALSE(tilingOther.CallIsCapable());
 }
