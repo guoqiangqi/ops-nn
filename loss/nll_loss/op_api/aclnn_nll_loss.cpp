@@ -9,6 +9,8 @@
  */
 
 #include "aclnn_nll_loss.h"
+#include <vector>
+#include "acl/acl_rt.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/div.h"
@@ -167,8 +169,65 @@ static bool CheckShape(const aclTensor* self, const aclTensor* target, const acl
     return true;
 }
 
+// target 的取值范围是 [0, C-1]（见 aclnnNLLLoss.md），属于 device 数据，host 侧静态校验覆盖不到。
+// arch22（910B/910_93）实际执行 CANN 内置 legacy kernel，无 TargetCheck；arch35 kernel 的
+// TargetCheck 是 ASSERT，release 下同样无效。越界 target 会读到错误地址的值：负数静默钳为 -0.0，
+// 正数越界产生错误 loss 且可进入反向传播。这里在一段（GetWorkspaceSize 阶段）将 target D2H 回读
+// 校验，越界报 ACLNN_ERR_PARAM_INVALID，语义对齐 PyTorch "Target X is out of bounds"。
+// D2H 先例：matmul/convert_weight_to_int4_pack 在同阶段做 aclrtMemcpy(DEVICE_TO_HOST)。
+// ignore_index 元素豁免（与 PyTorch 一致）。
+static bool CheckTargetValueRange(const aclTensor* target, int64_t nClasses, int64_t ignoreIndex)
+{
+    const int64_t targetNumel = target->GetViewShape().GetShapeSize();
+    if (targetNumel == 0 || nClasses <= 0) {
+        return true;
+    }
+
+    // 仅覆盖连续、零偏移、地址可解析的 target；否则跳过校验（行为与修复前一致）
+    if (!op::IsContiguous(target) || target->GetViewOffset() != 0 || target->GetData() == nullptr) {
+        OP_LOGD("Skip target value range check: target is not contiguous or address unresolved.");
+        return true;
+    }
+
+    const op::DataType dtype = target->GetDataType();
+    const size_t elemSize = op::TypeSize(dtype);
+    std::vector<uint8_t> hostBuf(static_cast<size_t>(targetNumel) * elemSize);
+    auto ret = aclrtMemcpy(hostBuf.data(), hostBuf.size(), target->GetData(), hostBuf.size(),
+                           ACL_MEMCPY_DEVICE_TO_HOST);
+    if (ret != ACL_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Copy target from device to host failed, ret=%d.", ret);
+        return false;
+    }
+
+    for (int64_t i = 0; i < targetNumel; ++i) {
+        int64_t idx = 0;
+        switch (dtype) {
+            case op::DataType::DT_INT64:
+                idx = static_cast<const int64_t*>(static_cast<const void*>(hostBuf.data()))[i];
+                break;
+            case op::DataType::DT_INT32:
+                idx = static_cast<const int32_t*>(static_cast<const void*>(hostBuf.data()))[i];
+                break;
+            case op::DataType::DT_UINT8:
+                idx = static_cast<const uint8_t*>(static_cast<const void*>(hostBuf.data()))[i];
+                break;
+            default:
+                return true;
+        }
+        if (idx == ignoreIndex) {
+            continue;
+        }
+        if (idx < 0 || idx >= nClasses) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target %ld is out of bounds.", idx);
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
-                               int64_t reduction, const aclTensor* out, const aclTensor* totalWeightOut)
+                               int64_t reduction, int64_t ignoreIndex, const aclTensor* out,
+                               const aclTensor* totalWeightOut)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_NULLPTR);
@@ -181,6 +240,11 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, c
 
     // 4. 检查输出输出shape
     CHECK_RET(CheckShape(self, target, weight, out, totalWeightOut, reduction), ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查 target 值域（device 数据，需 D2H 回读；越界时 legacy kernel 静默产生错误 loss）
+    CHECK_RET(CheckTargetValueRange(target, self->GetViewShape().GetDim(self->GetViewShape().GetDimNum() - 1),
+                                    ignoreIndex),
+              ACLNN_ERR_PARAM_INVALID);
 
     CheckFormat(self);
 
@@ -239,8 +303,11 @@ aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor* self, const aclTensor*
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // 本算子在一段做 target 值域校验（D2H 回读 device 数据）。executor 缓存命中会整体跳过一段，
+    // 导致"同签名先合法后越界"的调用绕过校验，必须禁用缓存。
+    uniqueExecutor->AbandonCache();
     // 固定写法，参数检查
-    auto ret = CheckParams(self, target, weight, reduction, out, totalWeightOut);
+    auto ret = CheckParams(self, target, weight, reduction, ignoreIndex, out, totalWeightOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (self->IsEmpty()) {
