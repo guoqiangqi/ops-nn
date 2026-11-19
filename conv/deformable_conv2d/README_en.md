@@ -6,7 +6,7 @@ English | [简体中文](./README.md)
 
 | Product             |  Support  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT products</term>   |     ×    |
+|  <term>Ascend 950PR&950DT products</term>   |     √    |
 |  <term>Atlas A3 products</term>  |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
@@ -16,6 +16,8 @@ English | [简体中文](./README.md)
 ## Function
 
 - Operator function: Implements the convolution function, supports 2D convolution, and also supports deformable convolution and grouped convolution.
+
+- This directory hosts two operator names distinguished by SOC: `DeformableConv2d` targets Atlas A2/A3 series products, and `DeformableConv2D` targets Ascend 950 series products. The `aclnnDeformableConv2d` interface is available on all of them; the 950-series graph-mode operator is decomposed at compile time by `ADeformableConv2dPass` into `DeformableOffsets` + `Conv2D`.
 
 - Formula:
 
@@ -182,10 +184,17 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Graph-mode constraints (compile-time constraints of the 950-series graph-mode operator `DeformableConv2D`; the `aclnnDeformableConv2d` interface is not subject to this section):
+
+  - Inputs support only 4D; `x` supports NCHW/NHWC, and `filter` supports NCHW/HWCN.
+  - FLOAT16 and FLOAT32 are supported, with a single output `y`.
+  - `modulated` supports only true.
+  - The number of channels in `offsets` must equal `deformable_groups * K_H * K_W * 3`, and the spatial dimensions must match the output.
+  - The data types of `x` and `filter` must be the same; the N and C dimensions of `strides`/`dilations` must be 1; `pads` must not be negative.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls the DeformableConv2d operator through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface. |
+| aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface; available on all supported SOCs. |
+| Graph mode | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 950-series graph-mode operator; builds the graph via the operator IR prototype, decomposed automatically during graph compilation. |

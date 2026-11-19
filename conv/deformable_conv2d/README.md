@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>  |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
@@ -14,6 +14,8 @@
 ## 功能说明
 
 - 算子功能：实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。
+
+- 本目录包含两个按 SOC 区分的算子名称：`DeformableConv2d` 面向 Atlas A2/A3 系列，`DeformableConv2D` 面向 Ascend 950 系列。`aclnnDeformableConv2d` 接口在上述 SOC 上均可用；950 系列的图模式算子由 `ADeformableConv2dPass` 在编译期分解为 `DeformableOffsets` + `Conv2D` 执行。
 
 - 计算公式：
 
@@ -180,10 +182,17 @@
 
 ## 约束说明
 
-无
+- 图模式约束（950 系列图模式算子 `DeformableConv2D` 的编译期约束；`aclnnDeformableConv2d` 接口不受此节限制）：
+
+  - 输入端仅支持 4D；`x` 支持 NCHW/NHWC，`filter` 支持 NCHW/HWCN
+  - 仅支持 FLOAT16、FLOAT32；仅输出 `y`
+  - `modulated` 仅支持 true
+  - `offsets` 通道数为 `deformable_groups * K_H * K_W * 3`，空间维与输出一致
+  - `x` 与 `filter` 数据类型一致；`strides`/`dilations` 的 N、C 维为 1；`pads` 非负
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口方式调用DeformableConv2d算子。 |
+| aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口调用，适用于全部支持的 SOC。 |
+| 图模式 | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 950 系列图模式算子，通过算子 IR 原型构图，图编译期自动分解执行。 |
