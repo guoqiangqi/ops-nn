@@ -90,14 +90,13 @@ double GetCoreFreq(fe::PlatFormInfos* platformInfo)
 }
 } // namespace
 
-// ASW-VC 仅承接 A16W4 pergroup：weight int4 FRACTAL_NZ + scale fp16 + 无转置
+// ASW-VC 仅承接 A16W4 pergroup：weight int4 FRACTAL_NZ + scale fp16，支持 A/B 转置
 bool WeightQuantBatchMatmulV2TilingASWVC::IsCapable()
 {
     if (matmulInfoPtr_->bDtype != ge::DT_INT4 || matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
         matmulInfoPtr_->antiQuantType != QuantType::PER_GROUP ||
-        matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16 || matmulInfoPtr_->transA || matmulInfoPtr_->transB) {
-        OP_LOGI(opName_,
-                "the ASW-VC template only supports A16W4 pergroup with FRACTAL_NZ weight, fp16 scale and no transpose");
+        matmulInfoPtr_->antiQuantScaleDtype != ge::DT_FLOAT16) {
+        OP_LOGI(opName_, "the ASW-VC template only supports A16W4 pergroup with FRACTAL_NZ weight and fp16 scale");
         return false;
     }
     return true;
@@ -194,6 +193,7 @@ WeightQuantBatchMatmulV2TilingASWVC::BaseBlockLimits WeightQuantBatchMatmulV2Til
     const uint64_t mSize = matmulInfoPtr_->mSize;
     const uint64_t nSize = matmulInfoPtr_->nSize;
     const uint64_t kSize = matmulInfoPtr_->kSize;
+    const uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
     const uint64_t baseMNBufferLimit = compileInfoPtr_->l0cSize;
     const double cubeMemRatio = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
     const double computePower = platformPerf.coreFreq * NUM_EIGHT * compileInfoPtr_->aicNum;
@@ -218,9 +218,12 @@ WeightQuantBatchMatmulV2TilingASWVC::BaseBlockLimits WeightQuantBatchMatmulV2Til
                                  ((mSize + nSize) * platformPerf.l2BW);
     const uint64_t baseNAlignUnit = static_cast<double>(kSize) < fixpBoundEdge ?
                                         GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->bDtype) :
-                                        GetShapeWithDataType(innerAlignUnit, matmulInfoPtr_->bDtype);
-    return {GetMaxBaseWithLimit(baseMNBufferLimit, CUBE_BLOCK, false, isMemoryBound),
-            GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound), CUBE_BLOCK, baseNAlignUnit,
+                                        (matmulInfoPtr_->transB ?
+                                             CUBE_BLOCK :
+                                             GetShapeWithDataType(innerAlignUnit, matmulInfoPtr_->bDtype));
+    const uint64_t baseMAlignUnit = matmulInfoPtr_->transA ? innerAlignUnit / aDtypeSize : CUBE_BLOCK;
+    return {GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound),
+            GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound), baseMAlignUnit, baseNAlignUnit,
             baseMNBufferLimit};
 }
 
@@ -285,7 +288,9 @@ void WeightQuantBatchMatmulV2TilingASWVC::OptimizeBaseBlockForParallelism(const 
     const uint64_t nBlockUpper = ops::CeilDiv(nSize, static_cast<uint64_t>(CUBE_BLOCK));
     const uint64_t wantNBlocks = std::min(std::max(coreCnt / batchParallel, static_cast<uint64_t>(1)), nBlockUpper);
     uint64_t candN = ops::CeilAlign(ops::CeilDiv(nSize, wantNBlocks), static_cast<uint64_t>(CUBE_BLOCK));
-    candN = std::max(candN, std::min(nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64)));
+    const uint64_t nFloor = std::min(nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
+    candN = std::max(candN,
+                     matmulInfoPtr_->transB ? ops::CeilAlign(nFloor, static_cast<uint64_t>(CUBE_BLOCK)) : nFloor);
     const uint64_t candNMax = std::min(
         limits.maxBaseN,
         ops::FloorAlign(limits.baseMNBufferLimit / DATA_SIZE_L0C / alignMFull, static_cast<uint64_t>(CUBE_BLOCK)));
@@ -340,7 +345,9 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetMaxBaseWithLimit(uint64_t baseM
     OP_TILING_CHECK(minKL0 == 0, OP_LOGE(opName_, "minKL0 is 0"), return 0);
     uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_L0C / CUBE_BLOCK;
     uint64_t maxBaseBlock = std::min(l0Size / DB_SIZE / minKL0, maxBaseMNWithBuffer);
-    const uint64_t kAlignUnit = GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, dtype);
+    const uint64_t kAlignUnit = (!matmulInfoPtr_->transA || matmulInfoPtr_->transB) ?
+                                    GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, dtype) :
+                                    CUBE_BLOCK;
     uint64_t maxBaseMNWithKInner = compileInfoPtr_->l1Size /
                                    (NUM_TWO * DB_SIZE * GetSizeWithDataType(std::min(kAlignUnit, kAlignValue), dtype));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
@@ -397,6 +404,10 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalBaseK()
         runInfo_.baseK = kValueAlign;
         return;
     }
+    if (matmulInfoPtr_->transA && !matmulInfoPtr_->transB) {
+        runInfo_.baseK = ops::FloorAlign(maxBaseK, kC0B);
+        return;
+    }
     if (maxBaseK * aDtypeSize >= BASIC_BLOCK_K_256_BYTE) {
         runInfo_.baseK = ops::FloorAlign(maxBaseK,
                                          GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype));
@@ -415,7 +426,9 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalL1Tiling()
 {
     const uint64_t totalL1Size = compileInfoPtr_->l1Size - GetFixedL1Size();
     const uint64_t maxStepK = std::min(ops::CeilDiv(matmulInfoPtr_->kSize, runInfo_.baseK), MAX_STEP_K);
-    const uint64_t kAlignUnit = GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype);
+    const bool isKInner = !matmulInfoPtr_->transA || matmulInfoPtr_->transB;
+    const uint64_t kAlignUnit = isKInner ? GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype) :
+                                           CUBE_BLOCK;
     uint64_t resKL1 = 0;
     uint64_t singleMteSize = 0;
     for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
@@ -444,7 +457,8 @@ void WeightQuantBatchMatmulV2TilingASWVC::CalL1Tiling()
 std::pair<uint64_t, uint64_t> WeightQuantBatchMatmulV2TilingASWVC::CalcL1TensorSizes(uint64_t kL1A, uint64_t kL1B) const
 {
     const uint64_t c0B = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->aDtype);
-    const uint64_t bL1Elems = ops::CeilAlign(runInfo_.baseN, c0B) * kL1B;
+    const uint64_t bL1Elems = matmulInfoPtr_->transB ? runInfo_.baseN * ops::CeilAlign(kL1B, c0B) :
+                                                       ops::CeilAlign(runInfo_.baseN, c0B) * kL1B;
     return {GetSizeWithDataType(runInfo_.baseM * kL1A, matmulInfoPtr_->aDtype),
             GetSizeWithDataType(bL1Elems, matmulInfoPtr_->aDtype)};
 }
@@ -518,7 +532,8 @@ bool WeightQuantBatchMatmulV2TilingASWVC::CheckAntiQuantScale(uint64_t baseN, ui
     return baseN <= maxScaleBaseN;
 }
 
-wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASWVC::SetDisableL2cache(uint32_t kaL1, uint32_t nL1) const
+wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASWVC::SetDisableL2cache(uint32_t mL1, uint32_t kaL1,
+                                                                                   uint32_t kbL1, uint32_t nL1) const
 {
     if (!enableUncache_) {
         OP_LOGD(opName_, "enable_uncache is not set to 1, L2 uncache disabled.");
@@ -528,8 +543,12 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASWVC::SetDisableL2cac
                          matmulInfoPtr_->mSize * matmulInfoPtr_->kSize * ge::GetSizeByDataType(matmulInfoPtr_->aDtype) +
                          matmulInfoPtr_->kSize * matmulInfoPtr_->nSize * ge::GetSizeByDataType(matmulInfoPtr_->bDtype);
     wqbmmv2_tiling::L2CacheMode cacheMode = wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT;
-    const uint64_t innerB = matmulInfoPtr_->nSize;
-    const bool flagB = GetSizeWithDataType(static_cast<uint64_t>(nL1), matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL;
+    const uint64_t innerB = matmulInfoPtr_->transB ? matmulInfoPtr_->kSize : matmulInfoPtr_->nSize;
+    const bool flagB = matmulInfoPtr_->transB ?
+                           (GetSizeWithDataType(static_cast<uint64_t>(kbL1), matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE ==
+                            0UL) :
+                           (GetSizeWithDataType(static_cast<uint64_t>(nL1), matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE ==
+                            0UL);
     bool rightNotL2Cache = basicTiling_.baseM >= matmulInfoPtr_->mSize && adaptiveWin_.mBlockCnt <= 1UL &&
                            GetSizeWithDataType(innerB, matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL && flagB;
     if (totalSize < compileInfoPtr_->l2Size) {
@@ -540,8 +559,12 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASWVC::SetDisableL2cac
                 static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache), static_cast<int32_t>(cacheMode));
         return cacheMode;
     }
-    const uint64_t innerA = matmulInfoPtr_->kSize;
-    const bool flagA = GetSizeWithDataType(static_cast<uint64_t>(kaL1), matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL;
+    const uint64_t innerA = matmulInfoPtr_->transA ? matmulInfoPtr_->mSize : matmulInfoPtr_->kSize;
+    const bool flagA = matmulInfoPtr_->transA ?
+                           (GetSizeWithDataType(static_cast<uint64_t>(mL1), matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE ==
+                            0UL) :
+                           (GetSizeWithDataType(static_cast<uint64_t>(kaL1), matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE ==
+                            0UL);
     bool leftNotL2Cache = basicTiling_.baseN >= matmulInfoPtr_->nSize && adaptiveWin_.nBlockCnt <= 1UL &&
                           GetSizeWithDataType(innerA, matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL && flagA;
     if (leftNotL2Cache && rightNotL2Cache) {
@@ -563,7 +586,8 @@ void WeightQuantBatchMatmulV2TilingASWVC::SetTilingData()
     vcTilingData_->mTailCnt = 1;
     vcTilingData_->nTailCnt = 1;
     vcTilingData_->mmadParam = GetVcMmadParam();
-    vcTilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.stepKa * basicTiling_.baseK, basicTiling_.baseN);
+    vcTilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
+                                                      basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
 }
 
 uint8_t WeightQuantBatchMatmulV2TilingASWVC::GetVcMmadParam() const
@@ -648,8 +672,8 @@ uint64_t WeightQuantBatchMatmulV2TilingASWVC::GetTilingKey() const
     uint64_t subAlgorithm = WQBMMV2_SUB_ALGO_ASW_VC;
     uint64_t templateCustom = static_cast<uint64_t>(Mte2Configuration::MTE2_INNER_SIZE_512_BUF_NUM_2);
     uint64_t apiConstexpr = 0UL;
-    bool transA = false; // 场景约束：int4 NZ pergroup 不支持转置（IsCapable 已保证）
-    bool transB = false;
+    bool transA = matmulInfoPtr_->transA;
+    bool transB = matmulInfoPtr_->transB;
     uint64_t antiquantType = static_cast<uint64_t>(matmulInfoPtr_->antiQuantType);
     uint64_t quantType = static_cast<uint64_t>(QuantType::NONE);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;

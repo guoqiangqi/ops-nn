@@ -143,8 +143,8 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #define INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                             \
     do {                                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn, \
-                                     tiling);                                                                   \
-        AscendC::TPipe tPipe;                                                                                   \
+                                    tiling);                                                                   \
+        AscendC::TPipe tPipe;                                                                                  \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                             \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,       \
                 &tilingDataIn, &tPipe);                                                                        \
@@ -152,14 +152,14 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
     } while (0)
 
 // ASW-VC kernel（SUB_ALGO_ASW_VC，A16W4 pergroup：vector 反量化 + cube matmul）
-#define INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(templateClass, ...)                                                    \
-    do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams, tilingDataIn,     \
-                                     tiling);                                                                        \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;            \
-        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,              \
-                &tilingDataIn);                                                                                      \
-        op.Process();                                                                                                \
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(templateClass, ...)                                                \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWVCTilingDataParams, tilingDataIn, \
+                                    tiling);                                                                     \
+        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;        \
+        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,         \
+                &tilingDataIn);                                                                                  \
+        op.Process();                                                                                            \
     } while (0)
 #endif
 
@@ -606,11 +606,12 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
     // ASW-VC 模板（A16W4 pergroup，weight FRACTAL_NZ）：NZ 编译变体，AIV 反量化 + AIC matmul
     // mix 启动（本平台 AIC:AIV = 1:1；缺省为 AIC_ONLY 时 AIV 不会拉起，L1 B 区无写入）
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 &&
-                  SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT && ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT &&
-                  ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT && SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_VC) {
-        INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(WeightQuantBatchMatmulV2ASWVCKernel, false, false, QuantType::PER_GROUP,
-                                              HAS_ANTIQUANT_OFFSET, QuantType::NONE);
+    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                  ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
+                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_VC) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASWVC_IMPL(WeightQuantBatchMatmulV2ASWVCKernel, static_cast<bool>(TRANS_A),
+                                              static_cast<bool>(TRANS_B), QuantType::PER_GROUP, HAS_ANTIQUANT_OFFSET,
+                                              QuantType::NONE);
     }
 #endif
 #endif
