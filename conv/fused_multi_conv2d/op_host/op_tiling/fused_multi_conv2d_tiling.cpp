@@ -754,16 +754,11 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
     // mMax1 收缩档位（fmBufferCount=2 时重试）
     int shrinkLevels[5];
     int nShrink = 0;
-    for (int f = 1; f >= 1 && nShrink < 5; f /= 2) {
-        const int m = MaxI(16, (mMax0 * f) / 16 * 16);
+    // T1 修正：直接的收缩档位生成，不用循环变量技巧
+    for (int factor = 1; factor <= 8 && nShrink < 5; factor *= 2) {
+        const int m = MaxI(16, (mMax0 / factor) / 16 * 16);
         if (m <= mMax0 && (nShrink == 0 || shrinkLevels[nShrink - 1] != m)) {
             shrinkLevels[nShrink++] = m;
-        }
-        if (f == 1) {
-            f = 2; // 下一轮 f=1（1/2 → 2/2=1）
-        }
-        if (nShrink >= 4) {
-            break;
         }
     }
 
@@ -795,10 +790,17 @@ inline int SelectL1LayoutV4(const ConvTilingInputs& inputs, int l1Budget, ConvTi
             geometry.tileMMax1 = mTry;
             const int l0c1 = Align(mTry, MMAD_M0) * Align(inputs.outputChannels1, MMAD_M0);
             const int l0c2 = Align(geometry.tileMMax2, MMAD_M0) * Align(inputs.outputChannels2, MMAD_M0);
+            // T2 修正：shared 只在 L0C 容量允许时使用；否则保持原 stride 不变
             const int shared = MaxI(l0c1, l0c2);
             if (2 * shared <= L0C_ELEMS) {
                 geometry.l0cSlotStride = geometry.l0cSlotStride2 = shared;
                 geometry.l0cElements = 2 * shared;
+            } else {
+                // L0C 放不下双 shared，退回各自独立 stride
+                geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
+                geometry.l0cSlotStride2 = (2 * l0c2 <= L0C_ELEMS) ? l0c2 : 0;
+                geometry.l0cElements = MaxI(
+                    geometry.l0cSlotStride + l0c1, geometry.l0cSlotStride2 + l0c2);
             }
         }
     };
