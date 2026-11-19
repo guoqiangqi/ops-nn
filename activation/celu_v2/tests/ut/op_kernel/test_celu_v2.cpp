@@ -144,16 +144,19 @@ static void CheckCeluV2TailGuard(int64_t dataNum, uint32_t coreNum)
     const int64_t blocks = (dataNum + blockElements - 1) / blockElements;
     const int64_t smallCore = blocks / coreNum * blockElements;
     const int64_t bigCore = smallCore + blockElements;
-    const int64_t allocated = dataNum + blockElements;
+    const int64_t outputElements = dataNum + blockElements;
     using GmBuffer = std::unique_ptr<uint8_t, decltype(&AscendC::GmFree)>;
-    GmBuffer input(static_cast<uint8_t*>(AscendC::GmAlloc(allocated * sizeof(T))), AscendC::GmFree);
-    GmBuffer output(static_cast<uint8_t*>(AscendC::GmAlloc(allocated * sizeof(T))), AscendC::GmFree);
+    // Request exactly the logical input extent so an over-read has no test-owned padding to land in.
+    GmBuffer input(static_cast<uint8_t*>(AscendC::GmAlloc(dataNum * sizeof(T))), AscendC::GmFree);
+    GmBuffer output(static_cast<uint8_t*>(AscendC::GmAlloc(outputElements * sizeof(T))), AscendC::GmFree);
     GmBuffer params(static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(CeluV2TilingData))), AscendC::GmFree);
     ASSERT_TRUE(input && output && params);
     auto* x = reinterpret_cast<T*>(input.get());
     auto* y = reinterpret_cast<T*>(output.get());
-    for (int64_t i = 0; i < allocated; ++i) {
-        x[i] = static_cast<T>(i < dataNum ? static_cast<float>(1 + i % 7) : 43.0f);
+    for (int64_t i = 0; i < dataNum; ++i) {
+        x[i] = static_cast<T>(static_cast<float>(1 + i % 7));
+    }
+    for (int64_t i = 0; i < outputElements; ++i) {
         y[i] = static_cast<T>(-7.0f);
     }
 
@@ -183,7 +186,7 @@ static void CheckCeluV2TailGuard(int64_t dataNum, uint32_t coreNum)
     for (int64_t i = 0; i < dataNum; ++i) {
         EXPECT_FLOAT_EQ(static_cast<float>(y[i]), static_cast<float>(1 + i % 7)) << "index=" << i;
     }
-    for (int64_t i = dataNum; i < allocated; ++i) {
+    for (int64_t i = dataNum; i < outputElements; ++i) {
         EXPECT_FLOAT_EQ(static_cast<float>(y[i]), -7.0f) << "guard index=" << i;
     }
 }
@@ -195,5 +198,5 @@ TEST_F(celu_v2_test, partial_block_preserves_output_guard)
     CheckCeluV2TailGuard<half>(17, 2);
     CheckCeluV2TailGuard<bfloat16_t>(17, 2);
     CheckCeluV2TailGuard<float>(17, 2);
-    CheckCeluV2TailGuard<float>(129, 1);
+    CheckCeluV2TailGuard<float>(137, 1);
 }
