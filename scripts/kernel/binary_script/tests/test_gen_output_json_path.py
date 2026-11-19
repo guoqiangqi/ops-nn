@@ -25,19 +25,32 @@ class TestOutputJsonDirectory(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.input = self.root / "input.json"
-        self.input.write_text(json.dumps({"op_type": "Example", "op_list": []}), encoding="utf-8")
+        self.input.write_text(
+            json.dumps({"op_type": "Example", "op_list": []}), encoding="utf-8"
+        )
         self.output = self.root / "output.json"
 
     def run_generator(self, kernel_output):
-        return subprocess.run([sys.executable, str(SCRIPT), str(self.input), str(kernel_output), str(self.output)],
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                str(self.input),
+                str(kernel_output),
+                str(self.output),
+            ],
+            capture_output=True,
+            text=True,
+        )
 
     def test_missing_directory_fails_without_overwriting_output(self):
         self.output.write_text('{"stale": true}', encoding="utf-8")
         result = self.run_generator(self.root / "missing")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("kernel_output", result.stdout)
-        self.assertEqual(json.loads(self.output.read_text(encoding="utf-8")), {"stale": True})
+        self.assertEqual(
+            json.loads(self.output.read_text(encoding="utf-8")), {"stale": True}
+        )
 
     def test_regular_file_is_not_an_output_directory(self):
         path = self.root / "regular-file"
@@ -50,15 +63,22 @@ class TestOutputJsonDirectory(unittest.TestCase):
         directory.mkdir()
         result = self.run_generator(directory)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(self.output.read_text(encoding="utf-8")), {"binList": []})
+        self.assertEqual(
+            json.loads(self.output.read_text(encoding="utf-8")), {"binList": []}
+        )
 
     def test_existing_directory_generates_metadata(self):
         directory = self.root / "kernel"
         directory.mkdir()
-        self.input.write_text(json.dumps({"op_type": "Example", "op_list": [{"bin_filename": "example"}]}),
-                              encoding="utf-8")
-        (directory / "example.json").write_text(json.dumps({"supportInfo": {"inputs": [], "outputs": []}}),
-                                                encoding="utf-8")
+        self.input.write_text(
+            json.dumps(
+                {"op_type": "Example", "op_list": [{"bin_filename": "example"}]}
+            ),
+            encoding="utf-8",
+        )
+        (directory / "example.json").write_text(
+            json.dumps({"supportInfo": {"inputs": [], "outputs": []}}), encoding="utf-8"
+        )
         result = self.run_generator(str(directory) + os.sep)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         entries = json.loads(self.output.read_text(encoding="utf-8"))["binList"]
