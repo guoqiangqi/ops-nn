@@ -41,7 +41,11 @@ def read_pkg_version(recv: Receiver, ascend_install_path: str, name: str) -> Opt
     with open(filepath, encoding='utf-8') as file:
         for line in file:
             if line.startswith('Version='):
-                return parse_version_line(line)
+                version = parse_version_line(line)
+                if not version.strip():
+                    recv.err_msgs.append(f'The version field is empty in {filepath} in read_pkg_version!')
+                    return None
+                return version
 
     recv.err_msgs.append(f'The version field was not found in {filepath} in read_pkg_version!')
     return None
