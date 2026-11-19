@@ -87,7 +87,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>ignoreIndex</td>
       <td>Optional attribute</td>
-      <td><ul><li>Specifies the label value to be ignored.</li><li>The default value is -100.</li><li>The value must be within the range that the target data type can represent. Otherwise, validation fails.</li></ul></td>
+      <td><ul><li>Specifies the label value to be ignored.</li><li>The default value is -100.</li><li>On the Ascend 950PR&950DT products, the value must be within the range that the target data type can represent. Otherwise, validation fails.</li></ul></td>
       <td>INT64</td>
       <td>-</td>
     </tr>
