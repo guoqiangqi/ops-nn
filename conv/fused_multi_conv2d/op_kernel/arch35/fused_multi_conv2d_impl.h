@@ -366,33 +366,35 @@ protected:
         weightL0B = TensorAt<TPosition::B2, WtT>(L0B_ADDR, tiling.l0bElems);
 
         const bool preloadW1 = !FirstWeightStreamed() && !landFirstWeightsInPieces && !landW1AfterInput;
+        // 空核先判（对齐 conv2d_v2 small_kernel 的 active 早退）：无任务核不搬运
+        // w1/偏置/定标表，避免与工作核抢 GM/L1 端口。
+        InitTaskRange();
+        if (taskBegin >= taskEnd) {
+            firstBandEmpty = true;
+            return;
+        }
         initialL1Free.wait();
         if (preloadW1) {
             GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
             w1L1Ready.set();
         }
-        InitTaskRange();
-        if (taskBegin < taskEnd) {
-            taskIndex = taskBegin;
-            MakeCurrentBand();
-            if (currentBand.conv1Tile.n != 0) {
-                inputBatchOffset = batchIndex * tiling.xPlane;
-                outputBatchOffset = batchIndex * tiling.yPlane;
-                intermediatePositions = currentBand.conv1MPerBand;
-                initialInputRows = 0;
-                inputL1Free.wait();
-                inputLoadSpec = S::MakeFmLoadSpec(tiling.cin, tiling.c0, tiling.tileK1, tiling.l0bChunks1,
-                                                  tiling.nwseg, currentBand.conv1Tile.n);
-                splitFirstInputLoad = inputLoadSpec.n == 2;
-                LoadInitialInput();
-                inputL1Ready.set();
-                if (taskIndex + 1 < taskEnd) {
-                    PrepareNextInputWindow<false>();
-                } else {
-                    PrepareNextInputWindow<true>();
-                }
+        taskIndex = taskBegin;
+        MakeCurrentBand();
+        if (currentBand.conv1Tile.n != 0) {
+            inputBatchOffset = batchIndex * tiling.xPlane;
+            outputBatchOffset = batchIndex * tiling.yPlane;
+            intermediatePositions = currentBand.conv1MPerBand;
+            initialInputRows = 0;
+            inputL1Free.wait();
+            inputLoadSpec = S::MakeFmLoadSpec(tiling.cin, tiling.c0, tiling.tileK1, tiling.l0bChunks1,
+                                              tiling.nwseg, currentBand.conv1Tile.n);
+            splitFirstInputLoad = inputLoadSpec.n == 2;
+            LoadInitialInput();
+            inputL1Ready.set();
+            if (taskIndex + 1 < taskEnd) {
+                PrepareNextInputWindow<false>();
             } else {
-                firstBandEmpty = true;
+                PrepareNextInputWindow<true>();
             }
         } else {
             firstBandEmpty = true;
@@ -436,6 +438,11 @@ protected:
         if constexpr (C::NEEDS_Q2_TABLE) {
             GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
         }
+        // 定标表只被 Fixpipe 读取：表装载后在 MTE2 队尾发布 MTE2→FIX 就绪，
+        // 首次 copy-out 前等待一次（此前缺少该同步，int8 路径可能读到未落位的表）。
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            SetFlag<HardEvent::MTE2_FIX>((event_t)EVID_MTE2FIX_READY);
+        }
         initialL1Ready.set();
 
         if (preloadW1 && FirstWeightResident()) {
@@ -456,6 +463,17 @@ protected:
         }
         biasTableReady.set();
         biasTableReady.wait();
+    }
+
+    // 首次 Fixpipe 读取定标表前等待落位（MTE2→FIX，只消费一次许可）。
+    __aicore__ inline void WaitScaleTables()
+    {
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            if (!tableReadyTaken) {
+                WaitFlag<HardEvent::MTE2_FIX>((event_t)EVID_MTE2FIX_READY);
+                tableReadyTaken = true;
+            }
+        }
     }
 
     // 推导当前窗口和 M 分块；整宽专用路径的第二层分块由固定尺寸直接生成，无参数。
@@ -1274,6 +1292,7 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+        WaitScaleTables();
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
@@ -1674,6 +1693,7 @@ protected:
     // 可写——GM 搬运与下一块 MMAD 并行，软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreOutput(const MatrixTile& tile, int runIndex)
     {
+        WaitScaleTables();
         // run 起始行和块内 M 偏移共同定位输出平面，通道方向保留整幅图跨度。
         const int outputOffset = outputBatchOffset +
                                  (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * tiling.wo2 +
@@ -1803,6 +1823,7 @@ protected:
     bool firstBandPreloaded = false;
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;
+    bool tableReadyTaken = false;               // 定标表落位事件是否已消费（仅首个 Fixpipe 一次）。
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。

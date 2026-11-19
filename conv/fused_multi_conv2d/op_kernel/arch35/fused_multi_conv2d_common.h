@@ -33,6 +33,10 @@ constexpr int EVID_L0READY0 = 0, EVID_L0READY1_A = 1, EVID_L0READY1_B = 2, EVID_
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
 
+// 定标表 GM→L1 完成（MTE2→FIX）：表只被 Fixpipe 读取，用方向专用事件与 copy-out 同步
+// （conv2d_v2 small_kernel 的 SetFlag/WaitFlag<MTE2_FIX> 同款）。
+constexpr int EVID_MTE2FIX_READY = 0;
+
 // unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
 // Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、
 // 末个 MMAD 带 WITH_FLIP，Fixpipe 带 WITH_FLIP——FIX 指令提前入队预热，硬件仅在访问 L0C
