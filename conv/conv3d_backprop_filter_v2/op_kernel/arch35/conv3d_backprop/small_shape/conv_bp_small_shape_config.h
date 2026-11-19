@@ -10,9 +10,9 @@
 
 /*!
  * \file conv_bp_small_shape_config.h
- * \brief 小shape模板配置与上下文。准入（host侧保证）：group=1/pad=0/stride=1/dilation=1、
- *        batch*dout*ho*wo<=65536、fp16/bf16、x/dedy/y均为NCDHW、每核单基本块(totalCnt<=coreNum)、
- *        baseN为hk*wk*16整倍（保证singleCoreN==baseN，核内无n/m子块迭代）。
+ * \brief 小shape模板配置与上下文。准入（host侧保证）：group=1、H/W向pad∈{0,1}/stride∈{1,2}
+ *        （D向pad=0/stride=1）、dilation=1、batch*dout*ho*wo<=65536、fp16/bf16、x/dedy/y均为NCDHW、
+ *        每核单基本块(totalCnt<=coreNum)、baseN为hk*wk*16整倍（核内无n/m子块迭代）。
  */
 
 #ifndef CONV_BP_SMALL_SHAPE_CONFIG_H
@@ -49,6 +49,13 @@ struct SmallShapeConfig {
     uint32_t dk;
     uint32_t hk;
     uint32_t wk;
+    // H/W向卷积步长与pad（host准入：H/W向stride∈{1,2}、pad∈{0,1}；D向pad=0/stride=1、dilation恒1
+    // ——dinIdx=oIdx+dkIdx∈[0,di)恒有效，D向无须跳过/偏移逻辑）；padB/padD不直传（经di/hi隐式体现）
+    uint32_t strideH;
+    uint32_t strideW;
+    uint32_t padU;
+    uint32_t padL;
+    uint32_t padR;
     // 基本块：singleCoreM==baseM、singleCoreN==baseN（host准入保证），K按baseK分块
     uint32_t baseM;
     uint32_t baseK;
@@ -122,6 +129,36 @@ __aicore__ inline uint32_t ChunkKLen(const SmallShapeConfig& cfg, uint32_t k)
 __aicore__ inline uint32_t BatchKLen(uint32_t residencyK, uint32_t bStart, uint32_t kEnd)
 {
     return (bStart + residencyK <= kEnd) ? residencyK : (kEnd - bStart);
+}
+
+// B侧H向窗口装载参数（stride/pad感知，与通用路径CalB1HiCopyParams钳位逻辑一致）：
+// 批首输出行srcHo覆盖hoRows个输出行，输入行跨度=(hoRows-1)*strideH+hk
+// （与host GetHiCal预算公式一致，L1足迹受tiling stride感知校验约束）；
+// 顶部越界钳位为padList[2]虚拟零行，底部越界截断到hi（padList[3]=255虚拟零行补齐）
+struct BHWindowParams {
+    uint32_t loadRows;   // 实际装载输入行数（顶/底钳位后，≥1由准入保证）
+    uint32_t padUpClamp; // padList[2]：顶部虚拟零行数（窗口起始行为负时的钳位量，≤padU）
+    uint32_t srcRow;     // GM起始输入行 = max(0, srcHo*strideH - padU)
+};
+
+__aicore__ inline BHWindowParams CalBHWindow(const SmallShapeConfig& cfg, uint32_t srcHo, uint32_t hoRows)
+{
+    BHWindowParams w = {1, 0, 0};
+    const int64_t rowSpan = static_cast<int64_t>((hoRows - 1) * cfg.strideH) + cfg.hk;
+    const int64_t rowNeed = static_cast<int64_t>(srcHo) * cfg.strideH - cfg.padU;
+    const int64_t rowEndNeed = rowNeed + rowSpan;
+    if (rowNeed < 0) {
+        w.padUpClamp = static_cast<uint32_t>(-rowNeed);
+        w.srcRow = 0;
+    } else {
+        w.srcRow = static_cast<uint32_t>(rowNeed);
+    }
+    int64_t rows = rowSpan - w.padUpClamp;
+    if (rowEndNeed > static_cast<int64_t>(cfg.hi)) {
+        rows -= (rowEndNeed - static_cast<int64_t>(cfg.hi));
+    }
+    w.loadRows = static_cast<uint32_t>(rows);
+    return w;
 }
 
 } // namespace BpSmallShape

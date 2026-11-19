@@ -37,14 +37,22 @@ bool Conv3DBackpropFilterV2SmallShapeTiling::CheckSmallShapeAttrs() const
     if (runInfo_.groups != 1) {
         return false;
     }
-    if (runInfo_.pad_f != 0 || runInfo_.pad_b != 0 || runInfo_.pad_u != 0 || runInfo_.pad_d != 0 ||
-        runInfo_.pad_l != 0 || runInfo_.pad_r != 0) {
+    // H/W向pad准入放宽至≤1：kernel B侧经load3d padList虚拟零行（左右=padL/padR、顶部按批钳位、
+    // 底部=255兼容值）+ 钳位装载支持；D向pad保持为0（dinIdx=oIdx+dkIdx恒有效，无须跳过逻辑）
+    if (runInfo_.pad_f != 0 || runInfo_.pad_b != 0 || runInfo_.pad_u > 1 || runInfo_.pad_d > 1 || runInfo_.pad_l > 1 ||
+        runInfo_.pad_r > 1) {
         return false;
     }
-    if (runInfo_.stride_d != 1 || runInfo_.stride_h != 1 || runInfo_.stride_w != 1) {
+    // H/W向stride准入放宽至≤2：kernel经load3d strideH/W硬件strided walk（与通用路径同机制），
+    // B侧行跨度按stride折算（GetHiCal预算公式stride感知，L1校验自动成立）；D向stride保持为1
+    if (runInfo_.stride_d != 1 || runInfo_.stride_h > 2 || runInfo_.stride_w > 2) {
         return false;
     }
     if (runInfo_.dilation_d != 1 || runInfo_.dilation_h != 1 || runInfo_.dilation_w != 1) {
+        return false;
+    }
+    // H向窗口整行退化排除：kh==1且有H向pad时首/末批窗口全落padding（实装行数为0），无法装载
+    if (runInfo_.kh == 1 && (runInfo_.pad_u != 0 || runInfo_.pad_d != 0)) {
         return false;
     }
     // 核内batchdout/hoOffset各只循环1次（无GM累加）且L0C累加精度在阈值内的充分条件
