@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "gemm_syrk_tiling_key.h"
@@ -34,6 +35,9 @@ using namespace strategy;
 
 namespace {
 constexpr uint64_t ATTR_TRANSPOSE_X_IDX = 2;
+constexpr uint64_t ATTR_FILL_MODE_IDX = 3;
+constexpr const char* FILL_MODE_UP = "up";
+constexpr const char* FILL_MODE_LOW = "low";
 constexpr uint64_t SYRK_COST_SCALE = 32UL;       // cycle scale (k/32 per unit/row)
 constexpr uint64_t SYRK_FETCH_FIX_CYC = 512UL;   // per GM->L1 nd2nz descriptor, per k-chunk
 constexpr uint64_t SYRK_SLOT_FIX_CYC = 6000UL;   // per slot: dual fixpipe + transpose + handshake
@@ -146,6 +150,20 @@ ge::graphStatus GemmSyrkBaseTiling::DoOpTiling()
         return ret;
     }
 
+    // fill_mode up/low only needs one output image, so reuse the BMM basic
+    // tiling geometry directly (split-M keeps the per-AIV UB image within the
+    // budget) instead of applying the square-block L0C/2 clamp.
+    const auto* attrs = context_->GetAttrs();
+    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(3);
+    if (fillMode != nullptr && std::string(fillMode) != "full") {
+        const uint64_t commonBlock = std::min(runInfo_.baseM, runInfo_.baseN);
+        runInfo_.baseM = commonBlock;
+        runInfo_.baseN = commonBlock;
+        OP_LOGI("GemmSyrk", "fill_mode=%s reuses BMM tiling: baseM=%lu baseN=%lu", fillMode, runInfo_.baseM,
+                runInfo_.baseN);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // Clamp the K-axis L1 pipeline depth before deriving the row budgets: the
     // ASW stepKa (tuned for generic matmul) inflates the kL1 window
     // (baseK * stepKa) and squeezes the symmetric-block row budget below the
@@ -188,7 +206,17 @@ uint64_t GemmSyrkBaseTiling::GetTilingKey() const
 {
     const auto* attrs = context_->GetAttrs();
     const auto* transposeX = attrs == nullptr ? nullptr : attrs->GetAttrPointer<bool>(ATTR_TRANSPOSE_X_IDX);
-    return GemmSyrkTilingKey().SetTrans(transposeX != nullptr && *transposeX).GetTilingKey();
+    const char* fillMode = attrs == nullptr ? nullptr : attrs->GetAttrPointer<char>(ATTR_FILL_MODE_IDX);
+    uint32_t fillModeCode = SYRK_TPL_FILL_MODE_FULL;
+    if (fillMode != nullptr) {
+        const std::string mode(fillMode);
+        if (mode == FILL_MODE_UP) {
+            fillModeCode = SYRK_TPL_FILL_MODE_UP;
+        } else if (mode == FILL_MODE_LOW) {
+            fillModeCode = SYRK_TPL_FILL_MODE_LOW;
+        }
+    }
+    return GemmSyrkTilingKey().SetTrans(transposeX != nullptr && *transposeX).SetFillMode(fillModeCode).GetTilingKey();
 }
 
 } // namespace gemm_syrk

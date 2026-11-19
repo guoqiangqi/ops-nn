@@ -114,7 +114,7 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False,
         <td>fill_mode</td>
         <td>str</td>
         <td>可选</td>
-        <td>输出区域模式："full"（完整对称矩阵）/"up"（上三角）/"low"（下三角）。当前仅支持"full"。默认"full"。</td>
+        <td>输出区域模式："full"（完整对称矩阵）/"up"（上三角，含对角）/"low"（下三角，含对角）；"up"/"low"时未写出三角保持原值不动。默认"full"。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -159,8 +159,8 @@ cann_ops_nn.gemm_syrk(a, c, *, alpha=None, beta=None, transpose_x=False,
 - a与c的数据类型必须一致（float16、bfloat16或float32），数据格式仅支持ND，维度为2~6维。
 - float32输入的Cube计算精度跟随全局hf32配置：优先使用`torch_npu.npu.matmul.cube_math_type`；未设置时按`torch.npu.matmul.allow_hf32`选择USE_HF32（开启）或KEEP_DTYPE（关闭，此时float32输入不支持）。该接口不提供逐算子`cube_math_type`参数。
 - c必须为方阵且m轴与a一致（transpose_x为True时m为a的最后一维），batch轴与a一致（原地更新不支持广播）。
-- k轴为0或alpha为0时，接口自动路由为逐元素计算C = beta * C，不进入matmul计算路径。
-- fill_mode当前仅支持"full"、"up"/"low"为预留值尚未实现。
+- k轴为0或alpha为0时，接口自动路由为逐元素计算C = beta * C，不进入matmul计算路径；该退化路径仅支持fill_mode="full"。
+- fill_mode支持"full"/"up"/"low"；"up"/"low"仅写出目标三角（含对角），未写出三角保持原值不动。
 - 建议输入c为对称矩阵：beta不为0时输出矩阵的对称性依赖输入c对称。
 - 支持非连续Tensor，无需额外做contiguous。
 - m轴或batch轴乘积为0时，接口直接返回成功，不启动Kernel。
