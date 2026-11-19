@@ -78,6 +78,7 @@ def _swish_overflow(data_input, scale, dtype, **kwargs):
         input_mul_exp = np.multiply(data_input, exp_top)
         res = np.divide(input_mul_exp, one_plus_exp)
 
+    res = np.reshape(res, data_input.shape)
     return res.astype(dtype, copy=False)
 
 
