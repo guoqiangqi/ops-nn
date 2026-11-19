@@ -50,9 +50,6 @@ struct GruTilingData {
     TCubeTiling inputMMParam;
     TCubeTiling hiddenMMParam;
 
-    // A5 fp16 高保真状态链开关（host soc+dtype 判定后下发；置于结构末尾，
-    // 不改变既有字段偏移——预编译 kernel 二进制按旧布局读前缀字段不受影响）
-    int64_t a5HiPath = 0;
 };
 
 #endif
