@@ -34,7 +34,7 @@ def relu_golden(x, **kwargs):
     Returns:
         Output tensor
     """
-    data_res = np.maximum(x, 0)
+    data_res = np.asarray(np.maximum(x, 0))
     data_res[np.logical_and(data_res == 0, np.signbit(data_res))] = 0.0
     return data_res
 
