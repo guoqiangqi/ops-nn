@@ -876,7 +876,7 @@ __aicore__ inline void FusedMatMulA2(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM,
 }
 #endif
 
-#if (defined(__NPU_ARCH__) &&                                                                  \
+#if (defined(__NPU_ARCH__) &&                                                                           \
      (__NPU_ARCH__ == 2201 || __NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)) || \
     __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -893,8 +893,8 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
     FusedMatMulA2<LOADMODE, SPLITCOREMODE, FIXOPTI, MIXND2NZ, SPECIALOPT, FP32ADDMM, IS_BATCH, BMM_L1_FULL, BMM_MULTI,
                   BMM_LOAD, BMM_OUT, BMM_MIX>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM);
 #else
-    FusedMatMulArch35<API_LEVEL, TRANS_MODEL, BATCH_ITER_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE,
-                      INNER_PRECISE>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM);
+    FusedMatMulArch35<API_LEVEL, TRANS_MODEL, BATCH_ITER_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE>(
+        x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingGM);
 #endif
 }
 #endif
