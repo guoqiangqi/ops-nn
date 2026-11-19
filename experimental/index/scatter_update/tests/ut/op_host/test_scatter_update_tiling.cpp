@@ -33,14 +33,14 @@ const char* g_compileInfoString = R"({
                         "CORE_NUM": 48}
                         })";
 
-void RunScatterUpdateTilingTest(ge::DataType dataType, uint64_t axis, ge::graphStatus expected)
+void RunScatterUpdateTilingTest(ge::DataType dataType, int64_t axis, ge::graphStatus expected)
 {
-    // 形状构造照搬 aclnnInplaceScatterUpdate 头文件与 examples 的用例：
-    // data 四维 {1,1,2,8}，indices 一维 {1}，updates 与 data 同维数、axis 维大小等于 indices 长度
-    gert::StorageShape data_shape = {{1, 1, 2, 8}, {1, 1, 2, 8}};
+    // 形状构造照搬已合入主干的官方 ST 基准 index/scatter/tests/st/atk_aclnnInplaceScatterUpdate.json：
+    // data 四维 {1,7,1,7}，indices 一维 {1}，updates 与 data 维度数量和大小一致，axis=-2
+    gert::StorageShape data_shape = {{1, 7, 1, 7}, {1, 7, 1, 7}};
     gert::StorageShape indices_shape = {{1}, {1}};
-    gert::StorageShape updates_shape = {{1, 1, 1, 8}, {1, 1, 1, 8}};
-    gert::StorageShape out_shape = {{1, 1, 2, 8}, {1, 1, 2, 8}};
+    gert::StorageShape updates_shape = {{1, 7, 1, 7}, {1, 7, 1, 7}};
+    gert::StorageShape out_shape = {{1, 7, 1, 7}, {1, 7, 1, 7}};
 
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -104,22 +104,22 @@ protected:
 
 TEST_F(ScatterUpdateTiling, scatter_update_float32_success)
 {
-    RunScatterUpdateTilingTest(ge::DT_FLOAT, 2, ge::GRAPH_SUCCESS);
+    RunScatterUpdateTilingTest(ge::DT_FLOAT, -2, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterUpdateTiling, scatter_update_float16_success)
 {
-    RunScatterUpdateTilingTest(ge::DT_FLOAT16, 2, ge::GRAPH_SUCCESS);
+    RunScatterUpdateTilingTest(ge::DT_FLOAT16, -2, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterUpdateTiling, scatter_update_bf16_success)
 {
-    RunScatterUpdateTilingTest(ge::DT_BF16, 2, ge::GRAPH_SUCCESS);
+    RunScatterUpdateTilingTest(ge::DT_BF16, -2, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterUpdateTiling, scatter_update_int8_success)
 {
-    RunScatterUpdateTilingTest(ge::DT_INT8, 2, ge::GRAPH_SUCCESS);
+    RunScatterUpdateTilingTest(ge::DT_INT8, -2, ge::GRAPH_SUCCESS);
 }
 
 TEST_F(ScatterUpdateTiling, scatter_update_axis_out_of_range)

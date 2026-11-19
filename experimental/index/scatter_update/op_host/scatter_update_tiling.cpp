@@ -53,12 +53,17 @@ static ge::graphStatus ScatterUpdateTilingFunc(gert::TilingContext* context)
     auto idxShape = context->GetInputShape(1)->GetStorageShape();
     auto updShape = context->GetInputShape(2)->GetStorageShape();
 
-    // ---------- 3. 获取 axis ----------
-    uint64_t axis = 0;
+    // ---------- 3. 获取 axis（支持负数轴，如官方 ST 用例的 axis=-2）----------
+    int64_t axisAttr = 0;
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    axis = *(attrs->GetAttrPointer<uint64_t>(0));
-    OP_CHECK_IF(axis >= dataShape.GetDimNum(), OP_LOGE(context, "axis out of range"), return ge::GRAPH_FAILED);
+    axisAttr = *(attrs->GetAttrPointer<int64_t>(0));
+    if (axisAttr < 0) {
+        axisAttr += static_cast<int64_t>(dataShape.GetDimNum());
+    }
+    OP_CHECK_IF(axisAttr < 0 || axisAttr >= dataShape.GetDimNum(), OP_LOGE(context, "axis out of range"),
+                return ge::GRAPH_FAILED);
+    uint64_t axis = static_cast<uint64_t>(axisAttr);
 
     // ---------- 4. 获取 dtype 长度并计算对齐 ----------
     uint32_t typeLength = 0;

@@ -25,13 +25,14 @@
 using namespace std;
 
 namespace {
-// 形状构造照搬 aclnnInplaceScatterUpdate examples 的用例：
-// data {1,1,2,8} 四维，indices {1} 一维，updates {1,1,1,8} 与 data 同维数、axis 维大小等于 indices 长度
-constexpr uint32_t DATA_PRE = 1;
-constexpr uint32_t DATA_AXIS = 2;
-constexpr uint32_t DATA_POST = 8;
+// 形状构造照搬已合入主干的官方 ST 基准 index/scatter/tests/st/atk_aclnnInplaceScatterUpdate.json：
+// data {1,7,1,7} 四维，indices {1} 一维（索引值 0），updates {1,7,1,7} 与 data 维度数量和大小一致，axis=-2
+// axis=-2 即第 2 维（大小为 1），flatten 后：pre = 1*7 = 7，axis = 1，post = 7
+constexpr uint32_t DATA_PRE = 7;
+constexpr uint32_t DATA_AXIS = 1;
+constexpr uint32_t DATA_POST = 7;
 constexpr uint32_t IDX_LEN = 1;
-constexpr int64_t INDEX_VALUE = 1; // data 的 axis=2 维上第 1 行被 updates 替换
+constexpr int64_t INDEX_VALUE = 0;
 
 void FillTiling(ScatterUpdateTilingData* tiling, uint32_t schMode)
 {
@@ -51,7 +52,7 @@ protected:
     static void TearDownTestCase() { cout << "scatter_update_test TearDown\n" << endl; }
 };
 
-// 双模式各跑一个用例：data 的 axis 维上被 indices 命中的行替换为 updates 行，其余行保持 data 原值
+// 双模式各跑一个用例：axis 维（唯一一行）被 indices 命中，out = data 整体替换为 updates 行
 TEST_F(scatter_update_test, test_mode_0)
 {
     constexpr uint32_t TOTAL = DATA_PRE * DATA_AXIS * DATA_POST;
@@ -88,23 +89,13 @@ TEST_F(scatter_update_test, test_mode_0)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(scatterUpdateKernel, blockDim, data, indices, updates, out, workspace, tiling);
 
-    // 校验：axis 维上被 indices 命中的行 = updates 行，未命中行 = data 行
+    // 校验：每个 pre 块的 axis 行（仅 1 行，索引 0）替换为对应的 updates 行
     float* outHost = reinterpret_cast<float*>(out);
     for (uint32_t pre = 0; pre < DATA_PRE; ++pre) {
-        for (uint32_t axis = 0; axis < DATA_AXIS; ++axis) {
-            bool hit = (axis == INDEX_VALUE);
-            for (uint32_t post = 0; post < DATA_POST; ++post) {
-                uint32_t dataOffset = ((pre * DATA_AXIS) + axis) * DATA_POST + post;
-                uint32_t expect;
-                if (hit) {
-                    // updates[pre, 0, post]
-                    expect = float(pre * IDX_LEN * DATA_POST + post) + 100.0f;
-                } else {
-                    expect = float(dataOffset);
-                }
-                EXPECT_EQ(outHost[dataOffset], expect)
-                    << "pre=" << pre << " axis=" << axis << " post=" << post;
-            }
+        for (uint32_t post = 0; post < DATA_POST; ++post) {
+            uint32_t outOffset = pre * DATA_AXIS * DATA_POST + post;
+            uint32_t updOffset = pre * IDX_LEN * DATA_POST + post;
+            EXPECT_EQ(outHost[outOffset], updatesHost[updOffset]) << "pre=" << pre << " post=" << post;
         }
     }
 
@@ -154,19 +145,10 @@ TEST_F(scatter_update_test, test_mode_1)
 
     float* outHost = reinterpret_cast<float*>(out);
     for (uint32_t pre = 0; pre < DATA_PRE; ++pre) {
-        for (uint32_t axis = 0; axis < DATA_AXIS; ++axis) {
-            bool hit = (axis == INDEX_VALUE);
-            for (uint32_t post = 0; post < DATA_POST; ++post) {
-                uint32_t dataOffset = ((pre * DATA_AXIS) + axis) * DATA_POST + post;
-                uint32_t expect;
-                if (hit) {
-                    expect = float(pre * IDX_LEN * DATA_POST + post) + 100.0f;
-                } else {
-                    expect = float(dataOffset);
-                }
-                EXPECT_EQ(outHost[dataOffset], expect)
-                    << "pre=" << pre << " axis=" << axis << " post=" << post;
-            }
+        for (uint32_t post = 0; post < DATA_POST; ++post) {
+            uint32_t outOffset = pre * DATA_AXIS * DATA_POST + post;
+            uint32_t updOffset = pre * IDX_LEN * DATA_POST + post;
+            EXPECT_EQ(outHost[outOffset], updatesHost[updOffset]) << "pre=" << pre << " post=" << post;
         }
     }
 

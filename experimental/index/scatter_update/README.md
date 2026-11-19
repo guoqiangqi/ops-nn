@@ -86,8 +86,9 @@ $$
 
 ## UT 说明
 
-- op_host 的 tiling/infershape UT 与 op_kernel 的双模式 UT 均以 `ascend310b` 为目标（`AddOpTestCase(scatter_update "ascend310b" ...)`）。
-- 若 UT 仿真器暂不支持 ascend310b（本仓库 kernel UT 框架历史上以 ascend910B1 为主要验证目标），需在平台 CI 中先以受支持的仿真 soc 验证逻辑正确性，再将 soc 占位字段与 UT soc 参数一并切换到 ascend310b；形状构造等用例内容不随 soc 变化。
+- 用例形状照搬已合入主干的官方 ST 基准 `index/scatter/tests/st/atk_aclnnInplaceScatterUpdate.json`：data {1,7,1,7} 四维、indices {1} 一维、updates {1,7,1,7} 与 data 维度数量和大小一致、axis=-2。
+- 测试范围仅覆盖各 schMode 在目标平台下的正确性，不扩展 dtype 组合与 axis 全组合。
+- **UT 运行环境为 910B 仿真器，310B 以门禁编译为准**：仓内 kernel UT 框架（`AddOpTestCase`）的受支持仿真目标为 ascend910B1，故 UT 挂在 910B1 仿真器上验证逻辑正确性；310B 的编译验证由 CI 门禁承担。
 
 ## 贡献说明
 

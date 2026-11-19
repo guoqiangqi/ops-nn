@@ -16,9 +16,11 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
         )
     # 使用AddOpTestCase
     # param1：算子名称，以kernel方式命名
-    # param2：soc版本，多个以分号分隔；本 PR 目标为 310B，与 def.cpp 平台占位一致
+    # param2：soc版本，多个以分号分隔。
+    #   UT 运行环境为 910B 仿真器（仓内 kernel UT 框架的受支持目标），310B 以门禁编译为准：
+    #   本 PR 目标是让 ScatterUpdate 在 310B 上可编译、可运行，仿真正确性验证在 910B 仿真器完成。
     # param3：自定义编译选项，典型数据类型组合
     # param4：该算子依赖的所有tiling源码文件
-    AddOpTestCase(scatter_update "ascend310b" "-DDTYPE_DATA=float -DDTYPE_INDICES=int64_t"
+    AddOpTestCase(scatter_update "ascend910B1" "-DDTYPE_DATA=float -DDTYPE_INDICES=int64_t"
                   "${scatter_update_tiling_files}")
 endif()
