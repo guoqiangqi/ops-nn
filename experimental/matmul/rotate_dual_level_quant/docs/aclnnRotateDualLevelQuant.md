@@ -21,8 +21,8 @@
 - <term>Atlas训练系列产品</term>：不支持。
 <!-- end id6 -->
 
-> 当前开发状态：本算子仅适配 A5，NN/Tensor 已接入原始行 splitM、单/双 UB 工作区及 Tiling ABI 4。
-> 非空输入按正常计算路径执行，构建必须使用匹配的 ABI 4 Tensor 源码，版本不兼容时编译失败。
+> 当前开发状态：本算子仅适配 A5，NN/Tensor 使用原始行 splitM、单/双 Fixpipe 接收槽和固定的私有量化工作区，Host/Device 共用 TilingData 定义。
+> 非空输入按正常计算路径执行，构建需使用包含配套双级 kernel 和统一 epilogue 接口的 Tensor 源码，通过实际 C++ 模板接口检查兼容性。
 > 合法空输入可生成零 workspace 的空执行计划，输出保持调用前内容。
 > CANN SDK 设备编译和 A5 上板验证仍待完成。
 

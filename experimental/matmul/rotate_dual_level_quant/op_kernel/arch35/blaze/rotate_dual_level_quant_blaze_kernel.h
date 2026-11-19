@@ -12,26 +12,13 @@
 #include "kernel_operator.h"
 #include "../rotate_dual_level_quant_tiling_data.h"
 
-// The CMake-selected ABI and the Tensor header marker must both match this kernel.
-#ifndef NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI
-#define NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI 0
-#endif
-
-#if NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 5
-#error "RotateDualLevelQuant requires Tensor pipeline ABI 5"
-#else
 #include "blaze/gemm/kernel/kernel_rotate_dual_level_quant.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
 #include "tensor_api/tensor.h"
-#if !defined(BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI) || BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI != 5
-#error "The selected Tensor header does not implement RotateDualLevelQuant pipeline ABI 5"
-#endif
 
 namespace RotateDualLevelQuantNS {
-static_assert(NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == TILING_ABI_VERSION,
-              "RotateDualLevelQuant requires the matching Tensor Split-M/UBDB pipeline ABI");
 
 template <class XType, class YType, class Level0ScaleType, class Level1ScaleType, bool EnableGrouped = false>
 __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotationGM, GM_ADDR alphaGM,
@@ -115,4 +102,3 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     kernel(params);
 }
 } // namespace RotateDualLevelQuantNS
-#endif // NN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI == 5

@@ -97,7 +97,6 @@ TEST_P(RotateDualLevelQuantTiling, HostContract)
     RDLQ::RotateDualLevelQuantTilingData data;
     ASSERT_EQ(context->GetRawTilingData()->GetDataSize(), sizeof(data));
     std::memcpy(&data, context->GetRawTilingData()->GetData(), sizeof(data));
-    EXPECT_EQ(data.abiVersion, 5);
     EXPECT_EQ(context->GetTilingKey(), c.grouped ? 1UL : 0UL);
     EXPECT_EQ(data.M, c.m);
     EXPECT_EQ(data.N, c.n);

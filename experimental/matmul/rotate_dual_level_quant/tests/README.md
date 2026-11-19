@@ -78,7 +78,7 @@ TTK golden 脚本依赖 NumPy、ml_dtypes；与 TTK 环境保持一致时可安�
 未安装 en_dtypes 时使用 ml_dtypes 的 `float4_e2m1fn、float8_e8m0fnu` 等价编码，需使用提供这些类型的版本。
 实际 Torch Tensor 路径还需安装匹配版本的 PyTorch。
 
-在配置了 CANN SDK、匹配 Tensor ABI 5 源码及统一 epilogue 接口、Ascend950 CPU 仿真库的环境中，使用仓库 UT 入口：
+在配置了 CANN SDK、配套的 Tensor 双级 kernel 及统一 epilogue 接口、Ascend950 CPU 仿真库的环境中，使用仓库 UT 入口：
 
 ```bash
 bash build.sh -u --ophost --experimental --soc=ascend950 --ops=rotate_dual_level_quant
@@ -87,6 +87,6 @@ bash build.sh -u --opkernel --experimental --soc=ascend950 --ops=rotate_dual_lev
 ```
 
 Host/API UT 由算子根目录 `add_all_modules_sources` 自动收集；Kernel UT 由 `tests/ut/op_kernel/CMakeLists.txt`
-以 `ascend950pr_9599` CPU 仿真目标接入，保留 Tensor ABI 检查。当前 Kernel UT 编译 BF16 → FP4；
+以 `ascend950pr_9599` CPU 仿真目标接入，通过实际 C++ 模板接口检查兼容性。当前 Kernel UT 编译 BF16 → FP4；
 FP16/BF16 × 三种输出 dtype 的参考计算和 ACLNN 参数检查均有覆盖，完整设备 dtype 矩阵需在 A5 执行验证。
 本目录不包含 ST 用例表。

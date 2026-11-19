@@ -15,7 +15,6 @@ namespace RotateDualLevelQuantNS {
 constexpr uint32_t LEVEL0_BLOCK_SIZE = 512;
 constexpr uint32_t LEVEL1_BLOCK_SIZE = 32;
 constexpr uint32_t SCALE_PAIR_SIZE = 2;
-constexpr uint32_t TILING_ABI_VERSION = 5;
 constexpr uint64_t ORDINARY_TILING_KEY = 0;
 constexpr uint64_t GROUPED_TILING_KEY = 1;
 constexpr uint32_t CUBE_ALIGNMENT = 16;
@@ -34,7 +33,6 @@ constexpr uint64_t SYSTEM_WORKSPACE_BYTES = 16UL * 1024UL * 1024UL;
 // mL1 original rows and one 512-wide column block; each Cube micro-tile is only rotK wide.
 #pragma pack(push, 8)
 struct alignas(8) RotateDualLevelQuantTilingData {
-    uint32_t abiVersion = TILING_ABI_VERSION;
     uint32_t M = 0; // Product of input dimensions preceding the last dimension.
     uint32_t N = 0;
     uint32_t rotK = 0;

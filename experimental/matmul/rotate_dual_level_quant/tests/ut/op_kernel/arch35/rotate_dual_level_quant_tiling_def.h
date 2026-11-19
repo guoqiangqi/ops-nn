@@ -10,7 +10,7 @@
 #pragma once
 #include "kernel_tiling/kernel_tiling.h"
 
-// This operator serializes a plain ABI struct, so the CPU twin needs no generated
+// This operator serializes a shared plain struct, so the CPU twin needs no generated
 // accessor class. The production struct is included by each compilation unit.
 #ifdef GET_TILING_DATA_WITH_STRUCT
 #undef GET_TILING_DATA_WITH_STRUCT

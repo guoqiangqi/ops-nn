@@ -15,27 +15,17 @@ add_all_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
-# Check the selected Tensor implementation, not only the presence of its header.
-set(_rdlq_pipeline_abi 0)
-set(_rdlq_kernel "${OPTENSOR_SOURCE_PATH}/include/blaze/gemm/kernel/kernel_rotate_dual_level_quant.h")
-if(EXISTS "${_rdlq_kernel}")
-    file(STRINGS "${_rdlq_kernel}" _rdlq_abi_marker
-        REGEX "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+[0-9]+([ \t]|$)")
-    list(LENGTH _rdlq_abi_marker _rdlq_abi_marker_count)
-    if(_rdlq_abi_marker_count EQUAL 1)
-        string(REGEX REPLACE "^#define[ \t]+BLAZE_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI[ \t]+([0-9]+).*" "\\1"
-            _rdlq_pipeline_abi "${_rdlq_abi_marker}")
-    endif()
-endif()
-message(STATUS "RotateDualLevelQuant Tensor pipeline ABI: ${_rdlq_pipeline_abi} (required: 5), source: ${OPTENSOR_SOURCE_PATH}")
-
-# The outer kernel requires a matching Tensor ABI at compile time.
-# Device validation is performed after building this pipeline.
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_dual_level_quant.cpp
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY None
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
-        "-DNN_ROTATE_DUAL_LEVEL_QUANT_PIPELINE_ABI=${_rdlq_pipeline_abi}"
 )
+
+# Operator-local options are consumed when the Python wrapper is first generated.
+# This operator supports Ascend950 only; keep these options scoped to its op type.
+if("ascend950" IN_LIST ASCEND_COMPUTE_UNIT)
+    add_ops_compile_options(RotateDualLevelQuant
+        OPTIONS "--cce-auto-sync=off" "--cce-no-dcache-flush"
+                "-DENABLE_CV_COMM_VIA_SSBUF=true")
+endif()

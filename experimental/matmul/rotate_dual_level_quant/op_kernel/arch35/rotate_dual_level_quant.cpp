@@ -22,7 +22,7 @@ extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(RotateDualLevelQuantNS::RotateDualLevelQuantTilingData);
     GET_TILING_DATA_WITH_STRUCT(RotateDualLevelQuantNS::RotateDualLevelQuantTilingData, data, tiling);
-    if (data.abiVersion != RotateDualLevelQuantNS::TILING_ABI_VERSION || data.M == 0 || data.N == 0) {
+    if (data.M == 0 || data.N == 0) {
         return;
     }
     (void)workspace; // Host reserves system workspace; intermediate results stay in per-AIV UB.

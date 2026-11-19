@@ -58,7 +58,7 @@ level1_scale 使用原生 E8M0 dtype；有效 MX 尺度数为奇数时，末字�
 ## 构建与使用
 
 需要 Linux、版本匹配的 PyTorch/torch_npu、提供 `float8_e8m0fnu` 的 PyTorch、CANN SDK 和 A5 设备。
-先构建安装匹配 Tensor ABI 4 的自定义算子包，并加载安装包环境，再构建 Torch wheel：
+先使用包含配套双级 kernel 和统一 epilogue 接口的 Tensor 源码构建安装自定义算子包，并加载安装包环境，再构建 Torch wheel：
 
 ```bash
 # 仓库根目录

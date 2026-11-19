@@ -1,6 +1,6 @@
 # RotateDualLevelQuant NN/Tensor 内部接口约定
 
-本约定对应 Ascend950 上的 Tensor pipeline ABI 5。NN Host、TilingData、外层 kernel、kernel UT 与实际选中的 Tensor 源码必须配套；接口接通不等于 Ascend950 设备编译、精度和性能验收已经完成。
+本约定对应 Ascend950 上的双级 Tensor pipeline。NN Host、TilingData、外层 kernel、kernel UT 与实际选中的 Tensor 源码必须配套；接口接通不等于 Ascend950 设备编译、精度和性能验收已经完成。
 
 ## 平台与组件
 
@@ -8,11 +8,15 @@
 - 矩阵乘复用公共 `block_mmad_matmul_fixpipe_opti.h`，policy 保持四个模板参数。
 - 普通/分组任务复用公共 basic/grouped scheduler，由 `RotateDualLevelQuantKernel` 调度完整的 512 宽块。
 - 后处理使用 `BlockEpilogueRotateQuant<BF16,Y,Scale,Fusion,true>`，同一对象负责收集、level0 归一化及 MX 量化。level0 不再使用独立头文件。
-- 构建必须选择包含统一 epilogue 接口的 Tensor 提交。只有相同的 ABI 数字不能替代 C++ 接口检查。
+- 构建必须选择包含配套双级 kernel 和统一 epilogue 接口的 Tensor 提交，通过实际 C++ 模板接口检查兼容性。
 
 ## 构建与参数
 
-Tensor 头文件标记、NN 构建宏和 `TILING_ABI_VERSION` 均为 5。生产构建与 kernel UT 读取同一 Tensor 头文件的实际版本，外层保留不兼容时的编译错误。
+生产构建与 kernel UT 直接包含并实例化配套的 Tensor 模板，通过实际类型、成员接口和工作区容量检查兼容性。构建不再注入 NN pipeline 版本宏，也不按 Tensor 头文件的版本数字拦截编译。
+
+Host 与 Device 共用 `RotateDualLevelQuantTilingData` 定义，Host 按 `sizeof(data_)` 序列化，入口按同一结构体读取。TilingData 不携带独立版本字段，入口保留空输入判断；修改结构体后必须配套重编译 Host、kernel 和 UT，旧包及旧 tiling 数据不能与新布局混用。
+
+Ascend950 设备编译通过现有 `add_ops_compile_options(RotateDualLevelQuant ...)` 接口传递 `--cce-auto-sync=off`、`--cce-no-dcache-flush` 和 `-DENABLE_CV_COMM_VIA_SSBUF=true`。这些选项只作用于该算子，在首次生成 Python wrapper 时写入；手动同步由算子和 Tensor pipeline 负责。CPU kernel UT 保留 dtype 和 SSBUF 宏，不传设备编译器选项。
 
 内层模板为：
 
@@ -101,7 +105,7 @@ GM 中不增加中间结果缓冲；空输入的 workspace 为零，非空输入
 
 ## 验证要求
 
-- 生产构建和 kernel UT 均只选择 Ascend950，并检查 ABI 5。
+- 生产构建和 kernel UT 均只选择 Ascend950，检查实际 Tensor 模板接口及 Host/Device 的共享 TilingData 布局。
 - Host UT 覆盖接收空间、私有空间、单/双缓冲精确边界和容量不足时的行块选择。
 - 联合接口编译覆盖 FP16/BF16 × FP4/E4M3FN/E5M2 × normal/grouped。
 - 调度覆盖单行、零行 AIV、K=32/64/128/256、尾部不足 512、空 group、分组后缀保留以及跨 group 槽位连续性。

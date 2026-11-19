@@ -11,8 +11,8 @@
 | <term>Atlas推理系列产品</term> | × |
 | <term>Atlas训练系列产品</term> | × |
 
-> 当前开发状态：目标平台仅为 Ascend950，NN/Tensor 使用原始行 splitM、单/双 Fixpipe 接收槽和 Tiling ABI 5。
-> 两级量化使用固定的私有 UB 工作区。构建必须使用匹配的 ABI 5 Tensor 源码及统一 epilogue 接口，版本不兼容时编译失败。
+> 当前开发状态：目标平台仅为 Ascend950，NN/Tensor 使用原始行 splitM 和单/双 Fixpipe 接收槽，Host/Device 共用 TilingData 定义。
+> 两级量化使用固定的私有 UB 工作区。构建需使用包含配套双级 kernel 和统一 epilogue 接口的 Tensor 源码，通过实际 C++ 模板接口检查兼容性。
 > 合法空输入可生成零 workspace 的空执行计划，输出保持调用前内容。
 > CANN SDK 设备编译和 A5 上板验证仍待完成。
 
@@ -357,4 +357,4 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant
 前三条分别演示普通、count 分组和 cumsum 分组的非空计算；最后一条演示合法空输入及空执行计划。
 非空计算的中间结果保存在 UB，用户 GM scratch 为零；Host 预留 16MiB 系统 workspace。
 ACLNN 返回的实际 workspace 还可能包含连续化及输出回写所需空间，调用方须按接口返回值分配。
-外层组件、ABI 版本及 Tensor 侧接口见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。
+外层组件、Host/Device tiling 及 Tensor 侧接口见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。

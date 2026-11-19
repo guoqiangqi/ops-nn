@@ -23,9 +23,9 @@ PR635 当前变更的 14 个文件均位于 `include/blaze`。普通 RotateQuant
 
 ### 1.2 必须区分的当前状态
 
-**Tensor 的双级内层已采用 ABI 5；本次 NN 快照的外层、CMake 和 tiling ABI 仍按 ABI 4 编写，两者尚未完成接口对齐。** NN 普通 RotateQuant 的 Blaze 外层也仍引用 Tensor 已删除的专用类型。本文第 14 节列出具体差异，不将待对齐的 NN 代码描述为已可联合编译执行。
+**新增算子的 NN Host、外层 kernel 与 Tensor 双级内层已完成接口适配，Host/Device 共用不含版本字段的 TilingData。** NN 普通 RotateQuant 的 Blaze 外层仍涉及 Tensor 已删除的专用类型，其前置适配见第 14 节。接口适配不代表已完成真实 CANN 编译和设备验收。
 
-Tensor 当前实现采用标准 Fixpipe 槽位、逐 K 输出的 READY/ACK，以及固定的独立量化工作区。NN 目录下原有 `rotate_dual_level_quant_kernel_contract.md` 记录的是旧 ABI 4：整任务工作区轮换、`epiloguePipeline` 和旧同步标志。该旧文档不能作为本文所述 ABI 5 的接口或同步依据。
+Tensor 当前实现采用标准 Fixpipe 槽位、逐 K 输出的 READY/ACK，以及固定的独立量化工作区。当前 NN/Tensor 字段和同步约定见 [NN/Tensor 内部接口约定](rotate_dual_level_quant_kernel_contract.md)。
 
 本文覆盖 A5/DAV_3510 的 BF16/FP16 输入、MX FP4/FP8 输出路径。普通 RotateQuant 的 HIFLOAT4 基础 API 路径不属于本文的 Tensor MX 模板改造范围；RotateDualLevelQuant 当前没有 HIFLOAT4 输出实例。
 
@@ -299,7 +299,7 @@ RotateDualLevelQuantKernel<ProblemShape, BlockMmad,
 | epilogueParams.level0 | scaleGmAddr、scalesPerRow、tileRows、rotK、collectUbOffset、level0ScaleUbOffset、alpha、needClamp |
 | epilogueParams.mx | y/s1 GM 地址、原始 problemShape、roundMode、scaleAlg、dstTypeMax 等 |
 
-ABI 5 没有 `epiloguePipeline` 成员，`mmadParams.ubDB` 直接表示标准接收槽位数。`epilogueParams.level0.tileRows` 是 r_cap，不是当前任务的有效局部行数；有效局部行数来自 TileContext。
+当前参数结构没有 `epiloguePipeline` 成员，`mmadParams.ubDB` 直接表示标准接收槽位数。`epilogueParams.level0.tileRows` 是 r_cap，不是当前任务的有效局部行数；有效局部行数来自 TileContext。
 
 `RotateQuantTileContext` 为 `(mStart,nStart,rows,validCols)`，其中坐标始终指向原始输出矩阵。它不存储槽号，槽号由 FixpipeInput 的实际输出序号计算。
 
@@ -660,18 +660,18 @@ normalized y 的 UB 源行距固定为 FP4 的 256 字节或 FP8 的 512 字节�
 
 ### 14.1 当前新增算子的 NN 配套
 
-新增算子的 NN 部分已按当前 Tensor ABI 5 完成接口适配，完整约定见 [NN/Tensor 内部接口约定](rotate_dual_level_quant_kernel_contract.md)。
+新增算子的 NN 部分已按当前 Tensor 双级接口完成适配，完整约定见 [NN/Tensor 内部接口约定](rotate_dual_level_quant_kernel_contract.md)。
 
 | 项目 | 当前配套 |
 |---|---|
-| 生产 CMake、kernel UT CMake | 读取实际 Tensor 版本，外层要求 ABI 5；仅支持 Ascend950 |
-| TilingData | ABI 5，ubDB/ubPitchGran 表示实际 Fixpipe 接收槽及行跨度 |
+| 生产 CMake、kernel UT CMake | 仅支持 Ascend950，通过实际 Tensor 模板接口检查兼容性；设备编译选项使用算子级接口传递 |
+| TilingData | Host/Device 共用无版本字段的结构体，ubDB/ubPitchGran 表示实际 Fixpipe 接收槽及行跨度 |
 | 公共 policy | 使用四参数 MatmulMultiBlockFixpipeOpti，不传旧第五个参数 |
 | 内层与后处理 | 一个启用 level0 的 BlockEpilogueRotateQuant；Params 使用 epilogueParams.level0/mx |
 | 流水参数 | 删除旧 epiloguePipeline；mmadParams.ubDB 从 Host 规划传入 |
 | UB 容量 | 单槽检查 I+W<=U，双槽检查 I+W<=U/2；一套量化区固定在 I |
 | 双槽条件 | 分组或 N>K 或存在每核多任务时考虑启用，不仅判断完整 512 任务的轮数 |
-| 依赖 | 选择包含统一 epilogue 的 Tensor 提交；构建日志打印实际源码路径及版本 |
+| 依赖 | 选择包含配套双级 kernel 和统一 epilogue 的 Tensor 提交，不依赖 NN 构建版本宏 |
 
 这些改动不涉及原有 matmul/rotate_quant 的入口整改。原算子由先行的 PR13559/PR607 负责配套。
 接口和资源规划的源码适配不替代 CANN 编译及 Ascend950 设备验收。
@@ -737,7 +737,7 @@ Tensor 路径均相对于 `include/blaze/`，对应 [PR635 当前变更](https:/
 | gemm/block/block_scheduler_matmul_basic.h | 修改 | 可选 BatchInterleaved，默认行为保留 |
 | gemm/block/block_scheduler_rotate_quant.h | 删除 | 专用 scheduler 下线 |
 | gemm/kernel/kernel_grouped_matmul.h | 修改 | 能力分支、ProcessFixpipeSingleGroup、分组消费 |
-| gemm/kernel/kernel_rotate_dual_level_quant.h | 新增 | ABI 5、ProcessTasks/ProcessGroups/ProcessTile/ProduceRotation |
+| gemm/kernel/kernel_rotate_dual_level_quant.h | 新增 | ProcessTasks/ProcessGroups/ProcessTile/ProduceRotation |
 | gemm/kernel/kernel_rotate_quant.h | 删除 | 专用内层下线 |
 | gemm/kernel/kernel_tbmm_basic.h | 修改 | TBMM 视图、公共 MX 消费和 slot 初始化/收尾 |
 | gemm/kernel/kernel_universal.h | 修改 | 删除专用 kernel include |
@@ -751,12 +751,12 @@ NN 入口和 Host 的核对位置对应 [PR13688](https://gitcode.com/cann/ops-n
 | --- | --- |
 | experimental/matmul/rotate_dual_level_quant/op_kernel/arch35/blaze/rotate_dual_level_quant_blaze_kernel.h | 外层模板组合、Params、alpha 和 dtype |
 | experimental/matmul/rotate_dual_level_quant/op_kernel/arch35/rotate_dual_level_quant.cpp | 混合任务类型、空输入及 tiling 分发 |
-| experimental/matmul/rotate_dual_level_quant/op_kernel/arch35/rotate_dual_level_quant_tiling_data.h | 当前 ABI、tile 和 UB 字段 |
+| experimental/matmul/rotate_dual_level_quant/op_kernel/arch35/rotate_dual_level_quant_tiling_data.h | Host/Device 共享结构体、tile 和 UB 字段 |
 | experimental/matmul/rotate_dual_level_quant/op_host/arch35/rotate_dual_level_quant_tiling_policy.h | H/baseK 选择、现有 UB 估算与槽数 |
 | experimental/matmul/rotate_dual_level_quant/op_host/rotate_dual_level_quant_common.h | shape、属性、两级块大小和输出形状 |
-| experimental/matmul/rotate_dual_level_quant/CMakeLists.txt | 依赖 Tensor 标记的匹配规则 |
+| experimental/matmul/rotate_dual_level_quant/CMakeLists.txt | Ascend950 kernel 注册及算子级编译选项 |
 | matmul/rotate_quant/op_kernel/arch35/blaze/rotate_quant_blaze_kernel.h | 尚未切换的普通 RotateQuant 专用组合 |
 | matmul/rotate_quant/op_kernel/arch35/rotate_quant.cpp | Blaze/基础 API 分支和任务类型 |
 | cmake/third_party/ops-tensor.cmake | 依赖提交与实际选取的 Tensor 源码路径 |
 
-接口规格可配合阅读 [aclnnRotateDualLevelQuant](aclnnRotateDualLevelQuant.md)，但其中旧 ABI 状态文字应与第 14 节列出的实际代码差异区分。本文只记录本次快照下的实现及联动事实，不修改既有 API 文档或代码。
+接口规格可配合阅读 [aclnnRotateDualLevelQuant](aclnnRotateDualLevelQuant.md)。本文记录当前快照下的实现及联动事实，真实 CANN 编译和设备验收结果需另行记录。
