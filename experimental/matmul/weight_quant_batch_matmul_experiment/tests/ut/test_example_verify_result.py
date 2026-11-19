@@ -16,13 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 CASES = (
-    (
-        "experimental/matmul/matmul_fp32/examples/scripts/verify_result.py",
-        np.float32,
-        4096 * 128,
-    ),
     (
         "experimental/matmul/weight_quant_batch_matmul_experiment/examples/scripts/verify_result.py",
         np.float16,
