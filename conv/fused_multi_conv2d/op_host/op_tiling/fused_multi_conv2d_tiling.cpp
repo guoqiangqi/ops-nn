@@ -2085,6 +2085,18 @@ static bool TrySaveFromKnowledgeBank(gert::TilingContext* context, const ConvTen
     }
     OP_LOGI(context->GetNodeName(), "fused_multi_conv2d kb-hit: hb=%d nwseg=%d blockDim=%d", flat.hb, flat.nwseg,
             blockDim);
+    if (FusedMultiConv2dShape::FC2D_MID_PAD_BYTES != 0) {
+        // L1 bank 冲突实验：只平移 mid 及其后的区域（input 不变），tiling/key/分块保持完全一致。
+        const int pad = FusedMultiConv2dShape::FC2D_MID_PAD_BYTES;
+        flat.midAddr += pad;
+        flat.w1Addr += pad;
+        flat.w2Addr += pad;
+        flat.b1Addr += pad;
+        flat.b2Addr += pad;
+        flat.dq2Addr += pad;
+        flat.q1Addr += pad;
+        flat.q2Addr += pad;
+    }
     return FusedMultiConv2dRepo::SaveFlatTilingData(
                context, flat, static_cast<uint32_t>(blockDim), platformInfo.aicNum,
                static_cast<uint32_t>(attrs.fixedShift1), static_cast<uint32_t>(attrs.fixedShift2),
@@ -2108,9 +2120,7 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     // 知识库优先:命中即跳过在线分块搜索;未命中走原路径(行为与此前完全一致)。
-    // L1 偏移实验（FC2D_MID_PAD_BYTES != 0）必须走在线 tiling：知识库条目会回填旧地址。
-    if (FusedMultiConv2dShape::FC2D_MID_PAD_BYTES == 0 &&
-        TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
+    if (TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
         return ge::GRAPH_SUCCESS;
     }
     if (!SelectConvolutionGeometry(inputs, platformInfo, context->GetNodeName(), geometry) ||
