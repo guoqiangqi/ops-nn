@@ -223,6 +223,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
     // Sigmoid: positive K, default scales, and 2D inputs/output.
     if (opType_ == "sigmoid") {
         const auto* attrs = context_->GetAttrs();
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
         const auto* alpha = attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX);
         const auto* beta = attrs->GetAttrPointer<float>(ATTR_BETA_IDX);
         OP_TILING_CHECK((alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F),
