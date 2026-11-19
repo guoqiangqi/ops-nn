@@ -356,7 +356,8 @@ class AclnnBaddbmmTestSpec:
 
         950(DAV_3510) 上对齐 aclnn_baddbmm.cpp 的 fmm 两级路由(升精度真值范式：
         累加域融合 + 单次截回，消除分解链 bmm 的中间 round)：
-          一级 α=β=1 → fmm BMM+add 单 kernel 融合 (mm 累加域 + self 相加后单次截回)
+          一级 α=β=1 → fmm BMM+add 单 kernel 融合(高性能模式: mm acc 先舍回 C 域
+          round 到 out dtype, 再与 self 相加, 单次截回)
           二级 α/β 任意 + fp16/bf16 完整 3D self → fmm scale_add (α·mm + β·self 累加域
           融合单次截回; innerPrecise 恒高性能, "scale_add" 不在 kSupportedX3OpTypes)
         其余平台/门禁未命中 → 既有分解链(Muls+BMM+Add 拼接)，行为零变化。
@@ -381,11 +382,16 @@ class AclnnBaddbmmTestSpec:
         if _fmm_add_supported(
             self, batch1, batch2, out, alpha, beta, cubeMathType, kwargs
         ):
+            # 一级 fmm(add) 高性能模式(ExecBaddbmmFmmOp 传 INNER_PRECISE_HIGH_
+            # PERFORMANCE): mm 的 acc 累加值先舍回 C 域(round 到 out dtype)再融合
+            # self——addmm 74%(4b121bc3b)同构语义, bf16 一级 case 实测 73.9% 为
+            # 本缺 round 的量级(此前 CSV 中 a=b=1 的 baddbmm case 仅 fp32, bf16
+            # 一级从未实测故未暴露); alpha/beta 不缩放(设备链不携带, review#1)
             bmm = _kernel_bmm(
                 batch1_np,
                 batch2_np,
                 cubeMathType=cubeMathType,
-                out_dtype=None,
+                out_dtype=out_dtype,
                 **kwargs,
             )
             comp = np.result_type(bmm.dtype, np.float32)
