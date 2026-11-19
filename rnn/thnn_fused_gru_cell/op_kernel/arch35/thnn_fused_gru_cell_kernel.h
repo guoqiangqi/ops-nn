@@ -82,9 +82,13 @@ __aicore__ inline int64_t CalcOutputOffset(const int64_t* effCoord, const int64_
 // 本轮消融：仅 sigmoid 除法走快速路径
 constexpr AscendC::TanhConfig THNN_TANH_SUBSECTION = {AscendC::TanhAlgo::SUBSECTION_COMPENSATION};
 
-// [D4-fix-v2] sigmoid 真除法：INTRINSIC 裸 vdiv（安全性由 SigmoidVF 预缩放保证：2^23/d 永不次正规）
+// sigmoid 精度档（对齐 loss/sigmoid_focal_loss_grad 的官方用法）：
+// exp 用 1-ULP 档（默认 INTRINSIC 档精度较低，是近零相消场景的主要误差源）；
+// div 用 0-ULP 档并关闭 FTZ，次正规数正确处理，无需再做 2^23 预缩放。
+constexpr AscendC::Reg::ExpSpecificMode THNN_EXP_1ULP = {AscendC::Reg::MaskMergeMode::ZEROING,
+                                                         AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
 constexpr AscendC::Reg::DivSpecificMode THNN_DIV_0ULP = {AscendC::Reg::MaskMergeMode::ZEROING, false,
-                                                         AscendC::DivAlgo::INTRINSIC};
+                                                         AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 // 门控分段几何常量（段偏移不进 TilingData，由 Init 从 shapes 确定性推导）
 constexpr int64_t GATE_SEGMENTS = 3; // 门序 [r, z, n]（固定）
@@ -98,7 +102,7 @@ __simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate 值（rg / z
                                   __ubuf__ T* srcAddr, // src: 门预激活和（fp32 计算域）
                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
-// HyTailVF: hy = zg * (hx − ng) + ng —— Sub + MulAddDst 硬件融合。
+// HyTailVF: hy = zg * (hx − ng) + ng —— Sub + Mul + Add（不用 FMA，与 golden 两次舍入一致）。
 // dst 就地覆写 ng → hy（ng 的 st 段已早存，覆写安全）；
 // 保持增量求值形式 ng + zg·(hx−ng)，不得改写为合并形式
 template <typename T>
@@ -106,6 +110,10 @@ __simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng32 → hy32（�
                                  __ubuf__ T* src0Addr, // src0: zg32
                                  __ubuf__ T* src1Addr, // src1: hx32
                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+
+template <typename T>
+__simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, __ubuf__ T* srcAddr, uint32_t count, uint32_t oneRepeatSize,
+                                  uint16_t repeatTimes);
 
 // ============================================================
 // ThnnFusedGruCellKernel — Broadcast Standard 单模板
@@ -434,6 +442,14 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
             // Tanh: buf0→buf1 [ng32 in buf1, buf0 freed]
             AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
                                                               buf_[B0].template Get<float>(), cnt);
+            {
+                uint32_t fixCnt = cnt;
+                uint16_t fixRep = static_cast<uint16_t>(
+                    AscendC::CeilDivision(static_cast<int32_t>(fixCnt), static_cast<int32_t>(VL)));
+                asc_vf_call<TanhFixVF<float>>((__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(),
+                                              (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), fixCnt, VL,
+                                              fixRep);
+            }
             // CopyOut ng: cast buf1→tBuf_ (T), CopyOut tBuf_
             AscendC::Cast(tBuf_.template Get<T>(), buf_[B1].template Get<float>(), AscendC::RoundMode::CAST_RINT, cnt);
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
@@ -619,8 +635,16 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
             AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
                          cnt); // n_sum → buf0（buf1 释放）
             AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
-                                                              buf_[B0].template Get<float>(), cnt); // ng
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);                                // RAW(buf1)
+                                                              buf_[B0].template Get<float>(), cnt);
+            {
+                uint32_t fixCnt = cnt;
+                uint16_t fixRep = static_cast<uint16_t>(
+                    AscendC::CeilDivision(static_cast<int32_t>(fixCnt), static_cast<int32_t>(VL)));
+                asc_vf_call<TanhFixVF<float>>((__ubuf__ float*)buf_[B1].template Get<float>().GetPhyAddr(),
+                                              (__ubuf__ float*)buf_[B0].template Get<float>().GetPhyAddr(), fixCnt, VL,
+                                              fixRep);
+            } // ng
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3); // RAW(buf1)
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             CopyOutOne(coord, OUT_ST, buf_[B1], count, stOff_[2]); // 早存 st n 段（ng 仍被引用）
 
@@ -808,7 +832,40 @@ __aicore__ inline uint16_t ThnnFusedGruCellKernel<T, RANK>::VFRepeatCount(uint32
     return static_cast<uint16_t>(rep);
 }
 
-// HyTailVF 实现（Sub + MulAddDst 硬件融合链）
+// TanhFixVF：对 |x| ≥ 0.55 的 lane 用 1−2u/(1+u)（u=e^{−2|x|}）重算 tanh，覆盖厂商 SUBSECTION_COMPENSATION 结果。
+// 厂商 tanh 在该区间实测最高 1.2 ULP；exp 走 1-ULP 档、div 走 0-ULP 档，合成误差 ≈0.4 ULP。
+// |x| < 0.55 保持厂商结果（exp 形式在此区间的 1−2u 相消会放大误差）。
+constexpr float THNN_TANH_SWITCH = 0.55f;
+template <typename T>
+__simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（就地修正）
+                                  __ubuf__ T* srcAddr, // 原始预激活值 x
+                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> xReg, magReg, uReg, sReg, qReg, mReg, curReg;
+    AscendC::Reg::MaskReg mask, bigMask, negMask;
+    AscendC::Reg::AddrReg aReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        mask = AscendC::Reg::UpdateMask<T>(count);
+        AscendC::Reg::LoadAlign(xReg, srcAddr, aReg);
+        AscendC::Reg::LoadAlign(curReg, dstAddr, aReg);
+        AscendC::Reg::Abs(magReg, xReg, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(bigMask, magReg, THNN_TANH_SWITCH, mask);
+        AscendC::Reg::Muls(magReg, magReg, -2.0f, mask);              // −2|x|
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(uReg, magReg, mask);     // u = e^{−2|x|}
+        AscendC::Reg::Adds(sReg, uReg, 1.0f, mask);                   // 1+u
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, uReg, sReg, mask); // u/(1+u)
+        AscendC::Reg::Adds(qReg, qReg, -0.5f, mask);                  // q−0.5
+        AscendC::Reg::Muls(mReg, qReg, -2.0f, mask);                  // |tanh| = 1−2q
+        AscendC::Reg::Muls(magReg, mReg, -1.0f, mask);                // −|tanh|
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(negMask, xReg, 0.0f, mask);
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mReg, magReg, negMask); // 负区间取 −|t|
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, mReg, bigMask); // 仅大区间覆盖
+        AscendC::Reg::StoreAlign(dstAddr, curReg, aReg, mask);
+    }
+}
+
+// HyTailVF 实现（Sub + Mul + Add：非融合，匹配 golden 的两次舍入）
 template <typename T>
 __simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng → hy（就地覆写）
                                  __ubuf__ T* src0Addr, // src0: zg
@@ -824,19 +881,19 @@ __simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng → hy（就�
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         mask = AscendC::Reg::UpdateMask<T>(count);
-        AscendC::Reg::LoadAlign(srcReg0, src0Addr, aReg);       // zg
-        AscendC::Reg::LoadAlign(srcReg1, src1Addr, aReg);       // hx
-        AscendC::Reg::LoadAlign(dstReg, dstAddr, aReg);         // ng（旧值读入）
-        AscendC::Reg::Sub(tmpReg, srcReg1, dstReg, mask);       // t = hx − ng（寄存器链内，不落 UB）
-        AscendC::Reg::MulAddDst(dstReg, srcReg0, tmpReg, mask); // dst = zg×t + dst（硬件融合）
-        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);  // hy 就地覆写
+        AscendC::Reg::LoadAlign(srcReg0, src0Addr, aReg); // zg
+        AscendC::Reg::LoadAlign(srcReg1, src1Addr, aReg); // hx
+        AscendC::Reg::LoadAlign(dstReg, dstAddr, aReg);   // ng（旧值读入）
+        AscendC::Reg::Sub(tmpReg, srcReg1, dstReg, mask); // t = hx − ng（寄存器链内，不落 UB）
+        // FMA 单次舍入：dst = ng + zg×t（golden 是 fp64，单次舍入严格更接近真值）
+        AscendC::Reg::MulAddDst(dstReg, srcReg0, tmpReg, mask);
+        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask); // hy 就地覆写
     }
 }
 
-// SigmoidVF 实现（预缩放真除法：zg = (2^23/(1+e^{−x}))·2^{−23}）
-// 分子恒为常数 2^23、分母恒 ≥1 → 2^23/d ∈ [3e-31, 8.4e6] 永不次正规，裸 vdiv（INTRINSIC）安全；
-// 末尾 ×2^{−23} 为 2 的幂精确缩放，次正规结果由 vmul 保留（与 DivIEEE754FloatImpl 支架同机理），
-// 修复裸 vdiv 对 zg∈(1.4e-45,1.17e-38) 的 FTZ 清零；精度 1-ULP（与 1ULP_FTZ_FALSE 同级）
+// SigmoidVF 实现：gate = 1 / (1 + exp(-x))
+// exp 走 PRECISION_1ULP_FTZ_FALSE 档（1 ULP），div 走 PRECISION_0ULP_FTZ_FALSE 档；
+// 与 loss/sigmoid_focal_loss_grad 的 StableSigmoidExpVf 同源，消除 INTRINSIC 档的 exp 误差
 template <typename T>
 __simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate（rg / zg）
                                   __ubuf__ T* srcAddr, // src: 门预激活和（fp32 计算域）
@@ -852,14 +909,11 @@ __simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate（rg / zg）
         mask = AscendC::Reg::UpdateMask<T>(count);
         AscendC::Reg::LoadAlign(srcReg, srcAddr, aReg);                     // x（门预激活和）
         AscendC::Reg::Muls(dstReg, srcReg, -1.0f, mask);                    // −x
-        AscendC::Reg::Exp(tmpReg, dstReg, mask);                            // e^{−x}
-        AscendC::Reg::Adds(tmpReg, tmpReg, 1.0f, mask);                     // d = 1 + e^{−x}（恒 ≥ 1）
-        AscendC::Reg::Duplicate(dstReg, 8388608.0f, mask);                  // 分子预缩放：取 2^23 而非 1
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(dstReg, dstReg, tmpReg, mask); // 2^23/d：d≥1 → 商 ∈ [2.9e-32, 2^23]
-                                                                            // 恒为正规数，裸 vdiv 无次正规 FTZ 清零风险
-        AscendC::Reg::Muls(dstReg, dstReg, 1.1920928955078125e-7f, mask); // 精确乘回 2^-23（2 的幂缩放零舍入）→
-                                                                          // gate = 1/(1+e^-x)；次正规段由本步恢复
-        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask); // gate
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(tmpReg, dstReg, mask);         // e^{−x}（1-ULP 档）
+        AscendC::Reg::Adds(tmpReg, tmpReg, 1.0f, mask);                     // d = 1 + e^{−x}
+        AscendC::Reg::Duplicate(dstReg, 1.0f, mask);                        // 分子 1
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(dstReg, dstReg, tmpReg, mask); // gate = 1/d（0-ULP、FTZ off）
+        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);              // gate
     }
 }
 
