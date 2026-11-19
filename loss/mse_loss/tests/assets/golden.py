@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import functools
 import numpy as np
 import torch
 
@@ -207,8 +206,8 @@ def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
         Output tensor
     """
     ori_dtype = input0.dtype
-    reshape_input0 = [functools.reduce(lambda x, y: x * y, input0.shape)]
-    reshape_input1 = [functools.reduce(lambda x, y: x * y, input1.shape)]
+    reshape_input0 = [input0.size]
+    reshape_input1 = [input1.size]
     predict = np.reshape(input0, reshape_input0)
     label = np.reshape(input1, reshape_input1)
 
@@ -219,25 +218,23 @@ def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
     reduce_elts = 1.0
     for i in reshape_input0:
         reduce_elts *= i
-    cof = reduce_elts ** (-1)
-
     axis_d = tuple(range(len(reshape_input0)))
     res = np.subtract(predict, label)
     res_sqr = np.multiply(res, res)
 
     y = 0.0
     if reduction == "mean":
-        y = np.sum(res_sqr, axis=axis_d, keepdims=False)
-        y = np.multiply(y, cof)
+        if reduce_elts == 0:
+            y = np.array(np.nan, dtype=res_sqr.dtype)
+        else:
+            y = np.sum(res_sqr, axis=axis_d, keepdims=False)
+            y = np.multiply(y, reduce_elts ** (-1))
     elif reduction == "sum":
         y = np.sum(res_sqr, axis=axis_d, keepdims=False)
     elif reduction == "none":
-        y = res_sqr
+        y = res_sqr.reshape(input0.shape)
 
-    if "float16" in ori_dtype.name:
-        y = y.astype(ori_dtype, copy=False)
-
-    return y
+    return np.asarray(y, dtype=ori_dtype)
 
 
 def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
