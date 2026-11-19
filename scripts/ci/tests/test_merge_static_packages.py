@@ -22,14 +22,19 @@ BASH = os.environ.get("BASH", "bash")
 
 def bash_path(path):
     if os.name == "nt":
-        return subprocess.check_output([BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True).strip()
+        return subprocess.check_output(
+            [BASH, "-c", 'cygpath -u "$1"', "--", str(path)], text=True
+        ).strip()
     return str(path)
 
 
 class TestMergeTemporaryDirectory(unittest.TestCase):
     def run_merge(self, packages, output):
-        return subprocess.run([BASH, bash_path(SCRIPT), bash_path(packages), bash_path(output)],
-                              capture_output=True, text=True)
+        return subprocess.run(
+            [BASH, bash_path(SCRIPT), bash_path(packages), bash_path(output)],
+            capture_output=True,
+            text=True,
+        )
 
     def assert_existing_temp_survives(self, packages):
         keep = packages / "tmp/keep.txt"
@@ -66,7 +71,9 @@ class TestMergeTemporaryDirectory(unittest.TestCase):
             self.assert_existing_temp_survives(packages)
 
     def test_successful_merge_preserves_existing_directory(self):
-        if subprocess.run([BASH, "-c", "command -v ar"], capture_output=True).returncode:
+        if subprocess.run(
+            [BASH, "-c", "command -v ar"], capture_output=True
+        ).returncode:
             self.skipTest("ar is required to build a sample archive")
         with tempfile.TemporaryDirectory(prefix="nn-static-test-") as tmp:
             root = Path(tmp)
@@ -77,7 +84,17 @@ class TestMergeTemporaryDirectory(unittest.TestCase):
             obj = root / "sample.o"
             obj.write_bytes(b"sample object contents")
             archive = src / "lib64/libcann_nn_static.a"
-            subprocess.run([BASH, "-c", 'ar rcs "$1" "$2"', "--", bash_path(archive), bash_path(obj)], check=True)
+            subprocess.run(
+                [
+                    BASH,
+                    "-c",
+                    'ar rcs "$1" "$2"',
+                    "--",
+                    bash_path(archive),
+                    bash_path(obj),
+                ],
+                check=True,
+            )
             (src / "include/sample.h").write_text("sample header", encoding="utf-8")
             with tarfile.open(packages / "one.tar.gz", "w:gz") as out:
                 out.add(src, arcname=src.name)
@@ -87,8 +104,12 @@ class TestMergeTemporaryDirectory(unittest.TestCase):
             self.assertEqual(len(outputs), 1)
             with tarfile.open(outputs[0], "r:gz") as out:
                 names = out.getnames()
-                self.assertTrue(any(name.endswith("/lib64/libcann_nn_static.a") for name in names))
-                self.assertTrue(any(name.endswith("/include/sample.h") for name in names))
+                self.assertTrue(
+                    any(name.endswith("/lib64/libcann_nn_static.a") for name in names)
+                )
+                self.assertTrue(
+                    any(name.endswith("/include/sample.h") for name in names)
+                )
             self.assert_existing_temp_survives(packages)
 
 
