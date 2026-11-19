@@ -983,6 +983,11 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             const uint64_t targetMNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(coreNum_), batchDepth * groupCnt);
             const uint32_t m0 = static_cast<uint32_t>(tilingRunInfo_.m0);
             const uint32_t n0 = static_cast<uint32_t>(tilingRunInfo_.n0);
+            // 记录细分前基准, 用于下方最慢核负载校验与回退
+            const uint32_t origBaseM = l0Params.baseM;
+            const uint32_t origBaseN = l0Params.baseN;
+            const uint64_t origMCnt = mCnt;
+            const uint64_t origNCnt = nCnt;
             // M方向: 保证 baseM 同时是 splitWi 与 m0 的倍数, 以 LCM 为步进递减(仅当 baseM 有下调空间, 绝不增大 baseM)
             const uint32_t stepM = static_cast<uint32_t>(
                 MathUtil::Lcm(static_cast<int32_t>(splitWi), static_cast<int32_t>(m0)));
@@ -991,11 +996,9 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
                 alignedBaseM = std::max(alignedBaseM, stepM);
                 l0Params.baseM = alignedBaseM;
                 mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
-                totalCnt = batchDepth * groupCnt * mCnt * nCnt;
                 while (mCnt * nCnt < targetMNCnt && l0Params.baseM > stepM) {
                     l0Params.baseM -= stepM;
                     mCnt = Ops::Base::CeilDiv(kernelSplitPara_.splitHiWi, static_cast<uint64_t>(l0Params.baseM));
-                    totalCnt = batchDepth * groupCnt * mCnt * nCnt;
                 }
             }
             // N方向: 按 n0 步进缩小, 提高 nCnt
@@ -1003,10 +1006,24 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
             alignedBaseN = std::max(alignedBaseN, n0);
             l0Params.baseN = alignedBaseN;
             nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
-            totalCnt = batchDepth * groupCnt * mCnt * nCnt;
             while (mCnt * nCnt < targetMNCnt && l0Params.baseN > n0) {
                 l0Params.baseN -= n0;
                 nCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+            }
+            totalCnt = batchDepth * groupCnt * mCnt * nCnt;
+
+            // 仅按块数凑足核数可能使最慢核分到「整块+尾块」, M 负载反而升高(如 splitHiWi=208 细分后
+            // 最忙核由 1 个 208 块变为 2 个 192 块)。以「每核最多分到的块数 × baseM」作为最慢核 M 负载
+            // 上界, 细分后上界超过细分前即回退, 保证不劣化最慢核。
+            const uint64_t coreU = static_cast<uint64_t>(coreNum_);
+            const uint64_t worstMCntBefore = Ops::Base::CeilDiv(batchDepth * groupCnt * origMCnt * origNCnt, coreU);
+            const uint64_t worstMCntAfter = Ops::Base::CeilDiv(totalCnt, coreU);
+            if (worstMCntAfter * static_cast<uint64_t>(l0Params.baseM) >
+                worstMCntBefore * static_cast<uint64_t>(origBaseM)) {
+                l0Params.baseM = origBaseM;
+                l0Params.baseN = origBaseN;
+                mCnt = origMCnt;
+                nCnt = origNCnt;
                 totalCnt = batchDepth * groupCnt * mCnt * nCnt;
             }
         }

@@ -3190,7 +3190,8 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
             const uint64_t waveEffNum = Ops::Base::CeilDiv(totalCnt, coreU) * coreU;
             const uint64_t idleBlocksNow = waveEffNum > totalCnt ? waveEffNum - totalCnt : 0;
             // 1x1/小kernel 用 5% 阈值，较大 kernel 用 10%(避免误伤标量/访存主导场景)
-            const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / 20) : (waveEffNum / 10);
+            const uint64_t idleThreshold = (kernelDHW == 1) ? (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_1X1) :
+                                                              (waveEffNum / N_BALANCE_TRIGGER_IDLE_DENOM_GENERAL);
             if (idleThreshold > 0 && idleBlocksNow >= idleThreshold) {
                 // 从当前块数往上枚举目标 nCnt(desiredNCnt), 对应候选 baseN(alignedBaseN) 按 n0 对齐后逐档下降,
                 // 直至找到核间空转足够小(利用率>=95%)的最小细分粒度。
@@ -3207,7 +3208,7 @@ void Conv3DDXV2InnerProductTiling::SetSingleCoreInfoCore(CoreTilingParams& coreP
                     uint64_t newWaveEffNum = Ops::Base::CeilDiv(newTotalCnt, coreU) * coreU;
                     uint64_t newIdleBlocks = newWaveEffNum > newTotalCnt ? newWaveEffNum - newTotalCnt : 0;
                     // 均衡足够好(eff >= 95%)即采纳(与KB验证一致), 避免 baseN 缩得过小损害tile效率
-                    if (newIdleBlocks * 20 <= newWaveEffNum) {
+                    if (newIdleBlocks * N_BALANCE_ACCEPT_IDLE_DENOM <= newWaveEffNum) {
                         l0Params.baseN = alignedBaseN;
                         nCnt = actualNCnt;
                         totalCnt = newTotalCnt;
