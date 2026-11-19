@@ -2563,7 +2563,12 @@ class TP8ProjectionPipelineKernel:
         else:
             use_partial = False
         if const_expr(self.sequence == S8_SEQUENCE_LENGTH and self.fp8_type is not None):
-            use_whole_heads = cores == 32 and x.shape[0] > 256
+            row_groups = ceil_div(x.shape[0], 256)
+            balanced_rows = ceil_div(x.shape[0], row_groups * 16) * 16
+            # The whole-panel Conv consumes full row groups. Keep padded tails
+            # on the original receiver so indices are never read beyond logical B.
+            use_whole_heads = (cores == 32 and x.shape[0] > 256
+                and row_groups * balanced_rows == x.shape[0])
         else:
             use_whole_heads = False
         if use_whole_heads:

@@ -754,6 +754,34 @@ def _assert_mxfp8_results(actual, expected, mx):
 
 @pytest.mark.npu
 @pytest.mark.functional
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_padded_s8_rows_match_bf16(fp8_dtype):
+    """A padded M group must preserve PA bounds and match independent decoded weights."""
+    import torch_npu
+
+    torch.set_num_threads(8)
+    mx, bf16 = _mxfp8_public_pair(dict(B=80, N=12, S=8, cores=32), fp8_dtype=fp8_dtype)
+    module = _module()
+    checkpoint = _physical_span(mx['checkpoint_state']).cpu().view(torch.uint8).clone()
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=32, vector_num=64)
+    stream.wait_stream(torch.npu.current_stream())
+    try:
+        with torch.inference_mode(), torch.npu.stream(stream):
+            expected = tuple(t.clone() for t in module.mega_recurrent_kda(**bf16))
+            actual = module.mega_recurrent_kda(**mx)
+            _assert_mxfp8_results(actual, expected, mx)
+        stream.synchronize()
+    finally:
+        torch.npu.reset_stream_limit(stream)
+    for name in ('replay_u', 'replay_k', 'replay_decay'):
+        for slot in mx['state_indices'].cpu().tolist():
+            assert torch.isfinite(mx[name][slot, :, :8]).all().item()
+    assert torch.equal(_physical_span(mx['checkpoint_state']).cpu().view(torch.uint8), checkpoint)
+
+
+@pytest.mark.npu
+@pytest.mark.functional
 @pytest.mark.parametrize('case', [
     dict(B=8, N=12, S=4, cores=32),
     dict(B=40, N=12, S=4, cores=32, paired=True, e8m0=True),
