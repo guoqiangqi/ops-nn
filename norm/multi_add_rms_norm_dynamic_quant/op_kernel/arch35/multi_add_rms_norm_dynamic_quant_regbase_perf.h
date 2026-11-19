@@ -159,6 +159,9 @@ public:
         PrepareOptionalParamLocals(inQueueSmoothScale1_, inQueueSmoothScale2_, inQueueBeta_, betaGm_, smoothScale1Local,
                                    smoothScale2Local, betaLocal, numN_, hasSmoothScale1_, hasSmoothScale2_, hasBeta_);
 
+        // 微 N(一行装进一个向量寄存器, repeatTimes==1): 走行标量批量化分支, 省掉逐行冗余发射。
+        const bool microN = (baseN_ <= static_cast<uint64_t>(V_LENGTH));
+
         for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
             uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
             uint64_t mOuterOffset = mOuterIdx * baseM_;
@@ -189,9 +192,11 @@ public:
 
             // y(RmsNorm 结果,量化前)= xOut * rstd * gamma,逐行(batch realM)计算并写回
             LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
-            ComputeYOutBatch(yLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM);
-            outQueueY_.EnQue<T_X>(yLocal);
-            CopyOutYRms(gmOffset, realM);
+            if (!microN) {
+                ComputeYOutBatch(yLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM);
+                outQueueY_.EnQue<T_X>(yLocal);
+                CopyOutYRms(gmOffset, realM);
+            } // microN: y 由下面 scale 第一轮顺手写出(共用 x*rstd*gamma)
 
             LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
             LocalTensor<float> y1TmpLocal = y1TmpBuf_.Get<float>();
@@ -200,17 +205,43 @@ public:
                 y2Local = outQueueY2_.AllocTensor<T_Y>();
             }
             SetOverflowMode<T_Y>(0);
-            DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
-                                                        smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_,
-                                                        baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
-            PipeBarrier<PIPE_V>();
-            ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
-            if (hasSmoothScale2_) {
-                DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
-                                                            smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_,
-                                                            baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
+            if (microN) {
+                // 微 N: 行标量链批量化 + 行间恒定参数提升(与逐行版逐位等价)
+                LocalTensor<float> preLocal = preBrcBuf_.Get<float>();
+                LocalTensor<float> denLocal = denBrcBuf_.Get<float>();
+                DispatchMutlScaleMicroN<true, T_X, T_SMOOTH_SCALE, T_Y>(
+                    scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_,
+                    realM, baseN_, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_, yLocal);
+                outQueueY_.EnQue<T_X>(yLocal);
+                CopyOutYRms(gmOffset, realM);
                 PipeBarrier<PIPE_V>();
-                ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
+                PrepQuantRowScalarMicroN<T_Y>(scale1Local, preLocal, denLocal, realM);
+                PipeBarrier<PIPE_V>();
+                ComputeMutlYMicroN<T_Y>(y1Local, preLocal, denLocal, y1TmpLocal, baseN_, realM);
+                if (hasSmoothScale2_) {
+                    PipeBarrier<PIPE_V>();
+                    DispatchMutlScaleMicroN<false, T_X, T_SMOOTH_SCALE, T_Y>(
+                        scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal,
+                        baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_, yLocal);
+                    PipeBarrier<PIPE_V>();
+                    PrepQuantRowScalarMicroN<T_Y>(scale2Local, preLocal, denLocal, realM);
+                    PipeBarrier<PIPE_V>();
+                    ComputeMutlYMicroN<T_Y>(y2Local, preLocal, denLocal, y1TmpLocal, baseN_, realM);
+                }
+            } else {
+                DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
+                                                            smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_,
+                                                            baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
+                PipeBarrier<PIPE_V>();
+                ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
+                if (hasSmoothScale2_) {
+                    DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale2Local, xOutTmpLocal, rstdLocal, gammaLocal,
+                                                                betaLocal, smoothScale2Local, y1TmpLocal, baseN_,
+                                                                realM, baseN_, baseNDtypeAlign_, hasSmoothScale2_,
+                                                                hasBeta_);
+                    PipeBarrier<PIPE_V>();
+                    ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
+                }
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -1288,6 +1319,209 @@ private:
                 // 也与算法公式 scale = row_max(abs(inp))/127 字面一致。
                 Div(scaleReg, scaleReg, qmaxReg, maskRegOneY);
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOneY);
+            }
+        }
+    }
+
+    // ---- 微 N(baseN<=V_LENGTH)专用三件套 ----
+    // 动机: 逐行链每行发射一条全宽向量指令, N=2 时 64 条 lane 只有 2 条有效, 实测 _026
+    // vec 发射占 95%(420/441us)。这里把"行标量"运算从逐行搬到一次 64 行, 元素级运算仍逐行。
+    // 指令序与 legacy 逐行版逐字对应(同输入同次序), 故逐位等价, 不触动精度判据。
+
+    // 行标量链批量化: row_max -> (preBrc, denBrc) + scaleLocal 原地换成最终 scale。
+    // 对应 legacy ComputeMutlY 内每行那 9 条(BRC/Compare×2/Select×2/Mul/Div×2/存)。
+    template <typename T_YB8>
+    __aicore__ inline void PrepQuantRowScalarMicroN(LocalTensor<float>& scaleLocal, LocalTensor<float>& preLocal,
+                                                    LocalTensor<float>& denLocal, uint32_t realM)
+    {
+        constexpr float SUBNORM_GUARD = 1.0e-30f;
+        constexpr float PRE_SCALE = 1208925819614629174706176.0f; // 2^80
+        float quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_INT8;
+        if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E4M3FN;
+        } else if constexpr (IsSameType<T_YB8, fp8_e5m2_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E5M2;
+        } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
+            quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_HIFP8;
+        }
+        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __local_mem__ float* preAddr = (__ubuf__ float*)preLocal.GetPhyAddr();
+        __local_mem__ float* denAddr = (__ubuf__ float*)denLocal.GetPhyAddr();
+        uint16_t loopCount = static_cast<uint16_t>((realM + V_LENGTH - 1) / V_LENGTH);
+        uint32_t sregRows = realM;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> rmReg, preReg, denReg, rmScaled, bigReg, oneReg, qmaxReg;
+            MaskReg maskRegAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregLoop;
+            Duplicate(bigReg, PRE_SCALE, maskRegAll);
+            Duplicate(oneReg, static_cast<float>(1.0), maskRegAll);
+            Duplicate(qmaxReg, quantMaxV, maskRegAll);
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                pregLoop = UpdateMask<float>(sregRows);
+                DataCopy<float>(rmReg, scaleAddr + i * V_LENGTH); // row_max(逐行紧排)
+                MaskReg isSmall;
+                CompareScalar<float, CMPMODE::LT>(isSmall, rmReg, SUBNORM_GUARD, maskRegAll);
+                Select(preReg, bigReg, oneReg, isSmall);
+                Mul(rmScaled, rmReg, preReg, maskRegAll);
+                Div(rmScaled, rmScaled, qmaxReg, maskRegAll);
+                MaskReg isZero;
+                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), maskRegAll);
+                Select(denReg, oneReg, rmScaled, isZero);
+                DataCopy<float>(preAddr + i * V_LENGTH, preReg, pregLoop);
+                DataCopy<float>(denAddr + i * V_LENGTH, denReg, pregLoop);
+                Div(rmReg, rmReg, qmaxReg, maskRegAll); // 最终 scale = row_max/qmax
+                DataCopy<float>(scaleAddr + i * V_LENGTH, rmReg, pregLoop);
+            }
+        }
+    }
+
+    // 微 N 逐行量化: 行标量已批量算好, 每行只剩元素级 7 条 + 2 条 BRC。
+    template <typename T_YB8>
+    __aicore__ inline void ComputeMutlYMicroN(LocalTensor<T_YB8>& yLocal, LocalTensor<float>& preLocal,
+                                              LocalTensor<float>& denLocal, LocalTensor<float>& yTmpLocal,
+                                              uint32_t calCount, uint32_t realM)
+    {
+        __local_mem__ T_YB8* yAddr = (__ubuf__ T_YB8*)yLocal.GetPhyAddr();
+        __local_mem__ float* preAddr = (__ubuf__ float*)preLocal.GetPhyAddr();
+        __local_mem__ float* denAddr = (__ubuf__ float*)denLocal.GetPhyAddr();
+        __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+        uint16_t rowLoops = static_cast<uint16_t>(realM);
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> yRegFp32, yRegFp32Tmp, preReg, denReg;
+            RegTensor<half> yRegFp16;
+            RegTensor<T_YB8> yReg;
+            MaskReg maskReg;
+            for (uint16_t curA = 0; curA < rowLoops; curA++) {
+                uint32_t sregElewiseNum = calCount;
+                maskReg = UpdateMask<float>(sregElewiseNum);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(preReg, preAddr + curA);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(denReg, denAddr + curA);
+                DataCopy<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_);
+                Mul(yRegFp32, yRegFp32, preReg, maskReg);
+                Div(yRegFp32, yRegFp32, denReg, maskReg);
+                if constexpr (IsSameType<T_YB8, int8_t>::value) {
+                    Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+                    Cast<half, float, castTraitFp322Fp16>(yRegFp16, yRegFp32Tmp, maskReg);
+                    Cast<T_YB8, half, castTraitFp162Int8>(yReg, yRegFp16, maskReg);
+                } else if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value ||
+                                     IsSameType<T_YB8, fp8_e5m2_t>::value) {
+                    Cast<T_YB8, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+                } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
+                    Cast<T_YB8, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+                }
+                DataCopy<T_YB8, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_, yReg, maskReg);
+            }
+        }
+    }
+
+    // 微 N 的 scale 计算: γ/β/ss 三个参数在行间恒定, 提到行循环外只载一次;
+    // repeatTimes==1 时 Duplicate(-INF)+Max 的跨段累积是冗余的, 直接 ReduceMax(同一组 N 个值, 取值相同)。
+    // WRITE_Y=true 时顺手把 y(RmsNorm 结果, 量化前)写出 —— y 与 scale 两条链本来都要算
+    // x*rstd*gamma, legacy 各算一遍(ComputeYOut + ComputeMutlScale)。合并后只算一次,
+    // 存 y 的位置在 beta 相加之前, 与 ComputeYOut 的语义完全一致(逐位同值)。
+    template <typename T_XPF32, typename T_GAMMA, typename T_SMOOTHSCALE = float, bool HAS_SMOOTH_SCALE = true,
+              bool HAS_BETA = false, bool WRITE_Y = false, typename T_YB8>
+    __aicore__ inline void ComputeMutlScaleMicroN(LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal,
+                                                  LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal,
+                                                  LocalTensor<T_GAMMA>& betaLocal,
+                                                  LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
+                                                  LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM,
+                                                  uint64_t baseN, uint64_t baseNDtypeAlign,
+                                                  LocalTensor<T_GAMMA>& yRmsLocal)
+    {
+        __local_mem__ T_XPF32* xAddr = (__ubuf__ T_XPF32*)xLocal.GetPhyAddr();
+        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* betaAddr;
+        if constexpr (HAS_BETA) {
+            betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
+        }
+        __local_mem__ T_SMOOTHSCALE* smoothScaleAddr;
+        if constexpr (HAS_SMOOTH_SCALE) {
+            smoothScaleAddr = (__ubuf__ T_SMOOTHSCALE*)smoothScaleLocal.GetPhyAddr();
+        }
+        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+        __local_mem__ T_GAMMA* yRmsAddr;
+        if constexpr (WRITE_Y) {
+            yRmsAddr = (__ubuf__ T_GAMMA*)yRmsLocal.GetPhyAddr();
+        }
+        uint16_t rowLoops = static_cast<uint16_t>(realM);
+        uint32_t sregHoist = calCount;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> rstdReg, scaleReg;
+            RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
+            MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
+            MaskReg maskReg = UpdateMask<float>(sregHoist);
+            // 行间恒定参数: 提到行循环外(legacy 版每行重载+重 cast)
+            NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, 0, maskReg);
+            if constexpr (HAS_BETA) {
+                NormCommon::LoadCastRegVF(betaRegFp32, betaAddr, 0, maskReg);
+            }
+            if constexpr (HAS_SMOOTH_SCALE) {
+                NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, 0, maskReg);
+            }
+            for (uint16_t curA = 0; curA < rowLoops; curA++) {
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA));
+                NormCommon::LoadCastRegVF(xRegFp32, xAddr + curA * baseNDtypeAlign, 0, maskReg);
+                Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                if constexpr (WRITE_Y) {
+                    // 与 ComputeYOut 同一位置(beta 之前)、同一值 -> 逐位一致
+                    StoreRegForDtype<T_GAMMA>(yRmsAddr, xRegFp32, maskReg,
+                                              static_cast<uint32_t>(curA * baseNDtypeAlign));
+                }
+                if constexpr (HAS_BETA) {
+                    Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                }
+                if constexpr (HAS_SMOOTH_SCALE) {
+                    Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
+                    DataCopy<float>(yTmpAddr + curA * baseNB32Align_, yRegFp32, maskReg);
+                    Abs(yRegFp32, yRegFp32, maskReg);
+                } else {
+                    DataCopy<float>(yTmpAddr + curA * baseNB32Align_, xRegFp32, maskReg);
+                    Abs(yRegFp32, xRegFp32, maskReg);
+                }
+                ReduceMax(scaleReg, yRegFp32, maskReg);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOne);
+            }
+        }
+    }
+
+    template <bool WRITE_Y, typename T_GAMMA, typename T_SMOOTHSCALE, typename T_YB8>
+    __aicore__ inline void DispatchMutlScaleMicroN(LocalTensor<float>& scaleLocal, LocalTensor<float>& xLocal,
+                                                   LocalTensor<float>& rstdLocal, LocalTensor<T_GAMMA>& gammaLocal,
+                                                   LocalTensor<T_GAMMA>& betaLocal,
+                                                   LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
+                                                   LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM,
+                                                   uint64_t baseN, uint64_t baseNDtypeAlign, bool hasSmoothScale,
+                                                   bool hasBeta, LocalTensor<T_GAMMA>& yRmsLocal)
+    {
+        if (hasSmoothScale) {
+            if (hasBeta) {
+                ComputeMutlScaleMicroN<float, T_GAMMA, T_SMOOTHSCALE, true, true, WRITE_Y, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM,
+                    baseN, baseNDtypeAlign, yRmsLocal);
+            } else {
+                ComputeMutlScaleMicroN<float, T_GAMMA, T_SMOOTHSCALE, true, false, WRITE_Y, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM,
+                    baseN, baseNDtypeAlign, yRmsLocal);
+            }
+        } else {
+            if (hasBeta) {
+                ComputeMutlScaleMicroN<float, T_GAMMA, T_SMOOTHSCALE, false, true, WRITE_Y, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM,
+                    baseN, baseNDtypeAlign, yRmsLocal);
+            } else {
+                ComputeMutlScaleMicroN<float, T_GAMMA, T_SMOOTHSCALE, false, false, WRITE_Y, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM,
+                    baseN, baseNDtypeAlign, yRmsLocal);
             }
         }
     }
