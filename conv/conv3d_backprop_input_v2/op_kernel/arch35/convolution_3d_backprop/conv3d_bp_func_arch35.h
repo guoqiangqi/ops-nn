@@ -341,6 +341,12 @@ __aicore__ inline void InitParams(Intf* self)
     InitParamsForSplitDkSplit<Intf>(self);
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+        // hkWkDivisor_ 为裸字段(DEFINE_STUCT_FIELD 不清零): Normal 路径 InitParamsForNormal 与
+        // CalcMatrixByteSize 在首块 UpdateL1ComputeInfo 收口前即消费 DivHkWk, Init 期先取快照;
+        // KS 分支不可提前刷(splitIndex_ 亦未初始化), 其 InitParamsFor* 内自带刷新
+        RefreshHkWkDivisor<Intf>(self);
+    }
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
