@@ -274,6 +274,7 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckShape()
 
     if (hasOutputRstd_) {
         auto rstdShapePtr = context_->GetOutputShape(2);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, rstdShapePtr);
         auto rstdShape = rstdShapePtr->GetStorageShape();
         int64_t rstdDimNum = rstdShape.GetDimNum();
         OP_CHECK_IF(rstdDimNum != xShapeDimNum,
