@@ -9,11 +9,11 @@ English | [简体中文](./README.md)
 |Product             |  Support  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT products</term>   |     √    |
-|  <term>Atlas A3 products</term>  |     ×    |
-|  <term>Atlas A2 products</term>     |     ×    |
-|  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
-|  <term>Atlas inference products</term>    |     ×    |
-|  <term>Atlas training products</term>    |     ×    |
+|  <term>Atlas A3 products</term>  |     √    |
+|  <term>Atlas A2 products</term>     |     √    |
+|  <term>Atlas 200I/500 A2 inference products</term>    |     √    |
+|  <term>Atlas inference products</term>    |     √    |
+|  <term>Atlas training products</term>    |     √    |
 
 > Starting from Ascend 950 this operator is succeeded by
 > [InplaceApplyAdagrad](../inplace_apply_adagrad/README_en.md); only the GEIR prototype is retained and the GEIR path
@@ -113,12 +113,13 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - No aclnn interface is provided; only GE graph mode invocation is supported.
-- `ApplyAdagrad` nodes in GEIR graphs are rewritten into `InplaceApplyAdagrad` by this repository's
-  `ApplyAdagradToInplaceFusionPass` during graph compilation: inputs and attributes are forwarded unchanged, the output
-  var is mapped back to this operator, and accum is updated in place.
-- TensorFlow `ApplyAdagrad` / `ResourceApplyAdagrad` are mapped directly to InplaceApplyAdagrad at the adapter layer
-  by [inplace_apply_adagrad_tf_plugin.cpp](../inplace_apply_adagrad/framework/inplace_apply_adagrad_tf_plugin.cpp),
-  which is independent of the GEIR rewrite path of this operator.
+- Support relationship: on Ascend 950PR&950DT products, `ApplyAdagrad` nodes in GEIR graphs are rewritten into
+  `InplaceApplyAdagrad` by this repository's `ApplyAdagradToInplaceFusionPass` during graph compilation (arch35
+  implementation; inputs and attributes are forwarded, the output var is mapped back to this operator, and accum is
+  updated in place); other products are served by the built-in `ApplyAdagrad` implementations of their environments.
+- On Ascend 950, TensorFlow `ApplyAdagrad` / `ResourceApplyAdagrad` are mapped directly to InplaceApplyAdagrad at the
+  adapter layer by [inplace_apply_adagrad_tf_plugin.cpp](../inplace_apply_adagrad/framework/inplace_apply_adagrad_tf_plugin.cpp),
+  which is independent of the GEIR rewrite path of this operator; other products go through the built-in TF adapter.
 
 ## Invocation Description
 

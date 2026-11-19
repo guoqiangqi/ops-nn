@@ -45,6 +45,12 @@ namespace ge {
  *@par Third-party framework compatibility
  *Compatible with the TensorFlow operator ApplyAdagrad.
  *
+ *@note Since Ascend 950, this operator is succeeded by InplaceApplyAdagrad and only
+ *the GEIR prototype is retained here: on Ascend 950, ApplyAdagrad nodes in a GEIR
+ *graph are rewritten to InplaceApplyAdagrad by ApplyAdagradToInplaceFusionPass
+ *during graph compilation (tiling and AICore kernel reused from InplaceApplyAdagrad);
+ *products other than Ascend 950 are served by their built-in implementations.
+ *
  */
 #ifndef OPS_PROTO_DEF_APPLYADAGRAD
 #define OPS_PROTO_DEF_APPLYADAGRAD
