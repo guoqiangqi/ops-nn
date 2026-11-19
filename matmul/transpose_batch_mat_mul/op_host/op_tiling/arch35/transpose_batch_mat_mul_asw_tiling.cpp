@@ -14,6 +14,10 @@
  */
 
 #include "transpose_batch_mat_mul_asw_tiling.h"
+
+#include <memory>
+#include <new>
+
 #include "transpose_batch_mat_mul_tiling_strategy.h"
 #include "transpose_batch_mat_mul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -107,37 +111,59 @@ void TransposeBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
 
 uint64_t TransposeBatchMatMulAswTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TBMMTilingKey()
-                             .SetModel(model_)
-                             .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
-                             .SetPermX1(permX1_)
-                             .SetPermX2(permX2_)
-                             .SetBatchSplitMode(batchSplitMode_)
-
-                             .SetNonContiguousType(nonContiguousType_)
-                             .GetTilingKey();
-    return tilingKey;
+    return TBMMTilingKey()
+        .SetModel(model_)
+        .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+        .SetPermX1(permX1_)
+        .SetPermX2(permX2_)
+        .SetBatchSplitMode(batchSplitMode_)
+        .SetNonContiguousType(nonContiguousType_)
+        .GetTilingKey();
 }
 
 uint64_t TransposeBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
 
 ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
+    std::shared_ptr<TransposeBatchMatMulBasicTilingData> tilingData;
+    try {
+        tilingData = std::make_shared<TransposeBatchMatMulBasicTilingData>();
+    } catch (const std::bad_alloc&) {
+        OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for tilingData");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::graphStatus ret = GetTilingDataProcess(*tilingData);
+    tiling.tilingData = tilingData;
+    tiling.tilingDataSize = sizeof(TransposeBatchMatMulBasicTilingData);
+    return ret;
 }
 
-ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
+ge::graphStatus TransposeBatchMatMulAswTiling::GetTilingDataProcess(
+    TransposeBatchMatMulBasicTilingData& tilingData) const
 {
     tilingData.batchSplitFactor = batchSplitFactor_;
-    const auto ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
+    const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::GetTilingDataProcess(tilingData.matMulTilingData);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    if (nonContiguousType_ != TBMMNonContiguousType::C_TRANSPOSE &&
-        nonContiguousType_ != TBMMNonContiguousType::AC_TRANSPOSE) {
-        // 与BMM basic一致，按实际下发的L1块计算cache策略。
-        tilingData.matMulTilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1,
-                                                                       tilingData.nL1);
+    auto& matmulTiling = tilingData.matMulTilingData.matMulTilingData;
+    // INT8 scale位于末槽A/B/bias之后，按实际下发的L1尺寸检查四缓冲容量。
+    if (args_.cType == ge::DT_INT8 && matmulTiling.l1BufferNum == NUM_FOUR) {
+        const uint64_t abL1Size = matmulTiling.kL1 *
+                                  (matmulTiling.mL1 * args_.aDtypeSize + matmulTiling.nL1 * args_.bDtypeSize);
+        // bias为空时kernel仍按DTYPE_X1预留bias占位，再放置scale。
+        const uint64_t biasDtypeSize = args_.hasBias ? GetSizeByDataType(args_.biasType) : args_.aDtypeSize;
+        const uint64_t tailL1Size = matmulTiling.nL1 * (biasDtypeSize + sizeof(uint64_t));
+        if (abL1Size + tailL1Size > compileInfo_.l1Size / NUM_FOUR) {
+            matmulTiling.l1BufferNum = NUM_TWO;
+        }
+    }
+    if (nonContiguousType_ == TBMMNonContiguousType::C_TRANSPOSE ||
+        nonContiguousType_ == TBMMNonContiguousType::AC_TRANSPOSE) {
+        // MBN根据原始L1分块计算cache策略。
+        matmulTiling.l2CacheDisable = SetDisableL2cache(
+            runInfo_.baseM * runInfo_.stepM, runInfo_.baseK * runInfo_.stepKa, runInfo_.baseK * runInfo_.stepKb,
+            runInfo_.baseN * runInfo_.stepN);
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -37,13 +37,6 @@ protected:
 
     uint64_t GetTilingKey() const override;
 
-    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
-
-    // TBMM iterbatch同样使用低阶tiling，不调用matmul_tiling高阶API。
-    bool UseHighLevelTilingApi() const override { return false; }
-
-    ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
-
 private:
     TBMMPermX1 permX1_ = TBMMPermX1::PERM_X1_0_1_2;
     TBMMPermX2 permX2_ = TBMMPermX2::PERM_X2_0_1_2;

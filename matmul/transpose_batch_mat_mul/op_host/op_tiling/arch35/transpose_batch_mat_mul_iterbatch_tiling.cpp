@@ -90,29 +90,10 @@ uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
         .SetPermX1(permX1_)
         .SetPermX2(permX2_)
         .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
-
         .SetModel(TBMMModel::TBMM_ITER_BATCH)
         .SetL0C2Out(static_cast<TBMML0C2Out>(l0C2Out_))
         .SetNonContiguousType(nonContiguousType_)
         .GetTilingKey();
-}
-
-ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingData(TilingResult& tiling) const
-{
-    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
-}
-
-ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
-{
-    tilingData.batchSplitFactor = 1;
-    const auto ret = MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    // iterbatch 全矩阵驻留 L1，沿用 BMM iterbatch 的完整 M/N/K cache 判断口径。
-    tilingData.matMulTilingData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
-                                                                   args_.nValue);
-    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace transpose_batch_mat_mul_advanced

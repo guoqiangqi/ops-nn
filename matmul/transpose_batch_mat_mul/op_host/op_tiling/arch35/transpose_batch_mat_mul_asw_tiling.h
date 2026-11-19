@@ -17,6 +17,7 @@
 
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_basic_tiling.h"
 #include "transpose_batch_mat_mul_tiling_key.h"
+#include "matmul/transpose_batch_mat_mul/op_kernel/arch35/transpose_batch_mat_mul_tiling_data.h"
 
 namespace optiling {
 namespace transpose_batch_mat_mul_advanced {
@@ -40,12 +41,10 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
-    // TBMM arch35 仅保留 TENSOR_LEVEL(Blaze) kernel，低阶 tiling 不使用 matmul_tiling 高阶 API。
-    bool UseHighLevelTilingApi() const override { return false; }
-
-    ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
-
 private:
+    using BatchMatMulV3AswBasicTiling::GetTilingDataProcess;
+    ge::graphStatus GetTilingDataProcess(TransposeBatchMatMulBasicTilingData& tilingData) const;
+
     void GetTransposeBatchMatMulInfo();
     void CheckModel();
 

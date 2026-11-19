@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <sstream>
 #include <nlohmann/json.hpp>
 #include <vector>
 #include "exe_graph/runtime/storage_format.h"
@@ -23,6 +24,7 @@
 #include "../../../../mat_mul_v3/op_host/op_tiling/matmul_v3_compile_info.h"
 #include "../../../op_host/op_tiling/arch35/transpose_batch_mat_mul_tiling_advanced.h"
 #include "../../../op_host/op_tiling/arch35/transpose_batch_mat_mul_iterbatch_tiling.h"
+#include "../../../op_kernel/arch35/transpose_batch_mat_mul_tiling_data.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_einsum_tiling.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_base_tiling.h"
 #include "../../../op_host/op_tiling/transpose_batch_mat_mul_simplifiedkey.h"
@@ -198,6 +200,24 @@ TEST_P(TransposeBatchMatMulTilingRuntime, general_cases)
     uint64_t tiling_key = tiling_context->GetTilingKey();
     uint32_t block_dim = tiling_context->GetBlockDim();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
+    if (IsDav3510CompileInfo(param.compile_info)) {
+        ASSERT_EQ(tiling_context->GetRawTilingData()->GetDataSize(), sizeof(TransposeBatchMatMulBasicTilingData));
+        const auto* td = reinterpret_cast<const TransposeBatchMatMulBasicTilingData*>(
+            tiling_context->GetRawTilingData()->GetData());
+        const auto& bmm = td->matMulTilingData;
+        const auto& mm = bmm.matMulTilingData;
+        // arch35 golden记录基础结构中kernel使用的shape、分块、调度和计算模式。
+        std::ostringstream basicFields;
+        basicFields << mm.m << " " << mm.n << " " << mm.k << " " << mm.baseM << " " << mm.baseN << " " << mm.baseK
+                    << " " << mm.mL1 << " " << mm.nL1 << " " << mm.kL1 << " " << bmm.batchDimAll << " "
+                    << td->batchSplitFactor << " " << mm.mTailCnt << " " << mm.nTailCnt << " " << mm.mBaseTailSplitCnt
+                    << " " << mm.nBaseTailSplitCnt << " " << mm.mTailMain << " " << mm.nTailMain << " "
+                    << static_cast<uint32_t>(mm.mmadParam) << " " << static_cast<uint32_t>(mm.l2CacheDisable) << " "
+                    << mm.sliceM << " " << mm.srcNdStride << " " << mm.innerBatch << " " << mm.splitSingleCoreKBase
+                    << " " << static_cast<uint32_t>(mm.aswWindowLen) << " " << static_cast<uint32_t>(mm.l0cDB) << " ";
+        EXPECT_TRUE(mm.l1BufferNum == 2U || mm.l1BufferNum == 4U);
+        tiling_data_result = basicFields.str();
+    }
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, param.tiling_key);
     ASSERT_EQ(block_dim, param.block_dim);
@@ -361,9 +381,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      5251073UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 1 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -393,9 +411,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      5251089UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 1 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {1, 0, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -425,9 +441,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      5251329UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 4 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -457,9 +471,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      5251345UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 4 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {1, 0, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -489,9 +501,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      4202496UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 1 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {0, 1, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -521,9 +531,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      4202512UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 1 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {0, 1, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -553,9 +561,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      4202752UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 4 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {0, 1, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -585,9 +591,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      4202768UL,
-     "32 32 512 128 128 32 512 128 32 512 32 8 8 1 1 0 0 0 0 0 0 0 1 1 1 1 4 4 0 0 0 0 2 0 0 0 0 0 0 0 0 0 0 "
-     "0 0 0 "
-     "0 0 0 0 1 1 1 1 1 0 0 0 4 0 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 4 32 512 128 16908800 32 1 0 1 1 4 4 1 0 ",
+     "32 512 128 32 512 32 32 512 128 32 4 1 1 1 1 0 0 0 0 32 1 0 1 4 2 ",
      {0, 1, 2},
      {0, 2, 1},
      {1, 0, 2},
@@ -617,9 +621,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      32,
      5251073UL,
-     "32 1 1024 4096 4096 16 128 4096 16 128 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 0 0 0 2 0 0 0 0 0 0 0 "
-     "0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 4 4 4 1 1 1 1 1 1 1 1 1 1 4 4 4 0 1 1 16 128 256 16909312 16 1 0 1 1 4 "
-     "4 1 0 ",
+     "1 1024 4096 16 128 128 16 128 256 4 1 1 1 1 1 0 0 0 0 16 1 0 1 4 2 ",
      {1, 0, 2},
      {0, 1, 2},
      {1, 0, 2},
@@ -844,7 +846,7 @@ struct AdvancedContext {
                         {"batch_split_factor", Ops::NN::AnyValue::CreateFrom<int64_t>(batchSplitFactor)}})
             .NodeInputTd(0, dtype, FORMAT_ND, FORMAT_ND)
             .NodeInputTd(1, dtype, FORMAT_ND, bFormat)
-            .NodeOutputTd(0, dtype, FORMAT_ND, FORMAT_ND)
+            .NodeOutputTd(0, hasScale ? DT_INT8 : dtype, FORMAT_ND, FORMAT_ND)
             .CompileInfo(&compileInfo)
             .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
             .TilingData(tilingData.get())
@@ -1199,9 +1201,14 @@ void SetIterBatchCompileInfo(optiling::MatmulV3CompileInfo& compileInfo)
     compileInfo.cubeFreq = 1800;
 }
 
-const BatchMatMulV3TilingData* GetTbmmTilingData(gert::TilingContext* ctx)
+const BatchMatMulV3IterBatchBasicTilingData* GetTbmmIterBatchTilingData(gert::TilingContext* ctx)
 {
-    return reinterpret_cast<const BatchMatMulV3TilingData*>(ctx->GetRawTilingData()->GetData());
+    return reinterpret_cast<const BatchMatMulV3IterBatchBasicTilingData*>(ctx->GetRawTilingData()->GetData());
+}
+
+const TransposeBatchMatMulBasicTilingData* GetTbmmBasicTilingData(gert::TilingContext* ctx)
+{
+    return reinterpret_cast<const TransposeBatchMatMulBasicTilingData*>(ctx->GetRawTilingData()->GetData());
 }
 } // namespace
 
@@ -1222,14 +1229,15 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, ContiguousBmnAdmitted)
                                .SetNonContiguousType(TBMMNonContiguousType::CONTIGUOUS)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    auto* td = GetTbmmTilingData(c.ctx);
+    auto* td = GetTbmmIterBatchTilingData(c.ctx);
+    ASSERT_EQ(c.ctx->GetRawTilingData()->GetDataSize(), sizeof(BatchMatMulV3IterBatchBasicTilingData));
     // 单batch 40KB(fp16), iterBatchL1=min(FloorDiv(L1/2,40KB)=6, CeilDiv(64,20)=4)=4;
     // iterBatchL0=min(L0A=2,L0B=1,L0C=2)=1
     EXPECT_EQ(td->iterBatchL1, 4U);
     EXPECT_EQ(td->iterBatchL0, 1U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(td->baseM, 64U);
+    EXPECT_EQ(td->baseN, 96U);
+    EXPECT_EQ(td->baseK, 128U);
     EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
 }
 
@@ -1285,7 +1293,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbnWeightNzFallsBackToBasic)
                                          .SetModel(TBMMModel::TBMM_BASIC)
                                          .SetNonContiguousType(TBMMNonContiguousType::AC_TRANSPOSE)
                                          .GetTilingKey());
-    const auto* td = GetTbmmTilingData(c.ctx);
+    const auto* td = GetTbmmBasicTilingData(c.ctx);
     EXPECT_EQ(td->batchSplitFactor, 2U);
 }
 
@@ -1303,7 +1311,7 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, MbnNdSplitWithoutBiasUsesBasic)
                                  .SetNonContiguousType(TBMMNonContiguousType::C_TRANSPOSE)
                                  .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    const auto* td = GetTbmmTilingData(c.ctx);
+    const auto* td = GetTbmmBasicTilingData(c.ctx);
     EXPECT_EQ(td->batchSplitFactor, 2U);
 }
 
@@ -1353,12 +1361,12 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBBmnIterbatchAdmitted)
                                .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    auto* td = GetTbmmTilingData(c.ctx);
+    auto* td = GetTbmmIterBatchTilingData(c.ctx);
     EXPECT_EQ(td->iterBatchL1, 4U);
     EXPECT_EQ(td->iterBatchL0, 1U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(td->baseM, 64U);
+    EXPECT_EQ(td->baseN, 96U);
+    EXPECT_EQ(td->baseK, 128U);
     EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
 }
 
@@ -1378,12 +1386,12 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, NbkBBmnIterbatchAdmitted)
                                .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
                                .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    auto* td = GetTbmmTilingData(c.ctx);
+    auto* td = GetTbmmIterBatchTilingData(c.ctx);
     EXPECT_EQ(td->iterBatchL1, 4U);
     EXPECT_EQ(td->iterBatchL0, 1U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
-    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(td->baseM, 64U);
+    EXPECT_EQ(td->baseN, 96U);
+    EXPECT_EQ(td->baseK, 128U);
     EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
 }
 
@@ -1442,8 +1450,8 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedABWithFp32Bias)
                            .SetNonContiguousType(TBMMNonContiguousType::CONTIGUOUS)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
+    EXPECT_GE(GetTbmmIterBatchTilingData(c.ctx)->iterBatchL1, 1U);
+    EXPECT_GE(GetTbmmIterBatchTilingData(c.ctx)->iterBatchL0, 1U);
 }
 
 TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedAKbnWithFp32Bias)
@@ -1460,8 +1468,8 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, TransposedAKbnWithFp32Bias)
                            .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
                            .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL1, 1U);
-    EXPECT_GE(GetTbmmTilingData(c.ctx)->iterBatchL0, 1U);
+    EXPECT_GE(GetTbmmIterBatchTilingData(c.ctx)->iterBatchL1, 1U);
+    EXPECT_GE(GetTbmmIterBatchTilingData(c.ctx)->iterBatchL0, 1U);
 }
 
 TEST(TransposeBatchMatMulIterBatchTilingTest, WeightNzTransposedAWithBiasFallsBackToBasic)
@@ -1534,6 +1542,29 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, BiasWithScaleRejected)
     EXPECT_EQ(tiling.DoTiling(), ge::GRAPH_FAILED);
 }
 
+TEST(TransposeBatchMatMulAdvancedTilingTest, Int8ScaleL1Capacity)
+{
+    for (auto bFormat : {FORMAT_ND, FORMAT_FRACTAL_NZ}) {
+        AdvancedContext c({128, 32, 512}, {32, 512, 128}, {1, 128, 4096}, DT_FLOAT16, {1, 0, 2}, {0, 1, 2}, {1, 0, 2},
+                          1, false, true, {4096}, {}, DT_FLOAT, bFormat);
+        SetIterBatchCompileInfo(c.compileInfo);
+        c.compileInfo.aicNum = 32UL;
+        c.compileInfo.aivNum = 64UL;
+        TransposeBatchMatMulTiling tiling(c.ctx);
+        ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+        const auto* td = GetTbmmBasicTilingData(c.ctx);
+        ASSERT_EQ(c.ctx->GetRawTilingData()->GetDataSize(), sizeof(TransposeBatchMatMulBasicTilingData));
+        const auto& mm = td->matMulTilingData.matMulTilingData;
+        ASSERT_GT(mm.l1BufferNum, 0U);
+        // 按kernel的末槽地址计算scale结束位置，检查ND/NZ量化路径均不越界。
+        const uint64_t lastSlot = c.compileInfo.l1Size / mm.l1BufferNum * (mm.l1BufferNum - 1);
+        const uint64_t aL1Size = static_cast<uint64_t>(mm.mL1) * mm.kL1 * sizeof(uint16_t);
+        const uint64_t bL1Size = static_cast<uint64_t>(mm.nL1) * mm.kL1 * sizeof(uint16_t);
+        const uint64_t scaleEnd = lastSlot + aL1Size + bL1Size + mm.nL1 * (sizeof(uint16_t) + sizeof(uint64_t));
+        EXPECT_LE(scaleEnd, c.compileInfo.l1Size);
+    }
+}
+
 TEST(TransposeBatchMatMulAdvancedTilingTest, NbkBmnBasic)
 {
     AdvancedContext c({2, 32, 64}, {16, 2, 64}, {2, 32, 16}, DT_FLOAT16, {0, 1, 2}, {1, 2, 0}, {0, 1, 2});
@@ -1560,7 +1591,7 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, BmnSplitK)
                                  .SetNonContiguousType(TBMMNonContiguousType::CONTIGUOUS)
                                  .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+    EXPECT_GT(GetTbmmBasicTilingData(c.ctx)->matMulTilingData.matMulTilingData.splitSingleCoreKBase, 0U);
 }
 
 TEST(TransposeBatchMatMulAdvancedTilingTest, MbkBmnSplitK)
@@ -1576,7 +1607,7 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, MbkBmnSplitK)
                                  .SetNonContiguousType(TBMMNonContiguousType::A_NON_CONTIGUOUS)
                                  .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+    EXPECT_GT(GetTbmmBasicTilingData(c.ctx)->matMulTilingData.matMulTilingData.splitSingleCoreKBase, 0U);
 }
 
 TEST(TransposeBatchMatMulAdvancedTilingTest, TransposedANbkBmnSplitKWithBias)
@@ -1593,7 +1624,7 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, TransposedANbkBmnSplitKWithBias)
                                  .SetNonContiguousType(TBMMNonContiguousType::B_NON_CONTIGUOUS)
                                  .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+    EXPECT_GT(GetTbmmBasicTilingData(c.ctx)->matMulTilingData.matMulTilingData.splitSingleCoreKBase, 0U);
 }
 
 TEST(TransposeBatchMatMulAdvancedTilingTest, MbkKbnBmnSplitKWithBias)
@@ -1610,7 +1641,7 @@ TEST(TransposeBatchMatMulAdvancedTilingTest, MbkKbnBmnSplitKWithBias)
                                  .SetNonContiguousType(TBMMNonContiguousType::AB_NON_CONTIGUOUS)
                                  .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
-    EXPECT_GT(GetTbmmTilingData(c.ctx)->splitSingleCoreKBase, 0U);
+    EXPECT_GT(GetTbmmBasicTilingData(c.ctx)->matMulTilingData.matMulTilingData.splitSingleCoreKBase, 0U);
 }
 
 } // namespace

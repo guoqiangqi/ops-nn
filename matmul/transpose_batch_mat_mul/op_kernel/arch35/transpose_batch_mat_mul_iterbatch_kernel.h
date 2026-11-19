@@ -19,6 +19,7 @@
 #define TRANSPOSE_BATCH_MAT_MUL_ITERBATCH_KERNEL_H
 
 #include "transpose_batch_mat_mul_tiling_key_public.h"
+#include "transpose_batch_mat_mul_tiling_data.h"
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_scheduler_matmul_iterbatch.h"
@@ -32,7 +33,8 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
           uint64_t NON_CONTIGUOUS_TYPE = TRANSPOSE_BATCH_MAT_MUL_CONTIGUOUS,
           Blaze::Gemm::MatMulL0C2Out L0C2OUT_MODEL = Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY>
 __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
-                                                 GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData)
+                                                 GM_ADDR workspaceGM,
+                                                 const BatchMatMulV3IterBatchBasicTilingData& tilingData)
 {
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
@@ -65,23 +67,19 @@ __aicore__ inline void TBMMIterBatchTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     using Params = typename MatmulKernel::Params;
     using SchedulerParams = typename BlockScheduler::Params;
 
-    const auto& matmulTiling = tilingData.matMulTilingData;
-    const auto& cubeTiling = matmulTiling.tCubeTiling;
-    SchedulerParams schParams = {static_cast<uint32_t>(cubeTiling.baseM),
-                                 static_cast<uint32_t>(cubeTiling.baseN),
-                                 static_cast<uint32_t>(cubeTiling.baseK),
+    SchedulerParams schParams = {tilingData.baseM,
+                                 tilingData.baseN,
+                                 tilingData.baseK,
                                  tilingData.iterBatchL1,
                                  tilingData.iterBatchL0,
-                                 static_cast<uint8_t>(matmulTiling.mmadParam),
-                                 static_cast<uint32_t>(matmulTiling.l2CacheDisable)};
+                                 static_cast<uint8_t>(tilingData.mmadParam),
+                                 static_cast<uint32_t>(tilingData.l2CacheDisable)};
 
     Params params = {
-        {cubeTiling.M, cubeTiling.N, cubeTiling.Ka, tilingData.cBatchDimAll}, // shape
-        {aGM, bGM, cGM, biasGM, static_cast<uint64_t>(cubeTiling.M), static_cast<uint64_t>(cubeTiling.N),
-         static_cast<uint64_t>(cubeTiling.Ka), static_cast<uint64_t>(cubeTiling.baseM),
-         static_cast<uint64_t>(cubeTiling.baseN), static_cast<uint64_t>(cubeTiling.baseK),
-         static_cast<uint64_t>(tilingData.iterBatchL1), static_cast<uint64_t>(tilingData.iterBatchL0)}, // mmad params
-        {}, // epilogue params
+        {tilingData.m, tilingData.n, tilingData.k, tilingData.b}, // shape
+        {aGM, bGM, cGM, biasGM, tilingData.m, tilingData.n, tilingData.k, tilingData.baseM, tilingData.baseN,
+         tilingData.baseK, tilingData.iterBatchL1, tilingData.iterBatchL0}, // mmad params
+        {},                                                                 // epilogue params
         schParams};
 
     if constexpr (L0C2OUT_MODEL != Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY) {
