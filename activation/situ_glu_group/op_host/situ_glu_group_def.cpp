@@ -51,6 +51,9 @@ public:
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
         this->Attr("linear_beta").AttrType(OPTIONAL).Float(DEFAULT_LINEAR_BETA);
         this->Attr("activate_left").AttrType(OPTIONAL).Bool(true);
+        // group_list_type: 0=cumsum mode (each element is a cumulative end offset),
+        // 1=count mode (each element is a per-group row count). Default 0.
+        this->Attr("group_list_type").AttrType(OPTIONAL).Int(0);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)

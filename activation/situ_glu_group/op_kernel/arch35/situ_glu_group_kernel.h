@@ -288,8 +288,12 @@ __aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, cons
     }
 }
 
-// group_index (count mode) helpers, mirrored from swiglu_group_base.h: realBs = min(sum(group_index), bs).
-template <typename T, bool withUbReduce = false>
+// group_index helpers, mirrored from swiglu_group_base.h. The reduce always yields the min probe;
+// the sum is only accumulated in count mode (withSum=true). The mode-specific total is derived in
+// ProcessGroupIndexTiling:
+//   count  : realBs = min(sum(group_index), bs)
+//   cumsum : realBs = min(group_index[last], bs)
+template <typename T, bool withUbReduce = false, bool withSum = true>
 __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubuf__ T* xLocalAddr, uint16_t curColNum,
                                                    uint16_t vlLen, uint16_t loopCount)
 {
@@ -309,23 +313,29 @@ __simd_vf__ inline void VFProcessGroupIndexSmallVf(__ubuf__ T* yLocalAddr, __ubu
         pregLoop = UpdateMask<T>(sreg);
         LoadAlign(x, xLocalAddr + i * vlLen);
         Adds(x, x, static_cast<T>(0), pregLoop);
-        Add(sum, sum, x, pregMain);
+        if constexpr (withSum) {
+            Add(sum, sum, x, pregMain);
+        }
         Min(minValue, minValue, x, pregMain);
     }
     Reduce<ReduceType::SUM>(sum, sum, pregMain);
     Reduce<ReduceType::MIN>(minValue, minValue, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
-        LoadAlign(origin, yLocalAddr);
-        Add(sum, sum, origin, pregMerge);
+        if constexpr (withSum) {
+            LoadAlign(origin, yLocalAddr);
+            Add(sum, sum, origin, pregMerge);
+        }
         LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
         Min(minValue, minValue, origin, pregMerge);
     }
-    StoreAlign(yLocalAddr, sum, pregMerge);
+    if constexpr (withSum) {
+        StoreAlign(yLocalAddr, sum, pregMerge);
+    }
     StoreAlign(yLocalAddr + GroupIndexMinSlot<T>(), minValue, pregMerge);
 }
 
-template <typename T, bool withUbReduce = false>
+template <typename T, bool withUbReduce = false, bool withSum = true>
 __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubuf__ T* xLocalAddr, uint16_t vlLen,
                                                    uint16_t fourLoopCount, uint16_t tailLoopNum, uint32_t tailReminder)
 {
@@ -355,16 +365,24 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     MaskReg pregLoop;
     for (uint16_t i = 0; i < fourLoopCount; i++) {
         LoadAlign(x0, xLocalAddr + i * FOUR_UNFOLD * vlLen);
-        Add(sum0, sum0, x0, pregMain);
+        if constexpr (withSum) {
+            Add(sum0, sum0, x0, pregMain);
+        }
         Min(min0, min0, x0, pregMain);
         LoadAlign(x1, xLocalAddr + (i * FOUR_UNFOLD + 1) * vlLen);
-        Add(sum1, sum1, x1, pregMain);
+        if constexpr (withSum) {
+            Add(sum1, sum1, x1, pregMain);
+        }
         Min(min1, min1, x1, pregMain);
         LoadAlign(x2, xLocalAddr + (i * FOUR_UNFOLD + 2) * vlLen);
-        Add(sum2, sum2, x2, pregMain);
+        if constexpr (withSum) {
+            Add(sum2, sum2, x2, pregMain);
+        }
         Min(min2, min2, x2, pregMain);
         LoadAlign(x3, xLocalAddr + (i * FOUR_UNFOLD + 3) * vlLen);
-        Add(sum3, sum3, x3, pregMain);
+        if constexpr (withSum) {
+            Add(sum3, sum3, x3, pregMain);
+        }
         Min(min3, min3, x3, pregMain);
     }
     uint32_t sreg = tailReminder;
@@ -372,12 +390,16 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
         pregLoop = UpdateMask<T>(sreg);
         LoadAlign(x0, xLocalAddr + (fourLoopCount * FOUR_UNFOLD + i) * vlLen);
         Adds(x0, x0, static_cast<T>(0), pregLoop);
-        Add(sum0, sum0, x0, pregMain);
+        if constexpr (withSum) {
+            Add(sum0, sum0, x0, pregMain);
+        }
         Min(min0, min0, x0, pregMain);
     }
-    Add(sum0, sum0, sum1, pregMain);
-    Add(sum2, sum2, sum3, pregMain);
-    Add(sum0, sum0, sum2, pregMain);
+    if constexpr (withSum) {
+        Add(sum0, sum0, sum1, pregMain);
+        Add(sum2, sum2, sum3, pregMain);
+        Add(sum0, sum0, sum2, pregMain);
+    }
     Min(min0, min0, min1, pregMain);
     Min(min2, min2, min3, pregMain);
     Min(min0, min0, min2, pregMain);
@@ -385,16 +407,20 @@ __simd_vf__ inline void VFProcessGroupIndexLargeVf(__ubuf__ T* yLocalAddr, __ubu
     Reduce<ReduceType::MIN>(min0, min0, pregMain);
     if constexpr (withUbReduce) {
         RegTensor<T> origin;
-        LoadAlign(origin, yLocalAddr);
-        Add(sum0, sum0, origin, pregMerge);
+        if constexpr (withSum) {
+            LoadAlign(origin, yLocalAddr);
+            Add(sum0, sum0, origin, pregMerge);
+        }
         LoadAlign(origin, yLocalAddr + GroupIndexMinSlot<T>());
         Min(min0, min0, origin, pregMerge);
     }
-    StoreAlign(yLocalAddr, sum0, pregMerge);
+    if constexpr (withSum) {
+        StoreAlign(yLocalAddr, sum0, pregMerge);
+    }
     StoreAlign(yLocalAddr + GroupIndexMinSlot<T>(), min0, pregMerge);
 }
 
-template <typename T, bool withUbReduce = false>
+template <typename T, bool withUbReduce = false, bool withSum = true>
 __aicore__ inline void VFProcessGroupIndex(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
                                            uint16_t curColNum)
 {
@@ -407,11 +433,11 @@ __aicore__ inline void VFProcessGroupIndex(const LocalTensor<T>& yLocal, const L
     uint16_t tailLoopNum = loopCount - fourLoopCount * FOUR_UNFOLD;
     uint32_t tailReminder = curColNum - fourLoopCount * vlLen * FOUR_UNFOLD;
     if (loopCount < FOUR_UNFOLD) {
-        AscendC::VF_CALL<VFProcessGroupIndexSmallVf<T, withUbReduce>>(yLocalAddr, xLocalAddr, curColNum, vlLen,
-                                                                      loopCount);
+        AscendC::VF_CALL<VFProcessGroupIndexSmallVf<T, withUbReduce, withSum>>(yLocalAddr, xLocalAddr, curColNum, vlLen,
+                                                                               loopCount);
     } else {
-        AscendC::VF_CALL<VFProcessGroupIndexLargeVf<T, withUbReduce>>(yLocalAddr, xLocalAddr, vlLen, fourLoopCount,
-                                                                      tailLoopNum, tailReminder);
+        AscendC::VF_CALL<VFProcessGroupIndexLargeVf<T, withUbReduce, withSum>>(
+            yLocalAddr, xLocalAddr, vlLen, fourLoopCount, tailLoopNum, tailReminder);
     }
 }
 
@@ -522,12 +548,15 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         return;
     }
 
-    groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex);
+    groupIndexGm.SetGlobalBuffer((__gm__ int64_t*)groupIndex, static_cast<uint64_t>(tilingData->groupIndexElemNum));
     tBufPool.InitBuffer(groupIndexQue, DOUBLE_BUFFER_NUM,
                         RoundUp<int64_t>(tilingData->groupIndexFactor) * sizeof(int64_t));
     // Two 32B slots: slot 0 holds sum(group_index), slot 1 holds the negative-value probe.
     tBufPool.InitBuffer(groupIndexSumBuf, GROUP_INDEX_SUM_SLOT_NUM * BLOCK_SIZE);
     groupSumLocal = groupIndexSumBuf.Get<int64_t>();
+    // cumsum mode only needs the negative probe and the last cumulative offset; skip the per-element
+    // sum accumulation (and its potential int64 overflow) when the sum is not consumed.
+    const bool needSum = (tilingData->groupListType != 0);
     // V->S edge: the VF reduce writes groupSumLocal on the V pipe and the scalar GetValue below must
     // observe it. Ascend 950 provides Mutex::Lock/Unlock, which is preferred over the ISASI
     // SetFlag/WaitFlag pair because it is version-portable and cannot leak an event token on the
@@ -542,30 +571,57 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         groupIndexQue.template EnQue(groupIndexLocal);
         groupIndexLocal = groupIndexQue.template DeQue<int64_t>();
         if (idx == 0) {
-            VFProcessGroupIndex<int64_t, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            if (needSum) {
+                VFProcessGroupIndex<int64_t, false, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            } else {
+                VFProcessGroupIndex<int64_t, false, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            }
         } else {
-            VFProcessGroupIndex<int64_t, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            if (needSum) {
+                VFProcessGroupIndex<int64_t, true, true>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            } else {
+                VFProcessGroupIndex<int64_t, true, false>(groupSumLocal, groupIndexLocal, curGroupIndexFactor);
+            }
         }
         groupIndexQue.template FreeTensor(groupIndexLocal);
     }
     AscendC::Mutex::Unlock<PIPE_V>(mutexId);
     AscendC::Mutex::Lock<PIPE_S>(mutexId);
-    int64_t groupSum = groupSumLocal.GetValue(0);
     int64_t groupMin = groupSumLocal.GetValue(GroupIndexMinSlot<int64_t>());
+    int64_t groupSum = needSum ? groupSumLocal.GetValue(0) : 0;
     AscendC::Mutex::Unlock<PIPE_S>(mutexId);
     AscendC::ReleaseMutexID(mutexId);
-    // group_index is user data: every element must be >= 0 and the total must be > 0 (see the
-    // operator docs). Without this check a negative element would corrupt realBs and the operator
-    // would silently leave rows untouched, so fail explicitly instead.
-    if (groupMin < 0 || groupSum <= 0) {
-        KERNEL_LOG(KERNEL_ERROR,
-                   "SituGluGroup: group_index elements must be non-negative and sum to a positive value, "
-                   "got min %ld and sum %ld",
-                   static_cast<int64_t>(groupMin), static_cast<int64_t>(groupSum));
-        // Trap does not return; no fallthrough reset is needed here.
-        AscendC::Trap();
+    // group_list_type selects how group_index is interpreted:
+    //   0 = cumsum: each element is a cumulative row end offset, so the last element gives realBs;
+    //   1 = count : each element is a per-group row count, so their sum gives realBs.
+    // Both modes must reject negative elements: a negative value would corrupt realBs and the
+    // operator would silently leave rows untouched, so fail explicitly instead.
+    int64_t realBs = 0;
+    if (tilingData->groupListType == 0) {
+        // The VF reduce above only yields min in cumsum mode, so read the last cumulative offset
+        // from GM with the scalar pipe to recover the total row count.
+        const int64_t lastIndex = tilingData->groupIndexElemNum - 1;
+        int64_t groupLast = groupIndexGm.GetValue(static_cast<uint64_t>(lastIndex));
+        if (groupMin < 0 || groupLast <= 0) {
+            KERNEL_LOG(KERNEL_ERROR,
+                       "SituGluGroup: cumsum group_index elements must be non-negative and end at a positive value, "
+                       "got min %ld and last %ld",
+                       static_cast<int64_t>(groupMin), static_cast<int64_t>(groupLast));
+            // Trap does not return; no fallthrough reset is needed here.
+            AscendC::Trap();
+        }
+        realBs = groupLast > tilingData->bs ? tilingData->bs : groupLast;
+    } else {
+        if (groupMin < 0 || groupSum <= 0) {
+            KERNEL_LOG(KERNEL_ERROR,
+                       "SituGluGroup: count group_index elements must be non-negative and sum to a positive value, "
+                       "got min %ld and sum %ld",
+                       static_cast<int64_t>(groupMin), static_cast<int64_t>(groupSum));
+            // Trap does not return; no fallthrough reset is needed here.
+            AscendC::Trap();
+        }
+        realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     }
-    int64_t realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     SetGroupIndexBlockTiling(tilingData, realBs, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
                              rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
     tBufPool.Reset();

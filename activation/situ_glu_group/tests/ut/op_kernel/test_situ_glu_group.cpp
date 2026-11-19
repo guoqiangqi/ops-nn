@@ -28,7 +28,7 @@ protected:
 };
 
 void FillSituGluGroupTiling(SituGluGroupTilingData* tilingData, int64_t bs, int64_t d, uint32_t coreNum, float beta,
-                            float linearBeta, int64_t activateLeft)
+                            float linearBeta, int64_t activateLeft, int64_t groupListType = 1)
 {
     int64_t splitD = d / 2;
     (void)coreNum; // row tiling is recomputed from GetBlockNum() inside the kernel
@@ -48,8 +48,10 @@ void FillSituGluGroupTiling(SituGluGroupTilingData* tilingData, int64_t bs, int6
     tilingData->groupIndexLoop = 0;
     tilingData->groupIndexFactor = 0;
     tilingData->tailGroupIndexFactor = 0;
+    tilingData->groupIndexElemNum = 0;
     tilingData->hasWeight = 0;
     tilingData->hasGroupIndex = 0;
+    tilingData->groupListType = groupListType;
 }
 
 // Run situ_glu_group (arch35) with optional weight / group_index, one row per core.
@@ -82,6 +84,7 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
         tilingData->groupIndexLoop = 1;
         tilingData->groupIndexFactor = gLen;
         tilingData->tailGroupIndexFactor = gLen;
+        tilingData->groupIndexElemNum = gLen;
         tilingData->hasGroupIndex = 1;
     }
 
@@ -199,6 +202,7 @@ void RunKernelPartialGroup(int64_t bs, int64_t d, bool withWeight, bool hasLinea
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
     tilingData->hasGroupIndex = 1;
 
     ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
@@ -265,6 +269,7 @@ void RunKernelGroupTail(int64_t bs, int64_t d, int64_t gLen, int64_t realBs)
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
     tilingData->hasGroupIndex = 1;
 
     ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
@@ -339,6 +344,7 @@ void RunKernelMultiChunkTail()
     tilingData->groupIndexLoop = 3;
     tilingData->groupIndexFactor = groupIndexFactor;
     tilingData->tailGroupIndexFactor = tailGroupIndexFactor;
+    tilingData->groupIndexElemNum = gLen;
     tilingData->hasGroupIndex = 1;
 
     ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
@@ -356,6 +362,144 @@ void RunKernelMultiChunkTail()
         for (int64_t c = 0; c < splitD; c++) {
             EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
                 << "wrote row " << r << " beyond realBs=" << realBs;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
+// cumsum mode: group_index elements are cumulative row end offsets, so realBs = last element.
+// The values are non-decreasing and end at realBs; a count-mode interpretation (sum) would be much
+// larger, so this also proves the kernel took the cumsum branch instead of summing.
+void RunKernelGroupCumsum(int64_t bs, int64_t d, int64_t gLen, int64_t realBs)
+{
+    const int64_t splitD = d / 2;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        gi[i] = (i + 1 == gLen) ? realBs : (realBs * (i + 1)) / gLen;
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1, 0);
+    tilingData->hasWeight = 0;
+    tilingData->groupIndexLoop = 1;
+    tilingData->groupIndexFactor = gLen;
+    tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
+    ICPU_RUN_KF((situ_glu_group<0>), blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    for (int64_t r = 0; r < realBs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const float gate = static_cast<float>(xH[r * d + c]);
+            const float up = static_cast<float>(xH[r * d + splitD + c]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2)
+                << "gLen=" << gLen << " row " << r << " col " << c;
+        }
+    }
+    for (int64_t r = realBs; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
+                << "cumsum wrote row " << r << " beyond realBs=" << realBs;
+        }
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
+// cumsum mode with groupIndexLoop > 1: the last cumulative offset lives in the tail chunk, so this
+// covers the tilingData->groupIndexElemNum -> lastIndex path across recycled double buffers.
+void RunKernelGroupCumsumMultiChunk()
+{
+    const int64_t bs = 140;
+    const int64_t d = 256;
+    const int64_t splitD = d / 2;
+    const int64_t groupIndexFactor = 64;
+    const int64_t tailGroupIndexFactor = 33;
+    const int64_t gLen = 2 * groupIndexFactor + tailGroupIndexFactor;
+    const int64_t realBs = 130;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        gi[i] = (i + 1 == gLen) ? realBs : (realBs * (i + 1)) / gLen;
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1, 0);
+    tilingData->hasWeight = 0;
+    tilingData->groupIndexLoop = 3;
+    tilingData->groupIndexFactor = groupIndexFactor;
+    tilingData->tailGroupIndexFactor = tailGroupIndexFactor;
+    tilingData->groupIndexElemNum = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
+    ICPU_RUN_KF((situ_glu_group<0>), blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    for (int64_t r = 0; r < realBs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            const float gate = static_cast<float>(xH[r * d + c]);
+            const float up = static_cast<float>(xH[r * d + splitD + c]);
+            const float expected = RefSituGroup(gate, up, beta, linearBeta, 1.0f);
+            EXPECT_NEAR(static_cast<float>(yH[r * splitD + c]), expected, 1e-2) << "row " << r << " col " << c;
+        }
+    }
+    for (int64_t r = realBs; r < bs; r++) {
+        for (int64_t c = 0; c < splitD; c++) {
+            EXPECT_FLOAT_EQ(static_cast<float>(yH[r * splitD + c]), static_cast<float>(kSentinelH))
+                << "cumsum multichunk wrote row " << r << " beyond realBs=" << realBs;
         }
     }
 
@@ -412,6 +556,7 @@ void RunKernelLimitedBlocks()
     tilingData->groupIndexLoop = 1;
     tilingData->groupIndexFactor = gLen;
     tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
     tilingData->hasGroupIndex = 1;
 
     ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
@@ -470,6 +615,15 @@ TEST_F(SituGluGroupKernelTest, group_index_tail_257) { RunKernelGroupTail(8, 256
 
 // groupIndexLoop = 3 with a 33-element tail (double-buffer recycle path, withUbReduce=true).
 TEST_F(SituGluGroupKernelTest, group_index_multichunk_tail) { RunKernelMultiChunkTail(); }
+
+// cumsum mode (group_list_type=0): realBs is the last cumulative offset, not the sum.
+TEST_F(SituGluGroupKernelTest, group_cumsum_truncation) { RunKernelGroupCumsum(8, 256, 4, 5); }
+TEST_F(SituGluGroupKernelTest, group_cumsum_full) { RunKernelGroupCumsum(8, 256, 4, 8); }
+TEST_F(SituGluGroupKernelTest, group_cumsum_single_element) { RunKernelGroupCumsum(8, 256, 1, 3); }
+// 97 elements exercises the four-unfold int64 reduce path together with cumsum semantics.
+TEST_F(SituGluGroupKernelTest, group_cumsum_large_seq) { RunKernelGroupCumsum(8, 256, 97, 5); }
+// groupIndexLoop=3: the last cumulative offset is in the 33-element tail chunk.
+TEST_F(SituGluGroupKernelTest, group_cumsum_multichunk) { RunKernelGroupCumsumMultiChunk(); }
 
 // blockDim (2) < host tiling core count (8): the row split must follow the launched block count.
 TEST_F(SituGluGroupKernelTest, group_index_limited_blocks) { RunKernelLimitedBlocks(); }
