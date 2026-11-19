@@ -60,10 +60,12 @@ recursive_find_includes() {
     local match_filename=$1
     local category_path=$2
     # 递归查找当前文件的所有包含文件
-    local new_files=($(grep -rl "${INCLUDE_TYPES[@]}" "#include.*"$match_filename"" $category_path | sort -u))
+    local -a new_files=()
+    mapfile -t new_files < <(grep -rl "${INCLUDE_TYPES[@]}" "#include.*${match_filename}" "$category_path" | sort -u)
     # 遍历本轮找到的新文件，过滤重复后加入队列和全局数组
     for file in "${new_files[@]}"; do
-        local abs_file=$(realpath --relative-to=$(pwd) "$file")
+        local abs_file
+        abs_file=$(realpath --relative-to="$PWD" "$file")
         if ! is_in_array "$abs_file" "ALL_INCLUDE_FILES"; then
             ALL_INCLUDE_FILES+=("$abs_file")
             TODO_QUEUE+=("$abs_file")
