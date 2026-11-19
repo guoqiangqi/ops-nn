@@ -42,7 +42,7 @@ protected:
 
 static void CeluV2TilingTestCase(std::initializer_list<int64_t> inputShape, ge::DataType dtype, float alpha,
                                  ge::graphStatus expectedStatus, ge::DataType outDtype = ge::DT_UNDEFINED,
-                                 CeluV2TilingData* tilingOut = nullptr)
+                                 CeluV2TilingData* tilingOut = nullptr, int64_t expectedPadding = 0)
 {
     if (outDtype == ge::DT_UNDEFINED) {
         outDtype = dtype;
@@ -117,11 +117,15 @@ static void CeluV2TilingTestCase(std::initializer_list<int64_t> inputShape, ge::
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
-    if (tilingOut != nullptr && expectedStatus == ge::GRAPH_SUCCESS) {
-        auto rawTiling = tiling_context->GetRawTilingData();
-        if (rawTiling != nullptr && rawTiling->GetDataSize() >= sizeof(CeluV2TilingData)) {
-            *tilingOut = *reinterpret_cast<const CeluV2TilingData*>(rawTiling->GetData());
+    ASSERT_EQ(tiling_func(tiling_context), expectedStatus);
+    if (expectedStatus == ge::GRAPH_SUCCESS) {
+        auto* rawTiling = tiling_context->GetRawTilingData();
+        ASSERT_NE(rawTiling, nullptr);
+        ASSERT_GE(rawTiling->GetDataSize(), sizeof(CeluV2TilingData));
+        const auto* data = reinterpret_cast<const CeluV2TilingData*>(rawTiling->GetData());
+        EXPECT_EQ(data->lastBlockPadding, expectedPadding);
+        if (tilingOut != nullptr) {
+            *tilingOut = *data;
         }
     }
 }
@@ -234,26 +238,27 @@ TEST_F(CeluV2TilingTest, test_celu_v2_tiling_unaligned_shape_fp16_014)
 {
     // 3 fp16 elements = 6 bytes, not 32B-aligned: the tiling must succeed and
     // the kernel clamps the block-rounded per-core counts to the real total.
-    CeluV2TilingTestCase({3}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS);
+    CeluV2TilingTestCase({3}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 13);
 }
 
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_unaligned_shape_fp32_015)
 {
     // 5 fp32 elements = 20 bytes, not 32B-aligned.
-    CeluV2TilingTestCase({5}, ge::DT_FLOAT, 0.5f, ge::GRAPH_SUCCESS);
+    CeluV2TilingTestCase({5}, ge::DT_FLOAT, 0.5f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 3);
 }
 
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_rank8_boundary_016)
 {
     // Rank-8 shape tiling succeeds (the operator is rank-agnostic).
-    CeluV2TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS);
+    CeluV2TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 7);
 }
 
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_rank9_017)
 {
     // Rank-9 is tiled like any other rank: the operator is elementwise and
     // carries no rank limit of its own.
-    CeluV2TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS);
+    CeluV2TilingTestCase({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS,
+                         ge::DT_UNDEFINED, nullptr, 15);
 }
 
 TEST_F(CeluV2TilingTest, test_celu_v2_tiling_out_dtype_bool_rejected_018)
@@ -306,4 +311,12 @@ TEST_F(CeluV2TilingTest, test_celu_v2_tiling_alpha_recip_representable_boundary_
     // 1.0f/5e-39 = 2e38 stays below FLT_MAX: the smallest reciprocals that are
     // fp32-representable remain inside the contract domain and must pass.
     CeluV2TilingTestCase({1, 64, 2, 64}, ge::DT_FLOAT, 5e-39f, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(CeluV2TilingTest, test_celu_v2_tiling_last_block_padding)
+{
+    CeluV2TilingTestCase({1}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 7);
+    CeluV2TilingTestCase({9}, ge::DT_FLOAT, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 7);
+    CeluV2TilingTestCase({17}, ge::DT_FLOAT16, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 15);
+    CeluV2TilingTestCase({17}, ge::DT_BF16, 1.0f, ge::GRAPH_SUCCESS, ge::DT_UNDEFINED, nullptr, 15);
 }

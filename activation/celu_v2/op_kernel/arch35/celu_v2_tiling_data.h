@@ -30,5 +30,6 @@ struct CeluV2TilingData {
     float alpha;
     float invAlpha;
     int64_t totalDataNum;
+    int64_t lastBlockPadding; // Elements added by rounding up the final 32-byte block.
 };
 #endif

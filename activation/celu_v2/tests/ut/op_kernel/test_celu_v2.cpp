@@ -13,6 +13,7 @@
 #include <array>
 #include <vector>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <cstdint>
 #include "gtest/gtest.h"
@@ -66,6 +67,7 @@ TEST_F(celu_v2_test, test_case_fp32_alpha1)
     tilingData->finalBigTileNum = 1;
     tilingData->tailBlockNum = 0;
     tilingData->totalDataNum = static_cast<int64_t>(dataNum);
+    tilingData->lastBlockPadding = 0;
     tilingData->alpha = alpha;
     tilingData->invAlpha = invAlpha;
 
@@ -113,6 +115,7 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
     tilingData->finalBigTileNum = 1;
     tilingData->tailBlockNum = 0;
     tilingData->totalDataNum = static_cast<int64_t>(dataNum);
+    tilingData->lastBlockPadding = 0;
     tilingData->alpha = alpha;
     tilingData->invAlpha = invAlpha;
 
@@ -129,4 +132,68 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+}
+
+template <typename T>
+static void CheckCeluV2TailGuard(int64_t dataNum, uint32_t coreNum)
+{
+    SCOPED_TRACE(testing::Message() << "elements=" << dataNum << ", bytes per element=" << sizeof(T)
+                                    << ", cores=" << coreNum);
+    constexpr int64_t blockElements = 32 / sizeof(T);
+    constexpr int64_t tileElements = 128;
+    const int64_t blocks = (dataNum + blockElements - 1) / blockElements;
+    const int64_t smallCore = blocks / coreNum * blockElements;
+    const int64_t bigCore = smallCore + blockElements;
+    const int64_t allocated = dataNum + blockElements;
+    using GmBuffer = std::unique_ptr<uint8_t, decltype(&AscendC::GmFree)>;
+    GmBuffer input(static_cast<uint8_t*>(AscendC::GmAlloc(allocated * sizeof(T))), AscendC::GmFree);
+    GmBuffer output(static_cast<uint8_t*>(AscendC::GmAlloc(allocated * sizeof(T))), AscendC::GmFree);
+    GmBuffer params(static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(CeluV2TilingData))), AscendC::GmFree);
+    ASSERT_TRUE(input && output && params);
+    auto* x = reinterpret_cast<T*>(input.get());
+    auto* y = reinterpret_cast<T*>(output.get());
+    for (int64_t i = 0; i < allocated; ++i) {
+        x[i] = static_cast<T>(i < dataNum ? static_cast<float>(1 + i % 7) : 43.0f);
+        y[i] = static_cast<T>(-7.0f);
+    }
+
+    // Each core still has a block-aligned schedule; only its last GM transfer can be shorter.
+    auto& tiling = *reinterpret_cast<CeluV2TilingData*>(params.get());
+    tiling.smallCoreDataNum = smallCore;
+    tiling.bigCoreDataNum = bigCore;
+    tiling.finalSmallTileNum = (smallCore + tileElements - 1) / tileElements;
+    tiling.finalBigTileNum = (bigCore + tileElements - 1) / tileElements;
+    tiling.tileDataNum = tileElements;
+    tiling.smallTailDataNum = smallCore - (tiling.finalSmallTileNum - 1) * tileElements;
+    tiling.bigTailDataNum = bigCore - (tiling.finalBigTileNum - 1) * tileElements;
+    tiling.tailBlockNum = blocks % coreNum;
+    tiling.alpha = 1.0f;
+    tiling.invAlpha = 1.0f;
+    tiling.totalDataNum = dataNum;
+    tiling.lastBlockPadding = blocks * blockElements - dataNum;
+
+    auto kernel = [](GM_ADDR input, GM_ADDR output, GM_ADDR params) {
+        NsCeluV2::CeluV2<T> op;
+        op.Init(input, output, reinterpret_cast<CeluV2TilingData*>(params));
+        op.Process();
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, coreNum, input.get(), output.get(), params.get());
+    for (int64_t i = 0; i < dataNum; ++i) {
+        EXPECT_FLOAT_EQ(static_cast<float>(y[i]), static_cast<float>(1 + i % 7)) << "index=" << i;
+    }
+    for (int64_t i = dataNum; i < allocated; ++i) {
+        EXPECT_FLOAT_EQ(static_cast<float>(y[i]), -7.0f) << "guard index=" << i;
+    }
+}
+
+TEST_F(celu_v2_test, partial_block_preserves_output_guard)
+{
+    CheckCeluV2TailGuard<float>(1, 1);
+    CheckCeluV2TailGuard<float>(9, 2);
+    CheckCeluV2TailGuard<half>(17, 2);
+    CheckCeluV2TailGuard<bfloat16_t>(17, 2);
+    CheckCeluV2TailGuard<float>(17, 2);
+    CheckCeluV2TailGuard<float>(129, 1);
 }
