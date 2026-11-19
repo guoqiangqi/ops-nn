@@ -24,6 +24,7 @@ constexpr size_t MAX_SHAPE_LEN_ND = 6UL;
 constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
 constexpr uint64_t MAX_INT32 = 2147483647UL;
+constexpr uint32_t ANTIQUANT_OFFSET_INDEX = 3;
 constexpr uint32_t BIAS_INDEX = 6;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
@@ -53,9 +54,9 @@ ge::graphStatus WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckContext()
 /*
 The function is check the dtype limit:
     1. A16W8 (weight ND int8): x fp16, weight int8, scale uint64/int64, y fp16/int8
-    2. A16W4 pergroup (weight FRACTAL_NZ int4): x fp16, weight int4, scale fp16, y fp16 only
+    2. A16W4 pergroup (weight FRACTAL_NZ int4): x fp16, weight int4, scale/offset fp16, y fp16 only
     3. Bias dtype should be int32/fp16
-    4. other params should be null
+    4. quant params should be null
 */
 bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
 {
@@ -82,6 +83,16 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckDtype()
                                             "Output y dtype must be FLOAT16 when weight dtype is INT4, but is [%s]",
                                             ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str()),
             return false);
+        auto antiQuantOffsetDesc = context_->GetOptionalInputDesc(ANTIQUANT_OFFSET_INDEX);
+        if (antiQuantOffsetDesc != nullptr) {
+            auto antiQuantOffsetDtype = antiQuantOffsetDesc->GetDataType();
+            OP_TILING_CHECK(
+                antiQuantOffsetDtype != inputParams_.antiQuantScaleDtype,
+                VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                "Input antiquant offset dtype must be the same as scale, but is [%s]",
+                                                ge::TypeUtils::DataTypeToSerialString(antiQuantOffsetDtype).c_str()),
+                return false);
+        }
     } else {
         OP_TILING_CHECK(
             inputParams_.bDtype != ge::DT_INT8,
@@ -147,11 +158,11 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAttr()
         inputParams_.bFormat = GetInputStorageFormat(context_, 1);
         const bool unsupportedTrans = (inputParams_.transA || inputParams_.transB) &&
                                       (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || inputParams_.groupSize == 0);
-        OP_TILING_CHECK(unsupportedTrans,
-                        VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName,
-                            "Only INT4 FRACTAL_NZ per-group mode supports transposed x and weight"),
-                        return false);
+        OP_TILING_CHECK(
+            unsupportedTrans,
+            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                            "Only INT4 FRACTAL_NZ per-group mode supports transposed x and weight"),
+            return false);
         OP_TILING_CHECK(
             inputParams_.groupSize == 0,
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size should be greater than 0, but is [%lu]",
@@ -377,9 +388,19 @@ bool WeightQuantBatchMatmulV2Checker4MmadS8S4::CheckAntiQuantShape(const gert::S
         inputParams_.antiQuantType = QuantType::PER_TENSOR;
     }
 
-    OP_TILING_CHECK(antiQuantOffsetShape != nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Antiquant offset should be nullptr"),
-                    return false);
+    if (antiQuantOffsetShape != nullptr) {
+        OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT4 || inputParams_.antiQuantType != QuantType::PER_GROUP,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Antiquant offset only supports INT4 FRACTAL_NZ per-group mode"),
+                        return false);
+        OP_TILING_CHECK(antiQuantScaleShape->GetStorageShape() != antiQuantOffsetShape->GetStorageShape(),
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Antiquant scale %s and offset %s should have the same shape",
+                            Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
+                            Ops::Base::ToString(antiQuantOffsetShape->GetStorageShape()).c_str()),
+                        return false);
+        inputParams_.hasAntiQuantOffset = true;
+    }
     return true;
 }
 
@@ -389,8 +410,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Checker4MmadS8S4::Check()
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // check the input and output dtype: x, weight, antiquant_scale, y.
-    // In RESERVED, antiquant_offset, quant_scale, quant_offset don't need to check, cause they are nullptr
+    // check the input and output dtype: x, weight, antiquant_scale, antiquant_offset, y.
     OP_TILING_CHECK(!CheckDtype(), VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check input dtype failed"),
                     return ge::GRAPH_FAILED);
     // check attrs: transA, transB, group_size, dtype, innerPrecise

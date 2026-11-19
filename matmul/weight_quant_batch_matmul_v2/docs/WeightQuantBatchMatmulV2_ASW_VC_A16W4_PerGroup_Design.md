@@ -163,7 +163,7 @@ kernel 类型为 `KERNEL_TYPE_MIX_AIC_1_1`（1 个 AIC + 1 个 AIV，blockDim �
 | weight | INT8，ND | **INT4，FRACTAL_NZ** |
 | transposeX / transposeWeight | 任意 | **均必须 false** |
 | antiquant_scale | UINT64/INT64 | **FP16** |
-| antiquant_offset | nullptr | nullptr |
+| antiquant_offset | nullptr | 可选，FP16，shape 与 scale 一致 |
 | y | FP16/INT8 | **FP16**（int4 NZ 不允许 INT8 输出） |
 | bias（可选） | FP16/INT32 | FP16/INT32 |
 | groupSize | 必须为 0 | **>0、<kSize、32 对齐**（`MIN_GROUP_SIZE`）；DAV3510 上不要求 k 整除 groupSize、不限定 64/128 |
