@@ -28,18 +28,29 @@ class TestLocalBuildBranch(unittest.TestCase):
         ci.mkdir(parents=True)
         shutil.copyfile(SCRIPT, ci / "local_build.sh")
         (self.root / "build.sh").write_text(
-            "#!/bin/bash\nprintf 'build %s\\n' \"$*\" >> calls.log\n", encoding="utf-8")
+            "#!/bin/bash\nprintf 'build %s\\n' \"$*\" >> calls.log\n", encoding="utf-8"
+        )
         (ci / "check_kernel_ut.sh").write_text(
-            "#!/bin/bash\nprintf 'kernel %s\\n' \"$*\" >> calls.log\n", encoding="utf-8")
+            "#!/bin/bash\nprintf 'kernel %s\\n' \"$*\" >> calls.log\n", encoding="utf-8"
+        )
         (ci / "check_experimental_pkg.sh").write_text(
-            "#!/bin/bash\nprintf 'experimental %s\\n' \"$*\" >> calls.log\n", encoding="utf-8")
-        (self.root / "changes.txt").write_text("activation/foo/op_host/foo.cpp\n", encoding="utf-8")
+            "#!/bin/bash\nprintf 'experimental %s\\n' \"$*\" >> calls.log\n",
+            encoding="utf-8",
+        )
+        (self.root / "changes.txt").write_text(
+            "activation/foo/op_host/foo.cpp\n", encoding="utf-8"
+        )
         self.env = os.environ.copy()
         self.env.pop("BASE_BRANCH_NAME", None)
 
     def run_local(self, *args):
-        result = subprocess.run([BASH, "scripts/ci/local_build.sh", "-u", *args],
-                                cwd=self.root, env=self.env, text=True, capture_output=True)
+        result = subprocess.run(
+            [BASH, "scripts/ci/local_build.sh", "-u", *args],
+            cwd=self.root,
+            env=self.env,
+            text=True,
+            capture_output=True,
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return (self.root / "calls.log").read_text(encoding="utf-8").splitlines()
 
