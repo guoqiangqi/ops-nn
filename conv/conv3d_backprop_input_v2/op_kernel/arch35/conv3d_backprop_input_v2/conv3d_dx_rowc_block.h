@@ -37,8 +37,9 @@ class Conv3dDxOswBlock : public Conv3dDxBase<filterType, filterFormat, dedyType,
 public:
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const __gm__ Conv3DBackpropInputArch35TilingData* tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
+                                __tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tilingData,
+                                GM_ADDR bias = nullptr, GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr,
+                                GM_ADDR scale1 = nullptr)
     {
         InitTilingData(tilingData);
 
@@ -273,7 +274,7 @@ protected:
         }
     }
 
-    __aicore__ inline void InitTilingData(const __gm__ Conv3DBackpropInputArch35TilingData* tilingData)
+    __aicore__ inline void InitTilingData(__tiling_data_ptr__ Conv3DBackpropInputArch35TilingData* tilingData)
     {
         this->tiling_ = tilingData;
         this->dedx_.ctx.curEnableFullLoad_ = this->tiling_->enableFullLoad;
