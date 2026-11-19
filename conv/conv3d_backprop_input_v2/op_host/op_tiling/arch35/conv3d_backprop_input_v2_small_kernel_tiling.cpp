@@ -90,13 +90,15 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
 void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
 {
-    // Tiling 策略（2026-11-13 调整）：N 轴（cin）不切分（baseN=cinAlign，16 对齐）；baseM 上限由
-    // L0C 半缓冲（pingpong）÷ baseN 推导并经负载均衡下调（SetSmallKernelCoreInfo）；baseK 由
-    // L0A/L0B 半缓冲（pingpong）÷ baseM/baseN 与 kTotal 取小，按类型对齐 k0（fp16/bf16→16，int8→32）。
+    // Tiling 策略（2026-11-19 调整）：N 轴（cin）不切分（baseN=cinAlign，16 对齐）；baseM 优先保证多核
+    // 负载均衡，其上限由 L0C 单缓冲（L0c 不开启 pingpong）÷ baseN 推导并经负载均衡下调
+    // （SetSmallKernelCoreInfo）；baseK 尽可能大：由 L0A/L0B 半缓冲（pingpong）÷ baseM/baseN 与
+    // kTotal 取小，按类型对齐 k0（fp16/bf16→16，int8→32）。
     // L0A/L0B 恒按 pingpong 预算；半区放不下最小 k0 粒度时回退单缓冲（防 k0 强制对齐溢出）。
     l0Params.al0Pbuffer = DB_ON;
     l0Params.bl0Pbuffer = DB_ON;
-    // cl0Pbuffer 由 SetSmallKernelCoreInfo 预置为 DB_ON（L0C pingpong 预算减半），此处不再覆写。
+    // cl0Pbuffer 由 SetSmallKernelCoreInfo 预置为 DB_OFF（L0c 不开启 pingpong，整块 L0C 单缓冲预算），
+    // 此处不再覆写。
 
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
@@ -151,9 +153,10 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
-    // L0C 按 pingpong（半缓冲）预算 baseM 上限：baseM_max = (l0_c_size/2/4B) / baseN，16 对齐后经
-    // 负载均衡下调；cl0Pbuffer 预置 DB_ON 供此处与 InitBaseMNK（不再覆写）及 tiling 数据输出使用。
-    l0Params.cl0Pbuffer = DB_ON;
+    // L0C 不开启 pingpong（2026-11-19 调整）：按整块 L0C 单缓冲预算 baseM 上限 baseM_max =
+    // (l0_c_size/4B) / baseN，16 对齐后经负载均衡下调；cl0Pbuffer 预置 DB_OFF 供此处预算推导及
+    // tiling 数据输出使用，kernel 侧 InitL0TBuf 据此将整块 L0C 分配给单缓冲。
+    l0Params.cl0Pbuffer = DB_OFF;
     uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, l0Params.cl0Pbuffer);
     uint64_t maxM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
     // B1 pingpong 决策（2026-11-16 调整：尽可能开启）：非 FZ（复审检查点①：primary format 谓词，不用
@@ -177,8 +180,9 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
-    // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数
-    // A1 DB 决策: A1 DB_OFF 优先，存在单核多轮次计算则 A1 DB_ON，若超出buffer约束则回退 A1 DB_OFF
+    // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数（baseM 优先保证多核负载均衡）
+    // A1 DB 决策（2026-11-19 调整）: A1 pingpong 尽可能开启——优先按 DB_ON 预算负载均衡选 M，
+    // 仅当 DB_ON 下无可行 M（上限 < m0）时回退 A1 DB_OFF
     uint64_t bestSingleCoreM = SelectSmallKernelCoreMWithBuffering(hwI, batchDepth, coreNum, m0, maxM,
                                                                    maxSingleCoreMByL0C, l1FixedForA1);
 
@@ -191,25 +195,19 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
                                                                           uint64_t maxSingleCoreMByL0C,
                                                                           uint64_t l1FixedForA1)
 {
-    uint64_t bestSingleCoreM = SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0,
-                                                      std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON),
-                                                                CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)}));
-    uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
-    uint64_t baseTotalCnt = batchDepth * baseMCnt;
-    uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
-    uint64_t baseCalRound = baseUsedCoreNum == 0 ? 0 : baseTotalCnt / baseUsedCoreNum;
-    uint64_t baseTailCnt = baseUsedCoreNum == 0 ? 0 : baseTotalCnt - baseCalRound * baseUsedCoreNum;
-    enableA1Db_ = baseCalRound > ONE_U64 || baseTailCnt > 0;
-    if (!enableA1Db_) {
-        return bestSingleCoreM;
-    }
+    // A1 pingpong 尽可能开启（2026-11-19 调整）：不以多轮次为开启前提，优先按 A1 DB_ON 预算（L1 A1
+    // 双缓冲减半后的可行域）选 M，仅当该可行域为空（上限 < m0）时回退 A1 DB_OFF。两条路径的 baseM
+    // 均由 SelectSmallKernelCoreM 按尾核 > 空闲核 > 轮次打分，优先保证多核负载均衡。
     uint64_t maxSingleCoreMByDb = std::min(
         {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_ON, l1FixedForA1)});
-    if (maxSingleCoreMByDb < m0) {
-        enableA1Db_ = false;
-        return bestSingleCoreM;
+    if (maxSingleCoreMByDb >= m0) {
+        enableA1Db_ = true;
+        return SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0, maxSingleCoreMByDb);
     }
-    return SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0, maxSingleCoreMByDb);
+    enableA1Db_ = false;
+    uint64_t maxSingleCoreM = std::min(
+        {maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_ON), CalcMaxSingleCoreMByL1(maxM, DB_OFF, l1FixedForA1)});
+    return SelectSmallKernelCoreM(hwI, batchDepth, coreNum, m0, maxSingleCoreM);
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelMaxMByL0C(uint64_t cinAlign, uint32_t cl0Pbuffer) const
@@ -468,8 +466,8 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     }
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
-    // 与规划侧口径一致：L0C/L0A 均按 pingpong 半缓冲预算（2026-11-13 策略调整）
-    uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_ON);
+    // 与规划侧口径一致：L0C 单缓冲全量预算、L0A pingpong 半缓冲预算（2026-11-19 策略调整）
+    uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
     uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_ON);
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF,
