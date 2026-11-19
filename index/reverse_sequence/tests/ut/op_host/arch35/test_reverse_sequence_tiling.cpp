@@ -301,6 +301,36 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
                     0, true);
 }
 
+// 960(arch92): SBA 形态 aLenBytes=1024 为 1KB 倍数触发 bank 消减(+256B), rows 按 padded stride 重算
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_bank_conflict)
+{
+    gert::StorageShape shape1 = {{100, 4, 512}, {100, 4, 512}};
+    gert::StorageShape shape2 = {{4}, {4}};
+    // srcStride=1280, rows=245248/(2*4*1288)=23, sLoop=5, dataUb=23*4*1280=117760, offsetUb=184
+    string expectTilingData = "1 100 4 512 0 5 5 1 5 23 117760 184 1024 1280 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
+// 960(arch92): SBA 形态 seqLengths 为 int64, 重构后标量读取模板化支持, 仍走 DMA(不再回退)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_int64_seq)
+{
+    gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
+    gert::StorageShape shape2 = {{20}, {20}};
+    // 与 int32 seq 用例同 shape: seq dtype 不进 tilingData, 期望序列一致
+    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
+    int64_t batchDim = 1;
+    int64_t seqDim = 0;
+
+    ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT64, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData,
+                    0, true);
+}
+
 // 960(arch92): BSA 形态行字节不足 32B(8*2=16B), DMA 回退旧 BSA 模板
 TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_fallback)
 {
