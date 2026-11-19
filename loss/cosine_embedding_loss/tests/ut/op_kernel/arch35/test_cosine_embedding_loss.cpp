@@ -446,7 +446,6 @@ TEST_F(CosineEmbeddingLossArch35Kernel, fast_mean_fp32_inf_produces_nan)
     EXPECT_TRUE(std::isnan(y[0]));
 }
 
-
 TEST_F(CosineEmbeddingLossArch35Kernel, generic_none_batched_output_with_tail_and_mixed_labels)
 {
     constexpr int64_t width = 2051;
@@ -498,9 +497,9 @@ TEST_F(CosineEmbeddingLossArch35Kernel, large_opposite_sign_reduction_short_circ
         x2[i] = -static_cast<float>(i % 5 + 1);
     }
 
-    RunCosineKernel(x1, x2, target, {1, width, width}, 2, {0, 1, 0}, {0, 0, 1}, {0, 0, 0},
-                    width, width, COSINE_EMBEDDING_LOSS_REDUCTION_SUM, 0.125f, y,
-                    COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH, 0, width);
+    RunCosineKernel(x1, x2, target, {1, width, width}, 2, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}, width, width,
+                    COSINE_EMBEDDING_LOSS_REDUCTION_SUM, 0.125f, y, COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH, 0,
+                    width);
     EXPECT_FLOAT_EQ(y[0], 0.0f);
 }
 
@@ -517,8 +516,8 @@ TEST_F(CosineEmbeddingLossArch35Kernel, large_opposite_sign_reduction_two_aivs)
         x2[i] = -static_cast<float>(i % 5 + 1);
     }
 
-    RunCosineKernel(x1, x2, target, {1, width, width}, 2, {0, 1, 0}, {0, 0, 1}, {0, 0, 0},
-                    width, width, COSINE_EMBEDDING_LOSS_REDUCTION_SUM, 0.125f, y,
-                    COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH, 0, width, 2);
+    RunCosineKernel(x1, x2, target, {1, width, width}, 2, {0, 1, 0}, {0, 0, 1}, {0, 0, 0}, width, width,
+                    COSINE_EMBEDDING_LOSS_REDUCTION_SUM, 0.125f, y, COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH, 0,
+                    width, 2);
     EXPECT_FLOAT_EQ(y[0], 0.0f);
 }

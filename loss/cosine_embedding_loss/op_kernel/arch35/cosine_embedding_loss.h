@@ -211,8 +211,8 @@ public:
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ X2T*>(x2));
         tgtGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TargetT*>(target));
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y));
-        const uint32_t stagingBytes =
-            UseGenericNone() ? static_cast<uint32_t>(CEL_OUTPUT_TILE_ROWS * sizeof(float)) : CEL_UB_BLOCK_BYTES;
+        const uint32_t stagingBytes = UseGenericNone() ? static_cast<uint32_t>(CEL_OUTPUT_TILE_ROWS * sizeof(float)) :
+                                                         CEL_UB_BLOCK_BYTES;
         pipe_->InitBuffer(scalarBuf_, stagingBytes);
 
         if (td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH) {
@@ -390,15 +390,12 @@ private:
         }
         const int64_t scanBudget = td_->n / CEL_ZERO_SCAN_MIN_REUSE;
         return td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE &&
-               td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N &&
-               td_->d > 0 && td_->usedCoreNum > 0 && td_->margin >= 0.0f && td_->margin <= 1.0f &&
-               td_->x1Num > 0 && td_->x1Num <= scanBudget &&
-               td_->x2Num > 0 && td_->x2Num <= scanBudget &&
-               td_->targetNum > 0 && td_->targetNum <= scanBudget;
+               td_->n >= COSINE_EMBEDDING_LOSS_CONST_REDUCTION_MIN_N && td_->d > 0 && td_->usedCoreNum > 0 &&
+               td_->margin >= 0.0f && td_->margin <= 1.0f && td_->x1Num > 0 && td_->x1Num <= scanBudget &&
+               td_->x2Num > 0 && td_->x2Num <= scanBudget && td_->targetNum > 0 && td_->targetNum <= scanBudget;
     }
 
-    __aicore__ inline bool CheckBoundedSign(GlobalTensor<float>& input, int64_t count,
-                                          bool nonnegative, float limit)
+    __aicore__ inline bool CheckBoundedSign(GlobalTensor<float>& input, int64_t count, bool nonnegative, float limit)
     {
         const int64_t base = count / td_->usedCoreNum;
         const int64_t extra = count % td_->usedCoreNum;

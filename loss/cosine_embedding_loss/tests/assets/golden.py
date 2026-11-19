@@ -130,8 +130,10 @@ def _loss_tiles(shape, budget):
 
 def _broadcast_slice(tensor, index):
     # Missing leading dimensions and singleton axes are broadcast, not sliced.
-    index = index[len(index) - tensor.ndim:]
-    return tensor[tuple(slice(None) if n == 1 else s for n, s in zip(tensor.shape, index))]
+    index = index[len(index) - tensor.ndim :]
+    return tensor[
+        tuple(slice(None) if n == 1 else s for n, s in zip(tensor.shape, index))
+    ]
 
 
 def _block_cosine(a, b, dtype):
@@ -164,7 +166,9 @@ def _merge_partial(partials, subtotal):
     partials.append(subtotal)
 
 
-def _zero_negative_reduction(x1, x2, target, feature, margin, reduction, compute_dtype, out_dtype):
+def _zero_negative_reduction(
+    x1, x2, target, feature, margin, reduction, compute_dtype, out_dtype
+):
     if reduction not in ("mean", "sum") or feature <= 0:
         return None
     if not math.isfinite(margin) or margin < 0:
@@ -174,7 +178,14 @@ def _zero_negative_reduction(x1, x2, target, feature, margin, reduction, compute
     if margin > limits.max or not (x1.device == x2.device == target.device):
         return None
     inputs = (x1, x2, target)
-    supported = (torch.float16, torch.bfloat16, torch.float32, torch.float64, torch.int32, torch.int64)
+    supported = (
+        torch.float16,
+        torch.bfloat16,
+        torch.float32,
+        torch.float64,
+        torch.int32,
+        torch.int64,
+    )
     if any(tensor.numel() == 0 or tensor.dtype not in supported for tensor in inputs):
         return None
 
@@ -207,7 +218,9 @@ def _maybe_chunked_loss(x1, x2, target, margin, reduction, compute_dtype, out_dt
     if max(a.numel(), size) <= _CHUNK_THRESHOLD:
         return None
 
-    zero = _zero_negative_reduction(x1, x2, target, a.shape[1], margin, reduction, compute_dtype, out_dtype)
+    zero = _zero_negative_reduction(
+        x1, x2, target, a.shape[1], margin, reduction, compute_dtype, out_dtype
+    )
     if zero is not None:
         return zero
 
@@ -220,9 +233,13 @@ def _maybe_chunked_loss(x1, x2, target, margin, reduction, compute_dtype, out_dt
     tile_budget = max(1, _CHUNK_THRESHOLD // max(1, feature))
     for index in _loss_tiles(loss_shape, tile_budget):
         vectors = index + (slice(None),)
-        cos = _block_cosine(_broadcast_slice(a, vectors), _broadcast_slice(b, vectors), compute_dtype)
+        cos = _block_cosine(
+            _broadcast_slice(a, vectors), _broadcast_slice(b, vectors), compute_dtype
+        )
         t = _broadcast_slice(target, index)
-        loss = torch.where(t == 1, 1 - cos, torch.where(t == -1, (cos - margin).clamp_min(0), 0.0))
+        loss = torch.where(
+            t == 1, 1 - cos, torch.where(t == -1, (cos - margin).clamp_min(0), 0.0)
+        )
         if reduction == "none":
             out[index] = loss
         else:
