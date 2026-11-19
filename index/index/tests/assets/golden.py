@@ -20,6 +20,7 @@ import numpy as np
 
 __spec__ = {
     "index": "IndexKernelSpec",
+    "index_by_tensor": "IndexByTensorSpec",
     "aclnnIndex": "AclnnIndexSpec",
 }
 
@@ -90,6 +91,14 @@ class IndexKernelSpec:
     """Kernel / GEIR 流程 — golden 收到 numpy.ndarray，参数按位置对齐 index_def.cpp 形参。"""
 
     golden = staticmethod(index_golden)
+
+
+class IndexByTensorSpec:
+    """GEIR advanced indexing uses the same reference as the lowered Index operator."""
+
+    @staticmethod
+    def golden(x, indices, indices_mask, **kwargs):
+        return index_golden(x, np.asarray(indices_mask), None, indices, **kwargs)
 
 
 class AclnnIndexSpec:
