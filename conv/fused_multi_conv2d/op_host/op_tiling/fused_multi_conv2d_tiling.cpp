@@ -35,6 +35,10 @@ constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2;
 constexpr int L0C_BYTES = 256 * 1024;
 constexpr int L0C_ELEMS = L0C_BYTES / 4;
 constexpr int L1_SEG_ALIGN = 512;
+// L1 bank/端口冲突实验：mid 区相对 input 区末尾的额外偏移（按 L1_SEG_ALIGN 对齐）。
+// 扫描 0/512/1024/2048/4096/8192 观察 aic_mte1_time；非 0 时同时跳过知识库，
+// 保证实验走在线 tiling（知识库条目会回填旧地址，屏蔽该偏移）。
+constexpr int FC2D_MID_PAD_BYTES = 0;
 constexpr int MTE1_COST_FACTOR = 190;
 constexpr int MTE2_COST_FACTOR = 120;
 constexpr int MTE2_ROW_COST = 8;
@@ -514,7 +518,9 @@ inline void LayOutL1(const ConvTilingInputs& inputs, ConvTilingGeometry& geometr
 {
     geometry.inputBufferAddress = 0;
     geometry.intermediateBufferAddress = Align(
-        geometry.inputBufferAddress + geometry.inputBufferElements * xBytes * geometry.fmBufferCount, L1_SEG_ALIGN);
+        geometry.inputBufferAddress + geometry.inputBufferElements * xBytes * geometry.fmBufferCount +
+            FC2D_MID_PAD_BYTES,
+        L1_SEG_ALIGN);
     geometry.weightBufferAddress1 = Align(
         geometry.intermediateBufferAddress + geometry.intermediateBufferElements * midBytes, L1_SEG_ALIGN);
     geometry.weightBufferAddress2 = Align(geometry.weightBufferAddress1 + geometry.weightBufferElements1 * weightBytes,
@@ -2102,7 +2108,9 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     // 知识库优先:命中即跳过在线分块搜索;未命中走原路径(行为与此前完全一致)。
-    if (TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
+    // L1 偏移实验（FC2D_MID_PAD_BYTES != 0）必须走在线 tiling：知识库条目会回填旧地址。
+    if (FusedMultiConv2dShape::FC2D_MID_PAD_BYTES == 0 &&
+        TrySaveFromKnowledgeBank(context, tensors, inputs, executionAttrs, platformInfo)) {
         return ge::GRAPH_SUCCESS;
     }
     if (!SelectConvolutionGeometry(inputs, platformInfo, context->GetNodeName(), geometry) ||
