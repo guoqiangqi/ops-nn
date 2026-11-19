@@ -76,6 +76,7 @@ ge::graphStatus ApplyAdamDTiling::SetTilingData()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
 
     size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
 
     if (this->varDtype_ == ge::DT_FLOAT16) {
