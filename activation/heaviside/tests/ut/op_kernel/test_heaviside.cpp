@@ -42,7 +42,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
 #define DTYPE_INPUT DT_FP32
 
     kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
-    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float32'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -82,7 +82,7 @@ TEST_F(heaviside_test, test_heaviside_float_0)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./heaviside_data", {"'float32'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./heaviside_data", {"'float32'"}));
 }
 
 TEST_F(heaviside_test, test_heaviside_float16_1)
@@ -91,7 +91,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
 #define DTYPE_INPUT DT_FP16
 
     kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
-    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'float16'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -131,7 +131,7 @@ TEST_F(heaviside_test, test_heaviside_float16_1)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./heaviside_data", {"'float16'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./heaviside_data", {"'float16'"}));
 }
 
 TEST_F(heaviside_test, test_heaviside_bfloat16_2)
@@ -140,7 +140,7 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
 #define DTYPE_INPUT DT_BF16
 
     kernel_ut::SetupTestEnvironment("activation/heaviside/tests/ut/op_kernel/heaviside_data", "heaviside_data");
-    kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./heaviside_data", {"'(2, 4)'", "'(2, 4)'", "'bfloat16_t'"}));
     size_t M = 2;
     size_t N = 4;
 
@@ -180,5 +180,5 @@ TEST_F(heaviside_test, test_heaviside_bfloat16_2)
     AscendC::GmFree((void*)y);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./heaviside_data", {"'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./heaviside_data", {"'bfloat16_t'"}));
 }
