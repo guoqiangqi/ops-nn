@@ -64,6 +64,10 @@ protected:
     // Scale presence is enforced in AnalyzeDtype.
     ge::graphStatus CheckContext() override;
     const gert::Shape& GetScaleShape(const size_t index) override;
+    // The requant form outputs INT8: admit it in the mode gate (IsX2PerGroupScale) so the
+    // per-group strategy is selected; the y/y_scale linkage is enforced by the v4 checker.
+    bool IsX2PerGroupOutputDtype() const override { return inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                                           inputParams_.cDtype == ge::DT_INT8; }
     // QuantBatchMatmulV4CompileInfo is not layout-compatible with the v3 struct the shared
     // base reinterprets (no l2Size/socVersionStr); query the platform like the v4 ASW route.
     bool SetPlatformInfoForTiling() override;

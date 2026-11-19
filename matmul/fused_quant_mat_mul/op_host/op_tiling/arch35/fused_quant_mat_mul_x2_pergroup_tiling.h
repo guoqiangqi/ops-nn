@@ -60,5 +60,9 @@ protected:
     // fqmm ASW route does; scale presence is enforced in AnalyzeDtype instead.
     ge::graphStatus CheckContext() override;
     const gert::Shape& GetScaleShape(const size_t index) override;
+    // The requant form outputs INT8: admit it in the mode gate (IsX2PerGroupScale) so the
+    // per-group strategy is selected; the y/y_scale linkage is enforced by the fqmm checker.
+    bool IsX2PerGroupOutputDtype() const override { return inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                                           inputParams_.cDtype == ge::DT_INT8; }
 };
 } // namespace optiling
