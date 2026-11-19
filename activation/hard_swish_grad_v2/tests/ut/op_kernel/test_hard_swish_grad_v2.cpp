@@ -41,7 +41,7 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
 {
     kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data",
                                     "hard_swish_grad_v2_data");
-    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float32'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float32'"}));
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -79,14 +79,14 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float_0)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float32'"}));
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
 {
     kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data",
                                     "hard_swish_grad_v2_data");
-    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float16'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'float16'"}));
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -124,14 +124,14 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_float16_1)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'float16'"}));
 }
 
 TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
 {
     kernel_ut::SetupTestEnvironment("activation/hard_swish_grad_v2/tests/ut/op_kernel/hard_swish_grad_v2_data",
                                     "hard_swish_grad_v2_data");
-    kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./hard_swish_grad_v2_data", {"'(2, 4)'", "'bfloat16_t'"}));
     size_t M = 2;
     size_t N = 4;
     size_t inputShapeSize = M * N * sizeof(float);
@@ -169,5 +169,5 @@ TEST_F(hard_swish_grad_v2_test, test_hard_swish_grad_v2_bfloat16_t_2)
     AscendC::GmFree((void*)out);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
-    kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hard_swish_grad_v2_data", {"'bfloat16_t'"}));
 }
