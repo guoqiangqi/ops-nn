@@ -48,6 +48,8 @@ private:
     void CalculateNBufferNum();
     void CalculateLegacyNBufferNum();
     CubeL1Plan SelectCubeL1Plan(const CubeL1Context& ctx, uint64_t currentKAL1, uint64_t currentKBL1) const;
+    CubeL1Plan EstimateCubeL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    bool SelectAFullLoad9201(uint64_t realBaseMSize) const;
     bool TryApplyReducedStepK(CubeL1Plan& plan, const CubeL1Context& ctx, uint64_t currentKL1,
                               uint32_t l1BufferNum) const;
     uint64_t SelectReducedStepK(const CubeL1Context& ctx, uint64_t currentKL1, uint32_t l1BufferNum) const;

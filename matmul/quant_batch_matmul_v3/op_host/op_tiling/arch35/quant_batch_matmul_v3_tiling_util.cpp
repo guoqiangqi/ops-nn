@@ -14,6 +14,7 @@
  */
 #include "quant_batch_matmul_v3_tiling_util.h"
 
+#include <cstdlib>
 #include <new>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
@@ -162,6 +163,41 @@ void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecif
     int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
     outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+}
+
+bool Is9201PerfTuningEnabled()
+{
+    const char* env = std::getenv("QBMM_V3_9201_PERF_TUNING");
+    if (env == nullptr) {
+        return true;
+    }
+    const std::string value(env);
+    return value != "0" && value != "false" && value != "False" && value != "FALSE";
+}
+
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (Is9201PerfTuningArch(npuArch) && socSpec.hbmBw > 0.0) {
+        return socSpec.hbmBw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS;
+}
+
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (Is9201PerfTuningArch(npuArch) && socSpec.l2Bw > 0.0) {
+        return socSpec.l2Bw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS;
+}
+
+double GetPerfCubeFreqMhz(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    // socSpec.freq 单位为 GHz，性能模型内部按 MHz 计算。
+    if (Is9201PerfTuningArch(npuArch) && socSpec.freq > 0.0) {
+        return socSpec.freq * static_cast<double>(GHZ_TO_MHZ);
+    }
+    return qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
 }
 
 bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
