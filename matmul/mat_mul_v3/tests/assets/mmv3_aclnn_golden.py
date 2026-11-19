@@ -118,14 +118,51 @@ def _is_950_soc(kwargs):
     return str(kwargs.get("short_soc_version") or "").startswith("Ascend950")
 
 
-def _fmm_add_supported(
-    self_np, mat1_np, mat2_np, out, alpha, beta, cubeMathType, kwargs
-):
-    """镜像 aclnn_addmm.cpp CheckFmmAddSupport（950 fmm(add) 单kernel路由门禁）：
-    α=β=1(eps 容差) + mat1/mat2/self 均为完整 2D 且 self 严格 (M,N)(不支持
-    (n,)/(1,n) 广播) + K>0 + 四方同 dtype ∈ {fp16,bf16,fp32} + fp32 输入仅
-    cmt=3(USE_HF32) + storage format ND。核配 IsAivNumDoubleOfAicNum(标准 950
-    MIX_AIC_1_2)按满足处理。
+def _is_contiguous(t):
+    """torch/numpy 通用的 C 序连续判定（对齐 op::IsContiguous）。
+
+    注意必须用 torch 原参判定：to_numpy 内部 .contiguous() 强制连续化会抹掉
+    strides，numpy 侧布局信息已丢失。"""
+    if hasattr(t, "is_contiguous"):
+        return t.is_contiguous()
+    return bool(t.flags["C_CONTIGUOUS"])
+
+
+def _is_std_transpose_last2(t):
+    """镜像 Ops::NN::IsTransposeLastTwoDims(matmul_util.cpp)：仅识别"标准末两维
+    转置"——内轴交换(strides[dim2]==1 且 strides[dim1]==shape[dim2])且所有 batch
+    维 stride 按转置布局逐层连乘完全连续；1x1 退化不算。strides 为元素单位
+    (torch .stride()/aclTensor GetViewStrides 同单位)。"""
+    shape = tuple(t.shape)
+    ndim = len(shape)
+    if ndim < 2 or ndim > 6:
+        return False
+    strides = t.stride() if hasattr(t, "stride") else t.strides
+    if hasattr(t, "stride"):
+        pass
+    else:  # numpy: 字节单位, 换算为元素单位
+        itemsize = t.dtype.itemsize
+        strides = tuple(s // itemsize for s in strides)
+    dim1, dim2 = ndim - 1, ndim - 2
+    if strides[dim2] == 1 and strides[dim1] == shape[dim2]:
+        tmp = shape[dim1] * shape[dim2]
+        for batch_dim in range(ndim - 3, -1, -1):
+            if strides[batch_dim] != tmp:
+                return False
+            tmp *= shape[batch_dim]
+        if shape[dim1] == 1 and shape[dim2] == 1:
+            return False
+        return True
+    return False
+
+
+def _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
+    """镜像 aclnn_addmm.cpp CheckFmmAddSupport（950 fmm(add) 单kernel路由门禁，
+    含 PR#14566 布局约束）：α=β=1(eps 容差) + mat1/mat2/self 均为完整 2D 且
+    self 严格 (M,N)(不支持 (n,)/(1,n) 广播) + K>0 + 四方同 dtype ∈
+    {fp16,bf16,fp32} + fp32 输入仅 cmt=3(USE_HF32) + storage format ND
+    + mat1/mat2 布局仅接受连续或标准末两维转置(其余非连续回退拼接路径)。
+    核配 IsAivNumDoubleOfAicNum(标准 950 MIX_AIC_1_2)按满足处理。
     命中后 NPU 走 AddmmFmmGraph -> fmm(fusedOpType="add", x3=self, bias=null)
     单kernel(高性能模式): round_out(round_out(mm_acc) + self)，mm 的 acc 累加值
     先舍回 C 域再融合，不携带 alpha/beta(门禁 eps 内偏离 1 的缩放被设备丢弃，
@@ -134,25 +171,25 @@ def _fmm_add_supported(
         return False
     if abs(float(alpha) - 1.0) > _FP32_EPS or abs(float(beta) - 1.0) > _FP32_EPS:
         return False
-    if mat1_np.ndim != 2 or mat2_np.ndim != 2 or self_np.ndim != 2:
+    if mat1.dim() != 2 or mat2.dim() != 2 or self.dim() != 2:
         return False
-    m_dim, n_dim = mat1_np.shape[0], mat2_np.shape[1]
-    if tuple(self_np.shape) != (m_dim, n_dim):
+    m_dim, n_dim = mat1.shape[0], mat2.shape[1]
+    if tuple(self.shape) != (m_dim, n_dim):
         return False
-    if mat1_np.shape[1] == 0 or mat2_np.shape[0] == 0:
+    if mat1.shape[1] == 0 or mat2.shape[0] == 0:
         return False
-    dtype_str = _util.dtype_to_str(mat1_np.dtype)
+    dtype_str = _util.dtype_to_str(mat1.dtype)
     if dtype_str not in ("float16", "bfloat16", "float32"):
         return False
     if (
-        _util.dtype_to_str(mat2_np.dtype) != dtype_str
-        or _util.dtype_to_str(self_np.dtype) != dtype_str
+        _util.dtype_to_str(mat2.dtype) != dtype_str
+        or _util.dtype_to_str(self.dtype) != dtype_str
     ):
         return False
     out_dtype_str = (
         _util.dtype_to_str(out.dtype)
         if out is not None
-        else _util.dtype_to_str(self_np.dtype)
+        else _util.dtype_to_str(self.dtype)
     )
     if out_dtype_str != dtype_str:
         return False
@@ -161,6 +198,13 @@ def _fmm_add_supported(
         return False
     fmts = kwargs.get("tensor_formats") or ()
     if any(f not in (None, "", "ND") for f in list(fmts)[:3]):
+        return False
+    # 输入布局(PR#14566): 仅接受连续或标准末两维转置(ContiguousAndCast 零拷贝),
+    # 其余非连续布局回退默认拼接路径
+    if not (
+        (_is_contiguous(mat1) or _is_std_transpose_last2(mat1))
+        and (_is_contiguous(mat2) or _is_std_transpose_last2(mat2))
+    ):
         return False
     return True
 
@@ -240,9 +284,7 @@ class AclnnAddmmTestSpec:
         # ——对齐 956bae3c1 所述"fmm 高性能路径(acc 舍回 C 域融合)"与本次实测
         # (bf16 缺失该 round: mismatch 27.3% -> 精度 74%失败)。不携带 alpha/beta
         # (门禁已限 α=β=1 eps 内, 缩放被设备丢弃)。
-        if _fmm_add_supported(
-            self_np, mat1_np, mat2_np, out, alpha, beta, cubeMathType, kwargs
-        ):
+        if _fmm_add_supported(self, mat1, mat2, out, alpha, beta, cubeMathType, kwargs):
             matmul_result = _kernel_bmm(
                 mat1_np,
                 mat2_np,
