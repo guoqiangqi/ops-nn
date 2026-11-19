@@ -656,28 +656,29 @@ uint64_t RotateQuantAptTiling::GetEpilogueWorkspaceBytes(uint32_t maxRows) const
 
 bool RotateQuantAptTiling::SetBaseBlockTiling()
 {
-    const uint64_t r = tilingData_.K;
-    const uint64_t rotBytes = r * r * ELEMENT_BYTES_16BIT;
+    const uint64_t rot = tilingData_.K;
+    const uint64_t rotBytes = rot * rot * ELEMENT_BYTES_16BIT;
     if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes || compileInfo_.ubSize < GetEpilogueWorkspaceBytes(MIN_M)) {
         return false;
     }
 
     // The common Tensor API Block has two L0/L1 stages on both supported SoCs.
-    uint64_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_16BIT;
+    uint64_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / rot / ELEMENT_BYTES_16BIT;
     maxBaseK = maxBaseK / MIN_M * MIN_M;
     if (maxBaseK == 0) {
         return false;
     }
-    tilingData_.baseK = static_cast<uint32_t>(std::min(r, maxBaseK));
+    tilingData_.baseK = static_cast<uint32_t>(std::min(rot, maxBaseK));
     tilingData_.baseN = tilingData_.nL1;
     const uint64_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
-                            (DOUBLE_BUFFER * r * ELEMENT_BYTES_16BIT);
+                            (DOUBLE_BUFFER * rot * ELEMENT_BYTES_16BIT);
     const uint64_t l0ARows = compileInfo_.l0ASize / DOUBLE_BUFFER / tilingData_.baseK / ELEMENT_BYTES_16BIT;
-    const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / r / ELEMENT_BYTES_32BIT;
+    const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / rot / ELEMENT_BYTES_32BIT;
     const uint64_t ubRows = (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
     // Emit a 16-aligned whole tile that fits both L0 stages, both operand L1
     // stages and the complete epilogue workspace; the kernel consumes it directly.
-    const uint64_t maxRows = std::min({l1Rows, l0ARows, l0CRows, ubRows, static_cast<uint64_t>(EPILOGUE_ELEMENTS) / r});
+    const uint64_t maxRows = std::min(
+        {l1Rows, l0ARows, l0CRows, ubRows, static_cast<uint64_t>(EPILOGUE_ELEMENTS) / rot});
     tilingData_.baseM = static_cast<uint32_t>(maxRows / MIN_M * MIN_M);
     return tilingData_.baseM != 0;
 }
