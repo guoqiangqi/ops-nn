@@ -177,8 +177,8 @@ aclnnStatus aclnnMedianDim(
       <td>The input self, valuesOut, or indicesOut is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>The data type of self, valuesOut, or indicesOut is not within the supported range.</td>
     </tr>
     <tr>
@@ -186,6 +186,9 @@ aclnnStatus aclnnMedianDim(
     </tr>
     <tr>
       <td>dim is out of the dimension range of the input self.</td>
+    </tr>
+    <tr>
+      <td>The reduction dimension of self has size 0.</td>
     </tr>
     <tr>
       <td>The shape of valuesOut or indicesOut does not match the actual output shape.</td>

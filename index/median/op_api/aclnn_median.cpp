@@ -128,6 +128,12 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor* self, int64_t dim, b
     // 参数检查
     auto ret = CheckParamsDim(self, dim, keepDim, valuesOut, indicesOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    int64_t dimSize = GetTensorDim(self);
+    int64_t realDim = self->GetViewShape().IsScalar() ? 0 : dim < 0 ? dim + dimSize : dim;
+    if (dimSize > 0 && self->GetViewShape().GetDim(static_cast<size_t>(realDim)) == 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected reduction dim %ld to have non-zero size.", dim);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 检查格式
     CheckFormat(self);
@@ -142,8 +148,6 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor* self, int64_t dim, b
     // self如果非连续，需要转连续
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    int64_t dimSize = GetTensorDim(self);
-    int64_t realDim = self->GetViewShape().IsScalar() ? 0 : dim < 0 ? dim + dimSize : dim;
     auto selfReshape = MedianAdaptInputZeroDimTensor(selfContiguous, dimSize, uniqueExecutor.get());
     CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     aclIntArray* selfReduceShape = GetReduceShape(selfReshape, realDim, uniqueExecutor.get());
