@@ -20,6 +20,9 @@
 // A5 fp16 h 状态 fp32 暂存读开关（二分调试用；正式版恒 1）
 #define GRU_HIPATH_READ 0
 #endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !defined(GRU_HIPATH_WRITE)
+#define GRU_HIPATH_WRITE 0
+#endif
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
@@ -119,7 +122,8 @@ public:
                             ip.blockLen = static_cast<uint16_t>(this->tiling->hiddenSize * sizeof(float));
                             ip.srcStride = 0;
                             ip.dstStride = 0;
-                            DataCopyPad(this->outputGm.hStateFp32Gm[r * this->tiling->hiddenSize], ubF, ip);
+                            int64_t rt = this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+                            DataCopyPad(this->outputGm.hStateFp32Gm[r * rt], ubF, ip);
                         }
                     }
                 }
@@ -382,7 +386,8 @@ private:
         auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
         int64_t mmBytes = (totalMMSize + hiddenMMWsElems) * 4;
         auto hiBase = reinterpret_cast<__gm__ float*>(workspace) + align32(mmBytes) / 4;
-        int64_t hiStateElems = align32(this->tiling->batch * this->tiling->hiddenSize * 4) / 4 + 8;
+        int64_t ubRowTotal = this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+        int64_t hiStateElems = align32(this->tiling->batch * ubRowTotal * 4) / 4 + 8;
         this->outputGm.hStateFp32Gm.SetGlobalBuffer(hiBase, hiStateElems);
 #endif
     }
@@ -855,18 +860,26 @@ private:
         // A5 fp16 高保真链：h_prev 读 fp32 状态。逐行拷贝，UB 目的行距按
         // calBlockSize 对齐（与向量段 calcSizeAlign 的 flat 布局一致）。
         if constexpr (std::is_same_v<T, half> && (GRU_HIPATH_READ != 0)) {
-            // 与原 CopyFormHGm(half) 完全同构的单次多行搬运，仅源为 fp32 状态
-            DataCopyParams hp;
-            hp.blockCount = calcM;
-            hp.blockLen = calcN * sizeof(float);
-            hp.srcStride = (outputRowLen - calcN) * sizeof(float);
-            hp.dstStride = 0;
-            DataCopyPadParams hpPad;
-            hpPad.isPad = true;
-            hpPad.leftPadding = 0;
-            hpPad.rightPadding = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize - calcN;
-            hpPad.paddingValue = 0;
-            DataCopyPad(ubHPrev, this->outputGm.hStateFp32Gm[hPrevAddr], hp, hpPad);
+            // 逐行搬运：DAV 3510 上 blockLen 非 32B 倍数的多行 strided
+            // GM→UB DataCopyPad 非法（H=43 → 172B 崩，H=64 → 256B 恰合法）
+            int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+            const int64_t ubRowTotal =
+                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+            for (int64_t i = 0; i < calcM; i++) {
+                DataCopyParams hp;
+                hp.blockCount = 1;
+                hp.blockLen = calcN * sizeof(float);
+                hp.srcStride = 0;
+                hp.dstStride = 0;
+                DataCopyPadParams hpPad;
+                hpPad.isPad = true;
+                hpPad.leftPadding = 0;
+                hpPad.rightPadding = static_cast<uint16_t>(ubRow - calcN);
+                hpPad.paddingValue = 0;
+                DataCopyPad(ubHPrev[i * ubRow],
+                            this->outputGm.hStateFp32Gm[allStartM * ubRowTotal + allStartN + i * ubRowTotal], hp,
+                            hpPad);
+            }
         } else
 #endif
         {
@@ -893,14 +906,15 @@ private:
         // A5 fp16 高保真链：状态写 fp32 副本（单帧 [B,H]，逐行、帧内偏移）。
         if constexpr (std::is_same_v<T, half>) {
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+            const int64_t ubRowTotal =
+                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
                 sp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
                 sp.srcStride = 0;
                 sp.dstStride = 0;
-                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * this->tiling->hiddenSize + allStartN +
-                                                        i * this->tiling->hiddenSize],
+                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * ubRowTotal + allStartN + i * ubRowTotal],
                             ubHt[i * ubRow], sp);
             }
         }
@@ -1084,20 +1098,21 @@ private:
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16 高保真链：推理初始态路径同步写 fp32 状态副本（逐行）。
+        // A5 fp16 高保真链：初始态路径同步写 fp32 状态副本（逐行）。
         // 写 GM 前须等向量算完（SyncVtoS），写后 PipeBarrier 保证 MTE3 落盘
         // 供主循环跨核读取。
         if constexpr (std::is_same_v<T, half>) {
             this->SyncVtoS();
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+            const int64_t ubRowTotal =
+                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
                 sp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
                 sp.srcStride = 0;
                 sp.dstStride = 0;
-                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * this->tiling->hiddenSize + allStartN +
-                                                        i * this->tiling->hiddenSize],
+                DataCopyPad(this->outputGm.hStateFp32Gm[allStartM * ubRowTotal + allStartN + i * ubRowTotal],
                             ubHt[i * ubRow], sp);
             }
             PipeBarrier<PIPE_ALL>();
