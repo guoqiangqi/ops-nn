@@ -94,7 +94,10 @@ static ge::graphStatus TilingPrepare4Glu(gert::TilingParseContext* context)
 
 static ge::graphStatus Tiling4Glu(gert::TilingContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context, "Tiling4Glu enter.");
+    OP_CHECK_IF(CheckInputParams(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "InputParams not valid."), return ge::GRAPH_FAILED);
 
     if (IsRegbaseSocVersion(context)) {
         static thread_local GluRegbaseTiling tilingRegbase;
