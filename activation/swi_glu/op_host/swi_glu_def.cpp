@@ -46,6 +46,7 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND});
         config_without_bf16.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend310p", config_without_bf16);
+        this->AICore().AddConfig("ascend310b", config_without_bf16);
         this->AICore().AddConfig("kirinx90", config_without_bf16);
         this->AICore().AddConfig("kirin9030", config_without_bf16);
 

@@ -365,8 +365,8 @@ inline bool GluSingleTilingCalculator::isValidTailCol(uint32_t baseRowlen_, uint
 
 inline bool GluSingleTilingCalculator::isSupportSocV(uint32_t dtype, NpuArch npuArch) const
 {
-    if ((npuArch == Ops::Base::DAV_2002) && (dtype == ge::DT_BF16)) {
-        return false; // 310p dont support BF16
+    if ((npuArch == Ops::Base::DAV_2002 || npuArch == Ops::Base::DAV_3002) && (dtype == ge::DT_BF16)) {
+        return false; // 310p/310b dont support BF16
     } else {
         return true;
     }
@@ -445,12 +445,13 @@ bool GluSingleTilingCalculator::CalcTiling(uint32_t totalCore, uint64_t ubSize, 
             ubMinBlockLen, cacheLineLen, alignPackLen);
     // Is 32-byte aligned for split colLen?
     tilingData->set_is32BAligned(tilingData->get_colLen() % ubMinBlockLen == 0);
-    // 310p not support Non-64B
+    // 310p/310b not support Non-64B
     uint32_t blockSizeOf64B = BLOCK_SIZE_OF_64B / inputDTypeLen;
-    if (((npuArch == Ops::Base::DAV_2002)) && (tilingData->get_colLen() % blockSizeOf64B != 0)) {
+    if (((npuArch == Ops::Base::DAV_2002) || (npuArch == Ops::Base::DAV_3002)) &&
+        (tilingData->get_colLen() % blockSizeOf64B != 0)) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
             opName_, "x", std::to_string(tilingData->get_colLen()),
-            std::string("On ASCEND310P the last split dimension must be 64-byte aligned: required element multiple=") +
+            std::string("On ASCEND310P/310B the last split dimension must be 64-byte aligned: required element multiple=") +
                 std::to_string(blockSizeOf64B));
         return false;
     }

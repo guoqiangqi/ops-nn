@@ -9,7 +9,7 @@ English | [简体中文](./README.md)
 |  <term>Ascend 950PR&950DT products</term>   |     √    |
 |  <term>Atlas A3 products</term>   |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
-|  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
+|  <term>Atlas 200I/500 A2 inference products</term>    |     √    |
 |  <term>Atlas inference products</term>     |     √    |
 |  <term>Atlas training products</term>    |     ×    |
 |  <term>kirin X90 processor series products</term>    |     √    |
@@ -67,7 +67,7 @@ English | [简体中文](./README.md)
     </tr>
   </tbody></table>
 
-- For <term>Atlas inference products</term>, the supported data types are FLOAT16 and FLOAT32.
+- For <term>Atlas inference products</term> and <term>Atlas 200I/500 A2 inference products</term>, the supported data types are FLOAT16 and FLOAT32.
 - For <term>kirin X90 processor series products</term> and <term>Kirin 9030 processor series products</term>, BFLOAT16 is not supported.
 
 ## Constraints
