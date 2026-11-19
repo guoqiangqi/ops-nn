@@ -20,6 +20,7 @@
 #include "graph/utils/type_utils.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 
@@ -203,7 +204,7 @@ bool QuantBatchMatmulV4PergroupArch35Tiling::IsCapable()
         return false;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    if (ascendcPlatform.GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (ascendcPlatform.GetCurNpuArch() != Ops::Base::DAV_3510) {
         return false;
     }
     if (!CheckPergroupAttrs()) {
@@ -482,7 +483,7 @@ uint64_t QuantBatchMatmulV4PergroupArch35Tiling::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     matmul_v4::KernelTemplateType kernelType = matmul_v4::KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(matmul_v4::QuantType::INT4_ASYMMETRICAL),
-                              static_cast<uint64_t>(false), static_cast<uint64_t>(false),
+                              static_cast<uint64_t>(false), static_cast<uint64_t>(false), static_cast<uint64_t>(false),
                               static_cast<uint64_t>(kernelType));
 }
 

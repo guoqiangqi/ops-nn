@@ -21,6 +21,7 @@
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_common/op_host/util/math_util.h"
+#include "op_host/tiling_util.h"
 #include "error_util.h"
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
 
@@ -271,6 +272,10 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
                 return ge::GRAPH_FAILED);
 
     if (context_->GetDeterministic() == 1 && indicesAxis_ > 1) {
+        OP_CHECK_IF(!Ops::NN::OpTiling::IsSimtSupported(context_),
+                    OP_LOGE(opName, "ScatterNdUpdate does not support deterministic computation on current SoC. "
+                                    "Please disable deterministic mode."),
+                    return ge::GRAPH_FAILED);
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
     }
@@ -281,6 +286,14 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
+
+    if (!Ops::NN::OpTiling::IsSimtSupported(context_)) {
+        isSimtWithSort_ = 0;
+        if (isDeterminstic_ != 1) {
+            isSimdNonDeterminstic_ = 1;
+        }
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -289,7 +302,8 @@ ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                     ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -974,6 +988,10 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
     if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
         isSimdWithSort_ = 1;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_5162) {
+        isSimdWithSort_ = 0;
     }
 }
 

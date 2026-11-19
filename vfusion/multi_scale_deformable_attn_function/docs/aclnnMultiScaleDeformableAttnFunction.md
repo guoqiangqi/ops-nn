@@ -175,7 +175,7 @@ aclnnStatus aclnnMultiScaleDeformableAttnFunction(
       <td>location（aclTensor*）</td>
       <td>输入</td>
       <td>采样点位置tensor，存储每个采样点的坐标位置。对应公式中的`location`。</td>
-      <td><ul><il>数据类型与value保持一致。</il><il>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)。其中num_queries为查询的数量，num_points为采样点的数量，2分别代表y，x。</il></ul></td>
+      <td><ul><li>数据类型与value保持一致。</li><li>shape为(bs, num_queries, num_heads, num_levels, num_points, 2)。其中num_queries为查询的数量，num_points为采样点的数量，2分别代表y，x。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>6</td>
@@ -445,12 +445,12 @@ int main() {
     aclTensor* location = nullptr;
     aclTensor* attnWeight = nullptr;
     aclTensor* output = nullptr;
-    std::vector<float> valueHostData(static_cast<float>(GetShapeSize(valueShape)), 0);
+    std::vector<float> valueHostData(GetShapeSize(valueShape), 0.0f);
     std::vector<int32_t> spatialShapeHostData = {1, 1};
     std::vector<float> levelStartIndexHostData = {0};
     std::vector<float> locationHostData(static_cast<float>(GetShapeSize(locationShape)), 0);
-    std::vector<float> attnWeightHostData(static_cast<float>(GetShapeSize(attnWeightShape)), 0);
-    std::vector<float> outputHostData(static_cast<float>(GetShapeSize(outputShape)), 0);
+    std::vector<float> attnWeightHostData(GetShapeSize(attnWeightShape), 0.0f);
+    std::vector<float> outputHostData(GetShapeSize(outputShape), 0.0f);
     // value aclTensor
     ret = CreateAclTensor(valueHostData, valueShape, &valueDeviceAddr, aclDataType::ACL_FLOAT, &value);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

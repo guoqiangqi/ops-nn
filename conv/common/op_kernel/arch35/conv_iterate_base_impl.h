@@ -204,6 +204,8 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
         self->ctx.pingPongFlag ^= 1;
         self->ctx.loadUB2L1Iter++;
+    } else if constexpr (Intf::weight5HDFlag) {
+        self->ctx.weight5HDProcessTools.BL1SyncLoad(self, self->ctx.kBL1Iter, self->ctx.nBL1Iter);
     } else if constexpr (Intf::weightUbTrans) {
         self->ctx.bl1 = self->ctx.bL1Tensor[self->ctx.pingPongFlag * self->ctx.bL1SpaceSize];
         CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
@@ -238,6 +240,11 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
 template <class Intf>
 __aicore__ inline void LoadBL1BaseModule(Intf* self, TempIters& tempIters)
 {
+    if constexpr (Intf::weight5HDFlag) {
+        self->ctx.weight5HDProcessTools.BL1SyncLoad(self, tempIters.kBL1Iter, tempIters.nBL1Iter);
+        self->ctx.loadBL1Flag = false;
+        return;
+    }
     self->ctx.bl1 = self->ctx.queueBL1.template AllocTensor<typename Intf::WeightT>();
     if constexpr (!Intf::c04NDFlag) {
         self->ctx.loadBL1Ins.LoadBL1(tempIters.kBL1Iter, tempIters.nBL1Iter);
@@ -505,7 +512,9 @@ __aicore__ inline void SetMNBeforeIterateK(Intf* self, MmadParams& mmadParams)
         } else {
             mmadParams.m = self->ctx.innerBatch * currentML0;
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
         mmadParams.disableGemv = true;
+#endif
     } else {
         mmadParams.m = self->ctx.currentML0Align;
     }
@@ -549,7 +558,7 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         }
     }
 
-    if constexpr (!Intf::weightUbTrans) {
+    if constexpr (!Intf::weightUbTrans && (Intf::convToL1Mode != static_cast<int8_t>(ConvToL1::OPEN_WEIGHT_BY_PASS))) {
         if (!self->ctx.kBL1fullload) {
             self->ctx.queueBL1.FreeTensor(self->ctx.bl1);
         }
@@ -562,6 +571,16 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
 
         self->ctx.queueBiasBT.FreeTensor(self->ctx.biasBT);
     }
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if (self->ctx.convTilingData->quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+        self->ctx.queueScaleFB.FreeTensor(self->ctx.scaleFB);
+    }
+
+    if (self->ctx.convTilingData->reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+        self->ctx.queueReluWeightFB.FreeTensor(self->ctx.reluWeightFB);
+    }
+#endif
 }
 
 template <class Intf>

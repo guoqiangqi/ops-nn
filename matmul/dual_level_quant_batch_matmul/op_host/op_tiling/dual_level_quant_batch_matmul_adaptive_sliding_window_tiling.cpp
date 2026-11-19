@@ -18,6 +18,7 @@
 #include "../../op_kernel/dual_level_quant_batch_matmul_tiling_data.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "error_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace platform_ascendc;
 using namespace optiling::tool;
@@ -96,7 +97,7 @@ ge::graphStatus DualLevelQuantBatchMatmulTilingASW::DoLibApiTiling() { return ge
 uint64_t DualLevelQuantBatchMatmulTilingASW::GetTilingKey() const
 {
     uint64_t socVersionType = DLQBMM_SOC_MIX_AIC_1_2;
-    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
         socVersionType = DLQBMM_SOC_MIX_AIC_1_1;
     }
     uint64_t subSocVersionType = DLQBMM_DEFAULT;
@@ -192,13 +193,13 @@ bool DualLevelQuantBatchMatmulTilingASW::AnalyseSlidingWinInfo()
 bool DualLevelQuantBatchMatmulTilingASW::CalcBasicBlock()
 {
     uint64_t baseMMax = static_cast<uint64_t>(BASIC_BLOCK_SIZE_256);
-    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201) {
         baseMMax = static_cast<uint64_t>(BASIC_BLOCK_SIZE_160);
     }
     // baseM=256(3510) or 160(9201), baseN=256, baseK=512
     adaptiveWin_.baseM = std::min(matmulInfo_.mSize, baseMMax);
     adaptiveWin_.baseM = ops::CeilAlign(adaptiveWin_.baseM,
-                                        compileInfo_.npuArch == NpuArch::DAV_9201 ?
+                                        compileInfo_.npuArch == Ops::Base::DAV_9201 ?
                                             CUBE_BLOCK :
                                             GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfo_.x1Dtype));
     adaptiveWin_.baseN = std::min(matmulInfo_.nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
@@ -358,7 +359,7 @@ bool DualLevelQuantBatchMatmulTilingASW::OptimizeEdgeBasicBlock()
                    matmulInfo_.level1GroupSize == MICROSCALE_GROUP_SIZE;
     bool balanceAfterFixp = matmulInfo_.kSize < static_cast<uint64_t>(BASIC_BLOCK_SIZE_1024);
     bool isInnerAxisAlign = GetSizeWithDataType(matmulInfo_.kSize, matmulInfo_.x1Dtype) % MTE2_CACHELINE_SIZE == 0UL;
-    adaptiveWin_.windowLen = compileInfo_.npuArch == NpuArch::DAV_3510 ? WINDOW_LEN : WINDOW_LEN_FOR_96;
+    adaptiveWin_.windowLen = compileInfo_.npuArch == Ops::Base::DAV_3510 ? WINDOW_LEN : WINDOW_LEN_FOR_96;
     if (mBaseTail > 0UL && !matmulInfo_.transA &&
         (isInnerAxisAlign || (matmulInfo_.mSize >= LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
         if (!GetOuterMAxisTailCnt(adaptiveWin_.mBaseTailSplitCnt, adaptiveWin_.mTailMain)) {

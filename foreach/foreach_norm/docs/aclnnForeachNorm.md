@@ -151,7 +151,7 @@ aclnnStatus aclnnForeachNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -179,6 +179,11 @@ aclnnStatus aclnnForeachNorm(
   <!-- npu="950" id9 -->
   - <term>Ascend 950PR&950DT系列产品</term>：参数`x`、`out`支持的最大长度为256个。
   <!-- end id9 -->
+
+  <!-- npu="A3,910b" id10 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    scalar参数仅支持1和2两种取值，其他取值无法保证精度。
+  <!-- end id10 -->
 
 - **返回值**
 

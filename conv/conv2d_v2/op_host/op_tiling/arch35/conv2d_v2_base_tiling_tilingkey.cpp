@@ -27,14 +27,7 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
         return static_cast<uint64_t>(flagInfo_.convGroupType);
     }
 
-    if (shapeInfo_.ci != attrInfo_.groups || shapeInfo_.co != shapeInfo_.ci) {
-        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
-    }
-
-    uint64_t dilatedKernelH = (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
-    uint64_t dilatedKernelW = (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
-    if (dilatedKernelH < attrInfo_.padTop || dilatedKernelH < attrInfo_.padBottom ||
-        dilatedKernelW < attrInfo_.padLeft || dilatedKernelW < attrInfo_.padRight) {
+    if (shapeInfo_.ci != attrInfo_.groups) {
         return CONV_GROUP_TYPE_OPT_GROUP_CONV;
     }
 
@@ -171,7 +164,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    if (IsSmallKernelBlocked()) {
+    if (IsSmallKernelBlocked() || IsArch5162(opInfo_->npuArch)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -257,11 +250,12 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    // Pad must not exceed kernel size.
-    if (tilingData_.get_padLeft() > tilingData_.get_kernelW() ||
-        tilingData_.get_padRight() > tilingData_.get_kernelW() ||
-        tilingData_.get_padTop() > tilingData_.get_kernelH() ||
-        tilingData_.get_padBottom() > tilingData_.get_kernelH()) {
+    // Pad must be smaller than kernel size (small kernel register-window logic
+    // assumes pad < kernel; pad == kernel also breaks it).
+    if (tilingData_.get_padLeft() >= tilingData_.get_kernelW() ||
+        tilingData_.get_padRight() >= tilingData_.get_kernelW() ||
+        tilingData_.get_padTop() >= tilingData_.get_kernelH() ||
+        tilingData_.get_padBottom() >= tilingData_.get_kernelH()) {
         return true;
     }
 
@@ -269,6 +263,27 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
     return false;
+}
+
+void Conv2dBaseTiling::ClampMSplitHoL1()
+{
+    // M 模式主路径/simplified 的 L0A 2D set mStartPt 为 16bit, 窗口起点 posM 最大约
+    // mAL1 + orgWo, 超 65535 地址回绕导致取数错位; 需在 tilingKey 生成前约束 hoL1。
+    // SmallKernel 路径的 posM 为块内相对位置(不含 mAL1 累计项), 约束对其无正确性收益,
+    // 且会扰动 smallKernel SEL 判定(al1Fullload 含 hoL1), 故跳过。
+    if (!flagInfo_.mSplitModeFlag || GetSmallKernelVal() != CONV_NOT_SMALL_KERNEL) {
+        return;
+    }
+    uint64_t hoL1 = tilingData_.get_hoL1();
+    uint64_t hoL0 = tilingData_.get_hoL0();
+    constexpr uint64_t M_START_PT_MAX = 0xFFFF;
+    uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo_.wo ? M_START_PT_MAX - shapeInfo_.wo : 0;
+    if (hoL1 > mAL1Limit && hoL0 != 0) {
+        OP_LOGD(paramInfo_.nodeType.c_str(),
+                "AscendC: clamp M-mode hoL1 %lu -> %lu for 16bit mStartPt (orgWo %lu, hoL0 %lu).", hoL1,
+                mAL1Limit / hoL0 * hoL0, shapeInfo_.wo, hoL0);
+        tilingData_.set_hoL1(static_cast<uint32_t>(mAL1Limit / hoL0 * hoL0));
+    }
 }
 
 uint64_t Conv2dBaseTiling::GetFmpTilingValForHWSplit(bool kAL1FullloadFlag)
@@ -386,6 +401,22 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
     return CONV_HAS_PAD;
 }
 
+uint64_t Conv2dBaseTiling::GetConvToL1Mode() const
+{
+    if (!IsArch5162(opInfo_->npuArch)) {
+        return CONV_TO_L1_DISABLE;
+    }
+
+    if (!conv2dApiTiling_.GetIsWeightBypassL1() && conv2dApiTiling_.GetIsTilingKh()) {
+        return CONV_TO_L1_ENABLE_TILING_KH;
+    }
+
+    if (!conv2dApiTiling_.GetIsWeightBypassL1()) {
+        return CONV_TO_L1_ENABLE_L1;
+    }
+    return CONV_TO_L1_ENABLE_WEIGHT_BY_PASS;
+}
+
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
     tilingKeyPara_.groupType = GetGroupTypeVal();
@@ -402,14 +433,15 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                     flagInfo_.isASWT ?
                                 CONV_ASWT_ENABLE :
                                 CONV_ASWT_DISABLE;
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    tilingKeyPara_.convToL1 = GetConvToL1Mode();
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
@@ -421,7 +453,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
             tilingKeyPara_.outputOrder, tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
             tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode, tilingKeyPara_.innerBatch, 0, 0, 0,
-            tilingKeyPara_.smallKernel, tilingKeyPara_.isAswt);
+            tilingKeyPara_.smallKernel, tilingKeyPara_.isAswt, tilingKeyPara_.convToL1);
     }
 
     OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: c04 mode status is: %d.", flagInfo_.enableC04Flag);
@@ -433,7 +465,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
        << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode
        << "], innerBatch[" << tilingKeyPara_.innerBatch << "], batchOne[" << tilingKeyPara_.batchOne << "], noPad["
        << tilingKeyPara_.noPad << "], smallWeight[" << tilingKeyPara_.smallWeight << "], smallKernel["
-       << tilingKeyPara_.smallKernel << "], isAswt[" << tilingKeyPara_.isAswt << "].";
+       << tilingKeyPara_.smallKernel << "], isAswt[" << tilingKeyPara_.isAswt << "], convToL1["
+       << tilingKeyPara_.convToL1 << "].";
     OP_LOGD(paramInfo_.nodeType.c_str(), "%s", ss.str().c_str());
     return ge::GRAPH_SUCCESS;
 }

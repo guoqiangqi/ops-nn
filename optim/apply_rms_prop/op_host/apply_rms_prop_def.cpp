@@ -22,9 +22,10 @@
  * 输出 (1): var（ms / mom 通过 inplace 语义随输入 GM 地址更新，无显式输出端口）
  * 属性 (1): use_locking (bool, default=false, 语义占位)
  *
- * 仅适配 Ascend950 (arch35 / DAV_3510)。
+ * 适配 Ascend950 与 Ascend350（均使用 arch35 / DAV_3510 kernel 与 tiling）。
  */
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class ApplyRMSProp : public OpDef {
@@ -94,7 +95,7 @@ public:
         // 属性 (use_locking, 语义占位)
         this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
 
-        // Ascend950 (arch35) 配置
+        // Ascend950 / Ascend350 (arch35) 共用配置
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
@@ -102,7 +103,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 OP_ADD(ApplyRMSProp);
