@@ -1658,7 +1658,7 @@ class TP8S4OptimizedKernel:
         u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
         main_rows,width,policy,selector,auxiliary_rows,publish_rows,cores,raw_beta,mx_scale=0):
         if selector != 3:
-            raw_projection = TP8TPOptimizedKernel(S4_SEQUENCE_LENGTH, self.fp8_type, self.aiv_bf16)
+            raw_projection = MC2CompactTP8Kernel(S4_SEQUENCE_LENGTH, self.fp8_type, self.aiv_bf16)
             raw_projection.device[cores](out,q,k,v,decay,gate,raw_beta,fa,norm,x,
                 wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
                 replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
@@ -1801,7 +1801,7 @@ class MC2CompactTP8Kernel:
                 record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
 
 
-class TP8TailAuxiliaryKernel(TP8TPOptimizedKernel):
+class TP8TailAuxiliaryKernel(MC2CompactTP8Kernel):
     """Separate staging receiver for the tail entry in the same compiled Host callable."""
 
     def __init__(self, fp8_type=None, aiv_bf16=False):
@@ -1819,7 +1819,7 @@ class TP8S8AlignedProjectionMXFP8DequantStage(TP8S8TailAuxiliaryStage):
         self.mxfp8_qkv_projection = QKVProjectionAlignedMXFP8Dequant()
 
 
-class TP8AlignedProjectionMXFP8DequantKernel(TP8TPOptimizedKernel):
+class TP8AlignedProjectionMXFP8DequantKernel(MC2CompactTP8Kernel):
     """Independent staging receiver in the same compiled Host callable."""
 
     def __init__(self, fp8_type, aiv_bf16=False):
