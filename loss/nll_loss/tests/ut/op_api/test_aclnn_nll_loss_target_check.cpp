@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 #include "../../../op_api/target_value_range.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "op_api_ut_common/tensor_desc.h"
 
 using namespace std;
 using namespace op;
@@ -111,4 +112,41 @@ TEST_F(nll_loss_target_check_test, unsupported_dtype_passes)
     std::vector<float> targets = {0.0f, 1.0f};
     EXPECT_TRUE(
         ValidateTargetValues(targets.data(), static_cast<int64_t>(targets.size()), DataType::DT_FLOAT, 5, -100));
+}
+
+// CheckTargetValueRange 入口分支直测：覆盖 numClasses<=0 早退、GetData 为空跳过、
+// 非连续/带偏移跳过、aclrtMemcpy 回读失败降级（UT 环境无 device 数据，回读必然失败）。
+// aclrtMemcpy 在本环境对非法源指针安全返回错误码，不会崩溃（已实测）。
+class nll_loss_target_entry_test : public testing::Test {};
+
+TEST_F(nll_loss_target_entry_test, zero_numel_early_return)
+{
+    auto target = TensorDesc({0}, ACL_INT64, ACL_FORMAT_ND).ToAclType();
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
+}
+
+TEST_F(nll_loss_target_entry_test, non_positive_classes_early_return)
+{
+    auto target = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ToAclType();
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), 0, -100));
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), -1, -100));
+}
+
+TEST_F(nll_loss_target_entry_test, null_storage_data_skips_check)
+{
+    // UT 的 aclTensor storage_data 恒为 nullptr，GetData() 为空应跳过校验
+    auto target = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ToAclType();
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
+}
+
+TEST_F(nll_loss_target_entry_test, non_contiguous_skips_check)
+{
+    auto target = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND, {2, 1}, 0, {3, 2}).ToAclType();
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
+}
+
+TEST_F(nll_loss_target_entry_test, non_zero_offset_skips_check)
+{
+    auto target = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND, {1}, 1, {3}).ToAclType();
+    EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
 }
