@@ -363,10 +363,13 @@ ge::graphStatus Conv3dBaseTilingV2::ParseQuantOffsetXLegal()
     if (!flagInfo_.quantFlag) {
         return ge::GRAPH_SUCCESS;
     }
-    auto offsetXPtr = context_->GetAttrs()->GetInt(ATTR_QUANT_OFFSETX_INDEX);
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto offsetXPtr = attrs->GetInt(ATTR_QUANT_OFFSETX_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, offsetXPtr);
     oriShapeAttrInfo_.oriOffsetX = *offsetXPtr;
     auto fMapDesc = context_->GetInputDesc(INPUT_FMAP_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, fMapDesc);
     bool hif8Fp8Mode = ((fMapDesc->GetDataType() == ge::DataType::DT_HIFLOAT8) ||
                         (fMapDesc->GetDataType() == ge::DataType::DT_FLOAT8_E4M3FN));
     if (hif8Fp8Mode && (oriShapeAttrInfo_.oriOffsetX != 0)) {
@@ -394,10 +397,13 @@ ge::graphStatus Conv3dBaseTilingV2::ParseQuantRoundModeLegal()
     if (!flagInfo_.quantFlag) {
         return ge::GRAPH_SUCCESS;
     }
-    auto roundModePtr = context_->GetAttrs()->GetStr(ATTR_QUANT_ROUNDMODE_INDEX);
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    auto roundModePtr = attrs->GetStr(ATTR_QUANT_ROUNDMODE_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, roundModePtr);
     string roundMode(roundModePtr);
     auto outputDesc = context_->GetOutputDesc(OUTPUT_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     if (outputDesc->GetDataType() == ge::DataType::DT_INT8 ||
         outputDesc->GetDataType() == ge::DataType::DT_FLOAT8_E4M3FN) {
         if (roundMode != "rint") {
