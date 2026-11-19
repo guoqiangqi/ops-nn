@@ -1,19 +1,23 @@
 # DeformableConv2d
 
+
 ## 产品支持情况
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
 |  <term>Atlas A3系列产品</term>  |     √    |
 |  <term>Atlas A2系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
 
+
 ## 功能说明
 
 - 算子功能：实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。
+
+- 本算子提供 aclnn 接口与图模式接口；图模式由 `ADeformableConv2dPass` 在编译期分解为 `DeformableOffsets` + `Conv2D` 执行。
 
 - 计算公式：
 
@@ -180,10 +184,18 @@
 
 ## 约束说明
 
-无
+- 图模式约束：
+
+  - 图模式输入端仅支持 4D；`x` 支持 NCHW/NHWC，`filter` 支持 NCHW/HWCN
+  - 图模式仅支持 FLOAT16、FLOAT32；仅输出 `y`
+  - 图模式 `modulated` 仅支持 true
+  - `offsets` 通道数为 `deformable_groups * K_H * K_W * 3`，空间维与输出一致
+  - `x` 与 `filter` 数据类型一致；`strides`/`dilations` 的 N、C 维为 1；`pads` 非负
+  - 分解后的 Conv2D 不设置 HF32（`_op_impl_mode_enum=0x20`）：A/B 实测设置与否 fp32 用例均可正常执行且数值一致（max rel err 6.6e-08），故不设置该属性
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | 通过[aclnnDeformableConv2d](docs/aclnnDeformableConv2d.md)接口方式调用DeformableConv2d算子。 |
+| 图模式 | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | 通过算子 IR 原型构图，图编译期自动分解执行。 |

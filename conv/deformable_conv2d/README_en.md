@@ -6,16 +6,19 @@ English | [简体中文](./README.md)
 
 | Product             |  Support  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT products</term>   |     ×    |
+|  <term>Ascend 950PR&950DT products</term>   |     √    |
 |  <term>Atlas A3 products</term>  |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
 |  <term>Atlas inference products</term>    |     ×    |
 |  <term>Atlas training products</term>    |     ×    |
 
+
 ## Function
 
 - Operator function: Implements the convolution function, supports 2D convolution, and also supports deformable convolution and grouped convolution.
+
+- This operator provides an aclnn interface and a graph-mode interface; the latter is decomposed at compile time by `ADeformableConv2dPass` into `DeformableOffsets` + `Conv2D`.
 
 - Formula:
 
@@ -182,10 +185,18 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-None
+- Graph mode constraints:
+
+  - Graph mode inputs support only 4D; `x` supports NCHW/NHWC, and `filter` supports NCHW/HWCN.
+  - Graph mode supports FLOAT16 and FLOAT32 only, with a single output `y`.
+  - Graph mode `modulated` supports only true.
+  - The number of channels in `offsets` must equal `deformable_groups * K_H * K_W * 3`, and the spatial dimensions must match the output.
+  - The data types of `x` and `filter` must be the same; the N and C dimensions of `strides`/`dilations` must be 1; `pads` must not be negative.
+  - The decomposed Conv2D does not set HF32 (`_op_impl_mode_enum=0x20`): A/B testing shows that fp32 cases run with identical results with or without the attribute (max rel err 6.6e-08), so the attribute is not set.
 
 ## Invocation Description
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn invocation  | [test_aclnn_deformable_conv2d](examples/test_aclnn_deformable_conv2d.cpp) | Calls the DeformableConv2d operator through the [aclnnDeformableConv2d](docs/aclnnDeformableConv2d_en.md) interface. |
+| Graph mode | [test_geir_deformable_conv2d](examples/arch35/test_geir_deformable_conv2d.cpp) | Invoked via the operator IR prototype; decomposed automatically during graph compilation. |
