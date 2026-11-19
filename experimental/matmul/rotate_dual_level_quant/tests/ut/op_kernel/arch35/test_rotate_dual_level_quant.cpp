@@ -9,10 +9,11 @@
  */
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <vector>
 #include "tikicpulib.h"
-#include "../../../../op_host/arch35/rotate_dual_level_quant_tiling_policy.h"
+#include "../../../../op_kernel/arch35/rotate_dual_level_quant_tiling_data.h"
 
 extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groups,
                                                               GM_ADDR y, GM_ADDR level0, GM_ADDR level1,
@@ -20,6 +21,23 @@ extern "C" __global__ __aicore__ void rotate_dual_level_quant(GM_ADDR x, GM_ADDR
 
 namespace {
 namespace RDLQ = RotateDualLevelQuantNS;
+
+struct KernelTilingFixture {
+    uint32_t rows;
+    uint32_t k;
+    uint32_t baseK;
+    uint32_t receiveBytes;
+    uint32_t workspaceBytes;
+};
+
+// Fixed Ascend950 configurations for these kernel cases. Host UT verifies the
+// resource selection through the registered tiling entry, independently of these fixtures.
+constexpr std::array<KernelTilingFixture, 5> KERNEL_TILING_FIXTURES = {{{16, 32, 32, 1024, 64256},
+                                                                        {16, 64, 64, 1536, 64256},
+                                                                        {16, 128, 128, 2560, 64256},
+                                                                        {16, 256, 64, 4608, 64256},
+                                                                        {48, 32, 32, 2048, 81152}}};
+constexpr uint32_t TEST_UB_BYTES = 253952;
 
 class GmBuffer {
 public:
@@ -33,8 +51,13 @@ public:
 // This target instantiates BF16 -> FP4. All six input/output dtype combinations
 // are covered by Host/API UT and can use the TTK golden adapters on Ascend950.
 void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool grouped, int32_t groupType,
-                 bool varyingColumn = false, bool forceSingleSlot = false)
+                 bool varyingColumn = false, uint32_t receiveSlots = 2, uint32_t tileRows = 16)
 {
+    const auto fixture = std::find_if(
+        KERNEL_TILING_FIXTURES.begin(), KERNEL_TILING_FIXTURES.end(),
+        [tileRows, k](const auto& value) { return value.rows == tileRows && value.k == k; });
+    ASSERT_NE(fixture, KERNEL_TILING_FIXTURES.end());
+    ASSERT_TRUE(receiveSlots == 1 || receiveSlots == 2);
     RDLQ::RotateDualLevelQuantTilingData data;
     data.M = m;
     data.N = n;
@@ -49,13 +72,27 @@ void RunIdentity(uint32_t m, uint32_t n, uint32_t k, bool perColumn, bool groupe
     data.groupNum = grouped ? 3 : 0;
     data.groupListType = groupType;
     data.logicalBlockCount = static_cast<uint64_t>(m) * data.level0ScalesPerRow;
-    const RDLQ::KernelResources resources{1, 524288, 65536, 65536, 262144, 253952};
-    ASSERT_TRUE(RDLQ::SelectKernelTiling(resources, data));
-    if (forceSingleSlot) {
-        data.ubDB = 1;
-        data.totalUbBytes = data.fixpipeReceiveBytes + data.quantWorkspaceBytes;
-    }
-    ASSERT_EQ(data.ubDB, !forceSingleSlot && (grouped || n > k || data.taskCount > data.usedCoreNum) ? 2U : 1U);
+    data.aivNumRatio = 2;
+    data.splitM = 1;
+    data.mL1 = data.baseM = fixture->rows;
+    data.nL1 = data.baseN = data.kL1 = k;
+    data.baseK = fixture->baseK;
+    data.maxRowsPerAiv = fixture->rows / 2;
+    data.ubDB = receiveSlots;
+    data.ubPitchGran = RDLQ::FIXPIPE_ROW_PITCH_GRAN;
+    data.fixpipeReceiveBytes = fixture->receiveBytes;
+    data.quantWorkspaceBytes = fixture->workspaceBytes;
+    data.collectUbOffset = data.mxWorkspaceBytes;
+    data.collectUbBytes = data.maxRowsPerAiv * 512 * 2 + 512;
+    data.level0ScaleUbOffset = data.collectUbOffset + data.collectUbBytes;
+    data.level0ScaleUbBytes = data.maxRowsPerAiv * 32;
+    const uint32_t privateEnd = data.fixpipeReceiveBytes + data.quantWorkspaceBytes;
+    ASSERT_LE(privateEnd, receiveSlots == 2 ? TEST_UB_BYTES / 2 : TEST_UB_BYTES);
+    ASSERT_EQ(data.level0ScaleUbOffset + data.level0ScaleUbBytes, data.quantWorkspaceBytes);
+    data.totalUbBytes = receiveSlots == 2 ? std::max(privateEnd, TEST_UB_BYTES / 2 + data.fixpipeReceiveBytes) :
+                                            privateEnd;
+    data.usedCoreNum = 1;
+    data.taskCount = grouped ? 0 : ((m + data.mL1 - 1) / data.mL1) * static_cast<uint64_t>((n + 511) / 512);
     const size_t rotations = (grouped ? 3 : 1) * data.rotationMatricesPerGroup;
     GmBuffer x(static_cast<size_t>(m) * n * 2);
     GmBuffer rot(rotations * k * k * 2);
@@ -129,10 +166,10 @@ TEST(RotateDualLevelQuantKernel, SingleRowSingleAndDoubleReceiveSlots)
 {
     // AIV1 has no rows but must return every input credit, including slot 1.
     RunIdentity(1, 512, 32, false, false, 0);
-    RunIdentity(1, 512, 32, false, false, 0, false, true);
-    RunIdentity(1, 32, 32, false, false, 0);
+    RunIdentity(1, 512, 32, false, false, 0, false, 1);
+    RunIdentity(1, 32, 32, false, false, 0, false, 1);
 }
-TEST(RotateDualLevelQuantKernel, Tail512AndOddMxPadding) { RunIdentity(17, 544, 32, true, false, 0); }
+TEST(RotateDualLevelQuantKernel, Tail512AndOddMxPadding) { RunIdentity(17, 544, 32, true, false, 0, false, 2, 48); }
 TEST(RotateDualLevelQuantKernel, K64K128AndK256)
 {
     RunIdentity(1, 576, 64, false, false, 0);

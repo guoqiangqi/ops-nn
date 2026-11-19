@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cstring>
 #include "../../../../op_host/arch35/rotate_dual_level_quant_tiling.h"
-#include "../../../../op_host/arch35/rotate_dual_level_quant_tiling_policy.h"
 #include "infershape_test_util.h"
 #include "tiling_context_faker.h"
 #include "ut_op_common.h"
