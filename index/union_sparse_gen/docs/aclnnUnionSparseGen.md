@@ -25,71 +25,44 @@
 
 - 接口功能：生成稀疏注意力所需的升序KV（Key/Value，键和值）块并集、并集块数和逐KV位置的查询位掩码，不执行注意力计算。
 
-- 计算流程与公式：
+- 计算公式：
 
-设输入块索引为$X$、逐行有效块数为$N$，输出并集索引、并集块数和位掩码依次为$D$、$C$、$M$。$H$为稀疏头数，$T$为查询存储行数，$K$为每行块索引容量，$B$为请求数；$W$为每组查询数，$Y$为KV块大小，$m$为掩码类型。所有块编号和KV位置均相对于所在请求。
+设每组查询数为$W$、KV块大小为$Y$。各请求按有效查询长度连续分组，每组最多$W$个查询，不跨请求合并。
 
-请求$b$的有效查询长度、有效KV长度分别记为$Q_b$、$V_b$，查询存储起点记为$A_b$。有效长度优先取已提供的实际长度，否则取对应前缀和的相邻差分。没有查询前缀和时，$A_b=b\times\mathrm{maxQ}$，其中$\mathrm{maxQ}$为等宽查询槽位的宽度。
+以下公式描述单个稀疏头的一组查询。设组内有$n$个有效查询，第$i$个查询选中的有效KV块集合为$S_i$。构造$S_i$时，按逐行块数读取输入前缀，长度限制在[0,K]内，$K$为每行块索引容量；负编号和完全超出有效KV范围的块编号不参与计算。块编号相对于该请求的KV起点。
 
-各请求独立分组，不跨请求合并。组数、最大逻辑块数和静态输出容量为：
+升序去重并集$D$及实际并集块数$C$为：
+
+$$
+D=\operatorname{sort}\left(\bigcup_{i=0}^{n-1}S_i\right),\qquad C=|D|.
+$$
+
+设$d_r=D[r]$，块内偏移$t$对应的KV位置为$p=Yd_r+t$，其中$0\le r<C$、$0\le t<Y$。请求$b$的有效查询长度和有效KV长度分别为$Q_b$、$V_b$；$q_i$是组内查询$i$在该请求内从0开始的位置。掩码类型$m$决定可见KV位置的右边界$E_i$，该边界本身不包含在可见范围内：
+
+| 掩码类型$m$ | 可见边界$E_i$ |
+|---|---|
+| 0：非因果 | $E_i=V_b$ |
+| 1：右下对齐因果 | $E_i=V_b-Q_b+q_i+1$ |
+
+按并集块顺序展开的查询位掩码$M$为：
+
+$$
+M[rY+t]=\sum_{i=0}^{n-1}2^i\,\mathbf{1}[d_r\in S_i]\,\mathbf{1}[p<E_i].
+$$
+
+$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。因此，$M$的第$i$位表示查询$i$是否选择且可见该KV位置。非因果模式同样保留查询选择关系和有效KV边界；因果边界不大于0时，对应查询位均为0。两种模式不改变块并集和块数，合法选中块即使掩码全为0也保留。
+
+输入shape分别为[H,T,K]和[H,T]，其中$H$为稀疏头数，$T$为查询存储行数，$B$为请求数。输出shape依次为[H,G,U]、[H,G]和[H,G,UY]，组数$G$、最大逻辑块数$L_{\max}$和每组输出容量$U$为：
 
 $$
 \begin{aligned}
-G_b&=\left\lceil\frac{Q_b}{W}\right\rceil,\\
-G&=\sum_{b=0}^{B-1}G_b,\\
-L_{\max}&=\max\left(\{1\}\cup\left\{\left\lceil\frac{V_b}{Y}\right\rceil:0\le b<B\right\}\right),\\
+G&=\sum_{b=0}^{B-1}\left\lceil\frac{Q_b}{W}\right\rceil,\\
+L_{\max}&=\max\left(1,\left\lceil\frac{V_0}{Y}\right\rceil,\ldots,\left\lceil\frac{V_{B-1}}{Y}\right\rceil\right),\\
 U&=\min(WK,L_{\max}).
 \end{aligned}
 $$
 
-请求$b$的第$j$组（$0\le j<G_b$）包含$n=\min(W,Q_b-jW)$个有效查询。组内第$i$个查询的位置及输出组号为：
-
-$$
-\begin{aligned}
-q_i&=jW+i,\qquad r_i=A_b+q_i,\qquad 0\le i<n,\\
-g&=\sum_{a=0}^{b-1}G_a+j.
-\end{aligned}
-$$
-
-先按有效块数读取各行前缀，忽略超出该请求有效KV范围的块编号，得到选中块集合：
-
-$$
-\begin{aligned}
-c_i&=\min\bigl(K,\max(0,N[h,r_i])\bigr),\\
-S_i&=\left\{X[h,r_i,k]:0\le k<c_i,\ 0\le X[h,r_i,k]<\left\lceil\frac{V_b}{Y}\right\rceil\right\}.
-\end{aligned}
-$$
-
-再取升序去重并集。设实际并集块数为$c$，第$r$个输出块为$d_r$：
-
-$$
-\begin{aligned}
-(d_0,\ldots,d_{c-1})&=\operatorname{sort}\left(\bigcup_{i=0}^{n-1}S_i\right),\\
-C[h,g]&=c,\\
-D[h,g,r]&=d_r\qquad(0\le r<c).
-\end{aligned}
-$$
-
-最后把每个块展开为$Y$个KV位置。令$p=Yd_r+t$，$0\le t<Y$；$\mathbf{1}[\cdot]$表示条件成立取1，否则取0。位掩码的第$i$位记录组内查询$i$是否选择且可见该位置：
-
-$$
-\chi_m(i,p)=
-\begin{cases}
-1,&m=0,\\
-\mathbf{1}[p<V_b-Q_b+q_i+1],&m=1,
-\end{cases}
-$$
-
-$$
-M[h,g,Yr+t]=\sum_{i=0}^{n-1}2^i\,
-\mathbf{1}[d_r\in S_i]\,
-\mathbf{1}[0\le p<V_b]\,
-\chi_m(i,p).
-$$
-
-$m=0$为非因果模式，仍保留各查询的选择关系与有效KV边界；$m=1$进一步应用右下对齐因果约束。两种模式的块并集和块数相同，合法选中块即使掩码全为0也保留。$D$未使用的位置填-1，$M$未使用的位置和越界KV位置填0。
-
-输出shape依次为$[H,G,U]$、$[H,G]$、$[H,G,UY]$。例如有效查询长度为3，三个查询选择`[0,2]`、`[0]`、`[1,2]`，有效KV长度为259，则并集为`[0,1,2]`，三个块的查询归属位依次为3、4、5。块2只有前三个位置有效：非因果掩码为`[5,5,5]`，因果掩码为`[5,4,4]`，其余位置为0。
+无请求时$G=0$、$L_{\max}=1$。每组只在前$C$个位置写入$D$，其余块索引填-1；未使用和越界KV位置的掩码填0。有效长度优先取实际长度Tensor，否则取对应前缀和差分；长度输入的组合要求见约束说明。
 
 ## 函数原型
 
@@ -134,19 +107,19 @@ aclnnStatus aclnnUnionSparseGen(
 
 | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度(shape) | 非连续Tensor |
 |---|---|---|---|---|---|---|---|
-| sparseBlockIdx（const aclTensor*） | 输入 | 每个查询选择的逻辑KV块索引，对应$X$。 | shape为[H,T,K]，支持空Tensor。 | INT32 | ND | 3 | √ |
-| sparseBlockCount（const aclTensor*） | 输入 | 逐行有效前缀长度，对应$N$。 | shape为[H,T]，支持空Tensor；计算时将有效块数限制在[0,K]内。 | INT32 | ND | 2 | √ |
-| cuSqlenQOptional（const aclTensor*） | 可选输入 | 查询存储前缀和，决定$A_b$；未提供seqUsedQOptional时，其差分决定$Q_b$。 | shape为[B+1]；传nullptr时使用等宽槽位，组合要求见约束说明。 | INT64 | ND | 1 | √ |
+| sparseBlockIdx（const aclTensor*） | 输入 | 每个查询选择的逻辑KV块索引，用于构造选中块集合$S_i$。 | shape为[H,T,K]，支持空Tensor。 | INT32 | ND | 3 | √ |
+| sparseBlockCount（const aclTensor*） | 输入 | 逐行有效前缀长度，用于确定$S_i$的读取范围。 | shape为[H,T]，支持空Tensor；计算时将有效块数限制在[0,K]内。 | INT32 | ND | 2 | √ |
+| cuSqlenQOptional（const aclTensor*） | 可选输入 | 查询存储前缀和，用于查询存储定位；未提供seqUsedQOptional时，其差分决定$Q_b$。 | shape为[B+1]；传nullptr时使用等宽槽位，组合要求见约束说明。 | INT64 | ND | 1 | √ |
 | cuSqlenKvOptional（const aclTensor*） | 可选输入 | KV存储前缀和，未提供seqUsedKvOptional时，其差分决定$V_b$。 | shape为[B+1]；传nullptr时必须提供seqUsedKvOptional。 | INT64 | ND | 1 | √ |
 | seqUsedQOptional（const aclTensor*） | 可选输入 | 各请求实际查询长度，对应$Q_b$，优先于查询前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用查询前缀和差分。 | INT32 | ND | 1 | √ |
 | seqUsedKvOptional（const aclTensor*） | 可选输入 | 各请求实际KV长度，对应$V_b$，优先于KV前缀和差分。 | shape为[B]，支持空Tensor；传nullptr时使用KV前缀和差分。 | INT32 | ND | 1 | √ |
 | blockShape（const aclIntArray*） | 输入 | 查询/KV块大小；第二个元素对应$Y$。 | 必须为[1,128]，不能为nullptr。 | INT64 | - | - | - |
 | unionSize（int64_t） | 输入 | 每组查询数，对应$W$。 | 仅支持8。 | - | - | - | - |
-| maskType（int64_t） | 输入 | 掩码模式，对应$m$及$\chi_m$。 | 支持0（非因果）和1（右下对齐因果）。 | - | - | - | - |
-| maxQSeqlen（int64_t） | 输入 | 查询有效长度上界；无查询前缀和时还对应槽宽$\mathrm{maxQ}$。 | 取值不小于-1；正值限制$Q_b$，固定槽位要求见约束说明。 | - | - | - | - |
+| maskType（int64_t） | 输入 | 掩码模式，对应$m$，决定可见边界$E_i$。 | 支持0（非因果）和1（右下对齐因果）。 | - | - | - | - |
+| maxQSeqlen（int64_t） | 输入 | 查询有效长度上界；无查询前缀和时还指定等宽槽位的宽度。 | 取值不小于-1；正值限制$Q_b$，固定槽位要求见约束说明。 | - | - | - | - |
 | maxKvSeqlen（int64_t） | 输入 | 兼容属性，不参与$V_b$及掩码计算。 | 取值不小于-1，不替代或限制实际KV长度。 | - | - | - | - |
 | layoutSparsePattern（int64_t） | 输入 | 稀疏模式布局，表示输入采用[H,T,K]布局。 | 仅支持4。 | - | - | - | - |
-| isInputIdxSorted（bool） | 输入 | 对$X$各行有效前缀的排序承诺。 | 仅支持true，表示非降序。 | - | - | - | - |
+| isInputIdxSorted（bool） | 输入 | 对构造$S_i$的输入有效前缀的排序承诺。 | 仅支持true，表示非降序。 | - | - | - | - |
 | residualBlockMode（int64_t） | 输入 | 选中块集合$S_i$的来源模式。 | 仅支持0，表示仅处理显式输入块，不自动补尾块。 | - | - | - | - |
 | totalqUnionNum（int64_t） | 输入 | 准确的输出组数，对应$G$。 | 必须等于有效查询长度推导出的非负组数，允许为0。 | - | - | - | - |
 | maxLogicalBlocks（int64_t） | 输入 | 准确的最大逻辑块数，对应$L_{\max}$，用于推导$U$。 | 必须等于有效KV长度推导出的值，范围为[1,INT32_MAX]。 | - | - | - | - |
