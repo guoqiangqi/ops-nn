@@ -29,7 +29,6 @@ namespace optiling {
 constexpr int64_t DIGIT_EIGHT = 8;
 constexpr int64_t X_MAX_DIM0 = 24000;
 constexpr int64_t DATA_SEQ_MAX_DIM0 = 256;
-constexpr int64_t VL_NUMS = 64;
 constexpr size_t WORKSPACE_SIZE = 32;
 constexpr size_t LEVEL_INDEX_INDEX = 2;
 constexpr int64_t NUM_TWO_DB = 2;
@@ -199,7 +198,8 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, MapIndexTili
     tilingParam.usedCoreNum = CeilDivide(tilingParam.Dim0Size, tilingParam.normalCoreProcessNum);
     tilingParam.tailCoreProcessNum = tilingParam.Dim0Size -
                                      tilingParam.normalCoreProcessNum * (tilingParam.usedCoreNum - 1);
-    tilingParam.Dim1SizeAlign = Ops::Base::CeilAlign(tilingParam.Dim1Size, VL_NUMS);
+    const int64_t alignUnit = static_cast<int64_t>(tilingParam.vfLen) / static_cast<int64_t>(sizeof(int32_t));
+    tilingParam.Dim1SizeAlign = Ops::Base::CeilAlign(tilingParam.Dim1Size, alignUnit);
 
     int64_t OneRowUB = tilingParam.Dim1SizeAlign * sizeof(int32_t);
     int64_t rowsNums = tilingParam.ubSize / OneRowUB;
