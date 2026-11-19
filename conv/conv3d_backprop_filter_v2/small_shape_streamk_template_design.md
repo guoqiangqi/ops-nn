@@ -16,7 +16,9 @@
 - 需求：在小shape模板基础上增加核间切K模板；tiling 侧复用 `DoStreamKTiling` 的核间切K结果
   （`coreStreamK=2` 且 `streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT` 两种分核策略），
   kernel 不进行核间累加，2个cube核分核计算后直接搬出到GM随路累加。
-- 属性准入完全继承小shape模板（group=1/pad=0/stride=1/dilation=1、累加轴≤65536、wo≤512、
+- 准入放宽：**H/W 向 pad ∈ {0,1}、H/W 向 stride ∈ {1,2}**（D 向 pad 保持 0、stride 保持 1；
+  见 §9 放宽机制）；dilation 恒 1。
+- 属性准入完全继承小shape模板（group=1、累加轴≤65536、wo≤512、
   fp16/bf16、x/dedy/y 均为 NCDHW、baseN 为 hk*wk*16 整倍、isSplitKernelHW=false、splitWo=wo、
   多块场景 wo|baseK——驻留批的B侧行对齐前置）。
 
@@ -140,6 +142,7 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
 | tiling key 实例数 14 → 15（key=4 = TPL_SMALL_SHAPE_STREAMK 在位） | 通过：36实例 .json 均含15个 tilingKey |
 | 既有14个 key 编码零变化 | 通过：[0,1,2,3,256,257,512,513,768,769,1024,2048,263168,264192] 与改动前一致 |
 | 编译日志错误扫描（36实例） | 0 error |
+| pad≤1/stride≤2 放宽后回归（pad=0/stride=1 行为等价性） | 钳位量=0/跨度公式退化一致：CalBHWindow在pad=0时clamp恒0、bRows在strideH=1时=旧公式、D向dinIdx=oIdx+dkIdx无跳过 |
 
 ## 7. 上卡/仿真验证建议（待A5环境）
 
@@ -150,7 +153,10 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
 2. 精度：与 golden 带容差比对，并与改前（通用 StreamK 路径）基线比对（应一致）；
 3. 性能：对比"通用StreamK+vector核间累加"与"切K模板直出GM累加"的耗时；
 4. 确定性：多次运行比对输出逐位一致性（每tile恰2加数，理论上逐位确定）；
-5. HWOUT 多批场景（singleCoreK > residencyK）重点验证批内子块 mStartPt 游走与末批尾子块收缩。
+5. HWOUT 多批场景（singleCoreK > residencyK）重点验证批内子块 mStartPt 游走与末批尾子块收缩；
+6. **pad/stride 放宽专项**：覆盖 pads=[0,0,1,1,1,1]（H/W向1、D向0）、stride=[1,2,2]、
+   stride=2+pad=1 组合，重点验证：H 向首/末批钳位装载（padList[2]/[3] 零填充正确性）、
+   strided walk 边界窗口（首行/末行/首列/末列）、与 golden 比对（边界窗口含虚拟零贡献）。
 
 ## 8. 已知限制与后续
 
@@ -161,16 +167,55 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
 - host UT 存量期望值过期（小shape合法抢占 key 0/1→3 的用例）不在本次范围；
   切K模板可能进一步抢占部分原 key=0/1 用例为 key=4，UT/ST 期望值更新待后续统一处理。
 
+## 9. pad/stride 准入放宽机制（H/W向pad∈{0,1}、H/W向stride∈{1,2}；D向pad=0/stride=1不变）
+
+### 9.1 host 侧（CheckSmallShapeAttrs）
+
+| gate | 取值 | 说明 |
+| --- | --- | --- |
+| pad（D向 pad_f/pad_b） | == 0 | 保持原准入：dinIdx=oIdx+dkIdx∈[0,di) 恒有效，kernel 无 D 向跳过/偏移逻辑 |
+| pad（H/W向 pad_u/d/l/r） | ≤ 1 | 原 pad=0 放宽；kernel 经 load3d padList 虚拟零填充支持 |
+| stride（D向 stride_d） | == 1 | 保持原准入（同上） |
+| stride（H/W向 stride_h/w） | ≤ 2 | 原 stride=1 放宽；kernel 经 load3d strideH/W 硬件 strided walk 支持 |
+| dilation | == 1 | 不放宽 |
+| 退化排除 | `kh==1 && (pad_u \|\| pad_d)` | H向窗口整行退化：首/末批实装行数为0无法装载（W向同类场景经 padList[0] 虚拟零列计算为0，无装载问题，不需排除） |
+
+### 9.2 kernel 侧机制（均与通用路径同源，参数来源一致）
+
+| 方向 | 机制 | 通用路径参照 |
+| --- | --- | --- |
+| W 向 | `padList[0]/[1] = padL/padR`（全宽 wi 装载，左右虚拟零列；walk 每行容量 = (padL+wi+padR-wk)/strideW+1 = wo 恒成立） | InitSetFmatrixParams（conv_bp_filter_sub_func.h:190-191） |
+| H 向 | 行跨度 `(hoRows-1)*strideH+hk`；`CalBHWindow` 对 [0,hi) 顶/底钳位：顶部钳位量→`padList[2]` 虚拟零行、GM 起始行 `max(0, srcHo*strideH-padU)`；底部截断到 hi，`padList[3]=255` 兼容值提供底部虚拟零行 | CalB1HiCopyParams（load_b1.h:155-191）钳位逻辑逐行对应 |
+| 步进 | `load3d.strideW/strideH = tiling 步长`（硬件原生 strided walk；≤63 硬件限制内） | InitParams（conv_bp_filter_sub_func.h:186-187） |
+| D 向 | 零改动：D向pad=0/stride=1准入下 dinIdx=oIdx+dkIdx 恒有效（最大值 dout+dk-2 < di），无须跳过与守卫逻辑 | — |
+| A 向 | dedy 按输出位置索引，stride/pad 不影响（零改动） | — |
+
+### 9.3 正确性与预算论证
+
+1. **walk 映射不变式**：窗口顶（左）padded 坐标 = `(p/wo)*strideH`（`(p%wo)*strideW`）——与 padUpClamp
+   无关（推导：window_top_padded = (r-r0)*strideH，顶部虚拟行与 GM 起始行偏移相消），
+   `mStartPt=j*baseK`（wo 对齐批首）公式对 stride/pad 不变；
+2. **L1 预算 stride 感知**：host `GetHiCal` 行跨度公式 `(hoCal-1)*stride_h+(kh-1)*dil_h+1` 与 kernel
+   `bRows=(Ceil(residencyK,wo)-1)*strideH+hk` 一致——既有"sK≤min(stepKa,stepKb) ⟹ 批足迹≤AL1/BL1预算"
+   证明对 stride=2 自动成立（钳位装载只减不增）；
+3. **uint16 界**：B 侧单命令 `nValue = loadRows*wi` ≤ BL1预算/ci16 ≤ L1B/(2*16) < 65535
+   （L1 物理上限锚定，无需新增 clamp）；`l1H=loadRows`、`mStartPt<residencyK≤SS_BATCH_K_MAX` 同理；
+4. **底部零填充**：`padList[3]=255` 虚拟零行覆盖 padD≤1 的消费窗口与 16 填充尾部越界读
+   （通用路径生产验证同款机制）；
+5. **切K(HWOUT) 交互**：`singleCoreK=Ceil(ho/2)*wo` wo 对齐，核1 首批 `srcHo=kOffset/wo≥1`
+   无顶部钳位；核0 末批不达图像底部无底部钳位——钳位只发生在全局首/末批，逻辑与切分正交。
+
 ## 附录：文件变更清单
 
 | 操作 | 文件 | 变更 |
 | --- | --- | --- |
-| 修改 | `op_host/op_tiling/arch35/conv3d_backprop_filter_v2_small_shape_tiling.cpp` | DoOpTiling 模式判定（复用DoStreamKTiling结果）+ GetTilingKey 改读 coreBindDirection |
+| 修改 | `op_host/op_tiling/arch35/conv3d_backprop_filter_v2_small_shape_tiling.cpp` | DoOpTiling 模式判定（复用DoStreamKTiling结果）+ GetTilingKey 改读 coreBindDirection + pad≤1/stride≤2/退化组合准入放宽 |
 | 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h` | TPL_SMALL_SHAPE_STREAMK=5；UI_LIST/SEL 尾部各+1 |
-| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_config.h` | SS_STREAMK_* 常量；config +streamkType/singleCoreBatchDout/singleCoreK；ctx +kOffset/kLenTotal/bdStart/bdLenTotal；BatchKLen 端界参数化 |
-| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape.h` | kSplit2Core 模板参 + DeriveBlock 按BATCHDOUT/HWOUT策略派生 + Process bd/批循环边界与退化防御 |
-| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_compute.h` | 子块尾界改用本核K区间终点 |
-| 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_arch35.h` | config 装配切K参数 + 模板参透传 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_config.h` | SS_STREAMK_* 常量；config +streamkType/singleCoreBatchDout/singleCoreK/stride/pad；ctx +kOffset/kLenTotal/bdStart/bdLenTotal；BatchKLen 端界参数化 + CalBHWindow 钳位助手 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape.h` | kSplit2Core 模板参 + DeriveBlock 按BATCHDOUT/HWOUT策略派生 + Process bd/批循环边界与退化防御 + bRows stride感知 |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_compute.h` | 子块尾界改用本核K区间终点 + load3d strideH/W/padList四向参数化（l1H=钳位后实装行数） |
+| 修改 | `op_kernel/arch35/conv3d_backprop/small_shape/conv_bp_small_shape_load.h` | B侧按CalBHWindow钳位装载（stride感知行跨度、顶/底钳位、GM起始行偏移） |
+| 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_dw_v2_basic_block_small_shape_arch35.h` | config 装配切K/stride/pad参数 + 模板参透传 |
 | 修改 | `op_kernel/arch35/conv3d_backprop_filter_v2_arch35.h` | TPL_SMALL_SHAPE_STREAMK 分发分支 |
 | 新增 | `conv/conv3d_backprop_filter_v2/small_shape_streamk_template_design.md` | 本文档 |
 

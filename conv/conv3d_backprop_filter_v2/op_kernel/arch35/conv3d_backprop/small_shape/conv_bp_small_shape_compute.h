@@ -68,23 +68,28 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     const uint32_t aSrcOff = j * ctx.cfg.baseK * SS_C0; // 子块源偏移（通用(kOffset*k0)*m0）
     LoadData(ctx.l0a, ctx.l1a[aSrcOff], load2d);
 
-    // B1→L0B：load3d按(hk,wk)窗提取，N轴=ci*hwK展开为[cin16][hkwk][c0]
+    // B1→L0B：load3d按(hk,wk)窗提取，N轴=ci*hwK展开为[cin16][hkwk][c0]；
+    // strided walk（strideW/strideH为硬件原生步进，与通用路径InitParams同源）、
+    // padList四向虚拟零填充（与通用路径InitSetFmatrixParams/CalB1HiCopyParams一致：
+    // [0]/[1]=padL/padR原始值、[2]=本批顶部钳位量、[3]=255兼容值覆盖底部padD与尾部越界读）
+    const uint32_t srcHo = bStart / ctx.cfg.wo;
     const uint32_t hoRows = (bKLen - 1) / ctx.cfg.wo + 1;
+    const BHWindowParams bh = CalBHWindow(ctx.cfg, srcHo, hoRows);
     const uint32_t hkwk16 = ctx.hwK * SS_C0;
     LoadData3DParamsV2<SrcT> load3d = {};
-    load3d.l1H = static_cast<uint16_t>(hoRows + ctx.cfg.hk - 1); // 批窗口行数（与LoadIn实装一致）
+    load3d.l1H = static_cast<uint16_t>(bh.loadRows); // 实装行数（顶/底钳位后，与LoadIn严格一致）
     load3d.l1W = static_cast<uint16_t>(ctx.cfg.wi);
-    load3d.padList[0] = 0;
-    load3d.padList[1] = 0;
-    load3d.padList[2] = 0;
+    load3d.padList[0] = static_cast<uint8_t>(ctx.cfg.padL);
+    load3d.padList[1] = static_cast<uint8_t>(ctx.cfg.padR);
+    load3d.padList[2] = static_cast<uint8_t>(bh.padUpClamp);
     load3d.padList[3] = SS_PAD_BOTTOM_COMPAT;
     load3d.channelSize = CeilDivU64(ctx.nLen, hkwk16) * SS_C0;
     load3d.kExtension = kExt; // 16填充（3510约束）
     load3d.kStartPt = 0;
     load3d.mStartPt = static_cast<uint16_t>(j * ctx.cfg.baseK); // 批内子块游走起点（批首%wo==0）
     load3d.mExtension = mExt;                                   // 16填充（3510约束）
-    load3d.strideW = 1;
-    load3d.strideH = 1;
+    load3d.strideW = static_cast<uint8_t>(ctx.cfg.strideW);     // W向硬件strided walk
+    load3d.strideH = static_cast<uint8_t>(ctx.cfg.strideH);     // H向硬件strided walk
     load3d.filterW = static_cast<uint8_t>(ctx.cfg.wk);
     load3d.filterH = static_cast<uint8_t>(ctx.cfg.hk);
     load3d.dilationFilterW = 1;

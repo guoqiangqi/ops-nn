@@ -88,6 +88,7 @@ public:
             const uint32_t bIdx = bd / ctx_.cfg.dout;
             const uint32_t oIdx = bd - bIdx * ctx_.cfg.dout;
             // 本轮A/B源基址：dedy[batch][cout段][dout]、fmap[batch][cin段][din=oIdx+dkIdx]
+            // （D向pad=0/stride=1准入下 dinIdx=oIdx+dkIdx∈[0,di) 恒有效，无须有效性判断）
             const uint64_t dyRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cout + mIdx_ * ctx_.cfg.baseM) *
                                          ctx_.dhwO +
                                      oIdx * ctx_.howo;
@@ -118,7 +119,8 @@ public:
             }
         }
 
-        // 块尾单次搬出（M_FIX保证末个Mmad落L0C后才fixpipe）
+        // 块尾单次搬出（M_FIX保证末个Mmad落L0C后才fixpipe；D向无跳过逻辑下，
+        // 通过kLenTotal/bdLenTotal守卫即必有至少一次Mmad，L0C恒已初始化）
         SetFlag<HardEvent::M_FIX>(0);
         WaitFlag<HardEvent::M_FIX>(0);
         StoreOut<SrcT>(ctx_);
@@ -225,7 +227,10 @@ private:
         // 下≤tiling的AL1/BL1预算，min深度下集足迹恒不超界；实际批bKLen≤residencyK，集布局恒定）
         aMaxBytes_ = CeilDivU64(ctx_.mLen, SS_C0) * SS_C0 * CeilDivU64(residencyK, SS_C0) * SS_C0 *
                      static_cast<uint32_t>(sizeof(SrcT));
-        const uint32_t bRows = (residencyK - 1) / cfg.wo + 1 + cfg.hk - 1;
+        // B侧H向输入行跨度按strideH折算（与host GetHiCal预算公式一致，L1足迹受tiling stride感知校验约束）：
+        // 批最大输出行数=Ceil(residencyK,wo)，行跨度=(行数-1)*strideH+hk（钳位装载只减不增）
+        const uint32_t bRowsMax = CeilDivU64(residencyK, cfg.wo);
+        const uint32_t bRows = (bRowsMax - 1) * cfg.strideH + cfg.hk;
         bMaxBytes_ = bRows * cfg.wi * CeilDivU64(ctx_.ciSlice, SS_C0) * SS_C0 * static_cast<uint32_t>(sizeof(SrcT));
         l1Db_ = ClampDb(cfg.al1Pbuffer, cfg.bl1Pbuffer);
         l0Db_ = ClampDb(cfg.al0Pbuffer, cfg.bl0Pbuffer);
