@@ -78,7 +78,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>y</td>
       <td>Input</td>
-      <td>Denotes the forward output result of the Swish activation function, σ(x) in the formula.</td>
+      <td>Denotes the forward output result of the Swish activation function, s(x) in the formula.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
     </tr>

@@ -75,7 +75,7 @@
     <tr>
       <td>y</td>
       <td>输入</td>
-      <td>表示Swish激活函数的正向输出结果，公式中的σ(x)。</td>
+      <td>表示Swish激活函数的正向输出结果，公式中的s(x)。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
