@@ -57,6 +57,19 @@ AICPU 根据有效序列长度、head 数和实际设备核数计算 persistent/
 重算与保存缓存的一致性测试采用保留 FP32 中间计算的参考缓存，并通过原生 TTK L2 验证最终梯度。由于提高了中间计算精度，重算不再要求逐位复现真实前向的额外 BF16 操作数舍入。
 
 
+## 确定性计算
+
+算子读取 PyTorch 全局确定性开关，无需增加接口入参，主入口和前向缓存适配入口均生效：
+
+```python
+torch.use_deterministic_algorithms(True)   # 开启确定性计算
+grads = flash_kda_grad_npu(...)
+torch.use_deterministic_algorithms(False)  # 关闭，使用原有快速路径
+```
+
+开启时，`dA/dBias` 使用独立的逐核部分结果并按固定顺序归约，使相同设备、核数、输入和
+metadata 下的重复计算逐位一致；保存缓存和重算模式均支持。其余梯度计算保持原有路径。
+
 ## 接口说明
 
 主入口和前向缓存适配入口位于 [flash_kda_grad.py](flash_kda_grad.py)，metadata 入口位于 [flash_kda_grad_metadata.py](flash_kda_grad_metadata.py)。调用方先生成反向 metadata，再调用主入口或适配入口。

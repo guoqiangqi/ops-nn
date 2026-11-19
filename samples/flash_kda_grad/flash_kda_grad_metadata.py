@@ -106,7 +106,7 @@ CHUNK_SIZE = 64
 SUPPORTED_HEAD_DIM = 128
 MAX_AIC_CORES = 36
 STAGED_FULL_VALUE_ROWS = SUPPORTED_HEAD_DIM
-STAGED_SPLIT_VALUE_ROWS = 16
+STAGED_SPLIT_VALUE_ROWS = 64
 MAGIC = 0x4B444142
 ABI_VERSION = 2
 HEADER_MAGIC = 0
@@ -178,9 +178,14 @@ INT32_MAX = (1 << 31) - 1
 
 def metadata_capacity(batch: int, value_heads: int) -> int:
     """Fixed uint32 capacity, independent of dimensions and execution path."""
-    if (isinstance(batch, bool) or isinstance(value_heads, bool)
-            or not isinstance(batch, int) or not isinstance(value_heads, int)
-            or not 1 <= batch <= INT32_MAX or not 1 <= value_heads <= INT32_MAX):
+    if (
+        isinstance(batch, bool)
+        or isinstance(value_heads, bool)
+        or not isinstance(batch, int)
+        or not isinstance(value_heads, int)
+        or not 1 <= batch <= INT32_MAX
+        or not 1 <= value_heads <= INT32_MAX
+    ):
         raise ValueError("batch and value_heads must be positive int32 integers")
     return METADATA_WORDS
 
@@ -292,9 +297,14 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     a.metadata[HEADER_CORE_NUM] = a.core_num
     a.metadata[HEADER_CAPACITY] = METADATA_WORDS
     a.metadata[HEADER_CORE_CAPACITY] = MAX_AIC_CORES
-    if (a.batch < 1 or a.query_heads < 1 or a.value_heads < 1
-            or a.value_heads % max(a.query_heads, 1) != 0
-            or a.core_num < 1 or a.core_num > MAX_AIC_CORES):
+    if (
+        a.batch < 1
+        or a.query_heads < 1
+        or a.value_heads < 1
+        or a.value_heads % max(a.query_heads, 1) != 0
+        or a.core_num < 1
+        or a.core_num > MAX_AIC_CORES
+    ):
         a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
         return STATUS_OK
     if a.has_cu == 1 and a.cu_seqlens[0] != 0:
@@ -331,9 +341,11 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     if a.is_packed == 1 and a.cu_seqlens[a.batch] != a.storage_length:
         a.metadata[HEADER_STATUS] = STATUS_BAD_PACKED_END
         return STATUS_OK
-    if ((chunk_count + a.batch) * a.value_heads > INT32_MAX
-            or a.batch * a.value_heads * parts > INT32_MAX
-            or chunk_work * a.value_heads * parts > INT32_MAX):
+    if (
+        (chunk_count + a.batch) * a.value_heads > INT32_MAX
+        or a.batch * a.value_heads * parts > INT32_MAX
+        or chunk_work * a.value_heads * parts > INT32_MAX
+    ):
         a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
         return STATUS_OK
     a.metadata[HEADER_CHUNK_COUNT] = chunk_count
@@ -394,13 +406,20 @@ def metadata_host_info(metadata):
         cached = getattr(metadata, "_kda_metadata_host_info", None)
         if version is not None and cached is not None and cached[0] == version:
             return cached[1]
-        if (not isinstance(metadata, torch.Tensor) or metadata.ndim != 1
-                or metadata.numel() != METADATA_WORDS
-                or metadata.dtype != torch.uint32 or not metadata.is_contiguous()):
+        if (
+            not isinstance(metadata, torch.Tensor)
+            or metadata.ndim != 1
+            or metadata.numel() != METADATA_WORDS
+            or metadata.dtype != torch.uint32
+            or not metadata.is_contiguous()
+        ):
             raise ValueError("backward metadata must use the fixed uint32 ABI")
         ready = getattr(metadata, "_kda_metadata_ready_event", None)
-        if (ready is None or version is None
-                or version != getattr(metadata, "_kda_metadata_producer_version", None)):
+        if (
+            ready is None
+            or version is None
+            or version != getattr(metadata, "_kda_metadata_producer_version", None)
+        ):
             header = tuple(metadata[:HEADER_WORDS].cpu().tolist())
         else:
             with torch.npu.device(metadata.device):
@@ -413,18 +432,22 @@ def metadata_host_info(metadata):
                     stream.wait_event(ready)
                     metadata.record_stream(stream)
                     header = tuple(metadata[:HEADER_WORDS].cpu().tolist())
-        if (header[HEADER_MAGIC] != MAGIC or header[HEADER_ABI_VERSION] != ABI_VERSION):
+        if header[HEADER_MAGIC] != MAGIC or header[HEADER_ABI_VERSION] != ABI_VERSION:
             raise ValueError("backward metadata ABI does not match")
         if header[HEADER_STATUS] != STATUS_OK:
             raise ValueError(f"backward metadata status {header[HEADER_STATUS]}")
-        if (header[HEADER_BATCH] < 1 or header[HEADER_VALUE_HEADS] < 1
-                or header[HEADER_QUERY_HEADS] < 1
-                or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS]
-                or not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES
-                or header[HEADER_CAPACITY] != METADATA_WORDS
-                or header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES
-                or header[HEADER_FLAGS] not in (0, 1, 3)
-                or header[HEADER_STATE_PARTS] not in (1, 8)):
+        if (
+            header[HEADER_BATCH] < 1
+            or header[HEADER_VALUE_HEADS] < 1
+            or header[HEADER_QUERY_HEADS] < 1
+            or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS]
+            or not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES
+            or header[HEADER_CAPACITY] != METADATA_WORDS
+            or header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES
+            or header[HEADER_FLAGS] not in (0, 1, 3)
+            or header[HEADER_STATE_PARTS]
+            not in (1, SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS)
+        ):
             raise ValueError("backward metadata input shape or layout does not match")
         info = MetadataHostInfo(header)
         if version is not None:
@@ -459,8 +482,11 @@ def _task_info(metadata, gm_sequence_lengths, task):
     for plan in range(PLAN_COUNT):
         record = HEADER_WORDS + (plan * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
         candidate = dtypes.int64(metadata[record + CORE_BEGIN_B])
-        if (metadata[record + CORE_ACTIVE] != 0 and candidate <= sequence
-                and candidate >= anchor):
+        if (
+            metadata[record + CORE_ACTIVE] != 0
+            and candidate <= sequence
+            and candidate >= anchor
+        ):
             anchor = candidate
             token_start = dtypes.int64(metadata[record + CORE_TOKEN_START])
             first_chunk = dtypes.int64(metadata[record + CORE_CHUNK_PREFIX])
@@ -478,7 +504,9 @@ def _task_info(metadata, gm_sequence_lengths, task):
 
 @jit
 def _owner_loop_bounds(gm_owner_schedule, groups):
-    record = HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
+    record = (
+        HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
+    )
     begin = dtypes.int64(gm_owner_schedule[record + CORE_WORK_BEGIN])
     end = dtypes.int64(gm_owner_schedule[record + CORE_WORK_END])
     if groups == 0:
@@ -504,13 +532,21 @@ def _staged_chunk_bounds(metadata, gm_sequence_lengths, task, heads_per_key_head
     end = dtypes.int64(0)
     if sequence >= anchor and metadata[record + CORE_ACTIVE] != 0:
         for preceding in range(anchor, sequence):
-            preceding_length = _sequence_length(metadata, gm_sequence_lengths, preceding)
-            valid_prefix = valid_prefix + max((preceding_length + CHUNK_SIZE - 1) // CHUNK_SIZE, 1)
+            preceding_length = _sequence_length(
+                metadata, gm_sequence_lengths, preceding
+            )
+            valid_prefix = valid_prefix + max(
+                (preceding_length + CHUNK_SIZE - 1) // CHUNK_SIZE, 1
+            )
         query_heads = dtypes.int64(metadata[HEADER_QUERY_HEADS])
         valid_chunks = max(chunks, 1)
-        group_base = valid_prefix * query_heads + (head // heads_per_key_head) * valid_chunks
+        group_base = (
+            valid_prefix * query_heads + (head // heads_per_key_head) * valid_chunks
+        )
         begin = max(dtypes.int64(metadata[record + CORE_WORK_BEGIN]) - group_base, 0)
-        end = min(dtypes.int64(metadata[record + CORE_WORK_END]) - group_base, valid_chunks)
+        end = min(
+            dtypes.int64(metadata[record + CORE_WORK_END]) - group_base, valid_chunks
+        )
         begin = min(begin, valid_chunks)
         end = max(end, begin)
     return begin, end
@@ -520,8 +556,12 @@ def _staged_chunk_bounds(metadata, gm_sequence_lengths, task, heads_per_key_head
 def _chunk_task_loop_bounds(metadata, heads_per_key_head):
     record = HEADER_WORDS + (PLAN_CHUNK * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
     heads = dtypes.int64(metadata[HEADER_QUERY_HEADS])
-    first_group = dtypes.int64(metadata[record + CORE_BEGIN_B]) * heads + dtypes.int64(metadata[record + CORE_BEGIN_N])
-    end_group = dtypes.int64(metadata[record + CORE_END_B]) * heads + dtypes.int64(metadata[record + CORE_END_N])
+    first_group = dtypes.int64(metadata[record + CORE_BEGIN_B]) * heads + dtypes.int64(
+        metadata[record + CORE_BEGIN_N]
+    )
+    end_group = dtypes.int64(metadata[record + CORE_END_B]) * heads + dtypes.int64(
+        metadata[record + CORE_END_N]
+    )
     if metadata[record + CORE_END_S] > 0:
         end_group = end_group + 1
     if metadata[record + CORE_ACTIVE] == 0:
@@ -532,8 +572,11 @@ def _chunk_task_loop_bounds(metadata, heads_per_key_head):
 @jit
 def _state_loop_bounds(metadata):
     record = HEADER_WORDS + (PLAN_STATE * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
-    return (dtypes.int64(metadata[record + CORE_WORK_BEGIN]),
-            dtypes.int64(metadata[record + CORE_WORK_END]), dtypes.int64(1))
+    return (
+        dtypes.int64(metadata[record + CORE_WORK_BEGIN]),
+        dtypes.int64(metadata[record + CORE_WORK_END]),
+        dtypes.int64(1),
+    )
 
 
 @jit
@@ -564,26 +607,40 @@ class _PersistentOwnerPlan:
 
 def backward_schedule(metadata, heads, value_heads, core_num):
     """Select from AICPU's fixed plan statistics; never construct a host plan."""
-    if (isinstance(core_num, bool) or not isinstance(core_num, int)
-            or not 1 <= core_num <= MAX_AIC_CORES):
+    if (
+        isinstance(core_num, bool)
+        or not isinstance(core_num, int)
+        or not 1 <= core_num <= MAX_AIC_CORES
+    ):
         raise ValueError(f"core_num must be in [1, {MAX_AIC_CORES}]")
-    if (isinstance(heads, bool) or isinstance(value_heads, bool)
-            or not isinstance(heads, int) or not isinstance(value_heads, int)
-            or heads < 1 or value_heads < 1 or value_heads % heads):
+    if (
+        isinstance(heads, bool)
+        or isinstance(value_heads, bool)
+        or not isinstance(heads, int)
+        or not isinstance(value_heads, int)
+        or heads < 1
+        or value_heads < 1
+        or value_heads % heads
+    ):
         raise ValueError("value_heads must be a positive multiple of query heads")
     info = metadata_host_info(metadata)
     header = info.header
-    if (header[HEADER_QUERY_HEADS] != heads
-            or header[HEADER_VALUE_HEADS] != value_heads
-            or header[HEADER_CORE_NUM] != core_num):
+    if (
+        header[HEADER_QUERY_HEADS] != heads
+        or header[HEADER_VALUE_HEADS] != value_heads
+        or header[HEADER_CORE_NUM] != core_num
+    ):
         raise ValueError("schedule dimensions or core count do not match metadata")
     cached = getattr(metadata, "_kda_backward_owner_plan", None)
     if cached is not None and cached[0] is info:
         return cached[1]
     summary = HEADER_PLAN_SUMMARIES + PLAN_PERSISTENT * PLAN_SUMMARY_WORDS
-    plan = _PersistentOwnerPlan(bool(header[HEADER_PERSIST_BALANCED]),
-                                header[summary + PLAN_TOTAL_WEIGHT],
-                                header[summary + PLAN_MAX_LOAD], core_num)
+    plan = _PersistentOwnerPlan(
+        bool(header[HEADER_PERSIST_BALANCED]),
+        header[summary + PLAN_TOTAL_WEIGHT],
+        header[summary + PLAN_MAX_LOAD],
+        core_num,
+    )
     metadata._kda_backward_owner_plan = (info, plan)
     return plan
 
@@ -604,7 +661,9 @@ def backward_chunk_paths(metadata, query_heads, value_heads, block_size, staged=
     use_full_chunks = query_heads == value_heads and block_size > 1
     needs_masked_chunks = not use_full_chunks or block_size != CHUNK_SIZE
     if use_full_chunks and block_size == CHUNK_SIZE:
-        needs_masked_chunks = bool(metadata_host_info(metadata).header[HEADER_HAS_MASKED])
+        needs_masked_chunks = bool(
+            metadata_host_info(metadata).header[HEADER_HAS_MASKED]
+        )
     return use_full_chunks, needs_masked_chunks
 
 
