@@ -268,6 +268,16 @@ def check_one(vendor, cann, check_bin, opdef_bin=None):
                 if d.is_dir() and norm(d.name) not in ("common", "inc"):
                     if norm(d.name) not in root_types:
                         dep_norms.add(norm(d.name))
+        # 包内 op_api/include 自己声明的 aclnn 接口属于本算子（例如 dynamic_quant
+        # 同时定义/导出了 aclnnDynamicQuantV2 这一历史别名），不算泄漏。
+        own_api = set()
+        for inc in vendor.glob("op_api/include/**/*.h"):
+            try:
+                text = inc.read_text(errors="ignore")
+            except Exception:
+                continue
+            for m in re.finditer(r"\b(aclnn[A-Za-z0-9_]+)\s*\(", text):
+                own_api.add(norm(m.group(1)))
         try:
             out = subprocess.run(
                 ["nm", "-D", "--defined-only", str(opapi)],
@@ -283,6 +293,8 @@ def check_one(vendor, cann, check_bin, opdef_bin=None):
                 continue
             sym = norm(parts[-1])
             if not sym.startswith("aclnn"):
+                continue
+            if sym in own_api:
                 continue
             for dep in dep_norms:
                 if sym == "aclnn" + dep:
