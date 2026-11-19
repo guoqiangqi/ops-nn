@@ -1677,6 +1677,22 @@ TEST(RmsNormTemplatesTiling, NewPerformanceTemplatesOnlyOnAscend950)
     }
 }
 
+TEST(RmsNormTemplatesTiling, Ascend310BSupportsFp16Tiling)
+{
+    // 310B (DAV_3002) uses standard kernel path (key 0 = NORMAL / key 1 = SPLIT_D), not RegBase
+    auto normalResult = RunShapeTiling({{32769, 8}, {32769, 8}}, {{8}, {8}}, {{32769, 1}, {32769, 1}}, ge::DT_FLOAT16,
+                                       ge::DT_FLOAT16, 0, "RmsNorm", 64, 253952, "Ascend310B", "3002");
+    ASSERT_EQ(normalResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(normalResult.key, 0);
+    EXPECT_GT(normalResult.blockDim, 0);
+
+    auto splitResult = RunShapeTiling({{3, 1048579}, {3, 1048579}}, {{1048579}, {1048579}}, {{3, 1}, {3, 1}},
+                                      ge::DT_FLOAT16, ge::DT_FLOAT16, 0, "RmsNorm", 64, 253952, "Ascend310B", "3002");
+    ASSERT_EQ(splitResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(splitResult.key, 1);
+    EXPECT_GT(splitResult.blockDim, 0);
+}
+
 TEST(RmsNormTemplatesTiling, DeterministicLevelsKeepFixedReductionTemplates)
 {
     for (const auto& [dx, dg] : DTYPES) {
