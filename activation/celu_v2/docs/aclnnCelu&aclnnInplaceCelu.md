@@ -124,7 +124,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>输出</td>
       <td>表示CELU激活函数的输出。</td>
       <td><ul><li>数据类型需要是self可转换的数据类型（参见<a href="../../../docs/zh/context/conversion_relationship.md" target="_blank">互转换关系</a>）。</li><li>shape需要与self一致。</li></ul></td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、COMPLEX64</td>
       <td>ND</td>
       <td>0-8</td>
       <td>√</td>
@@ -342,8 +342,8 @@ aclnnStatus aclnnInplaceCelu(
       <td>传入的selfRef、alpha是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>selfRef的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

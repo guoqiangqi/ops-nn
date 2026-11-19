@@ -24,7 +24,7 @@
 ## 功能说明
 
 - **与V2版本的差异**：
-  - V3版本新增了`groupList`、`groupListType`参数，用于指定量化分组情况。
+  - V3版本新增了`groupListOptional`、`groupListType`参数，用于指定量化分组情况。
   - V2版本新增了`dstTypeMax`参数，用于在pergroup量化方式（对应float4_e2m1输出类型）中控制目标数据类型的最大值。
   - V1版本不支持自定义目标数据类型最大值，默认使用目标精度能表示的最大值。
 
@@ -72,21 +72,15 @@
 
     1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-    2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+    2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。emax为目标量化格式（FLOAT4_E2M1）最大正规数的指数位，取值为2（FLOAT4_E2M1的最大正规数为6.0，即1.5×2^2）。
+
+    3. 计算出sharedExp，即组内最大绝对值的指数减去emax
 
        $$
-       emax = max(e0,e1....e31)
+       sharedExp[M,N1*N2/32] = floor(log2(max(|e0|,|e1|,....,|e31|))) - emax
        $$
 
-    3. 计算出reduceMaxValue和sharedExp
-
-       $$
-       reduceMaxValue = log2(reduceMax(x2),groupSize=32)
-       $$
-
-       $$
-       sharedExp[M,N1*N2/32] = reduceMaxValue -emax
-       $$
+       该公式仅在dstTypeMax=0.0时成立；当dstTypeMax=6.0/7.0时，若尾数高位满足进位条件，需改用ceil，详见下方shared_exp的完整定义。
 
     4. 计算quantScale
 
@@ -107,11 +101,13 @@
       shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其他} \end{cases} \\
       $$
 
+      其中，emax为目标量化格式最大值的指数位，dstTypeMax=6.0/7.0时emax=2。
+
       $$
       P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
       $$
 
-    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
   - 当dstTypeMax != 0.0/6.0/7.0时：
 
@@ -139,7 +135,7 @@
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
     - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
 ## 函数原型
 
@@ -254,10 +250,10 @@ aclnnStatus aclnnFlatQuantV3(
       <td>-</td>
     </tr>
     <tr>
-      <td>groupListType（int64）</td>
+      <td>groupListType（int64_t）</td>
       <td>输入</td>
-      <td>代表groupList输入的分组方式。</td>
-      <td><ul><li>当groupListOptional不为nullptr时支持取值0，1，2。</li></ul></td>
+      <td>代表groupListOptional输入的分组方式。</td>
+      <td><ul><li>当groupListOptional不为nullptr时支持取值0，1，2。当groupListOptional为nullptr时groupListType可以传任意值不影响计算结果。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -366,7 +362,7 @@ aclnnStatus aclnnFlatQuantV3(
       <td>out的数据类型为INT32时，x的shape尾轴不是out的shape尾轴大小的8倍，或者x与out的shape的非尾轴的大小不一致。</td>
     </tr>
     <tr>
-      <td>groupList、groupListType的数据类型、维度、shape或参数取值不符合约束。</td>
+      <td>groupListOptional、groupListType的数据类型、维度、shape或参数取值不符合约束。</td>
     </tr>
   </tbody></table>
 
@@ -429,6 +425,8 @@ aclnnStatus aclnnFlatQuantV3(
         - 当groupListType为0时，groupListOptional必须为非负单调非递减数列，表示分组后每组大小的cumsum结果（累计和），最后一个值应小于等于x中tensor的第一维。
         - 当groupListType为1时，groupListOptional必须为非负数列，表示分组后每组大小，数值的总和应小于等于x中tensor的第一维。
         - 当groupListType为2时，groupListOptional必须为非负数列，数据排布为[[groupIdx0, groupSize0], [groupIdx1, groupSize1]...]，其中groupSize为分组后每组大小，第二列数值的总和应小于等于x中tensor的第一维。
+    - groupListOptional为nullptr时：
+      - groupListType可以传任意值不影响计算结果。
   <!-- end id8 -->
 - 确定性计算：
   - aclnnFlatQuantV3默认确定性实现。
