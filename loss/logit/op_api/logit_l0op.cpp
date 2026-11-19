@@ -23,8 +23,7 @@ const aclTensor* Logit(const aclTensor* input, float eps, const aclTensor* out, 
 {
     L0_DFX(Logit, input, eps, out);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(Logit, OP_INPUT(input), OP_OUTPUT(out), OP_ATTR(eps));
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "Logit ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Logit ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return out;
 }
