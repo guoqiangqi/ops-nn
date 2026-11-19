@@ -38,8 +38,8 @@ private:
                                                const int64_t& groups);
     __aicore__ inline void ComputeOneLoop(const int64_t& loopNum);
     __aicore__ inline void ComputeMultipleLoop(const int64_t& loopNum);
-    __aicore__ inline void CalcSilu(const float& scale, const float& quantScale, const float& bias,
-                                    const float& mean, const int64_t& calcNum);
+    __aicore__ inline void CalcSilu(const float& scale, const float& quantScale, const float& bias, const float& mean,
+                                    const int64_t& calcNum);
     __aicore__ inline void ComputeQuant(const AscendC::LocalTensor<float>& out, int64_t calcNum,
                                         const float quantScale);
     __aicore__ inline void CopyOutY(const int64_t& yOffset, const int64_t& copyNum);
@@ -331,8 +331,7 @@ __aicore__ inline float GroupNormSiluQuantB16<T1, T2>::ReduceGroup(const int64_t
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void GroupNormSiluQuantB16<T1, T2>::ComputeStatistics(
-    const int64_t& outIdx, float& mean, float& rstd)
+__aicore__ inline void GroupNormSiluQuantB16<T1, T2>::ComputeStatistics(const int64_t& outIdx, float& mean, float& rstd)
 {
     mean = ReduceGroup<false>(outIdx, 0.0f);
     float variance = ReduceGroup<true>(outIdx, mean);
