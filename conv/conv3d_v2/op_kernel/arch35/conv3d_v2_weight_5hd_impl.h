@@ -377,36 +377,36 @@ private:
     }
 };
 
-template <typename WeightT, typename TilingData>
+template <typename W, typename TilingData>
 struct Weight5HDExitedCtx {
     const TilingData* convTilingData = nullptr;
     TPipe pipe;
     TBuf<TPosition::VECIN> ndUbBuf;
     TBuf<TPosition::VECOUT> nzUbBuf;
-    GlobalTensor<WeightT> bgm;
-    GlobalTensor<WeightT> weight5HDGM;
+    GlobalTensor<W> bgm;
+    GlobalTensor<W> weight5HDGM;
     uint64_t singleCoreCi = 0;
     uint64_t singleCoreCo = 0;
     uint64_t weight5hdChunkNum = 0;
     uint64_t weight5hdLoadCount = 0;
 };
 
-template <typename WeightT, typename TilingData>
+template <typename W, typename TilingData>
 struct Weight5HDExitedIntf {
-    using WeightT [[maybe_unused]] = WeightT;
-    static constexpr uint64_t k0 = C0_SIZE / sizeof(WeightT);
-    static constexpr uint8_t sizeOfWeight = sizeof(WeightT);
-    Weight5HDExitedCtx<WeightT, TilingData> ctx;
+    using WeightT = W;
+    static constexpr uint64_t k0 = C0_SIZE / sizeof(W);
+    static constexpr uint8_t sizeOfWeight = sizeof(W);
+    Weight5HDExitedCtx<W, TilingData> ctx;
 };
 
-template <typename WeightT, typename TilingData>
+template <typename W, typename TilingData>
 __aicore__ inline void RunWeight5HDVecExited(const TilingData& tiling, GM_ADDR filter, GM_ADDR workspace)
 {
-    Weight5HDExitedIntf<WeightT, TilingData> exited;
+    Weight5HDExitedIntf<W, TilingData> exited;
     exited.ctx.convTilingData = &tiling;
-    exited.ctx.bgm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter));
-    exited.ctx.weight5HDGM.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(workspace));
-    Weight5HDProcessTools<Weight5HDExitedIntf<WeightT, TilingData>> tools;
+    exited.ctx.bgm.SetGlobalBuffer(reinterpret_cast<__gm__ W*>(filter));
+    exited.ctx.weight5HDGM.SetGlobalBuffer(reinterpret_cast<__gm__ W*>(workspace));
+    Weight5HDProcessTools<Weight5HDExitedIntf<W, TilingData>> tools;
     tools.Weight5HDVecInit(&exited);
     tools.Weight5HDVecImplExited(&exited);
 }
