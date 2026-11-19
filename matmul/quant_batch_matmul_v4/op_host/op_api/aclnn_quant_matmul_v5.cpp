@@ -11,6 +11,7 @@
 #include <cmath>
 #include <dlfcn.h>
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include "matmul/common/op_host/op_api/quant_matmul_util.h"
 #include "matmul/quant_batch_matmul_v3/op_api/quant_matmul_checker.h"
 #include "securec.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -159,11 +160,20 @@ static inline bool IsPerblock(const aclTensor* x1, const aclTensor* x2, const ac
             x2Scale->GetDataType() == op::DataType::DT_FLOAT);
 }
 
-static inline bool IsFormatNZ(const aclTensor* tensor)
+static inline bool IsWeightNzFormat(const aclTensor* tensor)
 {
     return ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_4 ||
            ge::GetPrimaryFormat(tensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32;
+}
+
+static inline bool IsScaleNzFormat(const aclTensor* tensor)
+{
+    if (tensor == nullptr) {
+        return false;
+    }
+    const auto primaryFormat = static_cast<op::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat()));
+    return primaryFormat == op::Format::FORMAT_FRACTAL_NZ || primaryFormat == op::Format::FORMAT_FRACTAL_NZ_C0_2;
 }
 
 static inline bool IsA8W8Perblock(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
@@ -251,7 +261,6 @@ static inline aclnnStatus CheckInputExistence(TupleInput& inputTensors, TupleQua
 {
     auto x1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(inputTensors);
     auto x2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(inputTensors);
-    auto x1Scale = std::get<INDEX_X1_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x2Scale = std::get<INDEX_X2_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto yScale = std::get<INDEX_Y_SCALE_IN_QUANT_TUPLE>(quantTensors);
     auto x1Offset = std::get<INDEX_X1_OFFSET_IN_QUANT_TUPLE>(quantTensors);
@@ -263,7 +272,6 @@ static inline aclnnStatus CheckInputExistence(TupleInput& inputTensors, TupleQua
     OP_CHECK_NULL(x2Scale, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
-
     // 不支持参数
     if (!isA8W4 && yScale != nullptr && !yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "not empty/null",
@@ -674,7 +682,7 @@ static inline bool CheckScaleX2Shape(const TupleQuant& quantTensors, int64_t x2N
         // MX_SCALE_LAST_DIM_SIZE:x2Scale Shape: (n, groupDim / MX_SCALE_LAST_DIM_SIZE, MX_SCALE_LAST_DIM_SIZE)
         if (x2ScaleNDim != x2NDim ||
             x2ScaleGroupDim != CeilDiv(groupDim, static_cast<int64_t>(MX_SCALE_LAST_DIM_SIZE)) ||
-            x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) {
+            x2Scale->GetViewShape().GetDim(2) != MX_SCALE_LAST_DIM_SIZE) { // 2 ：获取第三维度参数
             OP_LOGE_FOR_INVALID_SHAPE(
                 kOpName, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
                 "[" + std::to_string(x2NDim) + ", " +
@@ -970,7 +978,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
-        mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
+        mxScaleTensor = Ops::NN::ContiguousMxScale(mxScaleTensor, executor);
     }
     CHECK_RET(mxScaleTensor != nullptr, false);
     return true;
@@ -1138,7 +1146,7 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSize);
     }
 
-    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201 && isA8W4FloatTCG(x1, x2, x1Scale)) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_9201 && isA8W4FloatTCG(x1, x2, x1Scale)) {
         if (groupSize != SUPPORTED_GROUP_SIZE) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupSize", std::to_string(groupSize).c_str(),
                                                   "when the quant mode is A8W4 TCG, the value of groupSize must be 32");
@@ -1260,11 +1268,11 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor* x1, const aclTen
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_3510) {
         OP_CHECK_NULL(x2, return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK(
-            x2Scale == nullptr || !IsFormatNZ(x2Scale),
+            x2Scale == nullptr || !IsScaleNzFormat(x2Scale),
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "ScaleNZ requires aclnnQuantMatmulWeightNz with NZ x2; aclnnQuantMatmulV5 does not support it."),
             return ACLNN_ERR_PARAM_INVALID);
-        OP_CHECK(!IsFormatNZ(x2), OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2", "FORMAT_FRACTAL_NZ", "FORMAT_ND"),
+        OP_CHECK(!IsWeightNzFormat(x2), OP_LOGE_FOR_INVALID_FORMAT(kOpName, "x2", "FORMAT_FRACTAL_NZ", "FORMAT_ND"),
                  return ACLNN_ERR_PARAM_INVALID);
     }
 

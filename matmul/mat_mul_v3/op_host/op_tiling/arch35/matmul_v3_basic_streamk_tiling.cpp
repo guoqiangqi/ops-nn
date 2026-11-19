@@ -24,6 +24,7 @@ using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
+constexpr double FP32_CUBE_UNIT = 256.0;
 
 // ------------------------------ CheckStreamKDPSKTiling -------------------------------------------//
 bool CheckStreamKDPSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, const MatMulV3Args& /* args */,
@@ -55,8 +56,8 @@ using CheckStreamKDPSKTilingFunc = bool (*)(const MatmulV3CompileInfo&, const Ma
 
 const static std::map<NpuArch, CheckStreamKDPSKTilingFunc> CheckStreamKDPSKTilingFuncMap = {
     {Ops::Base::DAV_3510, CheckStreamKDPSKTilingDav3510},
-    {NpuArch::DAV_9201, CheckStreamKDPSKTilingDav3510},
-    {NpuArch::DAV_9202, CheckStreamKDPSKTilingDav3510},
+    {Ops::Base::DAV_9201, CheckStreamKDPSKTilingDav3510},
+    {Ops::Base::DAV_9202, CheckStreamKDPSKTilingDav3510},
 };
 
 // ------------------------------ CheckStreamKSKTiling -------------------------------------------//
@@ -76,28 +77,55 @@ double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& a
                      hbmSize;
     // 单位换算为B/us
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
-                      static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
-        return mte2Perf;
+    double realHbmBandwidth = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo);
+    double hbmPerf = static_cast<double>(hbmSize) / (realHbmBandwidth * timeConvert);
+    double realL2Bandwidth = MatMulV3TilingHelper::GetL2BW(usedCoreNum, compileInfo, platformInfo);
+    double l2Perf = static_cast<double>(l2Size) / (realL2Bandwidth * timeConvert);
+    // 针对非128B的基本块，并且存在跳搬情况下，惩罚MTE2效率
+    bool isMte2PerfDouble = (args.isATrans && runInfo.baseM < args.mValue &&
+                             runInfo.baseM * args.aDtypeSize < BASIC_BLOCK_SIZE_128) ||
+                            (!args.isBTrans && runInfo.baseN < args.nValue &&
+                             runInfo.baseN * args.bDtypeSize < BASIC_BLOCK_SIZE_128);
+    if (isMte2PerfDouble) {
+        hbmPerf *= NUM_TWO;
+        l2Perf *= NUM_TWO;
     }
-    return mte2Perf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
+    return hbmPerf + l2Perf;
+}
+
+double GetCubePerf(const MatMulV3Args& args, const MatMulV3RunInfo& runInfo, uint64_t kCnt,
+                   fe::PlatFormInfos* platformInfo)
+{
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
+    double cubeUnit = BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 * (BLOCK_BYTE_SIZE / args.aDtypeSize);
+    if (isFp32) {
+        cubeUnit = FP32_CUBE_UNIT;
+    }
+    double cubePerf = runInfo.baseM * runInfo.baseN *
+                      ops::CeilAlign(MathUtil::CeilDivision(args.kValue, kCnt), BASIC_BLOCK_SIZE_16) /
+                      (cubeUnit * MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
+    if (isFp32) {
+        if (runInfo.baseM <= BASIC_BLOCK_SIZE_16 && runInfo.baseN <= BASIC_BLOCK_SIZE_16) {
+            cubePerf *= NUM_THREE;
+        } else if (runInfo.baseM <= BASIC_BLOCK_SIZE_32 && runInfo.baseN <= BASIC_BLOCK_SIZE_32) {
+            cubePerf *= NUM_TWO;
+        }
+    }
+    return cubePerf;
 }
 
 double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt, int64_t usedCoreNum,
                   fe::PlatFormInfos* platformInfo)
 {
-    double hbmBw = MatMulV3TilingHelper::GetHbmBW(platformInfo);
+    double realHbmBandwidth = MatMulV3TilingHelper::GetHbmBW(usedCoreNum, compileInfo, platformInfo);
     double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
     // y=60.0*x+1000.0 为经验值
-    double vecPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT) +
-                     args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (hbmBw * timeConvert);
+
+    double vecCalPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT);
+    double vecHbmPerf = args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (realHbmBandwidth * timeConvert);
     double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
-    double fixpPerf = static_cast<double>(dataTransferSize) / (hbmBw * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
-        return vecPerf + fixpPerf;
-    }
-    return (vecPerf + fixpPerf) / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
+    double fixpPerf = static_cast<double>(dataTransferSize) / (realHbmBandwidth * timeConvert);
+    return vecCalPerf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum) + vecHbmPerf + fixpPerf;
 }
 
 // 纯FP32场景SK切K承担保精度职责(走SK模板的SK_SPLIT_K切分提升精度)，沿用原硬边界准入判定：
@@ -157,8 +185,8 @@ using IsStreamKSKBaseValidFunc = bool (*)(const MatMulV3RunInfo&, const MatMulV3
 
 const static std::map<NpuArch, IsStreamKSKBaseValidFunc> IsStreamKSKBaseValidFuncMap = {
     {NpuArch::DAV_3510, IsStreamKSKBaseValidDav3510},
-    {NpuArch::DAV_9201, IsStreamKSKBaseValidDefault},
-    {NpuArch::DAV_9202, IsStreamKSKBaseValidDefault},
+    {Ops::Base::DAV_9201, IsStreamKSKBaseValidDefault},
+    {Ops::Base::DAV_9202, IsStreamKSKBaseValidDefault},
 };
 
 // 性能模型SK准入主体（3510非FP32与9201/9202共用）：按k切分候选逐一评估cube/mem边界收益并采纳最优配置
@@ -167,12 +195,12 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
 {
     MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
     MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfo, context);
-    if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge) {
+    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
+    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
+    if (runInfo.cubeBoundParam <= runInfo.cubeBoundEdge && mCnt * nCnt == compileInfo.aicNum) {
         OP_LOGD(args.opName, "Already CubeBound, no need streamK.");
         return false;
     }
-    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, runInfo.baseM);
-    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, runInfo.baseN);
     uint64_t singleCoreMaxRound = MathUtil::CeilDivision(mCnt * nCnt, compileInfo.aicNum);
     if (singleCoreMaxRound > 1) {
         OP_LOGD(args.opName, "SingleCore run multi round, no need streamK.");
@@ -186,7 +214,8 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
     MatMulV3RunInfo runInfoTmp;
     MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfoTmp);
     runInfo.usedCoreNum = mCnt * nCnt;
-    double bestPerf = GetMte2Perf(compileInfo, args, runInfo.usedCoreNum, runInfo, platformInfo);
+    double bestPerf = std::max(GetMte2Perf(compileInfo, args, runInfo.usedCoreNum, runInfo, platformInfo),
+                               GetCubePerf(args, runInfo, 1, platformInfo));
     for (uint64_t kCnt = 2; kCnt <= compileInfo.aicNum; kCnt++) {
         runInfoTmp.usedCoreNum = compileInfo.aicNum / kCnt;
         MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfoTmp, context);
@@ -204,30 +233,16 @@ bool CheckStreamKSKPerfModelAdmission(const MatmulV3CompileInfo& compileInfo, co
             continue;
         }
         double curMte2Perf = GetMte2Perf(compileInfo, args, mCntTmp * nCntTmp * kCnt, runInfoTmp, platformInfo);
+        double curCubePerf = GetCubePerf(args, runInfoTmp, kCnt, platformInfo);
         double negPerf = GetNegPerf(compileInfo, args, kCnt, mCntTmp * nCntTmp * kCnt, platformInfo);
-        double curCubePerf = runInfoTmp.baseM * runInfoTmp.baseN *
-                             ops::CeilAlign(MathUtil::CeilDivision(args.kValue, kCnt), BASIC_BLOCK_SIZE_16) /
-                             (BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 * (BLOCK_BYTE_SIZE / args.aDtypeSize) *
-                              MatMulV3TilingHelper::GetCoreFreq(platformInfo) *
-                              TIME_CONVERT_UNIT); // 单核算力及单位换算
-        bool isCubeBoundBetter = runInfoTmp.cubeBoundParam <= runInfoTmp.cubeBoundEdge &&
-                                 (curCubePerf + negPerf) < bestPerf;
-        bool isMemBoundBetter = runInfoTmp.cubeBoundParam > runInfoTmp.cubeBoundEdge &&
-                                (curMte2Perf + negPerf) < bestPerf;
-        if (isCubeBoundBetter || isMemBoundBetter) {
+        double curPerf = std::max(curMte2Perf, curCubePerf) + negPerf;
+        if (curPerf < bestPerf) {
             runInfo.baseM = runInfoTmp.baseM;
             runInfo.baseN = runInfoTmp.baseN;
             runInfo.baseK = runInfoTmp.baseK;
             runInfo.tailInfo.kCnt = kCnt;
             runInfo.usedCoreNum = runInfoTmp.usedCoreNum * kCnt;
-            if (isCubeBoundBetter) {
-                bestPerf = curCubePerf + negPerf;
-                if (mCntTmp * nCntTmp * kCnt == compileInfo.aicNum) {
-                    break;
-                }
-            } else {
-                bestPerf = curMte2Perf + negPerf;
-            }
+            bestPerf = curPerf;
         }
     }
     return runInfo.tailInfo.kCnt > 1;
@@ -263,8 +278,8 @@ using CheckStreamKSKTilingFunc = bool (*)(const MatmulV3CompileInfo&, const MatM
 
 const static std::map<NpuArch, CheckStreamKSKTilingFunc> CheckStreamKSKTilingFuncMap = {
     {Ops::Base::DAV_3510, CheckStreamKSKTilingDav3510},
-    {NpuArch::DAV_9201, CheckStreamKSKTilingDav9201},
-    {NpuArch::DAV_9202, CheckStreamKSKTilingDav9201},
+    {Ops::Base::DAV_9201, CheckStreamKSKTilingDav9201},
+    {Ops::Base::DAV_9202, CheckStreamKSKTilingDav9201},
 };
 
 // ------------------------------ GetL0C2OutFlag -------------------------------------------//
@@ -385,8 +400,8 @@ using DoSkOpTilingFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args
 
 const static std::map<NpuArch, DoSkOpTilingFunc> DoSkOpTilingFuncMap = {
     {NpuArch::DAV_3510, DoSkOpTilingDav9201}, // 3510性能模型准入与9201同构，复用薄实现
-    {NpuArch::DAV_9201, DoSkOpTilingDav9201},
-    {NpuArch::DAV_9202, DoSkOpTilingDav9201},
+    {Ops::Base::DAV_9201, DoSkOpTilingDav9201},
+    {Ops::Base::DAV_9202, DoSkOpTilingDav9201},
 };
 
 } // namespace
@@ -478,7 +493,7 @@ ge::graphStatus MatMulV3BasicStreamKTiling::DoOpTiling()
             runInfo_.singleCoreK = ops::CeilAlign(runInfo_.singleCoreK, BASIC_BLOCK_SIZE_16 / NUM_TWO);
         }
     }
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 && compileInfo_.npuArch != Ops::Base::DAV_9202) {
         uint64_t baseKAlignValue = !args_.isATrans || args_.isBTrans ? BASIC_BLOCK_SIZE_128 / args_.aDtypeSize :
                                                                        BASIC_BLOCK_SIZE_16;
         uint64_t kValueMax = ops::FloorAlign(
@@ -524,7 +539,7 @@ std::vector<size_t> MatMulV3BasicStreamKTiling::GetWorkspaceSize() const
     size_t workspaceSize = compileInfo_.aicNum * runInfo_.baseM *
                            ops::CeilAlign(runInfo_.baseN, FIXPIPE_N_ALIGN_ELEMENTS) * DATA_SIZE_FP32;
     // 9201/9202申请workspacesize时先恢复额外RPC申请
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+    if (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) {
         workspaceSize += RPC_WORKSIZE * MB_SIZE;
     }
     OP_LOGI(args_.opName, "MatMulV3 tiling workspace size is %lu", workspaceSize);

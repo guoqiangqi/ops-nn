@@ -18,6 +18,7 @@
 #ifndef AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_COMMON_FUNC_H_
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_COMMON_FUNC_H_
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "foreach_tiling_class.h"
 #include <string>
 #include <vector>
@@ -119,16 +120,6 @@ static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS, ForeachReturnType::TYPE_INPLACE) !=
-        ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 ge::graphStatus ForeachBaseClass::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
@@ -139,8 +130,8 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
         aicoreParams_.ubSize = ubSizePlatForm;
-        isAscend960 = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
-                       ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
+        isAscend960 = (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+                       ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202);
     } else {
         auto compileInfoPtr = context_->GetCompileInfo<ForeachSoloCompileInfo>();
         if (compileInfoPtr == nullptr) {
@@ -300,9 +291,6 @@ IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachZeroInplace)
-    .Tiling(Tiling4ForeachZeroInplaceTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_SOLO_FUNC_H_

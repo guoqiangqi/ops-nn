@@ -27,7 +27,7 @@
 
 - 计算公式：
 
-1. 先计算gelu计算得到geluOut
+1. 先计算gelu得到geluOut
 
     - approximate = tanh
 
@@ -148,6 +148,7 @@ aclnnStatus aclnnGeluQuant(
       <td>1</td>
       <td>√</td>
     </tr>
+    <tr>
       <td>inputOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>算子的可选输入，公式中的inputOffsetOptional。</td>
@@ -156,7 +157,6 @@ aclnnStatus aclnnGeluQuant(
       <td>ND</td>
       <td>1</td>
       <td>√</td>
-     <tr>
     </tr>
       <tr>
       <td>approximate（char*）</td>
@@ -270,8 +270,8 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
       <td><ul><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional为空tensor。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的数据类型不在支持的范围之内。</li><li>approximate、quantMode、roundMode、dstType不在支持的范围之内。</li><li>self、inputScaleOptional、inputOffsetOptional、y、outScaleOptional的shape不满足校验条件。</li></ul></td>
   </tr>
   <tr>
-    <td rowspan="3">ACLNN_ERR_RUNTIME_ERROR</td>
-    <td rowspan="3">361001</td>
+    <td rowspan="1">ACLNN_ERR_RUNTIME_ERROR</td>
+    <td rowspan="1">361001</td>
     <td>当前平台不在支持的平台范围内。</td>
   </tr>
 </tbody>

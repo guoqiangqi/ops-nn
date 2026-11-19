@@ -394,6 +394,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
   - x2的NZ格式对应的ND格式中，第二维和第三维都必须被16整除。
   - x2的StorageFormat必须为NZ格式。
   - x1和x2的dtype必须相同。
+  - permX1仅支持输入[1, 0, 2]。
   - permX2仅支持输入[0, 1, 2]。
   - 当scale不为空时，B与N的乘积小于65536，且仅支持输入为FLOAT16和输出为INT8的类型推导。
 
@@ -846,7 +847,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       aclIntArray* permX2 = aclCreateIntArray(permX2Series.data(), permX2Series.size());
       aclIntArray* permY = aclCreateIntArray(permYSeries.data(), permYSeries.size());
 
-      // 3. weight tensor ND转NZ，调用npu_foramt_cast接口
+      // 3. weight tensor ND转NZ，调用npu_format_cast接口
       aclDataType additionalDtype = aclDataType::ACL_FLOAT16;
       aclDataType srcDtype = aclDataType::ACL_FLOAT16;
       int64_t* dstShape = nullptr;
