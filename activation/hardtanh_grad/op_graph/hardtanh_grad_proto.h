@@ -19,9 +19,9 @@ namespace ge {
  *
  * @par Inputs:
  * Two inputs, including:
- * @li result: Support 1D ~ 8D. Minimum tensor of the linear region range,
+ * @li result: Support 1D ~ 8D. Forward input tensor (self),
  * datatype: bfloat16/float16/float32, format:ND/5HD.
- * @li grad: Maximum tensor of the linear region range,
+ * @li grad: Gradient tensor from the previous step in backpropagation,
  * datatype: bfloat16/float16/float32, format:ND/5HD. \n
 
  * @par Attributes:
