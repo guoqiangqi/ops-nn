@@ -17,7 +17,7 @@ except ImportError:
     ml_dtypes = None
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[4]
 
 
 def load(name, relative):
