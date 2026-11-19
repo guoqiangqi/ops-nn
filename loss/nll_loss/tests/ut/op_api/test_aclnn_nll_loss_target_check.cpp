@@ -11,8 +11,10 @@
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_api/target_value_range.h"
+#include "../../../../nll_loss_grad/op_api/aclnn_nll_loss_backward.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "aclnn/acl_meta.h"
 
 using namespace std;
 using namespace op;
@@ -149,4 +151,42 @@ TEST_F(nll_loss_target_entry_test, non_zero_offset_skips_check)
 {
     auto target = TensorDesc({2}, ACL_INT64, ACL_FORMAT_ND, {1}, 1, {3}).ToAclType();
     EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
+}
+
+// 用 aclCreateTensor 构造 GetData() 非空的连续零偏移 tensor，使 CheckTargetValueRange 走到
+// aclrtMemcpy 回读分支。UT 环境无 device 数据，回读失败降级跳过（回读成功路径需真机，不在此覆盖）。
+class nll_loss_target_memcpy_test : public testing::Test {};
+
+TEST_F(nll_loss_target_memcpy_test, memcpy_fallback_skips_check)
+{
+    const int64_t shape = 3;
+    const int64_t stride = 1;
+    int64_t hostData[3] = {0, 1, 2};
+    aclTensor* target = aclCreateTensor(&shape, 1, ACL_INT64, &stride, 0, ACL_FORMAT_ND, &shape, 1, hostData);
+    ASSERT_NE(target, nullptr);
+    EXPECT_TRUE(CheckTargetValueRange(target, 5, -100));
+    aclDestroyTensor(target);
+}
+
+// aclnnNLLLossBackward（1D 反向）此前无 op_api UT，PR 新增的 AbandonCache/target 值域校验行
+// 未被任何用例执行过，这里补入口用例。数据在 UT 环境回读失败会降级跳过，仅验证主流程畅通。
+class nll_loss_backward_entry_test : public testing::Test {};
+
+TEST_F(nll_loss_backward_entry_test, get_workspace_size_success)
+{
+    auto gradDesc = TensorDesc({}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto targetDesc = TensorDesc({3}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 4);
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    int64_t reduction = 1;
+    int64_t ignoreIndex = -100;
+    auto totalWeightDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto outDesc = TensorDesc({3, 5}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+
+    auto ut = OP_API_UT(aclnnNLLLossBackward,
+                        INPUT(gradDesc, selfDesc, targetDesc, weightDesc, reduction, ignoreIndex, totalWeightDesc),
+                        OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
