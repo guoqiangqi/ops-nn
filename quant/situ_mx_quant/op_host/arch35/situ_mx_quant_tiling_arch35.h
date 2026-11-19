@@ -93,6 +93,7 @@ public:
 
     ge::graphStatus GetNpuInfo();
     ge::graphStatus ParseAttrs();
+    ge::graphStatus CheckDstTypeAndRoundMode(const gert::RuntimeAttrs* attrs);
     ge::graphStatus ValidateInput();
     ge::graphStatus ValidateOutput();
     ge::graphStatus PreProcess();
