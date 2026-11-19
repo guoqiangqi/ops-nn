@@ -10,7 +10,7 @@
 
 #include <vector>
 #include "gtest/gtest.h"
-#include "../../../op_api/target_value_range.h"
+#include "../../../../nll_loss_common/op_api/target_value_range.h"
 #include "../../../../nll_loss_grad/op_api/aclnn_nll_loss_backward.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
