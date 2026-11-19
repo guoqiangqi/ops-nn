@@ -49,6 +49,12 @@ private:
     static constexpr uint64_t FMA_BASE_M_ALIGN = 8;
     // UB预算(3510的TOTAL_UB_SIZE=248KB)
     static constexpr uint64_t FMA_UB_BUDGET = 248 * 1024;
+    // 大B降档判定阈值(B工作集K*N*4B, 两档共用): (1)N>256多tile时降档至128——baseM随C乒乓
+    // 减半升至88/112, mTile缩~2.75×使超L2的B重读GM流量同幅下降(满载大M场景, 5×流量裕量);
+    // (2)tile数<核数时进一步降至64——n向并发流数×nCore×4, 每核B切片缩1/4(MTE2单核带宽受限,
+    // 实测31×9499×3506快2.4×); B驻L2(<阈值)重读被L2吸收均不触发(A重读白付);
+    // 实测标定: B=4.1MB无需降档, B=57/133MB需降档, 取16MB分界
+    static constexpr uint64_t FMA_SPREAD_B_LIMIT = 16UL * 1024UL * 1024UL;
     // transB staging行距(元素数, 与kernel的FMA_BSTRIDE一致)
     static constexpr uint64_t FMA_BSTRIDE = 72;
 };
