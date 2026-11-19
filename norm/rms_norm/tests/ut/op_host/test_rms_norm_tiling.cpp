@@ -2267,12 +2267,14 @@ TEST(RmsNormTemplatesTiling, RstdDimNumOutOfRangeIsRejected)
                       .status,
                   ge::GRAPH_FAILED);
     }
-    // 合法 8 维 rstdOut 不被误伤。
+    // 合法 8 维 rstdOut 不被维度数上限误伤：x 与 rstdOut 同为 8 维，同时满足既有前置约束
+    // （rstd rank ≤ x rank、非归一化前缀维相等、归约维为 1），仅验证上限校验不误伤合法边界。
+    const gert::StorageShape xDim8 = {{8, 1, 1, 1, 1, 1, 1, 128}, {8, 1, 1, 1, 1, 1, 1, 128}};
     const gert::StorageShape rstdDim8 = {{8, 1, 1, 1, 1, 1, 1, 1}, {8, 1, 1, 1, 1, 1, 1, 1}};
-    EXPECT_EQ(
-        RunShapeTiling(x, gamma, rstdDim8, ge::DT_FLOAT16, ge::DT_FLOAT, 0, "RmsNorm", 64, 253952, "Ascend910B", "2201")
-            .status,
-        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunShapeTiling(xDim8, gamma, rstdDim8, ge::DT_FLOAT16, ge::DT_FLOAT, 0, "RmsNorm", 64, 253952,
+                             "Ascend910B", "2201")
+                  .status,
+              ge::GRAPH_SUCCESS);
     // RmsNorm 950 regbase 空归约的 0 维标量 rstdOut 场景不受影响。
     const gert::StorageShape scalar = {{}, {}};
     for (const auto& [dx, dg] : DTYPES) {

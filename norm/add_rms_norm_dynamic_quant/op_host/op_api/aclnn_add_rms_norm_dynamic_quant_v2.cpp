@@ -270,16 +270,24 @@ static aclnnStatus AddRmsNormDynamicQuantV2Int42Int32PackedTensor(bool processOu
 static aclnnStatus CopyAddRmsNormV2Results(aclTensor* y1ComputeOut, aclTensor* y2ComputeOut, aclTensor* xComputeOut,
                                            aclTensor* scale1ComputeOut, aclTensor* scale2ComputeOut, aclTensor* y1Out,
                                            aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
-                                           aclTensor* scale2Out, aclOpExecutor* executor)
+                                           aclTensor* scale2Out, aclOpExecutor* executor, bool processOut1,
+                                           bool processOut2)
 {
-    auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
-    CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // 无效输出为占位（资料对占位仅约束 shape、不约束 dtype），不得向其拷贝计算结果：
+    // 占位 dtype/shape 与计算结果不一致时 ViewCopy 会失败（561103）或错写，
+    // 故 y1/y2 的回写按 outputMask/smoothScale 路由的有效性跳过（PR #14629 检视意见）。
+    if (processOut1) {
+        auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
+        CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, executor);
     CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
-    CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (processOut2) {
+        auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
+        CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, executor);
     CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -347,9 +355,10 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
     }
 
     // 将结果拷贝到输出tensor
-    CHECK_RET(CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut, scale2ComputeOut,
-                                      y1Out, y2Out, xOut, scale1Out, scale2Out, executor) == ACLNN_SUCCESS,
-              ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut, scale2ComputeOut, y1Out,
+                                y2Out, xOut, scale1Out, scale2Out, executor, processOut1, processOut2) == ACLNN_SUCCESS,
+        ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }

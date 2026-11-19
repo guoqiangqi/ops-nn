@@ -630,8 +630,9 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_odd_tail_rejected)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-// 对照：INT4 原生输出且 x1 尾轴为偶数（514）合法放行
-TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_even_tail_success)
+// 对照：INT4 原生输出且 x1 尾轴为偶数（514）不被新增奇偶校验拦截——偶数尾轴的失败码为
+// INNER_TILING_ERROR（平台对尾轴对齐的既有要求），与奇数尾轴的 PARAM_INVALID 可区分
+TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910b_int4_even_tail_passes_parity_check)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
     auto tensor_desc_x1 = TensorDesc({8, 514}, ACL_FLOAT16, ACL_FORMAT_ND);
