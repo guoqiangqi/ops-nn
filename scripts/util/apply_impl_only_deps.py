@@ -298,18 +298,21 @@ def declared_types(root, roots):
         for d in root.rglob(r):
             if not d.is_dir() or "build" in d.relative_to(root).parts:
                 continue
-            for f in d.rglob("*.cpp"):
-                try:
-                    text = f.read_text(errors="ignore")
-                except Exception:
-                    continue
-                for macro in MACROS:
-                    for m in re.finditer(
-                        re.escape(macro) + r"\s*\(\s*\"?([A-Za-z0-9_]+)", text
-                    ):
-                        t = m.group(1)
-                        if norm(t) not in PLACEHOLDER_TYPES:
-                            allowed.add(norm(t))
+            # 同目录的 .cpp 与 .h 中出现的注册类型全部保留
+            # （例如 header 里的 REGISTER_TILING_DATA_CLASS 也可能注册别的类型）
+            for pattern, macros in (("*.cpp", MACROS), ("*.h", MACROS_HDR)):
+                for f in d.rglob(pattern):
+                    try:
+                        text = f.read_text(errors="ignore")
+                    except Exception:
+                        continue
+                    for macro in macros:
+                        for m in re.finditer(
+                            re.escape(macro) + r"\s*\(\s*\"?([A-Za-z0-9_]+)", text
+                        ):
+                            t = m.group(1)
+                            if norm(t) not in PLACEHOLDER_TYPES:
+                                allowed.add(norm(t))
     return allowed
 
 
