@@ -831,6 +831,7 @@ __aicore__ inline uint16_t ThnnFusedGruCellKernel<T, RANK>::VFRepeatCount(uint32
 constexpr float THNN_TANH_SWITCH = 0.60f;
 constexpr float THNN_TANH_FAR = 0.80f;
 constexpr float THNN_TANH_CLAMP = 20.0f;
+constexpr float THNN_TANH_SAT = 9.0109138f; // 竞品 tanhf 饱和门限（SASS FSETP）
 constexpr float THNN_TANH_POLY_C3 = 0.015747442841529846f;
 constexpr float THNN_TANH_POLY_C2 = -0.052308063954114914f;
 constexpr float THNN_TANH_POLY_C1 = 0.1331535130739212f;
@@ -847,14 +848,15 @@ __simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（�
                                  uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> xReg, magReg, yReg, pReg, qReg, tReg, smallReg, clampReg, uReg, eReg, sReg,
-        mReg, mBReg, negReg, curReg;
-    AscendC::Reg::MaskReg mask, bigMask, farMask, smallMask, negMask;
+        mReg, mBReg, negReg, curReg, oneReg;
+    AscendC::Reg::MaskReg mask, bigMask, farMask, smallMask, negMask, satMask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         mask = AscendC::Reg::UpdateMask<T>(count);
         AscendC::Reg::LoadAlign(xReg, srcAddr, aReg);
         AscendC::Reg::LoadAlign(curReg, dstAddr, aReg);
+        AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
         AscendC::Reg::Abs(magReg, xReg, mask);                                       // m = |x|
         AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(bigMask, magReg, THNN_TANH_SWITCH, mask);
         AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(farMask, magReg, THNN_TANH_FAR, mask);
@@ -871,21 +873,16 @@ __simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（�
         AscendC::Reg::Mul(tReg, yReg, qReg, mask);                                   // t = y·P
         AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(smallReg, xReg, mask);
         AscendC::Reg::MulAddDst(smallReg, xReg, tReg, mask);                         // small = x + x·t
-        // 中段 |x| ∈ [0.60,0.80)：(e^{2m}−1)/(e^{2m}+1)
+        // |x| ≥ 0.60：与竞品同形 1 − 2/(1 + e^{2m})；|x| ≥ 9.0109138 饱和为 1
         AscendC::Reg::Mins(clampReg, magReg, THNN_TANH_CLAMP, mask);
         AscendC::Reg::Muls(tReg, clampReg, 2.0f, mask);
-        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(eReg, tReg, mask);
-        AscendC::Reg::Adds(sReg, eReg, 1.0f, mask);
-        AscendC::Reg::Adds(tReg, eReg, -1.0f, mask);
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(mBReg, tReg, sReg, mask);
-        // 远段 |x| ≥ 0.80：1−2u/(1+u)，u=e^{−2m}
-        AscendC::Reg::Muls(tReg, magReg, -2.0f, mask);
-        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(uReg, tReg, mask);
-        AscendC::Reg::Adds(sReg, uReg, 1.0f, mask);
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, uReg, sReg, mask);
-        AscendC::Reg::Adds(qReg, qReg, -0.5f, mask);
-        AscendC::Reg::Muls(mReg, qReg, -2.0f, mask);                                 // |tanh| 远段
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, mReg, farMask);
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(eReg, tReg, mask);                      // e^{2m}
+        AscendC::Reg::Adds(sReg, eReg, 1.0f, mask);                                  // 1+e^{2m}
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, oneReg, sReg, mask);              // 1/(1+e^{2m})
+        AscendC::Reg::Muls(qReg, qReg, -2.0f, mask);
+        AscendC::Reg::Adds(mBReg, qReg, 1.0f, mask);                                 // 1 − 2q
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(satMask, magReg, THNN_TANH_SAT, mask);
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, oneReg, satMask);
         // 符号还原（中/远段按 |x| 计算）
         AscendC::Reg::Muls(negReg, mBReg, -1.0f, mask);
         AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(negMask, xReg, 0.0f, mask);
