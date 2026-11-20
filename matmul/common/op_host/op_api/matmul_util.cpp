@@ -1449,10 +1449,8 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                          output
   */
 
-    // 2D高精度模式TT撞FMA让位条件时预转A为F: MM(reduceSum)只吃A=[M,K]与B原生[N,K], TT的
-    // A为[K,M]转置视图(底层存储即[M,K], Transpose仅翻转视图取向近零成本), 转后场景变NT由
-    // tiling链自然回落TO_MULTI_MUL(B零转换直搬); NT本身无需规整直接回落, B为F(NN/TN)恒走
-    // FMA_MUL, 均不经此门控; 其余不满足FMA条件的布局回落STREAM_K/ASWT(cube全布局)
+    // TT撞FMA_MUL让位条件时预转A为F(MM只吃A=[M,K]F布局): 转后场景变NT, 由tiling链自然回落
+    // TO_MULTI_MUL; NT与B为F的NN/TN不经此门控
     if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
         CHECK_RET(MultiMulTranspose(self, executor), nullptr);
     }
@@ -1622,9 +1620,7 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
     if (mDim == 1 || nDim == 1 || kDim == 1) {
         return false;
     }
-    // 仅TT撞FMA_MUL让位条件(K>=64且N>256尾块非0)时预转A为F: MM(reduceSum)只吃A=[M,K]F布局直搬,
-    // 不能消费T存储的transA; NT由tiling链自然回落MM(B原生T零转换直搬), B为F(NN/TN)恒走
-    // FMA_MUL, 均无需通路侧规整
+    // 仅TT撞FMA_MUL让位条件(镜像其IsCapable: K粒度64, N超256尾块非0)时预转A为F
     bool isATrans = IsTransposeLastTwoDims(self);
     bool isBTrans = IsTransposeLastTwoDims(mat2);
     if (!(isATrans && isBTrans && kDim >= 64 && nDim > 256 && (nDim % 256) != 0)) {
@@ -1635,9 +1631,9 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
 
 /*
 true : 转置流程正常完成（A非T存储时提前退出）
-false : l0op::Contiguous 返回 nullptr，说明算子图构建失败
-A的T->F物化: A为T存储([K,M]物理)上的[M,K]转置视图, Contiguous按视图逻辑落成[M,K]F布局
-(GM级转置拷贝), 下游stride检出transposeX1=false直进MM; B保持T原生直搬不动
+false : l0op::Contiguous 返回 nullptr，算子图构建失败
+A的T->F物化: A为T存储上的[M,K]转置视图, Contiguous按视图逻辑落成[M,K]F布局;
+B保持T原生直搬不动
 */
 bool MultiMulTranspose(const aclTensor*& self, aclOpExecutor* executor)
 {
