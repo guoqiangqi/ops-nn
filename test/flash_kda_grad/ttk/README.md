@@ -21,7 +21,9 @@ CANNBotDSL；本文件同时包含 NPU 与工具链测试，按原有 marker 筛
 CPU whitebox 的前端与 lowering 校验共用一次编译，保留 8 个代表用例，覆盖
 保存缓存/重算两种模式下的 masked、full、mixed、staged 路径，以及 beta 输入/
 梯度的三种 dtype 配对和两种 gate dtype；不再逐一编译它们的全部交叉组合。
-全部 72 个导出变体的参数及 ABI 仍由轻量测试枚举检查；完整 AOT 编译检查仍由
+保存缓存和重算路径各导出 54 个变体（staged 包含兼容的一/二分片通用入口，
+以及 state 分片数 1/2/4 的专用入口），另有 6 个参数梯度 replay 变体。参数及 ABI 由轻量测试
+枚举检查；完整 AOT 编译检查仍由
 带 `ascendc_toolchain` 标记的测试承担。
 
 原 `test/flash_kda_grad/test_flash_kda_grad.py` 的参考公式、缓存适配和精度检查
@@ -275,6 +277,7 @@ bash "$KDA_ASSETS/run_one.sh" xpu            # 单独启动 CPU peer
 | `KDA_PC` / `KDA_RUN` | 每卡进程数 / 执行次数，均为 `1` |
 | `KDA_PROF` | `false`；设为 `true` 开启性能采集 |
 | `KDA_XPU_PORT` | `9090`，本机 CPU peer 端口 |
+| `KDA_XPU_MAX_HEADER_LINE` | `4194304`（4 MiB），新启动 CPU peer 的 HTTP 请求头单行上限；允许 CSV 中较大的显式 Tensor 属性，不改变输入数值、参考计算或精度门限 |
 | `KDA_XPU_LOG` | `$TMPDIR/kda_xpu_<端口>.log`，未设 TMPDIR 时使用 `/tmp` |
 
 默认运行、`l2`、`replay` 会检查 peer 端口，未启动时自动启动 CPU 服务。服务会保留，
