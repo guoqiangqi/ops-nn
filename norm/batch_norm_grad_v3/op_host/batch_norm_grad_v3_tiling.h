@@ -379,7 +379,7 @@ protected:
     void DoBinaryAddTiling(BatchNormGradV3BinaryAddTilingData& tilingData, int64_t quotient);
     ge::graphStatus CheckInputDtypeValid();
     ge::graphStatus CheckSmallShapesValid();
-    ge::graphStatus CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat);
+    ge::graphStatus CheckBigShapesValid();
     ge::graphStatus GetShapesAndCheckValid();
     ge::graphStatus GetDtypesAndCheckValid();
     // Shared admission: Split-R yields when a packed FullLoad tile fits.

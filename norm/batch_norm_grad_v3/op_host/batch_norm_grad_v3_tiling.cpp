@@ -472,8 +472,24 @@ const gert::Shape& BatchNormGradV3TilingBase::EnsureNotScalar(const gert::Shape&
     return in_shape;
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat)
+ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
 {
+    auto dyDesc = context_->GetInputDesc(INDEX_0);
+    OP_CHECK_IF(
+        dyDesc == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input desc of required input dy is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
+    auto dyFormat = dyDesc->GetFormat().GetStorageFormat();
+    auto dyShape = context_->GetInputShape(INDEX_0);
+    OP_CHECK_IF(
+        dyShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
+                                                 "the input shape of required input dy is missing in the tiling "
+                                                 "context; check that the graph node provides all required inputs"),
+        return ge::GRAPH_FAILED);
+    auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
     int64_t dyDimNum = dyStorageShape.GetDimNum();
 
     auto xDesc = context_->GetInputDesc(INDEX_1);
@@ -601,23 +617,14 @@ ge::graphStatus BatchNormGradV3TilingBase::GetDtypesAndCheckValid()
 
 ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
 {
+    // 大shape 校验
+    OP_TILING_CHECK(CheckBigShapesValid() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+
+    // shape 参数获取
     auto dyDesc = context_->GetInputDesc(INDEX_0);
-    OP_CHECK_IF(
-        dyDesc == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
-                                                 "the input desc of required input dy is missing in the tiling "
-                                                 "context; check that the graph node provides all required inputs"),
-        return ge::GRAPH_FAILED);
     auto dyFormat = dyDesc->GetFormat().GetStorageFormat();
     auto dyShape = context_->GetInputShape(INDEX_0);
-    OP_CHECK_IF(
-        dyShape == nullptr,
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
-                                                 "the input shape of required input dy is missing in the tiling "
-                                                 "context; check that the graph node provides all required inputs"),
-        return ge::GRAPH_FAILED);
-    const auto& dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
-    OP_TILING_CHECK(CheckBigShapesValid(dyStorageShape, dyFormat) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
 
     if (dyStorageShape.GetShapeSize() == 0) {
         const bool channelLast = dyFormat == ge::FORMAT_NHWC || dyFormat == ge::FORMAT_NDHWC;
