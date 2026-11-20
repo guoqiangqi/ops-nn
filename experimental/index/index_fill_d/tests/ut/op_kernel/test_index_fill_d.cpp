@@ -99,5 +99,5 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./index_fill_d_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./index_fill_d_data/ && python3 compare_data.py 'float32'"), 0);
 }
