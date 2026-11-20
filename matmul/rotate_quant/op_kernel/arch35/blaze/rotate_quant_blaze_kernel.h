@@ -80,7 +80,9 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                                         tilingData.roundMode,
                                                         tilingData.scaleAlg,
                                                         tilingData.dstTypeMax,
-                                                        tilingData.invDstTypeMax};
+                                                        tilingData.invDstTypeMax,
+                                                        tilingData.ubDB,
+                                                        SPLIT_M};
 
     MatmulKernel kernel;
     if constexpr (EnableGrouped) {
