@@ -175,3 +175,10 @@
 - **关键结论**: §12 三处疑点采纳均正确落位；ST 阶段需知悉：① golden 两模式分别构造 P；② BT=0 用例需补 weightGradOut 全 0 断言；③ 高性能模式+logitsMax 非空是"被忽略不报错"，ST 不得生成报错用例
 - **新增文件**: tmp/checks/SPEC_REVIEW.md
 - **CP 门控**: [AUTO_L3] CP1.5 auto-passed — SPEC_REVIEW ✅
+
+### 2026-11-20 1.3a 设计准备
+- **状态**: ✅完成
+- **关键结论**: 路线 = 标准 AscendC::Matmul（CANN 9.0.1 KFC）+ 经典 Vector API + 单 kernel 三段编排（Blaze/tensor_api 容器实测无源不可达）；TilingKey 基线 8 → iteration_count=3；API 13 项容器实测通过。
+- **决策**: D-1 采纳——A2/3 tiling.cpp 加 3 行运行期 soc 分发桩（非 #ifdef，A2/3 行为零变化），A5 host 实现全部在新目录 op_host/arch35/（框架 tiling 单注册约束，主 Agent 确认）；D-2 max_tiling_data_size 共享 2048B（A5 ≈700B 假设成立）；D-3 def 950 块声明与 A2/3 一致的 8 签名 dtype 集。
+- **新增文件**: docs/DESIGN_PREP.md
+- **问题**: POC P-1~P-3（Matmul KFC 组合/ExtendCfgInfo/段间同步）须在分段生成前闭合，失败自动切换后备路线 B（直调 MMAD）。
