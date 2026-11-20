@@ -93,3 +93,6 @@
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
 | 图模式调用 | [test_geir_celu](./examples/test_geir_celu.cpp) | 通过[算子IR](./op_graph/celu_proto.h)构图方式调用Celu算子。 |
+
+
+TEST pr robot
