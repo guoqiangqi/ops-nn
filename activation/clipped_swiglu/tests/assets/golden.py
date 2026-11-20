@@ -25,7 +25,7 @@
     - 非参与行（group 之后的行）按公开文档合同处理："输出 out 超出 groupIndexOptional 所有元素之和
       的部分未进行清理处理，该部分内存为垃圾数据"（aclnnClippedSwigluV2.md 约束说明）。
       golden / third_party 输出的非参与行为 0 占位（非数学期望）；pre_compare 将 NPU 输出的非参与行
-      同步掩为 0，即非参与行不参与判定、有定义的前 group 行全量比较（四个通路共用）。
+      同步掩为 0（ACLNN V2 和对应的 arch35 Kernel/GEIR）；Torch 和 V1 比较完整输出。
     - group_index 输入契约化（customize_inputs）：元素非负、和 > 0 且 ≤ pre（dim=0 时 ≤ 1）；
       全零分组不再作为合法默认样例。
     - 各通路 third_party 为独立 torch/tf 组合，不调用被测 cann_ops_nn.clipped_swiglu / ACLNN 自身。
@@ -192,50 +192,36 @@ def _build_full_output(core_result, x_shape, dim_pos, group_rows, dtype):
     return out.reshape(out_shape)
 
 
-# ---- 非参与行掩膜状态（golden 写、pre_compare 读；带形状校验防串扰） --------------
-
-_MASK_STATE = {"shape": None, "pre": None, "rows": None}
-
-
-def _record_mask_state(out_shape, pre, group_rows):
-    _MASK_STATE["shape"] = tuple(int(s) for s in out_shape)
-    _MASK_STATE["pre"] = int(pre)
-    _MASK_STATE["rows"] = int(group_rows)
+def _partial_reference(array, valid_elements):
+    # dtype metadata survives TTK's ndarray.copy() without changing any output bits.
+    return array.view(
+        np.dtype(
+            array.dtype, metadata={"clipped_swiglu_valid_elements": valid_elements}
+        )
+    )
 
 
-def _pre_compare_mask_invalid_rows(*outputs):
-    """pre_compare：把 NPU 输出与 golden 的非参与行（垃圾数据区）同步置 0。
-
-    Kernel/GEIR 通路钩子收到 numpy（in-place 掩膜）；ACLNN/E2E 通路钩子收到
-    torch 张量（as_strided view，可能非连续，in-place reshape 不可靠）——统一采用
-    返回值模式：返回掩膜后的新列表交回框架替换（apply_pre_compare 契约）。
-    仅当模块状态与当前输出形状匹配时应用（防跨用例串扰）；无 group_index 的用例
-    rows == pre，自然全量比较。
-    """
-    shape = _MASK_STATE.get("shape")
-    pre = _MASK_STATE.get("pre")
-    rows = _MASK_STATE.get("rows")
-    if shape is None or pre is None or rows is None or pre <= rows:
-        return None
-    masked = []
-    for arr in outputs:
-        if isinstance(arr, np.ndarray):
-            if tuple(arr.shape) != shape:
-                masked.append(arr)
-                continue
-            new = arr.copy()
-            new.reshape(pre, -1)[rows:] = 0
-            masked.append(new)
-        elif isinstance(arr, torch.Tensor):
-            if tuple(arr.shape) != shape:
-                masked.append(arr)
-                continue
-            new = arr.detach().clone().reshape(pre, -1)
-            new[rows:] = 0
-            masked.append(new.reshape(arr.shape))
-        else:
-            masked.append(arr)
-    return masked
+def _pre_compare_mask_invalid_rows(actual, golden):
+    # The boundary belongs to this reference, never to a worker or a shape.
+    # Replayed/third-party results without metadata are compared in full.
+    if isinstance(golden, np.ndarray):
+        valid = (golden.dtype.metadata or {}).get("clipped_swiglu_valid_elements")
+    else:
+        valid = None
+    if actual.shape != golden.shape:
+        raise ValueError(
+            f"ClippedSwiglu shape mismatch: {actual.shape} vs {golden.shape}"
+        )
+    if valid is None:
+        return [actual, golden]
+    # A contiguous copy also covers strided tensor views and Fortran-order arrays.
+    masked = (
+        actual.contiguous().clone()
+        if torch.is_tensor(actual)
+        else actual.copy(order="C")
+    )
+    masked.reshape(-1)[valid:] = 0
+    return [masked, golden]
 
 
 # ---- 独立第三方参考（torch / tf 组合；不调用 DUT） ------------------------------
@@ -263,8 +249,10 @@ class _SwigluTorchCompose:
         self.interleaved = bool(interleaved)
         self.clamp_mode = int(clampMode if clampMode is not None else clamp_mode)
 
-    def __call__(self, x, group_index=None, **kwargs):
+    def __call__(self, x, group_index=None, *, groupIndexOptional=None, **kwargs):
         # third_party 在 Kernel/GEIR 通路由框架传入 torch.Tensor；本地直调兼容 numpy
+        if group_index is None:
+            group_index = groupIndexOptional
         if not isinstance(x, torch.Tensor):
             x = _np_to_torch(x)
         shape = tuple(x.shape)
@@ -437,7 +425,8 @@ class ClippedSwigluKernelSpec:
             target = str(x_t.dtype).split(".")[-1]
         out_t = _build_full_output(core, shape, dim_pos, rows, _torch_dtype_of(target))
         out_np = _torch_to_np(out_t, target)
-        _record_mask_state(out_np.shape, pre, rows)
+        if rows < pre and kwargs.get("short_soc_version") in ("Ascend950", "Ascend350"):
+            out_np = _partial_reference(out_np, core.numel())
         return [out_np]
 
     @staticmethod
@@ -518,13 +507,12 @@ class AclnnClippedSwigluSpec:
     ):
         """ACLNN V1：group_index 契约化（in-place，随机分组和约束到 ≤ pre）。"""
         _customize_group_torch_inplace(x, group_index, dim)
-        return (x, group_index, dim, alpha, limit, bias, interleaved, out)
+        return (x, group_index)
 
     third_party = {
         "torch": _SwigluTorchCompose,
     }
     tolerance = dict(_TOL)
-    pre_compare = _pre_compare_mask_invalid_rows
 
 
 # ---- ACLNN V2 : aclnnClippedSwigluV2(..., interleaved, clampMode, out) ----
@@ -557,6 +545,7 @@ class AclnnClippedSwigluV2Spec:
             int(clampMode),
             out,
             kwargs,
+            mask_tail=True,
         )
 
     third_party = {
@@ -580,11 +569,21 @@ class AclnnClippedSwigluV2Spec:
     ):
         """ACLNN V2：group_index 契约化（in-place，随机分组和约束到 ≤ pre）。"""
         _customize_group_torch_inplace(x, group_index, dim)
-        return (x, group_index, dim, alpha, limit, bias, interleaved, clampMode, out)
+        return (x, group_index)
 
 
 def _aclnn_golden_impl(
-    x, group_index, dim, alpha, limit, bias, interleaved, clamp_mode, out, kwargs
+    x,
+    group_index,
+    dim,
+    alpha,
+    limit,
+    bias,
+    interleaved,
+    clamp_mode,
+    out,
+    kwargs,
+    mask_tail=False,
 ):
     """ACLNN V1/V2 共用实现：torch 入/出（golden 在输入所在设备计算，无 NumPy 回落）。"""
     shape = tuple(x.shape)
@@ -611,7 +610,11 @@ def _aclnn_golden_impl(
             else x.dtype
         )
     out_t = _build_full_output(core, shape, dim_pos, rows, target_dt)
-    _record_mask_state(tuple(out_t.shape), pre, rows)
+    if mask_tail and rows < pre:
+        # TTK accepts either carrier. Keep the mask with the returned reference,
+        # including for CPU dumps; a tensor subclass is not serializable by TTK.
+        array = _torch_to_np(out_t, str(target_dt).split(".")[-1])
+        return [_partial_reference(array, core.numel())]
     return [out_t]
 
 
@@ -655,7 +658,6 @@ class ClippedSwigluE2ESpec:
             int(clamp_mode),
         )
         out_t = _build_full_output(core, shape, dim_pos, rows, x.dtype)
-        _record_mask_state(tuple(out_t.shape), pre, rows)
         return [out_t]
 
     @staticmethod
@@ -679,4 +681,3 @@ class ClippedSwigluE2ESpec:
         "torch": _SwigluTorchCompose,
     }
     tolerance = dict(_TOL)
-    pre_compare = _pre_compare_mask_invalid_rows

@@ -121,6 +121,8 @@ def _scewl_core(features, labels):
     x = features.expand(bcast_shape)
     y = labels.expand(bcast_shape)
 
+    if x.shape[reduce_dim] == 0:
+        return x.sum(dim=reduce_dim, keepdim=x.dim() == 4), x - y
     x_max = x.amax(dim=reduce_dim, keepdim=True)
     x_sub = x - x_max
     exp_x = x_sub.exp()
@@ -165,20 +167,19 @@ class _ScewlTorchCompose:
 def _scewl_core_native(features, labels):
     """torch 组合独立计算路径（F.softmax/F.log_softmax + 归约），保留输入 dtype。
 
-    F.softmax/F.log_softmax 对低精度输入在内部以高精度累加、结果保持输入 dtype，
-    与算子的 dtype 流（低精度入、高精度算、低精度出）一致。
+    log_softmax 到 loss 的乘加也必须在计算精度进行；提前转回 FP16 可导致 0 * -inf。
     """
     reduce_dim = 1 if features.dim() == 4 else -1
     bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
-    x = features.expand(bcast_shape)
-    y = labels.expand(bcast_shape)
+    x = _promote_for_compute(features).expand(bcast_shape)
+    y = _promote_for_compute(labels).expand(bcast_shape)
     softmax = torch.nn.functional.softmax(x, dim=reduce_dim)
     log_softmax = torch.nn.functional.log_softmax(x, dim=reduce_dim)
     loss = -(y * log_softmax).sum(dim=reduce_dim)
     backprop = softmax - y
     if features.dim() == 4:
         loss = loss.unsqueeze(1)
-    return loss, backprop
+    return loss.to(features.dtype), backprop.to(features.dtype)
 
 
 class _ScewlTfCompose:
@@ -255,7 +256,7 @@ class _ScewlTfCompose:
         if low_prec:
             out_torch_dtype = (
                 torch.float16
-                if "float16" in str(np.asarray(features).dtype)
+                if np.asarray(features).dtype == np.float16
                 else torch.bfloat16
             )
             loss_t = torch.from_numpy(np.asarray(loss)).to(out_torch_dtype)
@@ -276,18 +277,18 @@ class _ScewlE2ETorchCompose:
     def __init__(self, **kwargs):
         pass
 
-    def __call__(self, *args, **kwargs):
-        features = args[0] if args else (kwargs.get("self") or kwargs.get("features"))
-        labels = args[1] if len(args) > 1 else kwargs.get("labels")
+    @staticmethod
+    def __call__(self, labels):
+        features = self  # Torch schema names the logits tensor 'self'.
         if features.dim() > 2 or labels.dim() > 2:
             raise NotImplementedError(
                 "e2e torch third_party for softmax_cross_entropy_with_logits supports rank<=2"
             )
         bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
-        x = features.expand(bcast_shape)
-        y = labels.expand(bcast_shape)
+        x = _promote_for_compute(features).expand(bcast_shape)
+        y = _promote_for_compute(labels).expand(bcast_shape)
         loss = torch.nn.functional.cross_entropy(x, y, reduction="none")
-        return [loss]
+        return [loss.to(features.dtype)]
 
 
 # ---- Kernel / GEIR（numpy.ndarray） ----------------------------------------------
@@ -308,6 +309,14 @@ class ScewlKernelSpec:
     @staticmethod
     def golden(features, labels, **kwargs):
         return softmax_cross_entropy_with_logits_golden(features, labels, **kwargs)
+
+    @staticmethod
+    def pre_compare(loss, backprop, expected_loss, expected_backprop):
+        if (
+            loss.shape != expected_loss.shape
+            or backprop.shape != expected_backprop.shape
+        ):
+            raise ValueError("Softmax loss/backprop shape or order mismatch")
 
     third_party = {
         "torch": _ScewlTorchCompose,
@@ -343,12 +352,12 @@ class ScewlAclnnSpec:
             if isinstance(backprop, torch.Tensor)
             else _as_torch_dtype(out_dtypes[1] if len(out_dtypes) > 1 else None)
         )
-        if loss_dt is not None:
-            g_loss = g_loss.to(loss_dt)
-        if bp_dt is not None:
-            g_backprop = g_backprop.to(bp_dt)
-        return [g_loss, g_backprop]
+        return [
+            g_loss.to(loss_dt or features.dtype),
+            g_backprop.to(bp_dt or features.dtype),
+        ]
 
+    pre_compare = staticmethod(ScewlKernelSpec.pre_compare)
     third_party = {
         "torch": _ScewlTorchCompose,
     }
@@ -373,6 +382,11 @@ class ScewlTorchE2ESpec:
         )
         # Promote 仅用于数值稳定，输出合同保持输入 dtype
         return [loss.to(self.dtype)]
+
+    @staticmethod
+    def pre_compare(loss, expected_loss):
+        if loss.shape != expected_loss.shape:
+            raise ValueError("Softmax Torch loss shape mismatch")
 
     third_party = {
         "torch": _ScewlE2ETorchCompose,
