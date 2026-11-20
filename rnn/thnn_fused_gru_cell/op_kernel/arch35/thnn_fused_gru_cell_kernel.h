@@ -102,7 +102,7 @@ __simd_vf__ inline void SigmoidVF(__ubuf__ T* dstAddr, // dst: gate 值（rg / z
                                   __ubuf__ T* srcAddr, // src: 门预激活和（fp32 计算域）
                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
-// HyTailVF: hy = zg * (hx − ng) + ng —— Sub + Mul + Add（不用 FMA，与 golden 两次舍入一致）。
+// HyTailVF: hy = zg * (hx − ng) + ng —— Sub + FMA（dst = ng + zg·t 单次舍入，更接近 fp64 golden）。
 // dst 就地覆写 ng → hy（ng 的 st 段已早存，覆写安全）；
 // 保持增量求值形式 ng + zg·(hx−ng)，不得改写为合并形式
 template <typename T>
@@ -832,40 +832,77 @@ __aicore__ inline uint16_t ThnnFusedGruCellKernel<T, RANK>::VFRepeatCount(uint32
     return static_cast<uint16_t>(rep);
 }
 
-// TanhFixVF：对 |x| ≥ 0.55 的 lane 用 1−2u/(1+u)（u=e^{−2|x|}）重算 tanh，覆盖厂商 SUBSECTION_COMPENSATION 结果。
-// 厂商 tanh 在该区间实测最高 1.2 ULP；exp 走 1-ULP 档、div 走 0-ULP 档，合成误差 ≈0.4 ULP。
-// |x| < 0.55 保持厂商结果（exp 形式在此区间的 1−2u 相消会放大误差）。
-constexpr float THNN_TANH_SWITCH = 0.55f;
+// tanh 分段切点：|x|<0.60 CUDA 多项式；[0.60,0.80) B 形式；|x|≥0.80 A 形式。
+constexpr float THNN_TANH_SWITCH = 0.60f;
+constexpr float THNN_TANH_FAR = 0.80f;
+constexpr float THNN_TANH_CLAMP = 20.0f;
+constexpr float THNN_TANH_POLY_C3 = 0.015747442841529846f;
+constexpr float THNN_TANH_POLY_C2 = -0.052308063954114914f;
+constexpr float THNN_TANH_POLY_C1 = 0.1331535130739212f;
+constexpr float THNN_TANH_POLY_C0 = -0.33332768082618713f;
+
+// TanhFixVF：分段覆写 tanh。
+//   |x| < 0.60  → CUDA tanhf 同款 minimax 多项式 x + x·(x²·P(x²))（纯 FMA，逐位对齐竞品）
+//   |x| ∈ [0.60,0.80) → (e^{2m}−1)/(e^{2m}+1)，m=|x|（无近零相消）
+//   |x| ≥ 0.80 → 1−2u/(1+u)，u=e^{−2m}
+// 多项式系数：c0 取自竞品 SASS 立即数，c1–c3 由 15 万点 GPU tanh 数据反解（逐位一致率 98–100%）。
 template <typename T>
 __simd_vf__ inline void TanhFixVF(__ubuf__ T* dstAddr, // 厂商 tanh 结果（就地修正）
                                   __ubuf__ T* srcAddr, // 原始预激活值 x
                                   uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> xReg, magReg, uReg, sReg, qReg, mReg, curReg;
-    AscendC::Reg::MaskReg mask, bigMask, negMask;
+    AscendC::Reg::RegTensor<T> xReg, magReg, yReg, pReg, qReg, tReg, smallReg, clampReg, uReg, eReg, sReg, mReg, mBReg,
+        negReg, curReg;
+    AscendC::Reg::MaskReg mask, bigMask, farMask, smallMask, negMask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         mask = AscendC::Reg::UpdateMask<T>(count);
         AscendC::Reg::LoadAlign(xReg, srcAddr, aReg);
         AscendC::Reg::LoadAlign(curReg, dstAddr, aReg);
-        AscendC::Reg::Abs(magReg, xReg, mask);
+        AscendC::Reg::Abs(magReg, xReg, mask); // m = |x|
         AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(bigMask, magReg, THNN_TANH_SWITCH, mask);
-        AscendC::Reg::Muls(magReg, magReg, -2.0f, mask);              // −2|x|
-        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(uReg, magReg, mask);     // u = e^{−2|x|}
-        AscendC::Reg::Adds(sReg, uReg, 1.0f, mask);                   // 1+u
-        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, uReg, sReg, mask); // u/(1+u)
-        AscendC::Reg::Adds(qReg, qReg, -0.5f, mask);                  // q−0.5
-        AscendC::Reg::Muls(mReg, qReg, -2.0f, mask);                  // |tanh| = 1−2q
-        AscendC::Reg::Muls(magReg, mReg, -1.0f, mask);                // −|tanh|
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::GE>(farMask, magReg, THNN_TANH_FAR, mask);
+        AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(smallMask, magReg, THNN_TANH_SWITCH, mask);
+        // 小段：P(y) = ((c3·y + c2)·y + c1)·y + c0，y = x²；结果 = x + x·(y·P)
+        AscendC::Reg::Mul(yReg, xReg, xReg, mask); // y = x²
+        AscendC::Reg::Duplicate(pReg, THNN_TANH_POLY_C3, mask);
+        AscendC::Reg::Duplicate(qReg, THNN_TANH_POLY_C2, mask);
+        AscendC::Reg::MulAddDst(qReg, yReg, pReg, mask); // q = c2 + y·c3
+        AscendC::Reg::Duplicate(pReg, THNN_TANH_POLY_C1, mask);
+        AscendC::Reg::MulAddDst(pReg, yReg, qReg, mask); // p = c1 + y·q
+        AscendC::Reg::Duplicate(qReg, THNN_TANH_POLY_C0, mask);
+        AscendC::Reg::MulAddDst(qReg, yReg, pReg, mask); // q = c0 + y·p
+        AscendC::Reg::Mul(tReg, yReg, qReg, mask);       // t = y·P
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(smallReg, xReg, mask);
+        AscendC::Reg::MulAddDst(smallReg, xReg, tReg, mask); // small = x + x·t
+        // 中段 |x| ∈ [0.60,0.80)：(e^{2m}−1)/(e^{2m}+1)
+        AscendC::Reg::Mins(clampReg, magReg, THNN_TANH_CLAMP, mask);
+        AscendC::Reg::Muls(tReg, clampReg, 2.0f, mask);
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(eReg, tReg, mask);
+        AscendC::Reg::Adds(sReg, eReg, 1.0f, mask);
+        AscendC::Reg::Adds(tReg, eReg, -1.0f, mask);
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(mBReg, tReg, sReg, mask);
+        // 远段 |x| ≥ 0.80：1−2u/(1+u)，u=e^{−2m}
+        AscendC::Reg::Muls(tReg, magReg, -2.0f, mask);
+        AscendC::Reg::Exp<T, &THNN_EXP_1ULP>(uReg, tReg, mask);
+        AscendC::Reg::Adds(sReg, uReg, 1.0f, mask);
+        AscendC::Reg::Div<T, &THNN_DIV_0ULP>(qReg, uReg, sReg, mask);
+        AscendC::Reg::Adds(qReg, qReg, -0.5f, mask);
+        AscendC::Reg::Muls(mReg, qReg, -2.0f, mask); // |tanh| 远段
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, mReg, farMask);
+        // 符号还原（中/远段按 |x| 计算）
+        AscendC::Reg::Muls(negReg, mBReg, -1.0f, mask);
         AscendC::Reg::Compares<T, AscendC::CMPMODE::LT>(negMask, xReg, 0.0f, mask);
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mReg, magReg, negMask); // 负区间取 −|t|
-        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, mReg, bigMask); // 仅大区间覆盖
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(mBReg, negReg, negMask);
+        // 合并：先小段覆写，再大段覆写
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, smallReg, smallMask);
+        AscendC::Reg::Move<T, AscendC::Reg::MaskMergeMode::MERGING>(curReg, mBReg, bigMask);
         AscendC::Reg::StoreAlign(dstAddr, curReg, aReg, mask);
     }
 }
 
-// HyTailVF 实现（Sub + Mul + Add：非融合，匹配 golden 的两次舍入）
+// HyTailVF 实现（Sub + MulAddDst：FMA 单次舍入；golden 为 fp64，单次舍入严格更接近真值）
 template <typename T>
 __simd_vf__ inline void HyTailVF(__ubuf__ T* dstAddr,  // dst: ng → hy（就地覆写）
                                  __ubuf__ T* src0Addr, // src0: zg
