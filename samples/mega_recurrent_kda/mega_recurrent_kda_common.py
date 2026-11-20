@@ -994,7 +994,8 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 self._copy_projection_weight(b, tile_slice(w, (width, 256), (macro, kc)))
             for ks in range(PROJECTION_KC // self.projection_k_slice):
                 l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
-                l0a_source_2 = tile_slice(a, (self.row_capacity, self.projection_k_slice), (0, ks))[0:self.rows, None]
+                l0a_source_2 = tile_slice(a, (self.row_capacity, self.projection_k_slice),
+                    (0, ks * self.projection_k_slice // self.projection_k_slice))[0:self.rows, None]
                 l0a = l0a[tuple(map(slice, l0a_source_2.shape))]
                 mem_copy(l0a, l0a_source_2)
                 l0b = self.l0b.next_write()
