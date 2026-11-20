@@ -100,6 +100,6 @@ TEST_F(AvgPool1dTest, test_case_0)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 
-    system("cd ./avg_pool1_d_data/ && python3 compare_data.py 'float32'");
+    EXPECT_EQ(system("cd ./avg_pool1_d_data/ && python3 compare_data.py 'float32'"), 0);
     free(path_);
 }
