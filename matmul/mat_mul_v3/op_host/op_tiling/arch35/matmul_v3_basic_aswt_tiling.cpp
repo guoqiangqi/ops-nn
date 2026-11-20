@@ -404,5 +404,22 @@ ge::graphStatus MatMulV3BasicAswtTiling::GetTilingData(TilingResult& tiling) con
 {
     return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
 }
+
+bool MatMulV3BasicAswtTiling::SetDisableCL2Cache() const
+{
+    // 输出tensor不走L2：仅aswt_basic/fixpipe bound模板生效，且输出size超过2倍L2 Cache Size
+    bool isAswtBasic = (fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) && (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) &&
+                       !isSplitK_;
+    bool isFixpipeBound = (fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) && (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
+    uint64_t cSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType);
+    if (batchInfo_ != nullptr) {
+        cSize *= batchInfo_->batchC;
+    }
+    bool disable = (apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL) && (isAswtBasic || isFixpipeBound) &&
+                   (cSize > NUM_TWO * compileInfo_.l2Size);
+    OP_LOGI(args_.opName, "C L2 cache disable: %d, cSize:%lu, l2Size:%lu.", static_cast<int32_t>(disable), cSize,
+            compileInfo_.l2Size);
+    return disable;
+}
 } // namespace matmul_v3_advanced
 } // namespace optiling
