@@ -44,7 +44,7 @@ public:
         if constexpr (sizeof(DTYPE_COUNT) == (sizeof(int64_t))) {
             countQueueSize_ = CEIL_DIV(totalLength_ * sizeof(int64_t), blockSize_ * ALIGNMENT_SCALE_FACTOR) *
                               blockSize_ * ALIGNMENT_SCALE_FACTOR;
-            pipe_->InitBuffer(countQueue_, BUFFER_NUM, totalLength_ * sizeof(int64_t));
+            pipe_->InitBuffer(countQueue_, BUFFER_NUM, countQueueSize_);
         } else {
             countQueueSize_ = CEIL_DIV(totalLength_ * sizeof(int32_t), blockSize_) * blockSize_;
             pipe_->InitBuffer(countQueue_, BUFFER_NUM, totalLength_ * sizeof(int32_t));
