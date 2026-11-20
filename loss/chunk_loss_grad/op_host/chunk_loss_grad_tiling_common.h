@@ -40,7 +40,7 @@ inline float GetChunkLossGradAlpha(gert::TilingContext* context)
 }
 // Each MIX group owns complete [Vt,H] output rows and reduces N locally.
 template <class TilingData, uint32_t TOKEN_TILE, uint32_t VOCAB_TILE>
-ge::graphStatus BuildChunkLossGradTiling(gert::TilingContext* context)
+ge::graphStatus BuildChunkLossGradTiling(gert::TilingContext* context, uint64_t paddedTokens = 0)
 {
     if (!context || !context->GetPlatformInfo() || !context->GetInputShape(0) || !context->GetInputShape(1) ||
         !context->GetInputDesc(0) || !context->GetInputDesc(1) || !context->GetRawTilingData()) {
@@ -93,7 +93,10 @@ ge::graphStatus BuildChunkLossGradTiling(gert::TilingContext* context)
     const uint64_t logitsBytes = align512(uint64_t(TOKEN_TILE) * VOCAB_TILE * 4);
     const uint64_t logitsGradBytes = align512(uint64_t(TOKEN_TILE) * VOCAB_TILE * 2);
     const uint64_t partialBytes = align512(uint64_t(VOCAB_TILE) * hiddenDim * 4);
-    const uint64_t perCore = logitsBytes + logitsGradBytes + 2 * partialBytes;
+    // One-window A2 tails reuse the accumulator region for a padded hidden copy.
+    // Compute the final stride here, before serializing the tiling data.
+    const uint64_t hiddenBytes = align512(paddedTokens * hiddenDim * 2);
+    const uint64_t perCore = logitsBytes + logitsGradBytes + partialBytes + std::max(partialBytes, hiddenBytes);
     const uint64_t systemWorkspaceBytes = platform.GetLibApiWorkSpaceSize();
     if (perCore > (std::numeric_limits<uint64_t>::max() - systemWorkspaceBytes) / numCoreGroups) {
         return ge::GRAPH_FAILED;

@@ -22,6 +22,7 @@ constexpr uint16_t LOGITS_READY = 8;
 constexpr uint16_t G_READY = 9;
 constexpr uint16_t PARTIAL_READY = 10;
 constexpr uint16_t SLOT_RELEASED = 11;
+constexpr uint16_t HIDDEN_READY = 12;
 constexpr uint32_t VOCAB_TILE = 128;
 constexpr uint32_t MAX_LANE_ROWS = 256;
 constexpr uint32_t BATCH_ROWS = 16;
@@ -73,6 +74,13 @@ public:
         logits.SetGlobalBuffer((__gm__ float*)base);
         logitsGradGm.SetGlobalBuffer((__gm__ InputType*)(base + tilingData.logitsBytes));
         partial.SetGlobalBuffer((__gm__ float*)(base + tilingData.logitsBytes + tilingData.logitsGradBytes));
+        paddedTokens = (tilingData.numTokens + 127) / 128 * 128;
+        if (paddedTokens != tilingData.numTokens) {
+            const uint64_t hiddenOffset = tilingData.logitsBytes + tilingData.logitsGradBytes + tilingData.partialBytes;
+            hiddenGm.SetGlobalBuffer((__gm__ InputType*)(base + hiddenOffset));
+            sourceHiddenPacked.SetGlobalBuffer((__gm__ float*)hidden);
+            paddedHiddenPacked.SetGlobalBuffer((__gm__ float*)(base + hiddenOffset));
+        }
         if ASCEND_IS_AIC {
             logitsMatmul.Init(&tilingData.logitsTiling, &pipe);
             gradWeightMatmul.Init(&tilingData.weightTiling, &pipe);
@@ -88,13 +96,22 @@ public:
     }
     __aicore__ inline void Process()
     {
+        if (paddedTokens != tilingData.numTokens) {
+            if ASCEND_IS_AIV {
+                PadHidden();
+                CrossCoreSetFlag<2, PIPE_MTE3>(HIDDEN_READY);
+            }
+            if ASCEND_IS_AIC {
+                CrossCoreWaitFlag(HIDDEN_READY);
+            }
+        }
         for (uint64_t vocabOffset = uint64_t(group) * tilingData.vocabTile; vocabOffset < tilingData.vocabSize;
              vocabOffset += uint64_t(tilingData.coreNum) * tilingData.vocabTile) {
             uint32_t vocabCount = tilingData.vocabSize - vocabOffset < tilingData.vocabTile ?
                                       tilingData.vocabSize - vocabOffset :
                                       tilingData.vocabTile;
             uint32_t pitch = (vocabCount + 15) / 16 * 16;
-            const uint32_t tokenCount = static_cast<uint32_t>(tilingData.numTokens);
+            const uint32_t tokenCount = paddedTokens;
             if ASCEND_IS_AIC {
                 ComputeLogits(0, vocabOffset, tokenCount, vocabCount);
                 CrossCoreSetFlag<2, PIPE_FIX>(LOGITS_READY);
@@ -124,6 +141,45 @@ public:
     }
 
 private:
+    __aicore__ inline void PadHidden()
+    {
+        // Copy raw pairs of FP16/BF16 values, preserving every input bit.
+        // Each AIV owns disjoint complete rows in this group's private workspace.
+        const uint64_t rowPairs = tilingData.hiddenDim / 2;
+        const uint64_t elements = uint64_t(laneRows) * rowPairs;
+        const uint64_t validElements = uint64_t(validRows) * rowPairs;
+        const uint64_t begin = uint64_t(laneBegin) * rowPairs;
+        const auto ready = static_cast<event_t>(pipe.AllocEventID<HardEvent::MTE2_MTE3>());
+        const auto free = static_cast<event_t>(pipe.AllocEventID<HardEvent::MTE3_V>());
+        for (uint64_t offset = 0; offset < elements; offset += VECTOR_ELEMENTS) {
+            const uint32_t count = elements - offset < VECTOR_ELEMENTS ? elements - offset : VECTOR_ELEMENTS;
+            const uint64_t remaining = validElements > offset ? validElements - offset : 0;
+            const uint32_t valid = remaining < count ? remaining : count;
+            WaitFlag<HardEvent::V_MTE2>(inputFree[0]);
+            auto values = Input(0);
+            if (valid < count) {
+                Duplicate(values, 0.0f, count);
+                SetFlag<HardEvent::V_MTE2>(inputFree[0]);
+                WaitFlag<HardEvent::V_MTE2>(inputFree[0]);
+            }
+            if (valid != 0) {
+                DataCopyExtParams read{1, uint32_t(valid * sizeof(float)), 0, 0, 0};
+                DataCopyPad(values, sourceHiddenPacked[begin + offset], read,
+                            DataCopyPadExtParams<float>{false, 0, 0, 0});
+            }
+            SetFlag<HardEvent::MTE2_MTE3>(ready);
+            WaitFlag<HardEvent::MTE2_MTE3>(ready);
+            DataCopyExtParams write{1, uint32_t(count * sizeof(float)), 0, 0, 0};
+            DataCopyPad(paddedHiddenPacked[begin + offset], values, write);
+            // UB is reused by both Vector zero-fill and MTE2. Order MTE3 -> V -> MTE2.
+            SetFlag<HardEvent::MTE3_V>(free);
+            WaitFlag<HardEvent::MTE3_V>(free);
+            SetFlag<HardEvent::V_MTE2>(inputFree[0]);
+        }
+        pipe.ReleaseEventID<HardEvent::MTE2_MTE3>(ready);
+        pipe.ReleaseEventID<HardEvent::MTE3_V>(free);
+    }
+
     __aicore__ inline void InitEvents()
     {
         for (uint32_t slot = 0; slot < 2; ++slot) {
@@ -157,8 +213,15 @@ private:
     {
         WaitFlag<HardEvent::V_MTE2>(inputFree[slot]);
         auto value = Input(slot);
-        DataCopyExtParams copy{1, uint32_t(count * sizeof(float)), 0, 0, 0};
-        DataCopyPad(value, source, copy, DataCopyPadExtParams<float>{false, 0, 0, 0});
+        if (count < VECTOR_ELEMENTS) {
+            Duplicate(value, 0.0f, VECTOR_ELEMENTS);
+            SetFlag<HardEvent::V_MTE2>(inputFree[slot]);
+            WaitFlag<HardEvent::V_MTE2>(inputFree[slot]);
+        }
+        if (count != 0) {
+            DataCopyExtParams copy{1, uint32_t(count * sizeof(float)), 0, 0, 0};
+            DataCopyPad(value, source, copy, DataCopyPadExtParams<float>{false, 0, 0, 0});
+        }
         SetFlag<HardEvent::MTE2_V>(inputReady[slot]);
     }
 
@@ -184,6 +247,8 @@ private:
         logitsMatmul.SetTensorA(hiddenGm[tokenOffset * tilingData.hiddenDim], false);
         logitsMatmul.SetTensorB(weightGm[vocabOffset * tilingData.hiddenDim], true);
         logitsMatmul.IterateAll(logits);
+        // Drain MDL's outstanding L1 transfers before the next GEMM reuses L1.
+        PipeBarrier<PIPE_ALL>();
     }
     __aicore__ inline void ComputeWeight(uint64_t tokenOffset, uint32_t tokenCount, uint32_t vocabCount, uint32_t pitch)
     {
@@ -193,18 +258,21 @@ private:
         gradWeightMatmul.SetTensorA(logitsGradGm, true);
         gradWeightMatmul.SetTensorB(hiddenGm[tokenOffset * tilingData.hiddenDim], false);
         gradWeightMatmul.IterateAll(partial);
+        PipeBarrier<PIPE_ALL>();
     }
     __aicore__ inline void CacheVectorState()
     {
-        // Key1 is a single token window, with N/H/V all multiples of 128.
-        laneRows = static_cast<uint32_t>(tilingData.numTokens) / 2;
+        // Give each lane complete 16-row batches; padded rows produce zero G.
+        const uint32_t numTokens = static_cast<uint32_t>(tilingData.numTokens);
+        laneRows = paddedTokens / 2;
         laneBegin = lane * laneRows;
+        validRows = numTokens > laneBegin ? (numTokens - laneBegin < laneRows ? numTokens - laneBegin : laneRows) : 0;
         auto maximum = stateBuf.GetWithOffset<float>(MAX_LANE_ROWS, 0);
         auto inverseSum = stateBuf.GetWithOffset<float>(MAX_LANE_ROWS, MAX_LANE_ROWS * sizeof(float));
         auto labels = stateBuf.GetWithOffset<int64_t>(MAX_LANE_ROWS, MAX_LANE_ROWS * sizeof(float) * 2);
         auto grad = stateBuf.GetWithOffset<float>(8, STATE_BYTES + 32);
-        DataCopyExtParams floats{1, uint32_t(laneRows * sizeof(float)), 0, 0, 0};
-        DataCopyExtParams integers{1, uint32_t(laneRows * sizeof(int64_t)), 0, 0, 0};
+        DataCopyExtParams floats{1, uint32_t(validRows * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams integers{1, uint32_t(validRows * sizeof(int64_t)), 0, 0, 0};
         DataCopyExtParams scalar{1, sizeof(float), 0, 0, 0};
         DataCopyPad(maximum, softmaxMaxGm[laneBegin], floats, DataCopyPadExtParams<float>{false, 0, 0, 0});
         DataCopyPad(inverseSum, softmaxSumGm[laneBegin], floats, DataCopyPadExtParams<float>{false, 0, 0, 0});
@@ -221,6 +289,12 @@ private:
         }
         uint32_t targets = 0;
         for (uint32_t row = 0; row < laneRows; ++row) {
+            if (row >= validRows) {
+                maximum.SetValue(row, 0.0f);
+                inverseSum.SetValue(row, 1.0f);
+                ignoredRows[row / BATCH_ROWS] |= 1U << (row % BATCH_ROWS);
+                continue;
+            }
             // Setup only: preserve the original scalar FP32 reciprocal.
             inverseSum.SetValue(row, 1.0f / inverseSum.GetValue(row));
             const int64_t label = labels.GetValue(row);
@@ -279,13 +353,17 @@ private:
         // FP32 block=8 elements; each repeat advances one 128-column row,
         // and src1 advances one block containing eight copies of its scalar.
         const BinaryRepeatParams broadcast{1, 1, 0, VOCAB_TILE / 8, VOCAB_TILE / 8, 1};
-        Prefetch(0, logits[uint64_t(laneBegin) * VOCAB_TILE], VECTOR_ELEMENTS);
+        const uint32_t firstRows = validRows < BATCH_ROWS ? validRows : BATCH_ROWS;
+        Prefetch(0, logits[uint64_t(laneBegin) * VOCAB_TILE], firstRows * VOCAB_TILE);
         for (uint32_t first = 0; first < laneRows; first += BATCH_ROWS) {
             const uint32_t slot = (first / BATCH_ROWS) & 1;
             const uint32_t count = VECTOR_ELEMENTS;
             WaitFlag<HardEvent::MTE2_V>(inputReady[slot]);
             if (first + BATCH_ROWS < laneRows) {
-                Prefetch(slot ^ 1, logits[uint64_t(laneBegin + first + BATCH_ROWS) * VOCAB_TILE], count);
+                const uint32_t remaining = validRows > first + BATCH_ROWS ? validRows - first - BATCH_ROWS : 0;
+                const uint32_t nextRows = remaining < BATCH_ROWS ? remaining : BATCH_ROWS;
+                Prefetch(slot ^ 1, logits[uint64_t(laneBegin + first + BATCH_ROWS) * VOCAB_TILE],
+                         nextRows * VOCAB_TILE);
             }
             auto values = Input(slot);
             Sub(values, values, brcbMax[first * 8], uint64_t(64), uint8_t(BATCH_ROWS), broadcast);
@@ -340,7 +418,7 @@ private:
 
     Tiling tilingData;
     uint32_t group, lane;
-    uint32_t laneBegin, laneRows;
+    uint32_t laneBegin, laneRows, validRows, paddedTokens;
     float normalizationScale, outputScale;
     int32_t targetHeads[BATCH_COUNT];
     uint32_t ignoredRows[BATCH_COUNT];
@@ -352,6 +430,7 @@ private:
     GlobalTensor<InputType> hiddenGm, weightGm, logitsGradGm, gradWeightGm;
     GlobalTensor<int64_t> labelsGm;
     GlobalTensor<float> softmaxMaxGm, softmaxSumGm, upstream, logits, partial;
+    GlobalTensor<float> sourceHiddenPacked, paddedHiddenPacked;
     event_t inputReady[2], inputFree[2], outputReady[2], outputFree[2];
     TBuf<TPosition::VECCALC> inputBuf, outputBuf;
     TBuf<TPosition::VECCALC> stateBuf, broadcastBuf;
