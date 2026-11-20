@@ -257,6 +257,18 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     return ApplyMxL0CPingpongPlan();
 }
 
+void AdaptiveSlidingWindowMXBasicAPITiling::ApplyDav9201PingpongRoundGate()
+{
+    // 9201 仅每核多轮（totalWinCnt > 1）的用例走入 L0C ping-pong：单轮时 L0C 双缓冲
+    // 无下一轮计算可流水掩盖，只剩半幅 L0C 与 stepK 收敛的代价，此类用例回退常规模板。
+    // 显式 L0 tile 规划与 legacy 尾路径一并收敛。
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 || adaptiveWin_.totalWinCnt > 1UL) {
+        return;
+    }
+    mxL0CPingpongEligibility_.explicitPlan = false;
+    mxL0CPingpongEligibility_.legacyTail = false;
+}
+
 bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
 {
     auto& cube = tilingData_.matmulTiling;
@@ -401,6 +413,10 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::DeriveScaleKL1(uint32_t& scaleFa
 {
     uint64_t scaleKL1 = std::min(static_cast<uint64_t>(scaleFactorA) * stepKa * baseK,
                                  static_cast<uint64_t>(scaleFactorB) * stepKb * baseK);
+    // 9201 不做 3510 模板配套的 scale 窗口收敛，直接返回 L1 切分得到的 scaleKL1。
+    if (compileInfo_.npuArch == NpuArch::DAV_9201) {
+        return scaleKL1;
+    }
     const uint64_t outputSize = GetSizeWithDataType(inputParams_.mSize * inputParams_.nSize, inputParams_.cDtype);
     if (mxL0CPingpongEligibility_.legacyTail && outputSize <= MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT &&
         scaleKL1 > MX_L0C_PINGPONG_SCALE_KL1_TARGET) {
@@ -630,7 +646,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     // The full-load dry run and final L1 calculation use the same legacy scale-window gate.
-    mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_.npuArch, IsTensorApiEnabled());
+    mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_, IsTensorApiEnabled());
+    // totalWinCnt 已在 CalcBlockWindowInfo 定型，此处收敛后续全部消费点（bias 检查/规划/scaleKL1）。
+    ApplyDav9201PingpongRoundGate();
     isABFullLoad_ = false;
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
