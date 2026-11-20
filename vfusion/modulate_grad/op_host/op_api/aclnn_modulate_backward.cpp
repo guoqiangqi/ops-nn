@@ -219,9 +219,8 @@ static bool CheckOutputViewNotAliased(const aclTensor* grad_input, const aclTens
         const int64_t strideNum = static_cast<int64_t>(viewStrides.size());
         for (int64_t i = 0; i < dimNum && i < strideNum; i++) {
             if (viewShape.GetDim(i) > 1 && viewStrides[i] == 0) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "output tensor has a zero-stride view on a non-singleton dim; "
-                        "such an aliased output is unsupported, clone it before calling");
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output tensor has a zero-stride view on a non-singleton dim; "
+                                                 "such an aliased output is unsupported, clone it before calling");
                 return false;
             }
         }
