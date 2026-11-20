@@ -175,6 +175,230 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
     }
 }
 
+// Simt TilingData 的镜像结构：字段顺序与 RepeatInterleaveTilingKernelDataSimt 一致，全部为 int64_t
+struct RepeatInterleaveSimtTilingMirror {
+    int64_t cumSumCoreNum;
+    int64_t cumSumNormalCoreRepeatsCount;
+    int64_t cumSumNormalCoreLoops;
+    int64_t cumSumTailCoreLoops;
+    int64_t cumSumNormalUbFactors;
+    int64_t cumSumNormalCoreTailUbFactors;
+    int64_t cumSumTailCoreTailUbFactors;
+    int64_t mergedDims[3];
+    int64_t usedCoreNum;
+    int64_t rank;
+    int64_t axis;
+    int64_t repeatAxisSize;
+    int64_t totalRepeatSum;
+    int64_t totalOutSize;
+    int64_t isRepeatScalar;
+    int64_t srcRowTabOffset;
+    int64_t outStrides[4];
+    int64_t xStrides[4];
+};
+
+struct SimtMergeExpect {
+    int64_t rank;
+    int64_t axis;
+    std::vector<int64_t> xStrides;
+    std::vector<int64_t> outStrides;
+    int64_t repeatAxisSize;
+    int64_t totalRepeatSum;
+    int64_t totalOutSize;
+    int64_t isRepeatScalar;
+    int64_t repeatsCount;
+};
+
+static gert::Shape MakeShape(const std::vector<int64_t>& dims)
+{
+    gert::Shape shape;
+    for (const auto dim : dims) {
+        shape.AppendDim(dim);
+    }
+    return shape;
+}
+
+static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
+                                    const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
+                                    const std::vector<int64_t>& yDims, int64_t axis, const SimtMergeExpect& expect,
+                                    uint64_t expectedKey = 303U, int64_t ubSizeAscendc = 253952,
+                                    ge::DataType repeatsDtype = ge::DT_INT32)
+{
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": )" +
+                               std::to_string(ubSizeAscendc) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::RepeatInterleaveCompileInfo compileInfo;
+    compileInfo.coreNumAscendc = 64;
+    compileInfo.ubSizeAscendc = ubSizeAscendc;
+
+    std::string opType("RepeatInterleave");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    ASSERT_NE(param, nullptr);
+
+    gert::StorageShape xStorageShape;
+    xStorageShape.MutableShape() = MakeShape(viewDims);
+    xStorageShape.MutableStorageShape() = MakeShape(storageDims);
+    gert::TensorV2 xTensor(xStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                           gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr);
+    gert::Stride stride;
+    stride.SetDimNum(xStrides.size());
+    for (size_t i = 0; i < xStrides.size(); ++i) {
+        stride.SetStride(i, xStrides[i]);
+    }
+    xTensor.MutableStride() = stride;
+
+    gert::StorageShape repeatsStorageShape;
+    repeatsStorageShape.MutableShape() = MakeShape(repeatDims);
+    repeatsStorageShape.MutableStorageShape() = MakeShape(repeatDims);
+    gert::TensorV2 repeatsTensor(repeatsStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, repeatsDtype, nullptr, nullptr);
+    std::vector<gert::TensorV2*> inputTensors = {&xTensor, &repeatsTensor};
+
+    gert::StorageShape yShape;
+    yShape.MutableShape() = MakeShape(yDims);
+    yShape.MutableStorageShape() = MakeShape(yDims);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    auto infos = tilingContext->GetPlatformInfo();
+    ASSERT_NE(infos, nullptr);
+    infos->SetPlatformRes("SoCInfo", socInfos);
+    infos->SetPlatformRes("AICoreSpec", aicoreSpec);
+    infos->SetCoreNumByCoreType("AICore");
+    infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(RepeatInterleaveSimtTilingMirror));
+    auto tilingData = reinterpret_cast<const RepeatInterleaveSimtTilingMirror*>(rawTilingData->GetData());
+
+    EXPECT_EQ(tilingData->rank, expect.rank);
+    EXPECT_EQ(tilingData->axis, expect.axis);
+    EXPECT_EQ(tilingData->repeatAxisSize, expect.repeatAxisSize);
+    EXPECT_EQ(tilingData->totalRepeatSum, expect.totalRepeatSum);
+    EXPECT_EQ(tilingData->totalOutSize, expect.totalOutSize);
+    EXPECT_EQ(tilingData->isRepeatScalar, expect.isRepeatScalar);
+    if (expect.isRepeatScalar != 0) {
+        EXPECT_EQ(tilingData->totalRepeatSum / tilingData->repeatAxisSize, expect.repeatsCount);
+    }
+    EXPECT_EQ(tilingData->mergedDims[1], expect.repeatAxisSize);
+    for (size_t i = 0; i < expect.xStrides.size(); ++i) {
+        EXPECT_EQ(tilingData->xStrides[i], expect.xStrides[i]);
+        EXPECT_EQ(tilingData->outStrides[i], expect.outStrides[i]);
+    }
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisLast_Rank4To2)
+{
+    SimtMergeExpect expect{2, 1, {5, 1, 0, 0}, {10, 1, 0, 0}, 5, 10, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 3, 4, 10}, 3, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisFirst_Rank4To2)
+{
+    SimtMergeExpect expect{2, 0, {60, 1, 0, 0}, {60, 1, 0, 0}, 2, 4, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {4, 3, 4, 5}, 0, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisMiddle_Rank4To3)
+{
+    SimtMergeExpect expect{3, 1, {60, 20, 1, 0}, {120, 20, 1, 0}, 3, 6, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 6, 4, 5}, 1, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_SizeOneDims)
+{
+    SimtMergeExpect expect{2, 0, {4, 1, 0, 0}, {4, 1, 0, 0}, 3, 6, 24, 1, 2};
+    ExecuteSimtViewTestCase({1, 3, 1, 4}, {1, 3, 1, 4}, {4, 4, 4, 1}, {1}, {1, 6, 1, 4}, 1, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_DropOneThenMerge)
+{
+    SimtMergeExpect expect{2, 1, {4, 1, 0, 0}, {8, 1, 0, 0}, 4, 8, 48, 1, 2};
+    ExecuteSimtViewTestCase({2, 1, 3, 4}, {2, 1, 3, 4}, {12, 12, 4, 1}, {1}, {2, 1, 3, 8}, 3, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_AxisMiddle_LeadingMerge)
+{
+    SimtMergeExpect expect{3, 1, {20, 5, 1, 0}, {40, 5, 1, 0}, 4, 8, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {1}, {2, 3, 8, 5}, 2, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_Unmergeable_Rank4)
+{
+    SimtMergeExpect expect{4, 2, {100, 20, 5, 1}, {120, 40, 5, 1}, 4, 8, 240, 1, 2};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 8}, {100, 20, 5, 1}, {1}, {2, 3, 8, 5}, 2, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtMerge_TensorRepeats)
+{
+    SimtMergeExpect expect{3, 1, {60, 20, 1, 0}, {120, 20, 1, 0}, 3, 6, 240, 0, -1};
+    ExecuteSimtViewTestCase({2, 3, 4, 5}, {2, 3, 4, 5}, {60, 20, 5, 1}, {3}, {2, 6, 4, 5}, 1, expect);
+}
+
+// 8K 性能上限边界: 2047 个 int32 repeats(8188B)仍走 UB, 2048 个(8192B)落 GM
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Ub)
+{
+    const int64_t m = 2047;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_PerfBoundary_Gm)
+{
+    const int64_t m = 2048;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U);
+}
+
+// UB 容量项接管: 扣 DCache 后仅 4096B, int32 单核容量约 416 个前缀和
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Ub)
+{
+    const int64_t m = 400;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 303U, 128 * 1024 + 4096);
+}
+
+TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Gm)
+{
+    const int64_t m = 512;
+    SimtMergeExpect expect{1, 0, {1}, {1}, m, m, m, 0, -1};
+    ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U, 128 * 1024 + 4096);
+}
+
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
 {
     OpsParamInfosRepeatInterleave opsParamInfos;
