@@ -40,8 +40,9 @@ ge::graphStatus GeluV2Tiling::CalcInputDtype()
     OP_CHECK_IF(
         this->inputDtype != ge::DT_FLOAT16 && this->inputDtype != ge::DT_BF16 && this->inputDtype != ge::DT_FLOAT,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            tilingContext->GetNodeName(), "x",
-            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->inputDtype)),
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "x", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->inputDtype)),
             "The dtype of x must be DT_FLOAT16, DT_BF16, or DT_FLOAT"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -52,13 +53,16 @@ ge::graphStatus GeluV2Tiling::CalcOutputDtype()
     auto outputDesc = tilingContext->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
-    OP_CHECK_IF(this->outputDtype != this->inputDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    tilingContext->GetNodeName(), "x, y",
-                    ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->inputDtype)) + ", " +
-                        ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
-                    "The dtypes of x and y must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->outputDtype != this->inputDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "x, y",
+            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->inputDtype)) + ", " +
+                ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+            "The dtypes of x and y must be the same"),
+        return ge::GRAPH_FAILED);
     if (this->outputDtype == ge::DT_FLOAT16) {
         dType = TPL_FP16;
     } else if (this->outputDtype == ge::DT_BF16) {
@@ -67,8 +71,9 @@ ge::graphStatus GeluV2Tiling::CalcOutputDtype()
         dType = TPL_FP32;
     } else {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            tilingContext->GetNodeName(), "y",
-            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "y", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
             "The dtype of y must be DT_FLOAT16, DT_BF16, or DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
@@ -85,12 +90,14 @@ ge::graphStatus GeluV2Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputStorageShape);
     const gert::Shape& outputYShape = Ops::Base::EnsureNotScalar(outputStorageShape->GetStorageShape());
 
-    OP_CHECK_IF(inputXShape != outputYShape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    tilingContext->GetNodeName(), "x, y",
-                    Ops::Base::ToString(inputXShape) + ", " + Ops::Base::ToString(outputYShape),
-                    "The shapes of x and y must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputXShape != outputYShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "x, y", Ops::Base::ToString(inputXShape) + ", " + Ops::Base::ToString(outputYShape),
+            "The shapes of x and y must be the same"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -113,8 +120,10 @@ ge::graphStatus GeluV2Tiling::CheckValid()
     } else if (approximateStr == "tanh") {
         approximate = TPL_TANH;
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate", approximateStr,
-                                              "The value of approximate must be none or tanh");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "approximate", approximateStr, "The value of approximate must be none or tanh");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -140,8 +149,10 @@ ge::graphStatus GeluV2Tiling::RunTiling()
                                                                                                    ASCEND_API_BUFFER);
         } else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                tilingContext->GetNodeName(), "y",
-                ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+                ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ?
+                     (tilingContext)->GetNodeName() :
+                     "GeluV2"),
+                "y", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
                 "The dtype of y must be DT_FLOAT16, DT_BF16, or DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
@@ -157,21 +168,28 @@ ge::graphStatus GeluV2Tiling::RunTiling()
                                                                                                  ASCEND_API_BUFFER);
         } else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                tilingContext->GetNodeName(), "y",
-                ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+                ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ?
+                     (tilingContext)->GetNodeName() :
+                     "GeluV2"),
+                "y", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
                 "The dtype of y must be DT_FLOAT16, DT_BF16, or DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate", approximateStr,
-                                              "The value of approximate must be none or tanh");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "approximate", approximateStr, "The value of approximate must be none or tanh");
         return ge::GRAPH_FAILED;
     }
-    OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-                OP_LOGE_WITHOUT_REPORT(
-                    tilingContext->GetNodeName(), "elewiseBaseTiling failed, output dtype: %s.",
-                    ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        baseTilingResult == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(
+            ((tilingContext) != nullptr && (tilingContext)->GetNodeName() != nullptr ? (tilingContext)->GetNodeName() :
+                                                                                       "GeluV2"),
+            "elewiseBaseTiling failed, output dtype: %s.",
+            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)).c_str()),
+        return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
@@ -199,7 +217,10 @@ static ge::graphStatus TilingPrepare4GeluV2Arch35(gert::TilingParseContext* cont
 
 static ge::graphStatus Tiling4GeluV2Arch35(gert::TilingContext* tilingContextGen)
 {
-    OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4GeluV2 rt2.0 is running.");
+    OP_LOGD(((tilingContextGen) != nullptr && (tilingContextGen)->GetNodeName() != nullptr ?
+                 (tilingContextGen)->GetNodeName() :
+                 "GeluV2"),
+            "Tiling4GeluV2 rt2.0 is running.");
     auto compileInfo = tilingContextGen->GetCompileInfo<GeluV2CompileInfoArch35>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContextGen, compileInfo);
 

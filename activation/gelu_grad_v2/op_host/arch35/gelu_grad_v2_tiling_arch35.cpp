@@ -40,32 +40,39 @@ ge::graphStatus GeluGradV2Tiling::CheckValid()
     auto dyInputDesc = context_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, dyInputDesc);
     ge::DataType dyInputDtype = dyInputDesc->GetDataType();
-    OP_CHECK_IF(dyInputDtype != ge::DT_FLOAT16 && dyInputDtype != ge::DT_BF16 && dyInputDtype != ge::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "dy",
-                                                      ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
-                                                      "The dtype of dy must be DT_FLOAT16, DT_BF16, or DT_FLOAT"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dyInputDtype != ge::DT_FLOAT16 && dyInputDtype != ge::DT_BF16 && dyInputDtype != ge::DT_FLOAT,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "dy", ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
+            "The dtype of dy must be DT_FLOAT16, DT_BF16, or DT_FLOAT"),
+        return ge::GRAPH_FAILED);
 
     auto xInputDesc = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xInputDesc);
     ge::DataType xInputDtype = xInputDesc->GetDataType();
-    OP_CHECK_IF(xInputDtype != dyInputDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "dy, x",
-                                                       ge::TypeUtils::DataTypeToSerialString(xInputDtype) + ", " +
-                                                           ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
-                                                       "The dtypes of dy and x must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xInputDtype != dyInputDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "dy, x",
+            ge::TypeUtils::DataTypeToSerialString(xInputDtype) + ", " +
+                ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
+            "The dtypes of dy and x must be the same"),
+        return ge::GRAPH_FAILED);
 
     auto outputDesc = context_->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     this->outputDtype = outputDesc->GetDataType();
-    OP_CHECK_IF(this->outputDtype != dyInputDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context_->GetNodeName(), "dy, z",
-                    ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)) + ", " +
-                        ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
-                    "The dtypes of dy and z must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->outputDtype != dyInputDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "dy, z",
+            ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)) + ", " +
+                ge::TypeUtils::DataTypeToSerialString(dyInputDtype),
+            "The dtypes of dy and z must be the same"),
+        return ge::GRAPH_FAILED);
 
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -77,8 +84,9 @@ ge::graphStatus GeluGradV2Tiling::CheckValid()
     } else if (approximateStr == "tanh") {
         approximate = TPL_TANH;
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "approximate", approximateStr,
-                                              "The value of approximate must be none or tanh");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "approximate", approximateStr, "The value of approximate must be none or tanh");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -86,8 +94,12 @@ ge::graphStatus GeluGradV2Tiling::CheckValid()
 
 ge::graphStatus GeluGradV2Tiling::DoOpTiling()
 {
-    OP_CHECK_IF(CheckValid() == ge::GRAPH_FAILED,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "validity check failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckValid() == ge::GRAPH_FAILED,
+        OP_LOGE_WITHOUT_REPORT(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "validity check failed"),
+        return ge::GRAPH_FAILED);
     ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
     if (approximate == TPL_NONE) {
         if (this->outputDtype == ge::DT_FLOAT16) {
@@ -104,14 +116,17 @@ ge::graphStatus GeluGradV2Tiling::DoOpTiling()
             tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), approximate);
         } else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "z",
-                ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+                ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                                 "GeluGradV2"),
+                "z", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
                 "The dtype of z must be DT_FLOAT16, DT_BF16, or DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
                     OP_LOGE_WITHOUT_REPORT(
-                        context_->GetNodeName(), "BroadcastBaseTiling failed, output dtype: %s.",
+                        ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                                         "GeluGradV2"),
+                        "BroadcastBaseTiling failed, output dtype: %s.",
                         ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)).c_str()),
                     return ge::GRAPH_FAILED);
     } else if (approximate == TPL_TANH) {
@@ -129,19 +144,23 @@ ge::graphStatus GeluGradV2Tiling::DoOpTiling()
             tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), approximate);
         } else {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), "z",
-                ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
+                ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                                 "GeluGradV2"),
+                "z", ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)),
                 "The dtype of z must be DT_FLOAT16, DT_BF16, or DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
         OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
                     OP_LOGE_WITHOUT_REPORT(
-                        context_->GetNodeName(), "BroadcastBaseTiling failed, output dtype: %s.",
+                        ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() :
+                                                                                         "GeluGradV2"),
+                        "BroadcastBaseTiling failed, output dtype: %s.",
                         ge::TypeUtils::DataTypeToSerialString(static_cast<ge::DataType>(this->outputDtype)).c_str()),
                     return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "approximate", approximateStr,
-                                              "The value of approximate must be none or tanh");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            ((context_) != nullptr && (context_)->GetNodeName() != nullptr ? (context_)->GetNodeName() : "GeluGradV2"),
+            "approximate", approximateStr, "The value of approximate must be none or tanh");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -161,7 +180,10 @@ static ge::graphStatus Tiling4GeluGradV2(gert::TilingContext* tilingContextGen)
 {
     OP_CHECK_IF(tilingContextGen == nullptr, OP_LOGE("Tiling4GeluGradV2", "Tiling context is null"),
                 return ge::GRAPH_FAILED);
-    OP_LOGD(tilingContextGen->GetNodeName(), "Tiling4GeluGradV2 rt2.0 is running.");
+    OP_LOGD(((tilingContextGen) != nullptr && (tilingContextGen)->GetNodeName() != nullptr ?
+                 (tilingContextGen)->GetNodeName() :
+                 "GeluGradV2"),
+            "Tiling4GeluGradV2 rt2.0 is running.");
     GeluGradV2Tiling tiling(tilingContextGen);
     return tiling.DoTiling();
 }
