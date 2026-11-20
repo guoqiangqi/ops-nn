@@ -99,12 +99,13 @@ void ExcuteTestCase(const std::vector<int64_t>& inputShape, const std::vector<in
 
     WriteFile(path + "cce_cpu_x_grad.bin", outputGrad, outputByteSize);
     cmd = "cmp " + path + "cce_cpu_x_grad.bin " + path + "x_grad_golden.bin";
-    (void)system(cmd.c_str());
+    const int cmpRet = system(cmd.c_str());
 
     AscendC::GmFree(inputGrad);
     AscendC::GmFree(outputGrad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    EXPECT_EQ(cmpRet, 0) << "Output comparison failed";
 }
 
 // ============ SIMT tests (TPL_SIMT_KERNEL template) ============
