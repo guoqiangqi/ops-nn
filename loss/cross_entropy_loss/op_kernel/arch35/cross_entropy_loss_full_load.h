@@ -711,7 +711,7 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::Reg::RegTensor<int32_t> targetReg;
         AscendC::Reg::MaskReg regGather;
         AscendC::Reg::MaskReg regAll = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::MaskReg regAll64 = AscendC::Reg::CreateMask<int64_t, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg regAllT = AscendC::Reg::CreateMask<T2, AscendC::Reg::MaskPattern::ALL>();
         AscendC::Reg::RegTensor<float> reg0;
         AscendC::Reg::RegTensor<float> reg1;
         AscendC::Reg::Duplicate(reg0, 0.0f);
@@ -733,14 +733,14 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         for (uint16_t i = 0; i < repeatTimes; i++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
                 Reg::LoadAlign(srcReg, targetUbAddr + i * vfLen);
-                Reg::Compares<int64_t, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAll64);
+                Reg::Compares<T2, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAllT);
                 Reg::Pack(dstMask, ignoreMask);
                 Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
                 Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
                 regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::H>();
             } else {
                 Reg::LoadAlign(targetReg, targetUbAddr + i * vfLen);
-                Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+                Reg::Compares<T2, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAllT);
                 regGather = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
             }
 
@@ -767,13 +767,13 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         for (uint16_t k = 0; k < tailLoop; k++) {
             if constexpr (sizeof(T2) == sizeof(int64_t)) {
                 Reg::LoadAlign(srcReg, targetUbAddr + repeatTimes * vfLen);
-                Reg::Compares<int64_t, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAll64);
+                Reg::Compares<T2, CMPMODE::EQ>(ignoreMask, srcReg, ignoreData, regAllT);
                 Reg::Pack(dstMask, ignoreMask);
                 Reg::Cast<int32_t, T2, castTrait1>(tempReg, srcReg, regAll);
                 Reg::Pack((RegTensor<uint32_t>&)targetReg, (RegTensor<uint64_t>&)tempReg);
             } else {
                 Reg::LoadAlign(targetReg, targetUbAddr + repeatTimes * vfLen);
-                Reg::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
+                Reg::Compares<T2, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAllT);
             }
 
             if constexpr (isWeight == 1) {
