@@ -22,6 +22,14 @@
 #ifndef FC2D_ABL_SCALAR_OPS
 #define FC2D_ABL_SCALAR_OPS 0
 #endif
+// 消融实验：两层 Fixpipe 都只写一半位置（结果错，只看时间），用于确认 Fixpipe 共限。
+#ifndef FC2D_ABL_HALF_FIX
+#define FC2D_ABL_HALF_FIX 0
+#endif
+// 消融实验：入口预取 N 字节指令缓存（0=关闭），用于确认头部是否卡在 I-cache。
+#ifndef FC2D_ABL_ICACHE_PRELOAD
+#define FC2D_ABL_ICACHE_PRELOAD 0
+#endif
 
 #include "fused_multi_conv2d_tensorutils.h"
 #include "fused_multi_conv2d_geometry.h"
@@ -1296,13 +1304,18 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+#if FC2D_ABL_HALF_FIX
+        const int fixPositions = S::MaxI(1, tile.positionCount / 2);   // 消融：只写一半
+#else
+        const int fixPositions = tile.positionCount;
+#endif
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
-                         tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
+                         fixPositions, tiling.cout1, intermediatePositions, fixPositions, tiling.relu1 != 0,
                          UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         } else if constexpr (MID_IS_FP16) {
-            L0C2L1_DEQF16(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, tile.positionCount,
-                          tiling.cout1, intermediatePositions, tile.positionCount, fixShiftOut1, tiling.relu1 != 0,
+            L0C2L1_DEQF16(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, fixPositions,
+                          tiling.cout1, intermediatePositions, fixPositions, fixShiftOut1, tiling.relu1 != 0,
                           UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         }
     }
@@ -1711,17 +1724,22 @@ protected:
                                  (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * tiling.wo2 +
                                  currentBand.outCol0 + tile.positionStart;
 
+#if FC2D_ABL_HALF_FIX
+        const int fixPositions = S::MaxI(1, tile.positionCount / 2);   // 消融：只写一半
+#else
+        const int fixPositions = tile.positionCount;
+#endif
         if constexpr (C::NEEDS_DEQ_TABLE) {
-            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, tile.positionCount,
-                                 tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
+            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, fixPositions,
+                                 tiling.cout2, tiling.yPlaneM, fixPositions, tiling.relu2 != 0,
                                  UNIT_FLAG_ENABLE_WITH_FLIP);
         } else if constexpr (MID_IS_FP16) {
-            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, tile.positionCount, tiling.cout2,
-                                tiling.yPlaneM, tile.positionCount, fixShiftOut2, tiling.relu2 != 0,
+            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, fixPositions, tiling.cout2,
+                                tiling.yPlaneM, fixPositions, fixShiftOut2, tiling.relu2 != 0,
                                 UNIT_FLAG_ENABLE_WITH_FLIP);
         } else {
-            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, tile.positionCount,
-                               tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
+            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, fixPositions,
+                               tiling.cout2, tiling.yPlaneM, fixPositions, tiling.relu2 != 0,
                                UNIT_FLAG_ENABLE_WITH_FLIP);
         }
     }

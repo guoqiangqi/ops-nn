@@ -40,6 +40,10 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
     if (workspace == nullptr) {
         return;
     }
+#if FC2D_ABL_ICACHE_PRELOAD > 0
+    // 消融：入口预取指令缓存，检验头部是否卡在取指上。
+    ICachePreLoad(FC2D_ABL_ICACHE_PRELOAD);
+#endif
     SetSysWorkspace(workspace);
 
     GM_ADDR filter1 = TensorListAt(filters, 0);
