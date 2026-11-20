@@ -8,10 +8,18 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstring>
 #include "../../../scatter_elements_v2/op_host/arch35/scatter_elements_v2_asc_tiling.h"
 #include "../../../scatter_elements_v2/op_host/arch35/scatter_elements_v2_base_tiling.h"
 
 namespace optiling {
+ge::graphStatus TilingArch35PrepareForScatterElementsV2(gert::TilingParseContext* context);
+
+BEGIN_TILING_DATA_DEF(ScatterElementsCopyTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, dataBytes);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(ScatterElements_4000000, ScatterElementsCopyTilingData)
+
 REGISTER_TILING_DATA_CLASS(ScatterElements, ScatterElementsV2AscTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElements_3000001, ScatterElementsV2SmallShapeTilingData)
 REGISTER_TILING_DATA_CLASS(ScatterElements_3000002, ScatterElementsV2SmallShapeTilingData)
@@ -24,8 +32,93 @@ REGISTER_TILING_DATA_CLASS(ScatterElements_3001008, ScatterElementsV2SmallShapeT
 
 static ge::graphStatus TilingScatterElements(gert::TilingContext* context)
 {
-    ScatterElementsV2AscTiling tiling(context, true);
-    return tiling.DoTiling();
+    const auto* input = context->GetInputShape(0);
+    const auto* indices = context->GetInputShape(1);
+    const auto* updates = context->GetInputShape(2);
+    const auto* inputDesc = context->GetInputDesc(0);
+    const auto* compileInfo = static_cast<const ScatterElementsV2CompileInfoArch35*>(context->GetCompileInfo());
+    OP_CHECK_NULL_WITH_CONTEXT(context, input);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indices);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updates);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    const auto& dataShape = input->GetStorageShape();
+    const auto& indexShape = indices->GetStorageShape();
+    const auto& updateShape = updates->GetStorageShape();
+    const auto rank = dataShape.GetDimNum();
+    // V1 accepts tensor updates. V2's scalar broadcast must not extend V1's input contract.
+    if (rank != indexShape.GetDimNum() || rank != updateShape.GetDimNum()) {
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t d = 0; d < rank; ++d) {
+        if (indexShape.GetDim(d) > updateShape.GetDim(d)) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    auto* raw = context->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context, raw);
+    constexpr int64_t COPY_BYTES_PER_CORE = 16 * 1024;
+    const int64_t elementBytes = ge::GetSizeByDataType(inputDesc->GetDataType());
+    if (elementBytes <= 0 || compileInfo->totalCoreNum <= 0) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t dataElements = dataShape.GetShapeSize();
+    const int64_t copyCores = std::min(Ops::Base::CeilDiv(dataElements, COPY_BYTES_PER_CORE / elementBytes),
+                                       static_cast<int64_t>(compileInfo->totalCoreNum));
+    if (indexShape.GetShapeSize() == 0) {
+        // Validate empty inputs with the common validators before taking the copy-only route.
+        class EmptyScatterElementsTiling : public ScatterElementsV2AscTiling {
+        public:
+            using ScatterElementsV2AscTiling::GetShapeAttrsInfo;
+            using ScatterElementsV2AscTiling::ScatterElementsV2AscTiling;
+        };
+        EmptyScatterElementsTiling validate(context);
+        auto status = validate.GetShapeAttrsInfo();
+        if (status != ge::GRAPH_SUCCESS) {
+            return status;
+        }
+        auto* workspaces = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+        ScatterElementsCopyTilingData copyTiling;
+        copyTiling.set_dataBytes(static_cast<uint64_t>(dataElements) * elementBytes);
+        if (raw->GetCapacity() < copyTiling.GetDataSize()) {
+            return ge::GRAPH_FAILED;
+        }
+        copyTiling.SaveToBuffer(raw->GetData(), raw->GetCapacity());
+        raw->SetDataSize(copyTiling.GetDataSize());
+        workspaces[0] = 0;
+        context->SetTilingKey(4000000);
+        context->SetBlockDim(std::max(copyCores, int64_t{1}));
+        context->SetScheduleMode(1);
+        return context->SetLocalMemorySize(COPY_BYTES_PER_CORE);
+    }
+
+    ScatterElementsV2AscTiling tiling(context);
+    auto status = tiling.DoTiling();
+    if (status != ge::GRAPH_SUCCESS) {
+        return status;
+    }
+    const uint64_t route = context->GetTilingKey() / 1000000;
+    if (route == 3) {
+        ScatterElementsV2SmallShapeTilingData smallTiling(raw->GetData());
+        smallTiling.get_reserved()[0] = static_cast<uint32_t>(dataElements);
+    }
+    if (route == 2) {
+        // The serialized V2 layout ends with isSingleCore, its padding, the four
+        // sort workspace offsets, and the three 64-bit flags in the parent.
+        constexpr size_t singleCoreFromEnd = 2 * sizeof(uint32_t) + 7 * sizeof(uint64_t);
+        uint32_t singleCore = 0;
+        std::memcpy(&singleCore, static_cast<const uint8_t*>(raw->GetData()) + raw->GetDataSize() - singleCoreFromEnd,
+                    sizeof(singleCore));
+        if (singleCore != 0) {
+            // V2's single-core SortInvoke expects one caller.
+            context->SetBlockDim(1);
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+    context->SetBlockDim(std::max<int64_t>(context->GetBlockDim(), copyCores));
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(ScatterElements)

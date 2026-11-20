@@ -8,13 +8,189 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#define ORIG_DTYPE_SCATTER_DATA ORIG_DTYPE_DATA
-#define DTYPE_SCATTER_DATA DTYPE_DATA
-#include "../scatter_elements_v2/arch35/scatter_elements_v2_dispatch.h"
+#include "../scatter_elements_v2/arch35/scatter_elements_v2_multi.h"
+#include "../scatter_elements_v2/arch35/scatter_elements_v2_deterministic.h"
+#include "../scatter_elements_v2/arch35/scatter_elements_v2_small_shape.h"
+#include "../scatter_elements_v2/arch35/scatter_elements_with_sorted.h"
+
+namespace {
+using namespace ScatterElements;
+
+// Use the V2 key layout. The compiler needs literal keys during precompilation.
+#define SCATTER_KEY_IMPL(P, W, I, R, D) P##0##W##I##R##D
+#define SCATTER_KEY(P, W, I, R, D) SCATTER_KEY_IMPL(P, W, I, R, D)
+#if ORIG_DTYPE_INDICES == DT_INT64
+#define SCATTER_INDEX 1
+#else
+#define SCATTER_INDEX 0
+#endif
+
+#if ORIG_DTYPE_DATA == DT_INT8 || ORIG_DTYPE_DATA == DT_UINT8 || ORIG_DTYPE_DATA == DT_BOOL
+#define SCATTER_WIDTH 01
+#elif ORIG_DTYPE_DATA == DT_INT16 || ORIG_DTYPE_DATA == DT_FLOAT16 || ORIG_DTYPE_DATA == DT_BF16
+#define SCATTER_WIDTH 02
+#elif ORIG_DTYPE_DATA == DT_INT64 || ORIG_DTYPE_DATA == DT_DOUBLE
+#define SCATTER_WIDTH 08
+#else
+#define SCATTER_WIDTH 04
+#endif
+
+#if ORIG_DTYPE_DATA == DT_FLOAT
+#define SCATTER_DTYPE 00
+#elif ORIG_DTYPE_DATA == DT_FLOAT16
+#define SCATTER_DTYPE 01
+#elif ORIG_DTYPE_DATA == DT_INT8
+#define SCATTER_DTYPE 02
+#elif ORIG_DTYPE_DATA == DT_INT32
+#define SCATTER_DTYPE 03
+#elif ORIG_DTYPE_DATA == DT_UINT8
+#define SCATTER_DTYPE 04
+#elif ORIG_DTYPE_DATA == DT_INT16
+#define SCATTER_DTYPE 06
+#elif ORIG_DTYPE_DATA == DT_INT64
+#define SCATTER_DTYPE 09
+#elif ORIG_DTYPE_DATA == DT_BF16
+#define SCATTER_DTYPE 27
+#endif
+
+#define SCATTER_COPY_ONLY 4000000
+
+using Data = DTYPE_DATA;
+using Index = DTYPE_INDICES;
+using Payload = std::conditional_t<
+    sizeof(Data) == 1, int8_t,
+    std::conditional_t<sizeof(Data) == 2, int16_t, std::conditional_t<sizeof(Data) == 4, int32_t, int64_t>>>;
+
+__aicore__ inline void CopyScatterInput(TPipe& pipe, GM_ADDR data, GM_ADDR output, uint64_t dataBytes,
+                                        bool scatterFollows)
+{
+    if (dataBytes == 0 || data == output) {
+        return;
+    }
+
+    constexpr uint64_t COPY_ALIGN_BYTES = 512;
+    constexpr uint32_t COPY_TILE_BYTES = 16 * 1024;
+    const uint64_t blockBytes = ops::Aligned(ops::CeilDiv(dataBytes, static_cast<uint64_t>(GetBlockNum())),
+                                             COPY_ALIGN_BYTES);
+    const uint64_t begin = static_cast<uint64_t>(GetBlockIdx()) * blockBytes;
+    const uint64_t end = AscendC::Std::min(begin + blockBytes, dataBytes);
+    if (begin < end) {
+        GlobalTensor<uint8_t> inputGm;
+        GlobalTensor<uint8_t> outputGm;
+        inputGm.SetGlobalBuffer(data);
+        outputGm.SetGlobalBuffer(output);
+        TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> copyQueue;
+        pipe.InitBuffer(copyQueue, 1, COPY_TILE_BYTES);
+        const DataCopyPadExtParams<uint8_t> padParams{false, 0, 0, 0};
+        for (uint64_t offset = begin; offset < end; offset += COPY_TILE_BYTES) {
+            const uint32_t bytes = static_cast<uint32_t>(
+                AscendC::Std::min(end - offset, static_cast<uint64_t>(COPY_TILE_BYTES)));
+            const DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
+            auto local = copyQueue.AllocTensor<uint8_t>();
+            DataCopyPad(local, inputGm[offset], copyParams, padParams);
+            copyQueue.EnQue(local);
+            local = copyQueue.DeQue<uint8_t>();
+            DataCopyPad(outputGm[offset], local, copyParams);
+            copyQueue.FreeTensor(local);
+        }
+        const auto event = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_S));
+        SetFlag<HardEvent::MTE3_S>(event);
+        WaitFlag<HardEvent::MTE3_S>(event);
+    }
+    // All output tiles must be visible before any core scatters into them.
+    if (scatterFollows) {
+        SyncAll();
+        pipe.Reset();
+    }
+}
+
+template <typename T, typename Offset, uint32_t REDU>
+__aicore__ inline void ScatterTensor(TPipe& pipe, const ScatterElementsV2AscTilingData& tilingData, GM_ADDR y,
+                                     GM_ADDR indices, GM_ADDR updates, GM_ADDR workspace)
+{
+    if constexpr (REDU == REDU_ADD && (IsSameType<T, float>::value || IsSameType<T, half>::value ||
+                                       IsSameType<T, bfloat16_t>::value || IsSameType<T, int64_t>::value)) {
+        if (tilingData.isDeterministic != 0) {
+            if (DeterministicAddTraits<T>::FIXED_FULL_WARP || tilingData.enableAdaptiveReduce != 0) {
+                KernelScatterElementsDeterm<T, Index, Offset, REDU, 1, true> op(&tilingData, &pipe);
+                op.Init(y, indices, updates, y);
+                op.Process();
+            } else {
+                KernelScatterElementsDeterm<T, Index, Offset, REDU, 1> op(&tilingData, &pipe);
+                op.Init(y, indices, updates, y);
+                op.Process();
+            }
+            return;
+        }
+    }
+    if constexpr (REDU == REDU_NONE) {
+        if (tilingData.isDeterministic != 0) {
+            KernelScatterElementsDeterm<T, Index, Offset, REDU, 1> op(&tilingData, &pipe);
+            op.Init(y, indices, updates, y);
+            op.Process();
+            return;
+        }
+    }
+    using Cast = std::conditional_t<SCATTER_USE_WORKSPACE<T, REDU>, int32_t, uint32_t>;
+    KernelScatterElements<T, Index, Offset, Cast, REDU, 1> op(pipe);
+    op.Init(y, indices, updates, y, workspace, &tilingData);
+    op.Process();
+}
+} // namespace
 
 extern "C" __global__ __aicore__ void scatter_elements(GM_ADDR data, GM_ADDR indices, GM_ADDR updates, GM_ADDR y,
                                                        GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    ScatterElements::RunScatterElements<true>(data, indices, updates, y, workspace, tiling);
+    TILING_KEY_IS(SCATTER_COPY_ONLY);
+    TILING_KEY_IS(SCATTER_KEY(3, 0, SCATTER_INDEX, 0, SCATTER_WIDTH));
+    TILING_KEY_IS(SCATTER_KEY(1, 0, SCATTER_INDEX, 0, SCATTER_WIDTH));
+    TILING_KEY_IS(SCATTER_KEY(1, 1, SCATTER_INDEX, 0, SCATTER_WIDTH));
+    TILING_KEY_IS(SCATTER_KEY(2, 0, SCATTER_INDEX, 0, SCATTER_WIDTH));
+    TILING_KEY_IS(SCATTER_KEY(2, 1, SCATTER_INDEX, 0, SCATTER_WIDTH));
+#ifdef SCATTER_DTYPE
+    TILING_KEY_IS(SCATTER_KEY(1, 0, SCATTER_INDEX, 1, SCATTER_DTYPE));
+    TILING_KEY_IS(SCATTER_KEY(1, 1, SCATTER_INDEX, 1, SCATTER_DTYPE));
+    TILING_KEY_IS(SCATTER_KEY(1, 0, SCATTER_INDEX, 2, SCATTER_DTYPE));
+    TILING_KEY_IS(SCATTER_KEY(1, 1, SCATTER_INDEX, 2, SCATTER_DTYPE));
+#if ORIG_DTYPE_DATA != DT_UINT8 && ORIG_DTYPE_DATA != DT_INT64
+    TILING_KEY_IS(SCATTER_KEY(2, 0, SCATTER_INDEX, 1, SCATTER_DTYPE));
+    TILING_KEY_IS(SCATTER_KEY(2, 1, SCATTER_INDEX, 1, SCATTER_DTYPE));
+#endif
+#endif
+
+    TPipe pipe;
+#if TILING_KEY_VAR == SCATTER_COPY_ONLY
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsCopyTilingData, copyTiling, tiling);
+    CopyScatterInput(pipe, data, y, copyTiling.dataBytes, false);
+#else
+    if (workspace == nullptr) {
+        return;
+    }
+    SetSysWorkspace(workspace);
+    GM_ADDR userWorkspace = GetUserWorkspace(workspace);
+    if (userWorkspace == nullptr) {
+        return;
+    }
+#if TILING_KEY_VAR / 1000000 == 3
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2SmallShapeTilingData, smallTiling, tiling);
+    // V1 records the size of data independently of the number of scatter updates.
+    CopyScatterInput(pipe, data, y, static_cast<uint64_t>(smallTiling.reserved[0]) * sizeof(Data), true);
+    LaunchScatterSmallShapeNone<Payload, Index>(y, indices, updates, &smallTiling, tiling);
+#else
+    GET_TILING_DATA_WITH_STRUCT(ScatterElementsV2AscTilingData, computeTiling, tiling);
+    CopyScatterInput(pipe, data, y, static_cast<uint64_t>(computeTiling.dataAxis) * sizeof(Data), true);
+    constexpr uint32_t reduction = (TILING_KEY_VAR / 100) % 10;
+    using Offset = std::conditional_t<(TILING_KEY_VAR / 10000) % 10 == 0, uint32_t, uint64_t>;
+    using T = std::conditional_t<reduction == REDU_NONE, Payload, Data>;
+    if constexpr (TILING_KEY_VAR / 1000000 == 2) {
+        constexpr uint32_t mode = reduction == REDU_NONE ? REDU_LAST : REDU_ADD;
+        KernelScatterElementsWithSorted<T, Index, mode> op(&computeTiling, &pipe);
+        op.Init(y, indices, updates, y, userWorkspace);
+        op.Process();
+    } else {
+        ScatterTensor<T, Offset, reduction>(pipe, computeTiling, y, indices, updates, userWorkspace);
+    }
+#endif
+#endif
 }

@@ -16,7 +16,6 @@
 #define SCATTER_ELEMENTS_V2_BASE_TILING_H
 
 #include "register/tilingdata_base.h"
-#include "register/op_impl_registry.h"
 
 namespace optiling {
 struct ScatterElementsV2CompileInfoArch35 {
@@ -24,6 +23,5 @@ struct ScatterElementsV2CompileInfoArch35 {
     uint64_t ubSizePlatForm = 0;
     uint32_t workspaceSize = 0;
 };
-ge::graphStatus TilingArch35PrepareForScatterElementsV2(gert::TilingParseContext* context);
 } // namespace optiling
 #endif // SCATTER_ELEMENTS_V2_BASE_TILING_H

@@ -36,8 +36,11 @@ constexpr uint32_t WITH_SORTED_THREAD_NUM = 1024;
 constexpr int64_t WITH_SORTED_UB_ALIGN = 32;
 constexpr int64_t WITH_SORTED_UB_ALIGN_MASK = WITH_SORTED_UB_ALIGN - 1;
 
+constexpr int64_t WITH_SORTED_COPY_DB_BUFFER = 1;
 // Phase1 参数项数：rank 最多 8 维，每维 5 个参数
 constexpr int64_t WITH_SORTED_PARAM_NUM = 8;
+
+using WithSortedCopyQue = TQueBind<QuePosition::VECIN, QuePosition::VECOUT, WITH_SORTED_COPY_DB_BUFFER>;
 
 __aicore__ inline int64_t WithSortedAlignAllocN(int64_t n, int64_t elemSize)
 {
@@ -93,6 +96,58 @@ __simt_callee__ inline T WithSortedFromAcc(typename WithSortedAccType<T>::type x
         return __float2bfloat16(x);
     } else {
         return static_cast<T>(x);
+    }
+}
+
+// 单段搬运
+template <typename DATA_T>
+__aicore__ inline void WithSortedCopyToY(WithSortedCopyQue& copyQueue, const GlobalTensor<DATA_T>& dataGm,
+                                         const GlobalTensor<DATA_T>& yGm, int64_t offset, int64_t dataLen)
+{
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(dataLen * sizeof(DATA_T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPadExtParams<DATA_T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
+                                              static_cast<DATA_T>(0)};
+    LocalTensor<DATA_T> xLocal = copyQueue.AllocTensor<DATA_T>();
+    DataCopyPad(xLocal, dataGm[offset], copyParams, padParams);
+    copyQueue.EnQue(xLocal);
+
+    LocalTensor<DATA_T> yLocal = copyQueue.DeQue<DATA_T>();
+    DataCopyPad(yGm[offset], yLocal, copyParams);
+    copyQueue.FreeTensor(yLocal);
+}
+
+// 切核 + 分段循环
+template <typename DATA_T>
+__aicore__ inline void WithSortedCopyDataToY(WithSortedCopyQue& copyQueue, GM_ADDR data, GM_ADDR y, int64_t dataAxis,
+                                             int64_t loopLength)
+{
+    GlobalTensor<DATA_T> dataGm;
+    GlobalTensor<DATA_T> yGm;
+    dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(data));
+    yGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(y));
+
+    int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
+    int64_t blockNum = static_cast<int64_t>(GetBlockNum());
+
+    int64_t normBlockData = ops::CeilDiv(dataAxis, blockNum);
+    int64_t usedCoreNum = ops::CeilDiv(dataAxis, normBlockData);
+    int64_t tailBlockData = dataAxis - (usedCoreNum - 1) * normBlockData;
+    int64_t curCoreData = blockIdx != (usedCoreNum - 1) ? normBlockData : tailBlockData;
+    int64_t loopNum = curCoreData / loopLength;
+    int64_t tailLoopLength = curCoreData - loopNum * loopLength;
+
+    if (blockIdx < usedCoreNum) {
+        int64_t offset = 0;
+        for (int64_t idx = 0; idx < loopNum; idx++) {
+            offset = blockIdx * normBlockData + idx * loopLength;
+            WithSortedCopyToY<DATA_T>(copyQueue, dataGm, yGm, offset, loopLength);
+        }
+
+        if (tailLoopLength > 0) {
+            offset = blockIdx * normBlockData + loopNum * loopLength;
+            WithSortedCopyToY<DATA_T>(copyQueue, dataGm, yGm, offset, tailLoopLength);
+        }
     }
 }
 
@@ -195,6 +250,21 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
         return;
     }
 
+    // ScatterElementsV2 is inplace; var and output alias. The ACLNN wrapper handles out-of-place copies.
+#if 0
+
+    // === Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 基数） ===
+    // 拷贝队列为满 UB 分配，需 pipe.Reset() 释放后再进入 Phase 1 的小幅参数缓冲。
+    {
+        WithSortedCopyQue copyQueue;
+        pipe->InitBuffer(copyQueue, WITH_SORTED_COPY_DB_BUFFER, static_cast<uint32_t>(td->loopLength * sizeof(T)));
+        WithSortedCopyDataToY<T>(copyQueue, var, output, dataAxis, td->loopLength);
+        pipe->Reset();
+    }
+    // 拷贝末尾 MTE3 写 y 后，各核段互不重叠但可能被别核 Phase3 读，故需全核同步；
+    SyncAll();
+#endif
+
     int32_t rank = td->rank;
     int32_t dimNormalized = td->sortTiling.dimNormalized;
     int64_t indexStridesBuf[8];
@@ -277,11 +347,9 @@ __aicore__ inline void WithSortedProcess(AscendC::TPipe* pipe, GM_ADDR var, GM_A
 
     // SortLib 的 workspace 基 = usrWs + 0（host wsLinearIdxOff 已跳过 multiSortWsBytes）
     pipe->Reset(); // 调用前释放此前占用的 UB，保证本接口可用满 UB
-    if (p.isSingleCore == 0 || GetBlockIdx() == 0) {
-        SortLib::SortInvoke<KeyT, PermT, CountT, false>(pipe, (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff),
-                                                        (__gm__ KeyT*)(usrWs + td->sortTiling.wsSortedOff),
-                                                        (__gm__ PermT*)(usrWs + td->sortTiling.wsPermOff), usrWs, p);
-    }
+    SortLib::SortInvoke<KeyT, PermT, CountT, false>(
+        pipe, (__gm__ KeyT*)(usrWs + td->sortTiling.wsLinearIdxOff), (__gm__ KeyT*)(usrWs + td->sortTiling.wsSortedOff),
+        (__gm__ PermT*)(usrWs + td->sortTiling.wsPermOff), (__gm__ char*)(usrWs + 0), p);
     pipe->Reset(); // 调用后释放本接口占用的 UB，保证后续接口可用
     SyncAll();
 

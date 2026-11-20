@@ -122,6 +122,11 @@ void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indicesDtype,
     ASSERT_NE(raw->GetData(), nullptr);
     const auto* p64 = reinterpret_cast<const int64_t*>(raw->GetData());
     const auto* p32 = reinterpret_cast<const uint32_t*>(raw->GetData());
+    if (result.tilingKey == 4000000) {
+        ASSERT_EQ(raw->GetDataSize(), sizeof(uint64_t));
+        result.copyDataElements = static_cast<uint64_t>(p64[0]) / ge::GetSizeByDataType(inputDtype);
+        return;
+    }
     if (result.tilingKey / 1000000 == 3) {
         ASSERT_EQ(raw->GetDataSize(), 128U);
         result.copyDataElements = p32[30];
@@ -272,7 +277,7 @@ TEST(ScatterElementsWithSortedTiling, Float16AndBfloat16NoneUseSortedRoute)
     EXPECT_GT(bfloat16Result.workspaceSize, ASCENDC_TOOLS_WORKSPACE);
 }
 
-TEST(ScatterElementsWithSortedTiling, MoreIndexParallelismUsesSortedRoute)
+TEST(ScatterElementsWithSortedTiling, SingleCoreSortKeepsOneCaller)
 {
     gert::StorageShape dataShape = {{2048}, {2048}};
     gert::StorageShape indicesShape = {{2048}, {2048}};
@@ -282,6 +287,7 @@ TEST(ScatterElementsWithSortedTiling, MoreIndexParallelismUsesSortedRoute)
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, 2000100UL);
     EXPECT_GT(result.workspaceSize, ASCENDC_TOOLS_WORKSPACE);
+    EXPECT_EQ(result.blockDim, 1U);
 }
 
 TEST(ScatterElementsWithSortedTiling, EightDimensionalUint8UsesSortedRoute)
@@ -314,7 +320,7 @@ TEST(ScatterElementsWithSortedTiling, UnsupportedModesKeepOriginalRoute)
 TEST(ScatterElementsWithSortedTiling, SmallUpdateCopiesFullData)
 {
     gert::StorageShape dataShape = {{65536}, {65536}};
-    gert::StorageShape indicesShape = {{1}, {1}};
+    gert::StorageShape indicesShape = {{7}, {7}};
     WithSortedTilingResult result;
     RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT64, dataShape, indicesShape, 0, "none", 0, result);
 
@@ -332,7 +338,7 @@ TEST(ScatterElementsWithSortedTiling, EmptyDeterministicUpdateStillCopiesData)
     RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, dataShape, indicesShape, 0, "add", 1, result);
 
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, 1000100UL);
+    EXPECT_EQ(result.tilingKey, 4000000UL);
     EXPECT_EQ(result.copyDataElements, 32UL);
     EXPECT_GT(result.blockDim, 0U);
 }
