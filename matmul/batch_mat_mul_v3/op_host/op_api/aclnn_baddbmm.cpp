@@ -26,6 +26,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
 #include "level0/fill.h"
 #include "level0/muls.h"
@@ -564,6 +565,105 @@ static const aclTensor* ExecBaddbmmScaleAddOp(const aclTensor* bias, const aclTe
                                            false, false, false, FMM_INNER_PRECISE_HIGH_PERFORMANCE, executor);
 }
 
+// ================================================================================================
+// baddbmm -> BatchMatMulV3 bias 融合通路：
+//   out = β·self + α·(batch1@batch2)，当 α=β=1 且 self 为静态图 bias 形态
+//   (N,)/(1,N)/(1,1,N)/(B,1,N) 时，将 self 作为 BatchMatMulV3 的 bias 输入，
+//   与静态图 MatMul/BatchMatMul + Add(bias) 融合通路同源。
+// ================================================================================================
+constexpr size_t BADD_BMM_BIAS_DIM = 3;
+constexpr size_t BADD_BMM_N_DIM = 2;
+constexpr size_t BADD_BMM_M_DIM = 1;
+
+static inline bool IsNearlyOne(const aclScalar* value)
+{
+    return std::abs(value->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon();
+}
+
+static inline bool IsBiasFusionDtypeValid(op::DataType dtype)
+{
+    return dtype == op::DataType::DT_FLOAT16 || dtype == op::DataType::DT_BF16 ||
+           dtype == op::DataType::DT_FLOAT;
+}
+
+// 命中静态图 bias 形态：bias 为 (N,)、(1,N)、(1,1,N) 或 (B,1,N)，且 batch 轴严格对齐。
+static bool CheckBaddbmmBiasShape(const aclTensor* self, int64_t outBatch, int64_t n)
+{
+    const auto& selfShape = self->GetViewShape();
+    const size_t selfDimNum = selfShape.GetDimNum();
+    if (selfDimNum == 1) {
+        return selfShape.GetDim(0) == n;
+    }
+    if (selfDimNum == 2) {
+        return outBatch == 1 && selfShape.GetDim(0) == 1 && selfShape.GetDim(1) == n;
+    }
+    if (selfDimNum == BADD_BMM_BIAS_DIM) {
+        if (selfShape.GetDim(BADD_BMM_N_DIM) != n || selfShape.GetDim(BADD_BMM_M_DIM) != 1) {
+            return false;
+        }
+        // 输出 batch 为 1 时允许 (1,1,N)；输出 batch > 1 时必须是 (B,1,N)，不做 batch 广播。
+        return selfShape.GetDim(0) == outBatch;
+    }
+    return false;
+}
+
+static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
+                                          const aclTensor* out, const aclScalar* alpha, const aclScalar* beta,
+                                          int8_t cubeMathType)
+{
+    // 当前只在 3510 系列（Ascend 950）交付；A2/A3 保持既有拼接路径。
+    // cubeMathType=4 在 baddbmm 合同下要求 FP32 加法语义，与 V3 bias 的精度模式不一致，回退。
+    if (!IsNpuArch3510Series() || !IsNearlyOne(alpha) || !IsNearlyOne(beta) || cubeMathType == USE_FP32_ADD) {
+        return false;
+    }
+    const auto& b1Shape = batch1->GetViewShape();
+    const auto& b2Shape = batch2->GetViewShape();
+    const auto& outShape = out->GetViewShape();
+    if (b1Shape.GetDimNum() != BADD_BMM_BIAS_DIM || b2Shape.GetDimNum() != BADD_BMM_BIAS_DIM ||
+        outShape.GetDimNum() != BADD_BMM_BIAS_DIM) {
+        return false;
+    }
+    const int64_t m = b1Shape.GetDim(BADD_BMM_M_DIM);
+    const int64_t k = b1Shape.GetDim(BADD_BMM_N_DIM);
+    const int64_t n = b2Shape.GetDim(BADD_BMM_N_DIM);
+    const int64_t outBatch = outShape.GetDim(0);
+    if (k <= 0 || outShape.GetDim(BADD_BMM_M_DIM) != m || outShape.GetDim(BADD_BMM_N_DIM) != n) {
+        return false;
+    }
+    // batch2 的 batch 轴为 1 时会退化为 BMM->MM，bias 的 batch 形态无法复用，直接回退。
+    if (outBatch > 1 && b2Shape.GetDim(0) <= 1) {
+        return false;
+    }
+    // bias 走 BatchMatMulV3 的 ND bias 输入，NZ 场景保持原路径。
+    if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        batch1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        batch2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        return false;
+    }
+    // InplaceBaddbmm 的 self/out 可能同地址，bias 融合会读写同一块内存，回退拼接路径。
+    if (self->GetData() == out->GetData()) {
+        return false;
+    }
+    if (!IsBiasFusionDtypeValid(self->GetDataType()) || !IsBiasFusionDtypeValid(batch1->GetDataType()) ||
+        !IsBiasFusionDtypeValid(batch2->GetDataType()) || !IsBiasFusionDtypeValid(out->GetDataType())) {
+        return false;
+    }
+    return CheckBaddbmmBiasShape(self, outBatch, n);
+}
+
+static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const aclTensor* matA, const aclTensor* matB,
+                                                const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
+{
+    const aclTensor* bias = self;
+    // batch=1 时统一规范化为 1D (N,)，兼容 BMM->MM 退化路径的 bias rank 约束。
+    if (self->GetViewShape().GetDimNum() != 1 && out->GetViewShape().GetDim(0) == 1) {
+        const int64_t n = out->GetViewShape().GetDim(BADD_BMM_N_DIM);
+        bias = l0op::Reshape(self, {n}, executor);
+        CHECK_RET(bias != nullptr, nullptr);
+    }
+    return ExecBmmOpWithBiasV2(matA, matB, bias, out, cubeMathType, executor, true);
+}
+
 class BaddbmmMatmulGraph : public Ops::NN::MatmulGraphImpl {
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
@@ -599,6 +699,15 @@ public:
             const aclTensor* scaleOut = ExecBaddbmmScaleAddOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
             CHECK_RET(scaleOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
             convOut = scaleOut;
+            return ACLNN_SUCCESS;
+        }
+        // bias 融合路由: α=β=1 且 self 为 (N,)/(1,N)/(1,1,N)/(B,1,N) 时，self 作为
+        // BatchMatMulV3 的 bias 输入，复用静态图 bias 融合通路。
+        if (CheckBaddbmmBiasFusionSupport(bias, matA, matB, output, alpha, beta, cubeMathType)) {
+            OP_LOGI("baddbmm run in BatchMatMulV3 bias fusion branch");
+            const aclTensor* biasFusedOut = ExecBaddbmmBiasFusionOp(bias, matA, matB, output, cubeMathType, executor);
+            CHECK_RET(biasFusedOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = biasFusedOut;
             return ACLNN_SUCCESS;
         }
         bool enable16In32Out = NeedEnableFp32Output(matA->GetDataType(), matB->GetDataType(), output->GetDataType(),
