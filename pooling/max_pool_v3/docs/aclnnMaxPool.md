@@ -205,7 +205,7 @@ aclnnStatus aclnnMaxPool(
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：参数self、out的数据类型不支持BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：参数self、out的数据类型不支持BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16。4维入参需使用NCHW描述符，暂不支持4维ND格式。
 
   <!-- end id8 -->
 
@@ -232,8 +232,8 @@ aclnnStatus aclnnMaxPool(
       <td>传入的self或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>self的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>

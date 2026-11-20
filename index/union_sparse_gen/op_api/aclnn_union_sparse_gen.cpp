@@ -85,16 +85,6 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
     const auto* cuSqlenKv = inputs[Contract::kCuKvInput];
     const auto* seqUsedQ = inputs[Contract::kUsedQInput];
     const auto* seqUsedKv = inputs[Contract::kUsedKvInput];
-    if (cuSqlenQ == nullptr && seqUsedQ == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,seqUsedKv",
-                                                 "fixed Q slots require seqUsedQ when cuSqlenQ is null");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenKv,seqUsedKv",
-                                                 "both are null; provide cuSqlenKv or seqUsedKv");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     const auto& sd = sparseBlockIdx->GetViewShape();
     if (!Contract::InputFits(sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis),
                              sd.GetDim(Contract::kSparseEntryAxis))) {
@@ -102,11 +92,13 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
                                   "nonnegative [H,T,K] with int32 byte extent <= INT64_MAX");
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!Contract::LengthGeometry(sd.GetDim(Contract::kQueryAxis), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
-                                  seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            kOpName, "cuSqlenQ,seqUsedQ,T",
-            "prefix requires [B+1]; fixed Q requires maxQ>0 and T=B*maxQ; max attrs must be >=-1");
+    if (!Contract::LengthGeometry(
+            sd.GetDim(Contract::kQueryAxis), cuSqlenQ ? cuSqlenQ->GetViewShape().GetDim(0) : -1,
+            seqUsedQ ? seqUsedQ->GetViewShape().GetDim(0) : -1, cuSqlenKv ? cuSqlenKv->GetViewShape().GetDim(0) : -1,
+            seqUsedKv ? seqUsedKv->GetViewShape().GetDim(0) : -1, maxQSeqlen, maxKvSeqlen, batch)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "cuSqlenQ,seqUsedQ,T",
+                                                 "length tensors must agree on B; fixed Q requires B=ceil(T/maxQ); "
+                                                 "seqUsedQ-only requires T%B=0; fixed max>=0");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const Shape countShape({sd.GetDim(Contract::kHeadAxis), sd.GetDim(Contract::kQueryAxis)});
@@ -129,18 +121,20 @@ aclnnStatus CheckLengthInputs(const aclTensor* const inputs[Contract::kInputCoun
 aclnnStatus CheckScalarAttributes(int64_t unionSize, int64_t maskType, int64_t layout, int64_t residual, bool sorted,
                                   int64_t groups, int64_t logical, int64_t topK, int64_t batch)
 {
-    const bool valid[] = {unionSize == Contract::kSupportedUnionSize,
-                          Contract::SupportsMask(maskType),
-                          layout == Contract::kSparsePatternLayout,
-                          residual == Contract::kExplicitBlocks,
-                          sorted,
-                          groups >= 0 && (batch != 0 || groups == 0),
-                          logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
-                          topK > 0};
+    const bool valid[] = {
+        unionSize == Contract::kSupportedUnionSize,
+        Contract::SupportsMask(maskType),
+        layout == Contract::kSparsePatternLayout,
+        Contract::SupportsResidual(residual),
+        true,
+        groups >= 0,
+        logical > 0 && logical <= std::numeric_limits<int32_t>::max(),
+        topK > 0 && topK <= std::numeric_limits<int64_t>::max() / Contract::kSupportedUnionSize - residual};
     const char* names[] = {"unionSize",        "maskType",       "layoutSparsePattern", "residualBlockMode",
                            "isInputIdxSorted", "totalqUnionNum", "maxLogicalBlocks",    "K"};
     const int64_t values[] = {unionSize, maskType, layout, residual, sorted, groups, logical, topK};
-    const char* expected[] = {"8", "0 (noncausal) or 1 (causal)", "4", "0", "true", ">= 0", "[1,INT32_MAX]", "> 0"};
+    const char* expected[] = {
+        "8", "0 (noncausal) or 1 (causal)", "4", "0 or 1", "true or false", ">= 0", "[1,INT32_MAX]", "> 0"};
     for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); ++i) {
         if (!valid[i]) {
             OP_LOGE_FOR_INVALID_VALUE(kOpName, names[i], std::to_string(values[i]), expected[i]);
@@ -153,7 +147,7 @@ aclnnStatus CheckScalarAttributes(int64_t unionSize, int64_t maskType, int64_t l
 aclnnStatus CheckOutputs(const Shape& sd, int64_t blockY, int64_t groups, int64_t capacity, aclTensor* unionIdx,
                          aclTensor* unionCount, aclTensor* mask)
 {
-    if (capacity > std::numeric_limits<int64_t>::max() / blockY ||
+    if (capacity <= 0 || capacity > std::numeric_limits<int64_t>::max() / blockY ||
         !Contract::OutputFits(sd.GetDim(Contract::kHeadAxis), groups, capacity, blockY)) {
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             kOpName, "output geometry",
@@ -186,7 +180,7 @@ aclnnStatus CheckOutputs(const Shape& sd, int64_t blockY, int64_t groups, int64_
 aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparseBlockCount, const aclTensor* cuSqlenQ,
                         const aclTensor* cuSqlenKv, const aclTensor* seqUsedQ, const aclTensor* seqUsedKv,
                         const aclIntArray* blockShape, int64_t unionSize, int64_t maskType, int64_t maxQSeqlen,
-                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t logical,
+                        int64_t maxKvSeqlen, int64_t layout, int64_t residual, int64_t groups, int64_t& logical,
                         bool sorted, aclTensor* unionIdx, aclTensor* unionCount, aclTensor* mask)
 {
     if (blockShape == nullptr) {
@@ -194,10 +188,35 @@ aclnnStatus CheckParams(const aclTensor* sparseBlockIdx, const aclTensor* sparse
         return ACLNN_ERR_PARAM_NULLPTR;
     }
     if (!Contract::SupportsBlockShape(blockShape->GetData(), blockShape->Size())) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected two elements [1,128]");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "blockShape", "expected [1,Y], Y=4/8/16/128");
         return ACLNN_ERR_PARAM_INVALID;
     }
     const int64_t blockY = blockShape->GetData()[Contract::kBlockYAxis];
+    const auto outputStatus = CheckTensor(unionIdx, "unionSparseIdx", Contract::kUnionIdxRank);
+    if (outputStatus != ACLNN_SUCCESS) {
+        return outputStatus;
+    }
+    const int64_t outputGroups = unionIdx->GetViewShape().GetDim(Contract::kGroupAxis);
+    if (groups != Contract::kUnspecifiedGeometry && groups != outputGroups) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            kOpName, "totalqUnionNum",
+            "actual=" + std::to_string(groups) +
+                "; expected -1 or unionSparseIdx.shape[1]=" + std::to_string(outputGroups));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    groups = outputGroups;
+
+    if (cuSqlenKv == nullptr && seqUsedKv == nullptr && !Contract::FixedKvFits(maxKvSeqlen, blockY)) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(kOpName, "maxKvSeqlen",
+                                                 "fixed KV requires 0<=ceil(maxKv/Y)<=INT32_MAX");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (logical == Contract::kUnspecifiedGeometry) {
+        logical = std::numeric_limits<int32_t>::max();
+        if (cuSqlenKv == nullptr && seqUsedKv == nullptr) {
+            logical = std::max<int64_t>(1, maxKvSeqlen / blockY + (maxKvSeqlen % blockY != 0));
+        }
+    }
     const aclTensor* inputs[] = {sparseBlockIdx, sparseBlockCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv};
     auto status = CheckInputTensors(inputs);
     if (status != ACLNN_SUCCESS) {
@@ -305,6 +324,8 @@ aclnnStatus aclnnUnionSparseGenGetWorkspaceSize(const aclTensor* sparseBlockIdx,
     }
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // Resolve an unspecified group count without replacing the caller's logical-block bound.
+    totalqUnionNum = unionSparseIdx->GetViewShape().GetDim(Contract::kGroupAxis);
     if (totalqUnionNum == 0) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);

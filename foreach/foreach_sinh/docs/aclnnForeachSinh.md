@@ -149,14 +149,17 @@ aclnnStatus aclnnForeachSinh(
       <td>x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr><td>x和out的数据类型不一致。</td></tr>
     <tr><td>x或out中的Tensor的数据类型不一致。</td></tr>
     <tr><td>x或out中的Tensor维度超过8维。</td></tr>
-    <tr><td>x与out的shape不满足约束。</td></tr>
+    <tr><td>x与out的Tensor数量不一致。</td></tr>
+    <tr><td>x与out中对应位置的Tensor的view shape不一致。</td></tr>
+    <tr><td>x或out的Tensor列表中存在空指针的Tensor。</td></tr>
+    <tr><td>x或out使用了私有数据格式。</td></tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
       <td>561002</td>
@@ -209,9 +212,10 @@ aclnnStatus aclnnForeachSinh(
 
 ## 约束说明
 
-- x/out中单个Tensor列表的Tensor数量不能超过256。
-- 当输入x的数据类型为FLOAT32、BFLOAT16，且|x|>asinh(dtype_max)≈89.42时，输出为±inf。
-- 当输入x的数据类型为FLOAT16，且|x|>≈11.09时，输出为±inf。
+- x/out中单个Tensor列表的Tensor数量不能超过256，数量为0（空列表）时接口直接返回成功、不执行计算。
+- x或out的Tensor列表成员不能为空指针。
+- 当输入x的数据类型为FLOAT32且|x|>asinh(dtype_max)≈89.42、BFLOAT16且|x|>≈89.41时，输出为±inf。
+- 当输入x的数据类型为FLOAT16且|x|>asinh(dtype_max)≈11.78时，输出为±inf。
 - 当输入x为NaN时，输出为NaN。
 - 确定性计算：
   - aclnnForeachSinh默认确定性实现。
