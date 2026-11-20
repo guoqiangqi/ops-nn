@@ -11,19 +11,6 @@
 /*!
  * \file max_pool_v3_grad_nchw_big_kernel.h
  * \brief MaxPoolV3Grad NCHW big-kernel template, 与小核模板(max_pool_v3_grad_nchw_small_kernel.h)对称。
- *        float类dtype完全复用MaxPoolGrad的float大核实现(继承MaxPoolGradNCHWBigKernel);
- *        整型dtype无法复用float的NaN比较/float累加语义, 在本文件按整型语义重写:
- *        1. 前向argmax重算(全dtype向量化): b8/b16走b16比较域(b8经u16索引gather后
- *           截位/符号映射归一化), b32走b32比较域, b64走RegTraitNumTwo双寄存器b64域
- *           (与小核ProcessWInt/max_pool_v3前向同构); 全分支手工水平归约带全MinVal窗口
- *           的-1→0首元素兜底。
- *        2. 后向梯度累加: 按原dtype位宽回绕累加, 等价于先int64累加再截断回写(与小核一致);
- *           全dtype向量化, 以simd-vf规范实现(__simd_vf__/__simd_callee__
- *           显式传参, 类内声明类外定义; b64经RegTraitNumTwo双寄存器, 与小核/max_pool_v3同构);
- *           argmax tile按wArgmaxActual行距、grad tile按wArgmaxAligned行距分别取数(与float双索引一致);
- *           b8经b16 lane相加后按低字节散射(模256回绕), b64走标量逐窗口回散(向量化NumTwo与
- *           手工u32半字两种实现实测落点不可靠), b64的y/grad tile行距按输入dtype 32B块对齐修正
- *           (基类max()公式按index dtype粒度, 仅64bit dtype下与DataCopyPad实际行距不一致)。
  */
 
 #ifndef MAX_POOL_V3_GRAD_NCHW_BIG_KERNEL_H_
@@ -55,7 +42,6 @@ using PoolUtils::Index::GenInitial1DIndicesVF;
 constexpr int32_t INT_REPEAT_ELEMS = 64; // lane按32bit槽解包, 单次vector恒处理64个元素
 constexpr uint16_t UINT8_HIGH_MASK = 0x00FF;
 constexpr uint16_t UINT8_SIGN_BIT = 0x0080;
-// dtype字节位宽(宽度判别用, 替代裸数字; 语义同pool_3d_common.h的B8/B16/B32/B64)
 constexpr size_t DTYPE_WIDTH_B8 = sizeof(int8_t);
 constexpr size_t DTYPE_WIDTH_B16 = sizeof(int16_t);
 constexpr size_t DTYPE_WIDTH_B32 = sizeof(int32_t);
@@ -68,22 +54,8 @@ constexpr AscendC::Reg::CastTrait castTraitIntWiden = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-/*
- * 功能: CHECK=0路径的argmax哨兵防御(h/w局部坐标符号过滤)。
- * 说明: 前向整窗落pad(curkH<=0||curkW<=0)的槽保持Duplicate写入的-1哨兵,
- *       flat=-1经索引换算后wLocal恒<0; 合法shape(pads<ksize)下窗口恒含有效
- *       元素、哨兵经PStart/PEnd推导不可达, 且CHECK=1时FilterMaskVF已覆盖负偏移;
- *       此处按防御对称性(等价基类标量路径的flat<0跳过)统一过滤负局部坐标,
- *       防止越界散射写到UB缓冲区之外。
- * 参数: T为符号比较域类型(b16掩码分支用int16_t, b32粒度掩码用int32_t)。
- */
-/*
- * 功能: argmax水平归约后的-1→0首元素兜底。
- * 说明: 全MinVal窗口下GT严格比较一次不触发, 索引保持-1, CalcRealIndexVF会解码为
- *       origin-1错位(指向窗口前一元素); 回退首元素(与b32的ReduceMaxWithIndexVF
- *       尾部-1→0回退、小核首元素MaskOr强制选中同构)。
- */
-__simd_callee__ inline void ArgmaxPadIndexVf(AscendC::Reg::RegTensor<int32_t>& index, AscendC::Reg::MaskReg& maskAll32)
+__simd_callee__ inline void ArgmaxPadIndexVf(AscendC::Reg::RegTensor<int32_t>& index,
+                                             AscendC::Reg::MaskReg& maskAll32)
 {
     AscendC::Reg::RegTensor<int32_t> idxZeroReg;
     AscendC::Reg::Duplicate(idxZeroReg, static_cast<int32_t>(0));
@@ -105,11 +77,6 @@ __simd_callee__ inline void SentinelFilterVf(AscendC::Reg::MaskReg& preg, Ascend
     AscendC::Reg::MaskAnd(preg, preg, gtMask, allMask);
 }
 
-/*
- * 功能：整型大核前向的b32比较域类型与初始最小值映射(与小核NchwIntVecTraits对称)。
- * 说明：比较/归约统一在b32域进行, 掩码粒度与float路径完全一致;
- *       primary模板仅为满足CCE对if constexpr丢弃分支的声明级实例化(非整型dtype不会调用成员)。
- */
 template <typename T>
 struct NchwIntBigVecTraits {
     using WideT = T;
@@ -259,13 +226,6 @@ private:
     const MaxPoolGradWithArgmaxNCHWTilingCommonData& tilingData_;
 
 private:
-    /*
-     * 功能: tile末尾的MTE3排空。
-     * 说明: 本tile的y拷出(CopyOut, MTE3异步)完成前, 下一tile前向的MTE2(x窗口装载)
-     *       不得复写共享池(后向output/grad与前向input共用同一池基址); 框架free-event
-     *       经S侧SetFlag立即置位、不保证MTE3排空, 故以MTE3_S事件显式排空
-     *       (SetFlag入MTE3队列, S侧Wait等待前序MTE3完成)。
-     */
     __aicore__ inline void DrainMte3ForPoolReuse()
     {
         event_t eventMte3Drain = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
@@ -294,8 +254,6 @@ private:
             }
 
             if (Base::hArgmaxActual_ <= 0 || Base::wArgmaxActual_ <= 0) {
-                // 死tile输出: 基类零填落盘(与小核同款); 大核池按tile重建,
-                // 前后需Init/Reset包夹, 末尾MTE3排空保护跨tile池复用
                 Base::InitBackwardStageBuffers();
                 Base::ProcessNoArgmaxBlock();
                 Base::backwardBufPool_.Reset();
@@ -318,8 +276,6 @@ private:
 
     __aicore__ inline void ForwardComputeTileInt()
     {
-        // argmax初始化与所有写入统一走V pipe(全dtype前向经VF单元素存储),
-        // V->V同pipe按序, 后向gather(V)无需跨pipe同步
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
         Duplicate(argmaxLocal, static_cast<int32_t>(-1), Base::argmaxBufferSize_ / sizeof(int32_t));
 
@@ -420,13 +376,6 @@ private:
         ComputeArgmaxVec<MERGE, SPLITKW>(dataCount, curKw, curOriginIndex, bufferOffset);
     }
 
-    /*
-     * 功能：<=32bit dtype的向量argmax重算。加载后统一拓宽到b32比较域(与float的half->float路径同构),
-     *       整型严格大于比较(first-wins), 尾块以掩码屏蔽(无效lane保持初始最小值, 不参与归约);
-     *       复用的ReduceMaxWithIndex中NaN路径对整型天然惰性; 跨chunk合并在严格大于时替换。
-     * 说明：b8加载扩展方向未在接口层约定, 先截位到0..255再做数值映射(与小核一致);
-     *       掩码全部使用b32粒度, 与float路径一致, 避免b16掩码作用于int32索引操作。
-     */
     template <bool MERGE, bool SPLITKW>
     __aicore__ inline void ComputeArgmaxVec(int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
                                             int64_t bufferOffset)
@@ -467,13 +416,6 @@ private:
         Base::inputQue_.FreeTensor(xLocal);
     }
 
-    /*
-     * 功能: b8/b16域argmax重算(b16比较域)。b8经u16索引gather到MidT后截位/符号映射归一化;
-     *       b16域运行最大值(Select回写), 掩码MaskUnPack到b32粒度更新索引;
-     *       水平归约以b16域Reduce[MAX]+等值掩码+Reduce[MIN]构造(首达max的lane, first-wins)。
-     * 说明: b16的gather+UnPack+Cast组合实测取到全0, 故整体保持在原dtype域;
-     *       AddrReg/LoadAlign属scalar侧指令, VF内语义未定义, 加载统一改为gather。
-     */
     template <bool MERGE, bool SPLITKW>
     __simd_vf__ inline void ComputeArgmaxB16DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
                                                          __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
@@ -484,34 +426,23 @@ private:
      * 功能: b32域argmax重算(u32索引gather, b32域运行最大值), 归约复用ReduceMaxWithIndexVF。
      */
     template <bool MERGE, bool SPLITKW>
-    __simd_vf__ inline void ComputeArgmaxB32DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
-                                                         __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
-                                                         int64_t curOriginIndex, uint32_t bufferOffset,
-                                                         uint16_t repeatTimes, int64_t wOutput, WideT wideMin);
+    __simd_vf__ inline void ComputeArgmaxB32DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr,
+                                                         __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
+                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
+                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
+                                                         WideT wideMin);
 
-    /*
-     * 功能: b64域argmax重算(RegTraitNumTwo双寄存器, 小核ProcessWInt/max_pool_v3前向同构)。
-     * 说明: 掩码经UpdateMask<WideT, RegTraitNumTwo>生成plt_b32位形(b32粒度), 64个b64元素
-     *       恰对应64个i32 lane, b64比较掩码可直接作用于i32索引Select; i32-ALL掩码(64bit)
-     *       与b64双寄存器全量掩码位形一致(max_pool_v3 ReduceMaxAll同构)。
-     */
     template <bool MERGE, bool SPLITKW>
-    __simd_vf__ inline void ComputeArgmaxB64DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr, __ubuf__ int32_t* argmaxAddr,
-                                                         __ubuf__ WideT* maxValAddr, int64_t dataCount, int64_t curKw,
-                                                         int64_t curOriginIndex, uint32_t bufferOffset,
-                                                         uint16_t repeatTimes, int64_t wOutput, WideT wideMin);
+    __simd_vf__ inline void ComputeArgmaxB64DomainSimdVf(__ubuf__ TYPE_ORIG_X* xLocalAddr,
+                                                         __ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
+                                                         int64_t dataCount, int64_t curKw, int64_t curOriginIndex,
+                                                         uint32_t bufferOffset, uint16_t repeatTimes, int64_t wOutput,
+                                                         WideT wideMin);
 
-    /*
-     * 功能：后向梯度回散。y按原dtype位宽回绕累加, 等价于先int64累加再截断回写(与小核一致),
-     *       无需窄化回写; b8经b16 lane相加后按低字节散射。
-     */
     __aicore__ inline void BackwardScatterInt()
     {
         const uint32_t calcCount = static_cast<uint32_t>(Base::outputBufferSize_) / sizeof(TYPE_ORIG_X);
 
-        // 全dtype向量化: argmax初始化/前向VF写/y清零/后向VF gather-scatter统一V pipe按序
-        // (b64经RegTraitNumTwo双寄存器, 与小核一致), EnQue自带V->MTE3事件保证
-        // store对CopyOut可见
         LocalTensor<TYPE_ORIG_X> yLocal = Base::outputQue_.template AllocTensor<TYPE_ORIG_X>();
         Duplicate(yLocal, static_cast<TYPE_ORIG_X>(0), calcCount);
 
@@ -527,13 +458,6 @@ private:
         Base::gradQue_.FreeTensor(gradLocal);
     }
 
-    /*
-     * 功能：沿用float版singleLine的wProBatchSize跨步lane结构:
-     *       相邻lane窗口间隔>=kernel宽, 保证单次vector内y目标地址互不相交,
-     *       避免gather-add-scatter的丢失更新; 跨调用可见性由overlap时的LocalMemBar保证。
-     * 说明：argmax tile按wArgmaxActual行距、grad tile按wArgmaxAligned行距分别取数,
-     *       与float版parallelRegIndex/parallelRegGrad双索引一致。
-     */
     __aicore__ inline void BackwardComputeInt(__local_mem__ TYPE_ORIG_X* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                               __local_mem__ int32_t* argmaxAddr)
     {
@@ -547,7 +471,7 @@ private:
         const int64_t wArgmaxActual = Base::wArgmaxActual_;
         const int64_t wArgmaxAligned = Base::wArgmaxAligned_;
         const uint16_t hArgmaxActual = static_cast<uint16_t>(Base::hArgmaxActual_);
-        const uint16_t wProBatchSize = static_cast<uint16_t>(Base::curWProBatchSize_);
+        const uint16_t wProBatchSize = static_cast<uint16_t>(Base::curWProBatchSize_ > 0 ? Base::curWProBatchSize_ : 1);
 
         const uint32_t wFullBatchCount = static_cast<uint32_t>(wArgmaxActual / wProBatchSize);
         const uint16_t computeSize = INT_REPEAT_ELEMS;
@@ -556,23 +480,30 @@ private:
         const uint32_t wRemainBatchCount = static_cast<uint32_t>(wRemain / wProBatchSize);
         const uint16_t wRemainTail = static_cast<uint16_t>(wRemain % wProBatchSize);
 
-        BackwardComputeIntSimdVf((__ubuf__ TYPE_ORIG_X*)yAddr, (__ubuf__ TYPE_ORIG_X*)gradAddr,
-                                 (__ubuf__ int32_t*)argmaxAddr, highAxisActual, hArgmaxActual,
-                                 static_cast<int32_t>(wArgmaxActual), static_cast<int32_t>(wArgmaxAligned),
-                                 wProBatchSize, repeatTimes, wRemainBatchCount, wRemainTail,
-                                 static_cast<int32_t>(wOutput), static_cast<int32_t>(wOutputAligned),
-                                 static_cast<int32_t>(hOutputActual), static_cast<int32_t>(wOutputActual),
-                                 static_cast<int32_t>(curHIndex), static_cast<int32_t>(curWIndex), Base::isOverlap_);
+        if (Base::isOverlap_) {
+            BackwardComputeIntSimdVf<true>((__ubuf__ TYPE_ORIG_X*)yAddr, (__ubuf__ TYPE_ORIG_X*)gradAddr,
+                                           (__ubuf__ int32_t*)argmaxAddr, highAxisActual, hArgmaxActual,
+                                           static_cast<int32_t>(wArgmaxActual), static_cast<int32_t>(wArgmaxAligned),
+                                           wProBatchSize, repeatTimes, wRemainBatchCount, wRemainTail,
+                                           static_cast<int32_t>(wOutput), static_cast<int32_t>(wOutputAligned),
+                                           static_cast<int32_t>(hOutputActual), static_cast<int32_t>(wOutputActual),
+                                           static_cast<int32_t>(curHIndex), static_cast<int32_t>(curWIndex));
+        } else {
+            BackwardComputeIntSimdVf<false>((__ubuf__ TYPE_ORIG_X*)yAddr, (__ubuf__ TYPE_ORIG_X*)gradAddr,
+                                           (__ubuf__ int32_t*)argmaxAddr, highAxisActual, hArgmaxActual,
+                                           static_cast<int32_t>(wArgmaxActual), static_cast<int32_t>(wArgmaxAligned),
+                                           wProBatchSize, repeatTimes, wRemainBatchCount, wRemainTail,
+                                           static_cast<int32_t>(wOutput), static_cast<int32_t>(wOutputAligned),
+                                           static_cast<int32_t>(hOutputActual), static_cast<int32_t>(wOutputActual),
+                                           static_cast<int32_t>(curHIndex), static_cast<int32_t>(curWIndex));
+        }
     }
 
-    /*
-     * 功能：以下为simd-vf规范的VF函数(__simd_vf__)与VF可调用函数(__simd_callee__),
-     *       类内声明、类外定义(与小核模板一致); 数据一律经__ubuf__指针/标量显式传参,
-     *       不访问类成员, 由[aicore]宿主函数提取局部值后调用。
-     */
     __simd_vf__ inline void InitMergeBufferSimdVf(__ubuf__ int32_t* argmaxAddr, __ubuf__ WideT* maxValAddr,
                                                   uint32_t bufferOffset, int32_t initIndex, WideT wideMin);
 
+
+    template <const bool IS_OVERLAP>
     __simd_vf__ inline void BackwardComputeIntSimdVf(__ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
                                                      __ubuf__ int32_t* argmaxAddr, uint16_t highAxisActual,
                                                      uint16_t hArgmaxActual, int32_t wArgmaxActual,
@@ -580,22 +511,16 @@ private:
                                                      uint16_t repeatTimes, uint32_t wRemainBatchCount,
                                                      uint16_t wRemainTail, int32_t wOutput, int32_t wOutputAligned,
                                                      int32_t hOutputActual, int32_t wOutputActual, int32_t curHIndex,
-                                                     int32_t curWIndex, bool isOverlap);
+                                                     int32_t curWIndex);
 
-    /*
-     * 功能：单次跨步lane的梯度回散(argmax换算与范围过滤复用公共VF原语)。
-     *       argmax按wArgmaxActual行距索引取数, grad按wArgmaxAligned行距索引取数;
-     *       8位: b16 lane gather相加后按低字节散射(模256回绕, 与小核一致);
-     *       16位: u16索引gather; 32位: u32索引; 64位: RegTraitNumTwo双寄存器u32索引(与小核一致)。
-     * 说明：IndexConvNchw的int32/非MUL_NC路径内联实现(该公共头未提供VF变体)。
-     */
+    template <const bool IS_OVERLAP>
     __simd_callee__ inline void DoScatterSingle(uint32_t argmaxMaskCount, __ubuf__ TYPE_ORIG_X* yAddr,
                                                 __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr,
                                                 AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
                                                 AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
                                                 AscendC::Reg::RegTensor<int32_t>& wOutputConstReg, int32_t curHIndex,
                                                 int32_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset,
-                                                int32_t hOutputActual, int32_t wOutputActual, bool isOverlap);
+                                                int32_t hOutputActual, int32_t wOutputActual);
 };
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
@@ -916,11 +841,12 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Co
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
+template <const bool IS_OVERLAP>
 __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::BackwardComputeIntSimdVf(
-    __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr, uint16_t highAxisActual,
-    uint16_t hArgmaxActual, int32_t wArgmaxActual, int32_t wArgmaxAligned, uint16_t wProBatchSize, uint16_t repeatTimes,
-    uint32_t wRemainBatchCount, uint16_t wRemainTail, int32_t wOutput, int32_t wOutputAligned, int32_t hOutputActual,
-    int32_t wOutputActual, int32_t curHIndex, int32_t curWIndex, bool isOverlap)
+    __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr,
+    uint16_t highAxisActual, uint16_t hArgmaxActual, int32_t wArgmaxActual, int32_t wArgmaxAligned,
+    uint16_t wProBatchSize, uint16_t repeatTimes, uint32_t wRemainBatchCount, uint16_t wRemainTail, int32_t wOutput,
+    int32_t wOutputAligned, int32_t hOutputActual, int32_t wOutputActual, int32_t curHIndex, int32_t curWIndex)
 {
     const uint16_t computeSize = INT_REPEAT_ELEMS;
     const uint32_t one = 1;
@@ -950,9 +876,9 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Ba
                                              hIdx * wArgmaxActual + highIndexOffset;
                     AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
                     AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
-                    DoScatterSingle(all, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
-                                    wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
-                                    hOutputActual, wOutputActual, isOverlap);
+                    DoScatterSingle<IS_OVERLAP>(all, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
+                                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned,
+                                                highOutputOffset, hOutputActual, wOutputActual);
                 }
             }
             // 尾段整batch, 用不满mask
@@ -963,9 +889,9 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Ba
                                          highIndexOffset;
                 AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
                 AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
-                DoScatterSingle(wRemainBatchCount, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
-                                wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual,
-                                wOutputActual, isOverlap);
+                DoScatterSingle<IS_OVERLAP>(wRemainBatchCount, yAddr, gradAddr, argmaxAddr, parallelRegIndex,
+                                           parallelRegGrad, wOutputConstReg, curHIndex, curWIndex, wOutputAligned,
+                                           highOutputOffset, hOutputActual, wOutputActual);
             }
 
             // 尾段零散点
@@ -978,20 +904,22 @@ __simd_vf__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::Ba
                                          highIndexOffset;
                 AscendC::Reg::Adds(parallelRegGrad, initialRegIndex, gradBase, allMaskU32);
                 AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, argBase, allMaskU32);
-                DoScatterSingle(one, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad, wOutputConstReg,
-                                curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutputActual,
-                                isOverlap);
+                DoScatterSingle<IS_OVERLAP>(one, yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegGrad,
+                                           wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset,
+                                           hOutputActual, wOutputActual);
             }
         }
     }
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
+template <const bool IS_OVERLAP>
 __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>::DoScatterSingle(
-    uint32_t argmaxMaskCount, __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ int32_t* argmaxAddr,
-    AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex, AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
-    AscendC::Reg::RegTensor<int32_t>& wOutputConstReg, int32_t curHIndex, int32_t curWIndex, int32_t wOutputAligned,
-    int32_t highOutputOffset, int32_t hOutputActual, int32_t wOutputActual, bool isOverlap)
+    uint32_t argmaxMaskCount, __ubuf__ TYPE_ORIG_X* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
+    __ubuf__ int32_t* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
+    AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad, AscendC::Reg::RegTensor<int32_t>& wOutputConstReg,
+    int32_t curHIndex, int32_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset, int32_t hOutputActual,
+    int32_t wOutputActual)
 {
     AscendC::Reg::RegTensor<int32_t> argmaxReg;
     AscendC::Reg::RegTensor<int32_t> hIndexReg;
@@ -1038,7 +966,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
             SentinelFilterVf<int16_t>(mask16, (AscendC::Reg::RegTensor<int16_t>&)hLocU16,
                                       (AscendC::Reg::RegTensor<int16_t>&)wLocU16);
         }
-        if (isOverlap) {
+        if constexpr (IS_OVERLAP) {
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
@@ -1072,7 +1000,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
                                           (AscendC::Reg::RegTensor<int16_t>&)wLocU16);
             }
         }
-        if (isOverlap) {
+        if constexpr (IS_OVERLAP) {
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
@@ -1088,7 +1016,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
         } else {
             SentinelFilterVf<int32_t>(pregArgmax, hIndexReg, wIndexReg);
         }
-        if (isOverlap) {
+        if constexpr (IS_OVERLAP) {
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
@@ -1108,7 +1036,7 @@ __simd_callee__ inline void PoolGradNCHWBigKernelV3<TYPE_ORIG_X, IS_CHECK_RANGE>
         } else {
             SentinelFilterVf<int32_t>(mask64, hIndexReg, wIndexReg);
         }
-        if (isOverlap) {
+        if constexpr (IS_OVERLAP) {
             AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
         }
 
