@@ -5,6 +5,7 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 基于 spec.yaml（L0 数学契约）+ aclnn 基线文档完成 ST 黑盒测试设计：参数定义/测试因子/约束求解/L0-L1-L2 用例生成，spec 锚定用例（boundary 15 + extreme 7 + 补充 13） | 2026-11-20 | CANNBot |
+| v1.1 | 按 TEST_REVIEW.md 评审报告修复：①问题 1（HIGH）SPC-DTYPE-002/004/006/008 四条 MS 锚定行删除 shapes 中 softmax（省略=nullptr）+ §10 补锚定 CSV 可选 tensor 编码约定；②问题 2（MED）新增 SPC-ADD-006 给定 max 偏置锚定用例（D-2 落例，AP-004 暴露路径可观测）；③问题 3/4/5（LOW）因子计数口径 54↔51 对账说明、tolerance_dtype 统一为 spec 键名 float16/bfloat16（错误用例置空）、§6.3 补 L2 自动行命名口径 | 2026-11-20 | CANNBot |
 
 ## 1. 概述
 
@@ -49,7 +50,7 @@ tests/st/
     ├── aclnnFusedLinearCrossEntropyLossGrad_L2_test_cases.csv      # L2 自动异常 6 条
     ├── fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv   # spec 边界锚定 15 条
     ├── fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv    # spec 极端输入锚定 7 条
-    └── fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv # 补充锚定 13 条
+    └── fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv # 补充锚定 14 条
 ```
 
 ## 2. spec.yaml 测试映射
@@ -69,7 +70,7 @@ tests/st/
 | `determinism`（required: true / tree / bitwise_reproducible: false） | 确定性用例：同配置重复执行 bitwise 一致；跨 tiling 配置不保证 bitwise 属 spec 声明的合法行为 | SPC-ADD-004（确定性双跑）+ SPC-BND-005 大 BT 变体绑定双跑 |
 | `semantic_cases`（highPerformance / memorySaving） | 模式组合用例：softmax 非空→高性能（logitsMax/sumExp 被忽略不报错）；softmax 为空→省显存（logitsMax+sumExp 必须提供，否则 161001） | 04 因子后处理（正常用例恒合法组合）+ 05 约束 C-MODE-001/002（文档化）+ SPC-ADD-002（被忽略组合正向验证）+ SPC-ERR-006/007（161001 报错）+ SPC-ADD-003（两模式等价） |
 | `op.error_codes`（null_input / shape_mismatch / dtype_not_supported / attribute_value_out_of_range） | 错误码用例：spec 共 **10 条 raises_error case** → ACLNN 161001（3 条）/ 161002（7 条） | SPC-ERR-001~010，见 §6.3；361001（平台不支持）在 A5 目标平台不适用、不生成用例 |
-| `numerical_stability`（given_max_subtraction / fp32_intermediate_and_accumulator） | 数值稳定验证：省显存模式必须用给定全局 max/sum（不得本地重算）、FP32 中间量与累加 | SPC-EXT-004（fp16 上溢边界，AP-004 验证）；"不得本地重算 max"缺陷由 **D-2 给定 max 偏置构造**暴露（一致链 D-1 下本地重算与给定值不可区分，偏置构造下实现若误用本地重算行 max，softmax 重建偏差超出容差即被捕获）；FP32 累加由大 BT 精度用例（SPC-BND-005）间接验证 |
+| `numerical_stability`（given_max_subtraction / fp32_intermediate_and_accumulator） | 数值稳定验证：省显存模式必须用给定全局 max/sum（不得本地重算）、FP32 中间量与累加 | SPC-EXT-004（fp16 上溢边界，AP-004 验证）+ **SPC-ADD-006（给定 max 偏置锚定，D-2 落例）**；"不得本地重算 max"缺陷由 **D-2 给定 max 偏置构造**暴露（一致链 D-1 下本地重算与给定值不可区分，偏置构造下实现若误用本地重算行 max，softmax 重建偏差超出容差即被捕获——**由 SPC-ADD-006 锚定执行**）；FP32 累加由大 BT 精度用例（SPC-BND-005）间接验证 |
 | `attributes`（labelSmoothing ∈ [0.0, 0.0]） | 属性约束用例：正常用例全部传 0；非 0 报 161002 | 03 参数定义 value_range [[0,0]] + SPC-ERR-009 |
 | `platform_constraints`（supported_chips: 950PR/950DT） | 平台边界：A5 目标环境执行；361001 仅在不支持平台触发，不生成用例 | 测试执行环境约定（§1.1 运行环境） |
 
@@ -97,7 +98,8 @@ tests/st/
 
 ### 3.2 测试因子提取（04_测试因子.yaml）
 
-- 共 11 参数、54 因子：exist（11）/ format（10）/ dimensions（10）/ dtype（11）/ value_range（12）；
+- 共 11 参数、54 因子：exist（11）/ format（10）/ dimensions（10）/ dtype（11）/ value_range（12——input/weight/maskedTarget 按 dtype 各拆 2 个变体）；
+- **因子计数口径对账**（TEST_REVIEW 问题 3 修复）：自动生成工具做覆盖统计时将同参数的 per-dtype value_range 变体合并为单一 value_range 因子（12→9），故 L0/L1 覆盖报告 `total_factors: 51`（value_range 9）——54（04_测试因子.yaml 定义口径）− 3（input/weight/maskedTarget 的 dtype 变体合并）= 51（覆盖报告统计口径），两口径对账一致、无因子缺失；
 - 离散多值因子（驱动 L0/L1 覆盖）：`input.dtype` {fp16, bf16}、`maskedTarget.dtype` {int64, int32}、`softmaxOptional.exist` {true, false}（两模式）、各 value_range；
 - **模式组合因子后处理**：`logitsMaxOptional.exist` / `sumExpLogitsOptional.exist` 固定为 [true]——正常用例中省显存模式恒提供 max/sum（非法组合的 161001 报错由 SPC-ERR-006/007 承担），高性能模式下 max/sum 同时存在则天然构成"被忽略"组合的正向覆盖。
 
@@ -160,7 +162,7 @@ targetMask_bit[i]：LSB-first 解包第 i 个 bit（i < BT；bit=1 ⟺ 越出本
 | 规则 | 内容 |
 |------|------|
 | **D-1 一致链构造（默认）** | 正常精度用例：先随机生成 input/weight（按 dtype 温和幅度，见 03 value_range），CPU 侧 FP32/FP64 重算 `logits = input·weight^T` → 行 max / 行 exp 和 → 产出 **同源** 的 `logitsMax`/`sumExp`/`softmaxOptional`（模拟上游 all-reduce 与前向链路）。两模式在一致链下输出理论等价（支撑 SPC-ADD-003 两模式等价验证）；同时若实现误将省显存模式的"给定 max"替换为本地重算行 max，一致链数据下不可观测——**暴露该缺陷需 D-2** |
-| **D-2 给定 max 偏置构造** | 省显存模式专项（配 SPC-EXT-004 变体）：logitsMax 传入与本地行 max 有偏置的同源合法值（如全局 max 跨卡聚合后 ≥ 本地 max）——若实现错误地本地重算 max 替代给定值，softmax 重建结果偏差超出容差即被捕获（spec numerical_stability.given_max_subtraction 反模式 AP-004 检测） |
+| **D-2 给定 max 偏置构造** | 省显存模式专项（**锚定用例 SPC-ADD-006**，TEST_REVIEW 问题 2 修复）：logitsMax 传入与本地行 max 有偏置的同源合法值（全局 max 跨卡聚合后 ≥ 本地 max，如 Δ=+2.0）、sumExp 携带他卡贡献（> 本卡部分和，如本卡部分和×2）——若实现错误地本地重算 max/sum 替代给定值，softmax 重建结果整行缩放（e^Δ 或给定和/本卡和）偏差超出容差即被捕获（spec numerical_stability.given_max_subtraction 反模式 AP-004 检测） |
 | **D-3 maskedTarget 值域** | 范围内样本 ∈ [0, V)（随机均匀采样）；越界样本（对应 bit=1）填 0（上游契约：合法下标、减 0 无副作用） |
 | **D-4 targetMask 位图打包** | LSB-first：字节 k 打包 bit 8k~8k+7（bit0 为最低位）；alignNum=(BT+7)//8*8，**padding bit（BT ≤ p < alignNum）置 1**（越界语义）；算子仅读前 BT 个 bit。掩码位随机混合 0/1（范围内样本）与 1（越界样本，maskedTarget 配对填 0） |
 | **D-5 掩码极性** | bit=0 ⟺ 在本卡分片范围内 → update=1 在 maskedTarget 位置减 1（标准 CE 梯度 one-hot 减法）；bit=1 ⟺ 越出范围 → update=0 本卡不减。极性来自上游 `aclnnFusedLinearOnlineMaxSum`（REQUIREMENTS §11） |
@@ -198,12 +200,14 @@ targetMask_bit[i]：LSB-first 解包第 i 个 bit（i < BT；bit=1 ⟺ 越出本
   - SPC-ADD-002 **高性能模式 + logitsMax/sumExp 非空 → 被忽略不报错**（SPEC_REVIEW 附加提示③承接：正向验证输出与不传时一致，不生成报错用例）；
   - SPC-ADD-003 两模式数学等价（一致链 D-1）；
   - SPC-ADD-004 确定性双跑（bitwise 一致）；
-  - SPC-ADD-005 高性能直通语义（非归一化 softmax 不再归一化）。
+  - SPC-ADD-005 高性能直通语义（非归一化 softmax 不再归一化）；
+  - SPC-ADD-006 **省显存模式给定 max 偏置**（TEST_REVIEW 问题 2 修复：D-2 落例——logitsMax=本地行 max+Δ 且 sumExp 含他卡贡献，golden 按给定值重建 P；实现误用本地重算 max/sum 即超容差暴露，AP-004 反模式检测）。
 
 ### 6.3 L2 异常用例（≤50 条）
 
 - **自动生成**：`aclnnFusedLinearCrossEntropyLossGrad_L2_test_cases.csv` 6 条（dtype 不支持 / dtype 组合 / 维度超限 / 格式不支持 / shape 不匹配 / 空 tensor）；
   - 语义重定向声明：第 6 行 `empty_tensor`（grad=[0,3]）在本算子语义中 **BT=0 合法**，且该行 grad 为 2 维违反 1 维约束、实际路径为 161002 shape 报错——验收时按"参数校验报错（161002）"解释，**不得**作为"空 tensor 是异常"的证据；权威空 tensor 用例为 SPC-BND-001；
+  - 命名口径说明（TEST_REVIEW 问题 5 修复）：L2 自动行名称（dtype/dim/format/shape 等）仅表构造时的违规倾向（如 grad_dim/format_exception/shape_dim_error 实际均以 rank/shape 违规路径收敛），错误码统一按 **161002** 断言，不以行名推断错误类别；
 - **spec 锚定**（spec_boundary_cases.csv L2 部分，10 条错误语义用例，错误码断言精确）：
 
 | 用例 | 场景 | 期望错误码 |
@@ -271,7 +275,7 @@ targetMask_bit[i]：LSB-first 解包第 i 个 bit（i < BT；bit=1 ⟺ 越出本
 3. **边界**：spec boundary 15 条 + extreme 7 条逐条执行通过（§6.4 矩阵对账）；
 4. **错误语义**：SPC-ERR-001~010 错误码断言全部命中（161001/161002）；
 5. **确定性**：SPC-ADD-004（含 SPC-BND-005 双跑变体）bitwise 一致；
-6. **模式语义**：SPC-ADD-002（被忽略不报错）、SPC-ADD-003（两模式等价）、SPC-ADD-005（HP 直通）通过；
+6. **模式语义**：SPC-ADD-002（被忽略不报错）、SPC-ADD-003（两模式等价）、SPC-ADD-005（HP 直通）、SPC-ADD-006（MS 给定 max 偏置/AP-004）通过；
 7. **隔离回归**（工程交付项，随实现阶段）：A2/3 双 soc 构建 binary diff 为空（不属于 ST 用例，记录于 PLAN.md 迭代三）。
 
 ## 10. 测试工程消费说明
@@ -279,4 +283,6 @@ targetMask_bit[i]：LSB-first 解包第 i 个 bit（i < BT；bit=1 ⟺ 越出本
 - **C++ aclnn ST**：L0/L1/L2 TTK CSV（tensor_view_shapes/tensor_dtypes/attributes/input_data_ranges 列）+ 三张 spec 锚定 CSV（shapes/data_pattern/check_kind/expect_error_code 列）→ 用例构造按 §5 D 规则生成数据，golden 按 §5.1 统一语义 CPU 实现，断言按 §4 容差与 check_kind；
 - **PyTorch L0+L1**：spec 锚定表与自动 L0/L1 直接映射为 python 用例（torch CPU 侧构造 golden）；
 - 可选 tensor 槽位约定：TTK 中省显存模式用例输入张量数=9（softmaxOptional 省略=传 nullptr）、高性能模式=10；
+- **spec 锚定 CSV 可选 tensor 编码约定**（TEST_REVIEW 问题 1 修复）：`softmaxOptional` 存在性以 **mode 列**为准——`memorySaving` 行 shapes 中**省略 softmax 字段**（⟺ 传 nullptr，如 SPC-DTYPE-002/004/006/008、SPC-EXT-002~004、SPC-ADD-006、SPC-ERR-006/007），`highPerf`/`both` 行必须携带（`both` 行的省显存变体执行时 softmax 置 nullptr，logitsMax/sumExp 按 D-1 一致链同源提供）；`logitsMax`/`sumExp` 存在性以 **shapes 中省略=nullptr** 为准（省略即空指针，仅 SPC-ERR-006/007 报错用例构造该状态）；
+- **tolerance_dtype 命名口径**（TEST_REVIEW 问题 4 修复）：spec 锚定 CSV 的 tolerance_dtype 统一为 spec `numerical_tolerance.per_dtype` 键名（float16/bfloat16）；raises_error 用例无精度比对、该列置空；测试工程消费侧如遇 fp16/bf16 等历史别名按等价映射处理（fp16⟷float16、bf16⟷bfloat16）；
 - 后续白盒测试（TilingKey 8 模板分发、BT=0 短路路径等）由 PLAN.md wave2 UT 承接，本设计不重复展开。

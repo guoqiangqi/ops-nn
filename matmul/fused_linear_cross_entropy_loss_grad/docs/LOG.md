@@ -202,3 +202,9 @@
 - **关键结论**: TEST.md + 8 用例文件产出：L0/L1/L2 = 8/500/6 + spec 锚定（boundary 15 + extreme 7 + 补充 13），5 项必读上下文全部承接（两模式 golden/BT=0 wgrad 断言/非报错组合/非连续用例/错误码 10 条）。
 - **新增文件**: docs/TEST.md、tests/st/design/*（7 文件+2 脚本）、tests/st/testcases/*（8 用例文件）
 - **问题**: ① ascendc-st-design 技能 generate_test_cases.py 存在空 tensor 派生 TTK 列名兼容缺陷（--skip-empty 规避，BT=0 由 SPC-BND-001 强断言承接，建议后续向技能仓提修复）；② 技能脚本需 py≥3.9（统一用 python3.12）；③ checklist 文件名大小写（L0→l0）已适配改名。
+
+### 2026-11-20 1.4R 测试设计评审（含修复重试 1 次）
+- **状态**: ✅通过（R1 复审）
+- **关键结论**: 首轮 ❌（1 HIGH：4 条 MS 锚定行误携 softmax；1 MED：偏置 max 未落例）→ tester 源头修复（删 softmax+§10 编码约定、新增 SPC-ADD-006、3 处口径统一）→ R1 复审 595 项断言零违例，全部关闭，✅通过。
+- **新增文件**: tmp/checks/TEST_REVIEW.md（R1 版）
+- **CP 门控**: [AUTO_L3] CP2 auto-passed — DESIGN_REVIEW ✅ + TEST_REVIEW ✅
