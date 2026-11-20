@@ -203,16 +203,8 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    // 多块驻留批装载的B侧行对齐前置：wo|baseK保证批首恒行对齐（批内mStartPt=子块j*baseK无漂移、
-    // 批窗口patch行数精确）；单块覆盖（kIter==1即baseK>=ho*wo）豁免（mStartPt恒0）。
-    // 不满足时回退streamk（通用路径mStartPt=批首%wo+kbIdx*baseK公式含完整漂移处理）
-    if (blockTiling_.blockBaseK % runInfo_.wo != 0 &&
-        static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo > blockTiling_.blockBaseK) {
-        OP_LOGD(opName_,
-                "The baseK[%u] '%%' wo[%u] != 0 and multi-chunk scenario cannot be admitted small shape tiling.",
-                blockTiling_.blockBaseK, runInfo_.wo);
-        return ge::GRAPH_PARAM_INVALID;
-    }
+    // wo|baseK准入已放开：kernel侧驻留批按LCM(wo,16)向下钳位（批首恒wo对齐且16对齐），
+    // span<LCM的角落场景批长按行尾钳位，walk起点/批行数公式含漂移项（见small_shape模块）
 
     // 小shape专属取值：每核恰好一个基本块、核内batchdout全量。
     // 核间切K：复用DoStreamKTiling的分核结果——streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT且

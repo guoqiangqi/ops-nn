@@ -20,8 +20,9 @@
  *   B1→L0B（LoadData3D单命令，对照通用ExecuteMTE1L0b的kbIdx公式）：
  *             l1H=批窗口行数（与LoadIn实装行数严格一致）、l1W=wi、
  *             channelSize=Ceil(nLen,hk*wk*16)*16、kExtension=nLen按16填充（3510约束，垃圾列
- *             不被Mmad n=nLen消费）、kStartPt=0、mStartPt=j*baseK（批首bStart%wo==0由
- *             wo|baseK准入保证，批内子块游走起点无漂移）、mExtension=kLen按16填充
+ *             不被Mmad n=nLen消费）、kStartPt=0、mStartPt=批首%wo+j*baseK（与通用路径
+ *             批首%wo+kbIdx*baseK公式同源的漂移项；串联类LCM(wo,16)批首钳位下漂移为0，
+ *             角落场景批按行尾钳位）、mExtension=kLen按16填充
  *             （尾部窗读越l1H进相邻通道组垃圾，只读不写且Mmad k=kLen不消费）；
  *             repeat={0,1,0,Ceil(nLen,16)}
  *   Mmad：m=(mLen==1?16:mLen)（m==1硬件限制需补16，L0C多余列由fixpipe真实mSize截断）、
@@ -73,7 +74,7 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     // padList四向虚拟零填充（与通用路径InitSetFmatrixParams/CalB1HiCopyParams一致：
     // [0]/[1]=padL/padR原始值、[2]=本批顶部钳位量、[3]=255兼容值覆盖底部padD与尾部越界读）
     const uint32_t srcHo = bStart / ctx.cfg.wo;
-    const uint32_t hoRows = (bKLen - 1) / ctx.cfg.wo + 1;
+    const uint32_t hoRows = (bStart % ctx.cfg.wo + bKLen - 1) / ctx.cfg.wo + 1; // 漂移感知（r=0退化原值）
     const BHWindowParams bh = CalBHWindow(ctx.cfg, srcHo, hoRows);
     const uint32_t hkwk16 = ctx.hwK * SS_C0;
     LoadData3DParamsV2<SrcT> load3d = {};
@@ -86,10 +87,10 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     load3d.channelSize = CeilDivU64(ctx.nLen, hkwk16) * SS_C0;
     load3d.kExtension = kExt; // 16填充（3510约束）
     load3d.kStartPt = 0;
-    load3d.mStartPt = static_cast<uint16_t>(j * ctx.cfg.baseK); // 批内子块游走起点（批首%wo==0）
-    load3d.mExtension = mExt;                                   // 16填充（3510约束）
-    load3d.strideW = static_cast<uint8_t>(ctx.cfg.strideW);     // W向硬件strided walk
-    load3d.strideH = static_cast<uint8_t>(ctx.cfg.strideH);     // H向硬件strided walk
+    load3d.mStartPt = static_cast<uint16_t>((bStart % ctx.cfg.wo) + j * ctx.cfg.baseK); // 批首漂移+子块偏移
+    load3d.mExtension = mExt;                                                           // 16填充（3510约束）
+    load3d.strideW = static_cast<uint8_t>(ctx.cfg.strideW);                             // W向硬件strided walk
+    load3d.strideH = static_cast<uint8_t>(ctx.cfg.strideH);                             // H向硬件strided walk
     load3d.filterW = static_cast<uint8_t>(ctx.cfg.wk);
     load3d.filterH = static_cast<uint8_t>(ctx.cfg.hk);
     load3d.dilationFilterW = 1;
