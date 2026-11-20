@@ -270,8 +270,7 @@ TEST_F(TurboQuantTiling, regbase_single_token)
     EXPECT_EQ(r.fields[IDX_TOKENS_PER_BATCH], 1U);
 }
 
-// prefill-shaped work saturates the regbase cap of 24 (the 950 re-measured knee plus margin),
-// not the flat-kernel A2 carry-over cap of 12.
+// prefill-shaped work saturates the regbase cap of 24, not the flat-kernel cap of 12.
 TEST_F(TurboQuantTiling, regbase_prefill_saturates_batch)
 {
     TilingResult r = RunTiling(2048, 512, 16, ge::DT_FLOAT, ge::DT_FLOAT, 1, true);

@@ -41,13 +41,7 @@ constexpr int64_t TQ_MAX_TOKENS_PER_BATCH = 12;
 constexpr int64_t TQ_NORM_SLOT_FLOATS = 16;
 constexpr int64_t TQ_UB_RESERVE = 1024;
 
-// The codebook scan is a chain of narrow vector instructions whose issue latency dominates at small
-// batch, so the kernel folds several tokens into one instruction stream. Cap history: 12 was a
-// carry-over from Atlas A2 measurements (a 4x wider loop cost only 1.82x the time, flattening past
-// 8). Re-measured on ascend950 (2026-09, dav-c310): the knee sits at K~20 (K20->24 only -0.8%) and
-// 24 beats 12 by 7.5% at ~107 KB/core of UB against a ~240 KB budget, so the regbase cap is 24.
-// Must stay <= MAX_TOKENS_PER_BATCH in the arch35 kernel header; the flat 910b/910_93 kernels
-// keep the A2 cap of 12 above.
+// Batch cap of the arch35/regbase kernel. Must stay <= MAX_TOKENS_PER_BATCH in its kernel header.
 constexpr int64_t TQ_REGBASE_MAX_TOKENS_PER_BATCH = 24;
 
 inline int64_t TqAlign64(int64_t value) { return (value + TQ_SLOT_ALIGN - 1) / TQ_SLOT_ALIGN * TQ_SLOT_ALIGN; }

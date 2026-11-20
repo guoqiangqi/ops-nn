@@ -106,8 +106,8 @@ static ge::graphStatus TilingFuncForTurboQuant(gert::TilingContext* context)
     }
     // The ascend950 (arch35/regbase) kernel keeps the compare/select chain and the int4 pack in
     // vector registers, so its per-token UB footprint is inQ + nibble staging + the packed y row,
-    // not the classic six-buffer round-trip model. tokensPerBatch keeps the same cap and split
-    // logic, only the budget model and the batch cap differ.
+    // not the six-buffer model of the flat kernels. The split logic is shared; only the budget
+    // model and the batch cap differ.
     bool useRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     int64_t batchCap = useRegbase ? TQ_REGBASE_MAX_TOKENS_PER_BATCH : TQ_MAX_TOKENS_PER_BATCH;
     int64_t fixedBytes = useRegbase ? TqRegbaseFixedBytes(batchCap) : TqFixedBytes(headDim);

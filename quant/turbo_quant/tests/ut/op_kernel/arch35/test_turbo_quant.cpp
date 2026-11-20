@@ -11,11 +11,12 @@
 /*!
  * \file test_turbo_quant.cpp
  * \brief ascend950 (arch35/regbase) kernel UT for TurboQuant.
- *        Run-only smoke tests: the golden compare stays informational on older c310 simulators
- *        that skip unknown regbase instructions (see QuantizeAddLayerNorm arch35 UT for
- *        precedent); the flat 910b suite keeps the asserted golden coverage and also runs
- *        against the arch35 kernel on this target. Numerical correctness is confirmed on the
- *        CI simulator and on real silicon.
+ *        Branch-coverage cases are run-only with an informational golden compare (older c310
+ *        simulators skip unknown regbase instructions). The maximum-batch paths -- 24 tokens per
+ *        Compute, alone and followed by a tail batch -- assert the golden compare: the flat 910b
+ *        suite already asserts against this kernel on the same target, so a simulator able to run
+ *        it is required anyway. The flat suite cannot cover batch 24 itself (its compile-time
+ *        maximum is 12 on 910b).
  */
 
 #include <cstdint>
@@ -37,18 +38,28 @@ constexpr uint32_t N_CENT = 16;
 constexpr size_t WORKSPACE_SIZE = 32;
 constexpr char DATA_DIR[] = "./turbo_quant_data";
 
-void RunGoldenCompareInfoOnly(uint32_t numTokens)
+// The golden script is shared with the flat suite; `asserted` turns its exit code into a test
+// verdict instead of a log line, for the cases whose numerical coverage this file claims.
+void RunGoldenCompare(uint32_t numTokens, bool asserted)
 {
     std::string cmd = std::string("cd ") + DATA_DIR + " && python3 compare_data.py " + std::to_string(numTokens);
     int ret = system(cmd.c_str());
-    std::cout << "[INFO] golden compare numTokens=" << numTokens << " ret=" << ret << " (informational on simulator)"
-              << std::endl;
+    if (asserted) {
+        EXPECT_EQ(ret, 0) << "golden compare failed, numTokens=" << numTokens;
+    } else {
+        std::cout << "[INFO] golden compare numTokens=" << numTokens << " ret=" << ret
+                  << " (informational on simulator)" << std::endl;
+    }
 }
 
-// Same shape matrix as the 910b suite's control-flow cases, kept run-only: every batch/tail branch
-// of the arch35 kernel gets executed and must not fault; outputs go through the golden script
-// informationally so blue-zone/CI runs can read the residual.
-void RunSmokeCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensPerBatch, const char* dist = "gauss_lat")
+// The control-flow cases mirror the 910b suite's shape matrix and stay run-only: every batch/tail
+// branch of the arch35 kernel gets executed and must not fault; outputs go through the golden
+// script informationally so simulator runs can read the residual.
+// tokensPerCore is what decides the per-core token count, and the kernel runs
+// count = min(remaining, tokensPerBatch) per Compute: a case only exercises a full batch of B when
+// the core owns at least B tokens.
+void RunSmokeCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensPerBatch, const char* dist = "gauss_lat",
+                  bool asserted = false)
 {
     const uint32_t blockDim = numTokens == 0 ? 1 : (numTokens + tokensPerCore - 1) / tokensPerCore;
 
@@ -100,7 +111,7 @@ void RunSmokeCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensPer
 
     // ICPU_RUN_KF runs on the CPU simulator; see the flat suite for the env marker rationale.
     setenv("TQ_UT_SIMULATOR", "1", 1);
-    RunGoldenCompareInfoOnly(numTokens);
+    RunGoldenCompare(numTokens, asserted);
 }
 } // namespace
 
@@ -115,8 +126,15 @@ TEST_F(turbo_quant_arch35_test, single_token_single_core) { RunSmokeCase(1, 1, 1
 // Ragged split: the last core owns fewer tokens than tokensPerCore, in ragged batches (3+3+2).
 TEST_F(turbo_quant_arch35_test, batched_ragged_tail) { RunSmokeCase(33, 8, 3); }
 
-// Batch at the arch35 compile-time maximum of 24.
-TEST_F(turbo_quant_arch35_test, regbase_batched_max) { RunSmokeCase(24, 12, 24); }
+// Batch at the arch35 compile-time maximum of 24, with every core owning a whole batch:
+// 48 tokens / 24 per core -> two cores, each running exactly one Compute(24), the second one
+// at a nonzero token offset. The golden compare is asserted (norm/scale slots 13..24, nibble
+// staging and packed output offsets of the upper half of the batch are all checked).
+TEST_F(turbo_quant_arch35_test, regbase_batched_max) { RunSmokeCase(48, 24, 24, "gauss_lat", true); }
+
+// A full 24-token batch followed by a tail batch inside one core (30 tokens on one core: 24 + 6):
+// the tail batch reuses the queues and staging areas right after a maximum-size batch.
+TEST_F(turbo_quant_arch35_test, regbase_full_batch_then_tail) { RunSmokeCase(30, 30, 24, "gauss_lat", true); }
 
 // Empty tensor must write nothing and not fault.
 TEST_F(turbo_quant_arch35_test, empty_tensor) { RunSmokeCase(0, 1, 1); }

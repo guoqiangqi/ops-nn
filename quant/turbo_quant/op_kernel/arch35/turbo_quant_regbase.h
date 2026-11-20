@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file turbo_quant.h
+ * \file turbo_quant_regbase.h
  * \brief ascend950 (arch35/regbase) kernel for TurboQuant.
  *
  * Byte-for-byte compatible with the ascend910b implementation in ../turbo_quant.h: same outputs
@@ -23,9 +23,8 @@
  *    inQ + nib + the packed y row;
  *  - the nearest-centroid chain uses Reg::Compares<CMPMODE::GE> + Select accumulate;
  *  - all per-token FP math (the eps add, sqrt, the 1 / norm division) runs on vector instructions --
- *    VL1-masked on lane 0 or full-lane on broadcast operands (rms_norm ComputeRstd pattern); the
- *    regbase scalar unit does no FP math and simulators skip scalar-domain FP entirely, so the 910b
- *    scalar sqrt / 1 / norm / fp16 conversion moves into the vector domain too;
+ *    VL1-masked on lane 0 or full-lane on broadcast operands; the regbase scalar unit does no FP
+ *    math, so the 910b scalar sqrt / 1 / norm / fp16 conversion moves into the vector domain;
  *  - the int4 pack has no Cast<int4b_t> analogue on regbase: nibbles stay exact small integers in
  *    fp32, the two nibbles of a byte are collected with Reg::Gather (indices built in-register with
  *    Arange -> u32 reinterpret), combined arithmetically as byte = nib[2k] + 16 * nib[2k + 1], and
@@ -33,8 +32,7 @@
  *    the full [0, 255] byte exactly, so the written bits match the 910b hardware pack (which packs
  *    indices 8..15 as the same 4-bit patterns) without relying on NO_SAT out-of-range behavior;
  *  - the fp16 scale is narrowed with a vector Cast plus a DIST_FIRST_ELEMENT_B16 store into a
- *    64B-strided staging area behind the y rows, then copied out per token (current simulators skip
- *    the scalar fp32 -> fp16 instruction).
+ *    64B-strided staging area behind the y rows, then copied out per token.
  */
 
 #ifndef TURBO_QUANT_REGBASE_H
@@ -58,8 +56,7 @@ using AscendC::Reg::StoreDist;
 
 constexpr uint32_t N_CENT = 16;
 constexpr uint32_t ALIGN_BYTES = 64;
-// Keep in sync with TQ_REGBASE_MAX_TOKENS_PER_BATCH in the tiling header. 24 = measured ascend950
-// saturation knee (~20) plus margin; K24 is 7.5% faster than the old A2 carry-over cap of 12.
+// Keep in sync with TQ_REGBASE_MAX_TOKENS_PER_BATCH in the tiling header.
 constexpr uint32_t MAX_TOKENS_PER_BATCH = 24;
 // Each token's L2 norm reduces into its own 64B-aligned slot: +0 holds the final norm.
 constexpr uint32_t NORM_SLOT_FLOATS = 16;
@@ -80,22 +77,6 @@ constexpr AscendC::Reg::CastTrait castTraitF32ToF16Rint = {
 // uint8 dst keeps every byte value in [0, 255] exactly in range: no reliance on what a NO_SAT
 // signed narrowing does out of range (dav_3510 vconv narrowing matrix lists Tuple<uint8_t, half>).
 constexpr AscendC::Reg::CastTrait castTraitF16ToU8Rint = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
-
-// float -> int16 -> uint32 Gather-index hop: dav_3510 has no direct float -> uint32 cast tuple,
-// but both hop legs are listed in the vconv matrix. nib in [0, 15] is an exact small integer, so
-// RINT is lossless through the whole chain.
-constexpr AscendC::Reg::CastTrait castTraitF32ToI16Rint = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
-constexpr AscendC::Reg::CastTrait castTraitI16ToU32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING,
@@ -149,7 +130,7 @@ public:
         LocalTensor<float> cent = centBuf_.Get<float>();
         DataCopy(cent, centGm_, N_CENT);
         // Precise MTE2 -> scalar sync for the one dependency that exists here: the scalar GetValue
-        // reads below waiting on this 64B copy (WaitPreBlockCalc pattern). No full-core barrier:
+        // reads below waiting on this 64B copy. No full-core barrier:
         // nothing else is in flight after InitBuffer, and the bnd_ midpoint math is scalar-domain
         // only -- the VF scopes in Compute consume it after Init returns, in issue order.
         event_t centReady = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
@@ -206,7 +187,7 @@ private:
         const uint16_t byteLoop = static_cast<uint16_t>(byteChunks);
 
         // Per-token L2 norm, fully in vector domain (the regbase scalar unit does no FP math):
-        // the eps add and the sqrt run on lane 0 only (rms_norm ComputeRstd pattern).
+        // the eps add and the sqrt run on lane 0 only.
         __VEC_SCOPE__
         {
             RegTensor<float> x;
@@ -239,8 +220,8 @@ private:
         // to the 910b scalar reciprocal); the 15 boundary comparisons are unrolled with literal
         // indexes so the bnd_ loads stay loop-invariant and get hoisted out of the vector region.
         // MicroAPI Compares yields a mask, so counting mirrors the 910b three-step idiom
-        // Select(sel = mask ? 1 : 0) + Add(nib, nib, sel); muxing straight into nib (the b15 bug)
-        // collapses the count to a 0/1 indicator.
+        // Select(sel = mask ? 1 : 0) + Add(nib, nib, sel); muxing straight into nib collapses the
+        // count to a 0/1 indicator.
         __VEC_SCOPE__
         {
             RegTensor<float> x;
@@ -293,8 +274,8 @@ private:
         // DIST_PACK4_B32 store. uint8 keeps [0, 255] exactly in range, so the packed byte pattern
         // never depends on NO_SAT out-of-range narrowing behavior. The low nibble holds the even
         // dim, matching the 910b layout (y rows are contiguous, no padding). Indices are generated
-        // in-register with Arange (soft_margin_loss_reduce pattern), reinterpreted to u32 for the
-        // index math (Gather requires u16/u32 indices per the dav_3510 static_assert matrix).
+        // in-register with Arange and reinterpreted to u32 for the index math (Gather requires
+        // u16/u32 indices per the dav_3510 static_assert matrix).
         __VEC_SCOPE__
         {
             RegTensor<float> evenNib;
@@ -330,8 +311,7 @@ private:
         }
 
         // fp16 scale from the final norm: vector Cast on lane 0 plus a DIST_FIRST_ELEMENT_B16
-        // store into the per-token 64B slot behind the y rows (batch_norm_grad_v3
-        // StoreOneElement pattern).
+        // store into the per-token 64B slot behind the y rows.
         __VEC_SCOPE__
         {
             RegTensor<float> normF;
@@ -353,6 +333,9 @@ private:
         LocalTensor<uint8_t> out = outQ_.DeQue<uint8_t>();
         DataCopy(yGm_[static_cast<uint64_t>(t) * packedBytes_], out, count * packedBytes_);
         // The fp16 scales sit 64B-strided behind the y rows; each token copies its own 2 bytes out.
+        // On this arch DataCopyPad takes blockLen in BYTES (CopyUbufToGmAlignV2: unitOfBytes is 1 for
+        // the Pad variant, 32 for DataCopy), so one burst moves exactly one half -- it neither
+        // reaches the next slot nor the neighbouring GM scales.
         LocalTensor<half> scale = out[yBytes_].ReinterpretCast<half>();
         for (uint32_t i = 0; i < count; ++i) {
             DataCopyParams copyParams{1, static_cast<uint16_t>(sizeof(half)), 0, 0};
