@@ -651,7 +651,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
     }
 
     if (aDim == 0 && dyStorageShape.GetShapeSize() == 0) {
-        return ge::GRAPH_PARAM_INVALID;
+        return ge::GRAPH_FAILED;
     }
 
     // 小shape 校验
