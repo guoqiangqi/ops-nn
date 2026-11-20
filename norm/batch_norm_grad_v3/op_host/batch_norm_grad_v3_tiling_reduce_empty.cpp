@@ -16,7 +16,6 @@
 #include <string>
 #include <vector>
 #include "batch_norm_grad_v3_tiling.h"
-#include "op_host/tiling_util.h"
 
 namespace optiling {
 namespace {
@@ -37,7 +36,6 @@ public:
     {}
 
 protected:
-    ge::graphStatus GetShapeAttrsInfo() override { return GetTrainingShapeAttrsInfo(true); }
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override { return REDUCE_EMPTY_KEY; }
@@ -48,12 +46,7 @@ private:
     BatchNormGradV3ReduceEmptyTilingData tilingData_;
 };
 
-bool BatchNormGradV3ReduceEmptyTiling::IsCapable()
-{
-    auto* platform = context_->GetPlatformInfo();
-    return aDim > 0 && platform != nullptr &&
-           Ops::NN::OpTiling::IsRegbaseNpuArch(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch());
-}
+bool BatchNormGradV3ReduceEmptyTiling::IsCapable() { return aDim > 0 && r1Dim == 0 && r0Dim == 0; }
 
 ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
 {

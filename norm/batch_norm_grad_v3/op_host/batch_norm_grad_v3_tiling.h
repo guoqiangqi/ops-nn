@@ -371,7 +371,6 @@ protected:
     ge::graphStatus GetPlatformInfo() override;
     // 获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
-    ge::graphStatus GetTrainingShapeAttrsInfo(bool reduceEmptyOnly);
     // 计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
     // 计算高阶API的TilingData
@@ -380,8 +379,8 @@ protected:
     void DoBinaryAddTiling(BatchNormGradV3BinaryAddTilingData& tilingData, int64_t quotient);
     ge::graphStatus CheckInputDtypeValid();
     ge::graphStatus CheckSmallShapesValid();
-    ge::graphStatus CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat, bool reduceEmptyOnly);
-    ge::graphStatus GetShapesAndCheckValid(const gert::StorageShape* dyShape, bool reduceEmptyOnly);
+    ge::graphStatus CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat);
+    ge::graphStatus GetShapesAndCheckValid();
     ge::graphStatus GetDtypesAndCheckValid();
     // Shared admission: Split-R yields when a packed FullLoad tile fits.
     bool CanUsePackedRAFullLoad(int64_t& groups) const;

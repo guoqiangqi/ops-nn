@@ -17,6 +17,7 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 
@@ -471,8 +472,7 @@ const gert::Shape& BatchNormGradV3TilingBase::EnsureNotScalar(const gert::Shape&
     return in_shape;
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat,
-                                                               bool reduceEmptyOnly)
+ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat)
 {
     int64_t dyDimNum = dyStorageShape.GetDimNum();
 
@@ -545,7 +545,7 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid(const gert::Shape
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "dy", ge::TypeUtils::FormatToSerialString(dyFormat).c_str(),
                                    "NCHW, NHWC, NCDHW or NDHWC");
-        if (reduceEmptyOnly) {
+        if (dyStorageShape.GetShapeSize() == 0) {
             return ge::GRAPH_FAILED;
         }
     }
@@ -561,13 +561,11 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid(const gert::Shape
                     .c_str(),
                 "The shapes of dy, x and dx must be the same"),
             return ge::GRAPH_FAILED);
-        const auto dim = dyStorageShape.GetDim(i);
-        OP_TILING_CHECK(
-            dim < 0 || (dim == 0 && !reduceEmptyOnly),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "dy", Ops::Base::ToString(dyStorageShape).c_str(),
-                reduceEmptyOnly ? "All axes of dy must be non-negative" : "All axes of dy must be positive numbers"),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(dyStorageShape.GetDim(i) < 0,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "dy",
+                                                              Ops::Base::ToString(dyStorageShape).c_str(),
+                                                              "All axes of dy must be non-negative"),
+                        return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -601,8 +599,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetDtypesAndCheckValid()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid(const gert::StorageShape* dyShape,
-                                                                  bool reduceEmptyOnly)
+ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
 {
     auto dyDesc = context_->GetInputDesc(INDEX_0);
     OP_CHECK_IF(
@@ -612,6 +609,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid(const gert::St
                                                  "context; check that the graph node provides all required inputs"),
         return ge::GRAPH_FAILED);
     auto dyFormat = dyDesc->GetFormat().GetStorageFormat();
+    auto dyShape = context_->GetInputShape(INDEX_0);
     OP_CHECK_IF(
         dyShape == nullptr,
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "dy",
@@ -619,13 +617,19 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid(const gert::St
                                                  "context; check that the graph node provides all required inputs"),
         return ge::GRAPH_FAILED);
     const auto& dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
-    OP_TILING_CHECK(CheckBigShapesValid(dyStorageShape, dyFormat, reduceEmptyOnly) != ge::GRAPH_SUCCESS, ,
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckBigShapesValid(dyStorageShape, dyFormat) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    if (reduceEmptyOnly) {
-        // An empty reduction only needs the channel dimension. Avoid multiplying the remaining axes.
+    if (dyStorageShape.GetShapeSize() == 0) {
         const bool channelLast = dyFormat == ge::FORMAT_NHWC || dyFormat == ge::FORMAT_NDHWC;
         aDim = dyStorageShape.GetDim(channelLast ? dyStorageShape.GetDimNum() - 1 : INDEX_1);
+        auto* platform = context_->GetPlatformInfo();
+        if (aDim == 0 || platform == nullptr ||
+            !Ops::NN::OpTiling::IsRegbaseNpuArch(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch())) {
+            return ge::GRAPH_PARAM_INVALID;
+        }
+        // Represent an empty reduction with zero extents without multiplying the input axes.
+        r1Dim = 0;
+        r0Dim = 0;
     } else if (dyFormat == ge::FORMAT_NCHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
@@ -653,14 +657,8 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid(const gert::St
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::GetShapeAttrsInfo() { return GetTrainingShapeAttrsInfo(false); }
-
-ge::graphStatus BatchNormGradV3TilingBase::GetTrainingShapeAttrsInfo(bool reduceEmptyOnly)
+ge::graphStatus BatchNormGradV3TilingBase::GetShapeAttrsInfo()
 {
-    const auto* dyShape = context_->GetInputShape(INDEX_0);
-    if (reduceEmptyOnly && (dyShape == nullptr || dyShape->GetStorageShape().GetShapeSize() != 0)) {
-        return ge::GRAPH_PARAM_INVALID;
-    }
     OP_LOGD(context_->GetNodeName(), "TilingContext: %s", optiling::BNGDebugTilingContext(context_).c_str());
 
     OP_TILING_CHECK(ParseBatchNormGradV3OutputMask(context_, outputMask_) != ge::GRAPH_SUCCESS, ,
@@ -678,9 +676,10 @@ ge::graphStatus BatchNormGradV3TilingBase::GetTrainingShapeAttrsInfo(bool reduce
     OP_TILING_CHECK(isTraining == false, OP_LOGI(context_->GetNodeName(), "This node only support training."),
                     return ge::GRAPH_PARAM_INVALID);
 
-    OP_TILING_CHECK(GetShapesAndCheckValid(dyShape, reduceEmptyOnly) != ge::GRAPH_SUCCESS,
-                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Input shapes are invalid."),
-                    return ge::GRAPH_FAILED);
+    const auto shapeStatus = GetShapesAndCheckValid();
+    if (shapeStatus != ge::GRAPH_SUCCESS) {
+        return shapeStatus;
+    }
 
     OP_TILING_CHECK(GetDtypesAndCheckValid() != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Input dtypes are invalid."),
