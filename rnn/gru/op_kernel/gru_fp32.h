@@ -18,7 +18,7 @@
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !defined(GRU_HIPATH_READ)
 // A5 fp16 h 状态 fp32 暂存读开关（二分调试用；正式版恒 1）
-#define GRU_HIPATH_READ 1
+#define GRU_HIPATH_READ 0
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !defined(GRU_HIPATH_WRITE)
 #define GRU_HIPATH_WRITE 0
@@ -76,6 +76,11 @@ public:
 
     __aicore__ inline void Process()
     {
+this->PrefillInitHGmOut();
+
+        //  计算input的matmul
+        this->ProcessInputMM();
+        SyncAll();
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
         // A5 fp16 状态区整区清零（一次）：后续每步只写有效段，尾段保持 0，
         // 读侧整行（blockLen=ubRow*4）搬运时尾为无害 0
@@ -103,11 +108,7 @@ public:
             SyncAll();
         }
 #endif
-        this->PrefillInitHGmOut();
 
-        //  计算input的matmul
-        this->ProcessInputMM();
-        SyncAll();
         //  如果没有初始隐藏态，初始化状态
         if (this->tiling->isInith == 0) {
             //  执行一次T,生成初始隐藏态
@@ -302,6 +303,13 @@ private:
         SetFlag<HardEvent::V_S>(eventId);
         WaitFlag<HardEvent::V_S>(eventId);
     }
+    __aicore__ inline void SyncM2toM3Helper()
+    {
+        event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_MTE3));
+        SetFlag<HardEvent::MTE2_MTE3>(eventId);
+        WaitFlag<HardEvent::MTE2_MTE3>(eventId);
+    }
+
     __aicore__ inline void SyncM2toS()
     {
         event_t eventId = static_cast<event_t>(this->pipe.FetchEventID(HardEvent::MTE2_S));
@@ -902,17 +910,20 @@ private:
             const int64_t ubRowTotal =
                 this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
             const int64_t rowSrc = allStartM * ubRowTotal + allStartN;
-            DataCopyParams hp;
-            hp.blockCount = calcM;
-            hp.blockLen = static_cast<uint16_t>(ubRow * sizeof(float));
-            hp.srcStride = static_cast<uint16_t>((ubRowTotal - ubRow) * sizeof(float));
-            hp.dstStride = 0;
-            DataCopyPadParams hpPad0;
-            hpPad0.isPad = true;
-            hpPad0.leftPadding = 0;
-            hpPad0.rightPadding = 0;
-            hpPad0.paddingValue = 0;
-            DataCopyPad(this->ubHPrevFp32, this->outputGm.hStateFp32Gm[rowSrc], hp, hpPad0);
+            for (int64_t i = 0; i < calcM; i++) {
+                DataCopyParams hp;
+                hp.blockCount = 1;
+                hp.blockLen = static_cast<uint16_t>(calcN * sizeof(float));
+                hp.srcStride = 0;
+                hp.dstStride = 0;
+                DataCopyPadParams hpPad;
+                hpPad.isPad = true;
+                hpPad.leftPadding = 0;
+                hpPad.rightPadding = static_cast<uint16_t>(ubRow - calcN);
+                hpPad.paddingValue = 0;
+                DataCopyPad(this->ubHPrevFp32[i * ubRow],
+                            this->outputGm.hStateFp32Gm[rowSrc + i * ubRowTotal], hp, hpPad);
+            }
         } else
 #endif
         {
@@ -946,7 +957,7 @@ private:
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
                 this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
-            // 写有效段（blockLen=calcN*4）；GM 尾段由 Process() 首次整区清零维护
+            // 写有效段（blockLen=calcN*4）；尾段不写——读侧按 calcN 读+pad0 清尾
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
