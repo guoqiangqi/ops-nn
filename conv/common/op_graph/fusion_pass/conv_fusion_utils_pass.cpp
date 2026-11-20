@@ -277,6 +277,23 @@ bool ConvFusionUtilsPass::IsUnknownShape(const TensorDesc& tensorDesc)
     return false;
 }
 
+// 老能力查询 CheckOpSupported 的本地 dtype 校验等价实现：cube 算子信息库不支持 int4 量化输入
+// （x/filter 为 DT_INT4 时 bias optimize 会保留 AscendQuant/AscendWeightQuant，最终编译失败），须走量化回退
+bool ConvFusionUtilsPass::HasInt4QuantInput(const GNode& cubeNode, const int32_t weightInputIndex)
+{
+    TensorDesc inputDesc;
+    if (cubeNode.GetInputDesc(0, inputDesc) == GRAPH_SUCCESS && inputDesc.GetDataType() == ge::DT_INT4) {
+        OP_LOGD(UTIL_NAME, "Cube node input0 dtype is DT_INT4, unsupported.");
+        return true;
+    }
+    if (weightInputIndex >= 0 && cubeNode.GetInputDesc(weightInputIndex, inputDesc) == GRAPH_SUCCESS &&
+        inputDesc.GetDataType() == ge::DT_INT4) {
+        OP_LOGD(UTIL_NAME, "Cube node input%d dtype is DT_INT4, unsupported.", weightInputIndex);
+        return true;
+    }
+    return false;
+}
+
 AscendString ConvFusionUtilsPass::ListToAscendString(const std::vector<AscendString>& strList)
 {
     std::string res = "";

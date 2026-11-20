@@ -210,6 +210,8 @@ public:
                                 const std::set<ge::AscendString>& nodeTypes);
     static ge::GNodePtr GetNodePtr(const ge::GNode& node, const ConvDescInfo& convDescInfo);
     static bool IsUnknownShape(const ge::TensorDesc& tensorDesc);
+
+    static bool HasInt4QuantInput(const ge::GNode& cubeNode, const int32_t weightInputIndex);
     static ge::AscendString ListToAscendString(const std::vector<ge::AscendString>& strList);
     static void PrintConvDescInfo(const ConvDescInfo& convDescInfo);
     static bool UpdateInputDesc(ge::GNode* convNode, const ConvDescInfo& convDescInfo);

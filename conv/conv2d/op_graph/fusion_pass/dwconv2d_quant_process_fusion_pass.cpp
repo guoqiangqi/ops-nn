@@ -275,7 +275,12 @@ bool DWConv2DQuantProcessFusionPass::MeetRequirements(const ge::GNode& convNode)
 
 bool DWConv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
 {
-    (void)node;
+    // 老能力查询的本地等价：int4 量化输入（x/filter DT_INT4）不被算子信息库支持，须走量化回退
+    const int32_t weightIndex = static_cast<int32_t>(GetWeightInputIndex());
+    if (ConvFusionUtilsPass::HasInt4QuantInput(node, weightIndex)) {
+        OP_LOGD(FUSION_NAME, "Cube node has int4 quant input, quant rollback.");
+        return false;
+    }
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != 0U) {

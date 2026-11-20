@@ -108,9 +108,20 @@ ge::Status Conv2DTQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr
                                                               QuantProcessMode& quantProcessMode)
 {
     (void)quantNode;
-    (void)cubeNode;
+    // 老 Conv2DT 默认走 BIAS_OPTIMIZE，但 dtype 能力不支持（int4）时仍须回退，否则量化链保留导致编译失败
+    if (cubeNode != nullptr && !CheckOpSupported(*cubeNode)) {
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
+        return ge::SUCCESS;
+    }
     quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
     return ge::SUCCESS;
+}
+
+// 老能力查询的本地等价：int4 量化输入（x/filter DT_INT4）不被算子信息库支持，须走量化回退
+bool Conv2DTQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const int32_t weightIndex = static_cast<int32_t>(GetWeightInputIndex());
+    return !Ops::NN::Conv::ConvFusionUtils::ConvFusionUtilsPass::HasInt4QuantInput(node, weightIndex);
 }
 
 void Conv2DTQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)

@@ -147,6 +147,13 @@ bool Conv3DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
     return true;
 }
 
+// 老能力查询的本地等价：Conv3D 算子信息库不支持 int4 量化输入（x/filter DT_INT4），须走量化回退
+bool Conv3DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const int32_t weightIndex = static_cast<int32_t>(GetWeightInputIndex());
+    return !ConvFusionUtilsPass::HasInt4QuantInput(node, weightIndex);
+}
+
 ge::Status Conv3DQuantProcessFusionPass::GetCoValue(const ge::GNodePtr& cubeNode, int64_t& co)
 {
     ge::TensorDesc filterDesc;

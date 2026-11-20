@@ -37,6 +37,7 @@ protected:
     }
     ge::Status GetQuantProcessMode(const ge::GNodePtr& quantNode, const ge::GNodePtr& cubeNode,
                                    QuantProcessMode& quantProcessMode) override;
+    bool CheckOpSupported(const ge::GNode& node) const override;
     void SetCinCoutReverse(const ge::GNodePtr& node) override;
     bool CheckSoc() const;
 };

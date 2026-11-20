@@ -175,6 +175,13 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
     return cubeNode;
 }
 
+// 老能力查询的本地等价：Conv2D 算子信息库不支持 int4 量化输入（x/filter DT_INT4），须走量化回退
+bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const int32_t weightIndex = static_cast<int32_t>(GetWeightInputIndex());
+    return !ConvFusionUtilsPass::HasInt4QuantInput(node, weightIndex);
+}
+
 // 基类默认判定（不支持→ROLLBACK；C unknown→跳过；
 // C>16 或不支持 fp16→BIAS_OPTIMIZE）+ conv2d 特化
 ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
@@ -187,6 +194,12 @@ ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr&
     }
     if (quantProcessMode == QuantProcessMode::QUANT_UNDEFINED) {
         OP_LOGD(convDescInfo.nodeNameStr, "Quant input is unknown shape, skip fusion.");
+        return ge::SUCCESS;
+    }
+    // 能力不支持（int4）时必须强制回退，不能被下面的 TinyProduct/AIPP 分支改回 BIAS_OPTIMIZE
+    if (!CheckOpSupported(*cubeNode)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Cube node dtype is unsupported, force quant rollback.");
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
         return ge::SUCCESS;
     }
     if (quantProcessMode == QuantProcessMode::QUANT_ROLLBACK && IsTinyProduct()) {
