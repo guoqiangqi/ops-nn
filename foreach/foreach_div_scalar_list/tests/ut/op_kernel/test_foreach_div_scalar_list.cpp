@@ -52,12 +52,12 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1)
     tilingFuncObj.RunBigKernelTiling(blockDim);
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
-    uint8_t* x1 = CreateTensorListForeachDivScalarList<float>(shapeInfos, "float32"); // input tensor
-    uint8_t* x2 = CreateTensorListForeachDivScalarList<float>(shapeInfos, "float32"); // output tensor
+    uint8_t* x1 = CreateTensorListForeachDivScalarList<float>(shapeInfos, "float32");        // input tensor
+    uint8_t* x2 = CreateTensorListForeachDivScalarList<float>(shapeInfos, "float32", false); // output tensor
     float* scalar = (float*)AscendC::GmAlloc(sizeof(float) * 3);
 
     for (int i = 0; i < 3; i++) {
-        scalar[i] = i + 2;
+        scalar[i] = i + 1;
     }
 
     ICPU_SET_TILING_KEY(2);

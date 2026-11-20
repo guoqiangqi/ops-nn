@@ -84,7 +84,7 @@ class ForeachDivScalarListCompareTest(unittest.TestCase):
         self.write("int32", "output", 0, [10002])
         self.assertNotEqual(self.run_compare("int32").returncode, 0)
 
-    def test_each_generated_list_detects_an_unchanged_output(self):
+    def test_each_generated_list_detects_zero_initialized_output(self):
         import importlib.util
         import types
         from unittest.mock import patch
@@ -109,6 +109,17 @@ class ForeachDivScalarListCompareTest(unittest.TestCase):
             np.random.seed(314159)
             module.gen_data_and_golden("{{128}, {128}, {128}}", "float32")
             for index in range(3):
+                input_values = np.fromfile(
+                    self.root / f"float32_input_t_foreach_div{index}.bin",
+                    dtype=np.float32,
+                )
+                expected_values = np.fromfile(
+                    self.root / f"float32_golden_t_foreach_div{index}.bin",
+                    dtype=np.float32,
+                )
+                np.testing.assert_allclose(
+                    expected_values, input_values / (index + 1), rtol=1e-6, atol=1e-7
+                )
                 shutil.copyfile(
                     self.root / f"float32_golden_t_foreach_div{index}.bin",
                     self.root / f"float32_output_t_foreach_div{index}.bin",
@@ -117,9 +128,11 @@ class ForeachDivScalarListCompareTest(unittest.TestCase):
             for index in range(3):
                 with self.subTest(index=index):
                     output = self.root / f"float32_output_t_foreach_div{index}.bin"
-                    shutil.copyfile(
-                        self.root / f"float32_input_t_foreach_div{index}.bin", output
+                    input_data = np.fromfile(
+                        self.root / f"float32_input_t_foreach_div{index}.bin",
+                        dtype=np.float32,
                     )
+                    np.zeros_like(input_data).tofile(output)
                     self.assertNotEqual(self.run_compare("float32").returncode, 0)
                     shutil.copyfile(
                         self.root / f"float32_golden_t_foreach_div{index}.bin", output
