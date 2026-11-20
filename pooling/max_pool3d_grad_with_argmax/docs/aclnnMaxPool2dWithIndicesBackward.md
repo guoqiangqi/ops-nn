@@ -28,12 +28,12 @@
 - 输入tensor的推导公式：
   - 当ceilMode=False时，indices tensor的shape中H和W维度推导公式：
     $$
-    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rfloor + 1]
+    [H_{out}, W_{out}]=[\lfloor{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rfloor + 1,\lfloor{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rfloor + 1]
     $$
 
   - 当ceilMode=True时，out tensor的shape中H和W维度推导公式：
     $$
-    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - {dilation\_size \times(k_h - 1) - 1}}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - {dilation\_size \times(k_w - 1) - 1}}{s_w}}\rceil + 1]
+    [H_{out}, W_{out}]=[\lceil{\frac{H_{in}+  padding\_size_{Htop} + padding\_size_{Hbottom} - dilation\_size \times(k_h - 1) - 1}{s_h}}\rceil + 1,\lceil{\frac{W_{in}+ padding\_size_{Wleft} + padding\_size_{Wright} - dilation\_size \times(k_w - 1) - 1}{s_w}}\rceil + 1]
     $$
 
   - 如果滑窗左上角的起始位置处在下方或右侧的填充区域，或位于图像之外（无法获取有效值）时，则该滑窗结果会被舍弃，需要在上述推导公式的基础上，将对应空间轴的shape减1：
@@ -218,7 +218,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - gradOutput和self数据类型支持FLOAT。
-    - 数据格式支持ND和NCHW，输入3维时表示CHW取值。
+    - 数据格式支持ND和NCHW；输入3维时表示CHW取值，且仅支持ND格式。
     - indices数据类型支持INT32。仅支持dilation为（1，1）。
 
   <!-- end id8 -->

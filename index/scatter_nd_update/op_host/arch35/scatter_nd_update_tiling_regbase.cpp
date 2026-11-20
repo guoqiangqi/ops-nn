@@ -302,7 +302,8 @@ ge::graphStatus ScatterNdUpdateTiling::CheckNpuArch()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                     ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -987,6 +988,10 @@ void ScatterNdUpdateTiling::UpdateSimdSortDecision()
     bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
     if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
         isSimdWithSort_ = 1;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_5162) {
+        isSimdWithSort_ = 0;
     }
 }
 
