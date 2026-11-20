@@ -65,15 +65,26 @@ struct Captures {
 };
 inline bool Capture(const MatchResult& match, Captures& nodes)
 {
+    size_t quant_count = 0;
+    for (const auto& node : match.GetPatternGraph().GetDirectNode()) {
+        const auto type = Type(node);
+        if (type == "Quantize" || type == "AscendQuantV2" || type == "DynamicQuant") {
+            ++quant_count;
+        }
+    }
+    if (quant_count == 0 || quant_count > 2) {
+        return false;
+    }
     NodeIo io;
     if (match.GetCapturedTensor(0, io) != ge::SUCCESS) {
         return false;
     }
     nodes.norm = io.node;
-    for (size_t i = 1; i <= 2; ++i) {
-        if (match.GetCapturedTensor(i, io) == ge::SUCCESS) {
-            nodes.quant.push_back(io.node);
+    for (size_t i = 1; i <= quant_count; ++i) {
+        if (match.GetCapturedTensor(i, io) != ge::SUCCESS) {
+            return false;
         }
+        nodes.quant.push_back(io.node);
     }
     return !nodes.quant.empty();
 }
