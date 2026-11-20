@@ -126,7 +126,7 @@ static void SplitStr2Vec(const string& input, const string& delimiter, vector<st
     }
 }
 
-static void InitPlatformInfo(const std::string& socVersion, fe::PlatFormInfos& platformInfo, string& compileInfoStr,
+static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext* tilingContext, string& compileInfoStr,
                              int64_t coreNum = -1)
 {
     map<string, string> soc_version_infos = {
@@ -176,11 +176,12 @@ static void InitPlatformInfo(const std::string& socVersion, fe::PlatFormInfos& p
         socInfos["vector_core_cnt"] = std::to_string(coreNum * 2);
     }
 
-    platformInfo.SetPlatformRes("SoCInfo", socInfos);
-    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
-    platformInfo.SetCoreNumByCoreType("AICore");
-    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    platformInfo.SetPlatformRes("version", soc_version_infos);
+    ASSERT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 }
 
 static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::string& socVersion)
@@ -236,13 +237,13 @@ static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::st
         param.biasFlag = stol(testParam[idx++]);
         param.quantMode = stol(testParam[idx++]);
 
-        param.xDtype = dtypeMap.at(testParam[idx++]);
-        param.sparseWeightDtype = dtypeMap.at(testParam[idx++]);
+        param.xDtype = dtypeMap[testParam[idx++]];
+        param.sparseWeightDtype = dtypeMap[testParam[idx++]];
         param.indexDtype = ge::DT_UINT8;
-        param.xScaleDtype = dtypeMap.at(testParam[idx++]);
-        param.sparseWeightScaleDtype = dtypeMap.at(testParam[idx++]);
-        param.biasDtype = dtypeMap.at(testParam[idx++]);
-        param.yDtype = dtypeMap.at(testParam[idx++]);
+        param.xScaleDtype = dtypeMap[testParam[idx++]];
+        param.sparseWeightScaleDtype = dtypeMap[testParam[idx++]];
+        param.biasDtype = dtypeMap[testParam[idx++]];
+        param.yDtype = dtypeMap[testParam[idx++]];
         param.x1Format = testParam[idx++];
         param.x2Format = testParam[idx++];
 
@@ -259,12 +260,63 @@ static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::st
 
 void Sparse4to2QuantMatmulTilingTestParam::Prepare(Sparse4to2QuantMatmulCompileInfo& compileInfo) const
 {
-    const std::string opType("Sparse4to2QuantMatmul");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    gert::StorageShape xShape;
+    gert::StorageShape sparseWeightShape;
+    gert::StorageShape indexShape;
+    gert::StorageShape xScaleShape;
+    gert::StorageShape sparseWeightscaleShape;
+    gert::StorageShape biasShape;
+    gert::StorageShape outputShape;
+
+    xShape.MutableOriginShape() = gert::Shape({m, k});
+    sparseWeightShape.MutableOriginShape() = gert::Shape({n, k / 2});
+    indexShape.MutableOriginShape() = gert::Shape({(n + 63) / 64 * 64, (k + 15) / 16 * 16, 16, 8});
+    xScaleShape.MutableStorageShape() = gert::Shape({m});
+    sparseWeightscaleShape.MutableStorageShape() = gert::Shape({n});
+    biasShape.MutableStorageShape() = gert::Shape({n});
+    outputShape.MutableOriginShape() = gert::Shape({m, n});
+
+    sparseWeightscaleShape.MutableOriginShape() = sparseWeightscaleShape.MutableStorageShape();
+    biasShape.MutableOriginShape() = biasShape.MutableStorageShape();
+    xScaleShape.MutableOriginShape() = xScaleShape.MutableStorageShape();
+    sparseWeightscaleShape.MutableOriginShape() = sparseWeightscaleShape.MutableStorageShape();
+    biasShape.MutableOriginShape() = biasShape.MutableStorageShape();
+    outputShape.MutableStorageShape() = outputShape.MutableOriginShape();
+
+    // platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
+
+    std::string opType("Sparse4to2QuantMatmul");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto rawTilingData = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(rawTilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(6, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&xShape, &sparseWeightShape, &indexShape, &xScaleShape, &sparseWeightscaleShape, &biasShape})
+                      .OutputShapes({&outputShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, sparseWeightDtype, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
+                      .NodeInputTd(2, indexDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, xScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, sparseWeightScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)}})
+                      .TilingData(rawTilingData.get())
+                      .Workspace(workspace)
+                      .SetOpType(opType)
+                      .Build();
+
     string compileInfoStr;
-    InitPlatformInfo(socVersion, platformInfo, compileInfoStr, coreNum);
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    InitPlatformInfo(socVersion, tilingContext, compileInfoStr, coreNum);
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
@@ -287,7 +339,7 @@ void Sparse4to2QuantMatmulTilingTestParam::InvokeTilingFunc(Sparse4to2QuantMatmu
     gert::StorageShape biasShape;
     gert::StorageShape outputShape;
 
-    SCOPED_TRACE(caseName);
+    cout << "run case " << prefix << std::endl;
 
     xShape.MutableOriginShape() = gert::Shape({m, k});
     xShape.MutableOriginShape().SetDimNum(x1Dim);
@@ -335,9 +387,8 @@ void Sparse4to2QuantMatmulTilingTestParam::InvokeTilingFunc(Sparse4to2QuantMatmu
     faker.NodeInputTd(shapes.size(), biasDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     shapes.push_back(&biasShape);
     auto holder = faker.InputShapes(shapes)
-                      .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
-                      .PlatformInfo(&platformInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)}})
                       .TilingData(rawTilingData.get())
@@ -345,6 +396,7 @@ void Sparse4to2QuantMatmulTilingTestParam::InvokeTilingFunc(Sparse4to2QuantMatmu
                       .SetOpType(opType)
                       .Build();
 
+    string compileInfoStr;
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
