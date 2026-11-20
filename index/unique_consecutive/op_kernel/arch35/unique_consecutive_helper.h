@@ -227,7 +227,7 @@ static __aicore__ inline void VFCollectPostUniqueValueB64(__ubuf__ int32_t* dstV
     mask[i] = x[i] != x[i-1], i > 0
     ret = mask.nonzero() - 1
 */
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool APPEND_END>
+template <typename VALUE_TYPE, typename INPUT_TYPE, bool APPEND_END = false>
 __aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalTensor<VALUE_TYPE>& srcValue,
                                             int32_t startCount, int32_t endCount, uint32_t nums, uint64_t& rsvdCnt,
                                             uint64_t position)
@@ -255,7 +255,7 @@ __aicore__ inline void CollectPostUniqueIdx(LocalTensor<int32_t>& dstIdx, LocalT
     mask[i] = x[i] != x[i-1], i > 0
     ret = x[mask.nonzero()]
 */
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool ADD_FIRST>
+template <typename VALUE_TYPE, typename INPUT_TYPE, bool ADD_FIRST = false>
 __aicore__ inline void CollectPostUniqueValue(LocalTensor<VALUE_TYPE>& dstValue, LocalTensor<VALUE_TYPE>& srcValue,
                                               uint32_t nums, uint64_t& rsvdCnt)
 {
@@ -504,7 +504,7 @@ static __aicore__ inline void VFCountAdjacentNeB64(__ubuf__ int32_t* dstCountAdd
     Reg::StoreUnAlignPost(dstCountAddr, uregOut, 0);
 }
 
-template <typename VALUE_TYPE, typename INPUT_TYPE, bool ADD_FIRST>
+template <typename VALUE_TYPE, typename INPUT_TYPE, bool ADD_FIRST = false>
 __aicore__ inline void CountAdjacentNe(LocalTensor<int32_t>& dstNums, LocalTensor<VALUE_TYPE>& srcValue, uint32_t nums,
                                        uint64_t& rsvdCnt)
 {
