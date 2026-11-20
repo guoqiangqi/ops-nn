@@ -29,7 +29,10 @@ Supported dtypes: float16, float32, bfloat16, hifloat8, float8_e4m3fn, int8, int
 
 import numpy as np
 
-__golden__ = {"kernel": {"quant_conv2d": "quant_conv2d_golden"}}
+__golden__ = {
+    "kernel": {"quant_conv2d": "quant_conv2d_golden"},
+    "geir": {"quant_conv2d": "quant_conv2d_golden", "QuantConv2D": "quant_conv2d_golden"},
+}
 
 NCHW_FORMAT = "NCHW"
 FP32_STR = "float32"
@@ -244,6 +247,26 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     return out
 
 
+
+def _decode_int32_quant_scale(scale_np):
+    """按硬件 VDEQF16 的量化向量编码解码 scale（int32 L0C → fp16 通路）。
+
+    CANN 的 CPU 仿真（pto/cpu/common.hpp::extract_m1_from_quant<true>）给出硬件语义：
+    量化向量是一个 19bit 浮点（sign:1, exp:8, mant:10），从 uint64 的 bit13 起抽取：
+        m1 = (q >> 13) & 0x7FFFF
+        value = ±(1 + mant/1024) * 2^(exp-127)
+    也就是把 float32 的 scale **截断到 10bit 尾数**（相对误差约 2^-11）。直接把 uint64
+    的低 32 位当 float32 用，会偏 1 个 fp16 ulp。
+    """
+    q = np.asarray(scale_np).astype(np.uint64)
+    m1 = (q >> np.uint64(13)) & np.uint64(0x7FFFF)
+    sign = (m1 >> np.uint64(18)) & np.uint64(1)
+    exp = (m1 >> np.uint64(10)) & np.uint64(0xFF)
+    mant = m1 & np.uint64(0x3FF)
+    value = (1.0 + mant.astype(np.float64) / 1024.0) * np.exp2(exp.astype(np.float64) - 127.0)
+    value = np.where(sign == 1, -value, value)
+    return np.where((exp == 0) & (mant == 0), 0.0, value).astype(np.float32)
+
 def quant_conv2d_golden(
     x,
     filter,
@@ -339,8 +362,14 @@ def quant_conv2d_golden(
     )
 
     scale_np = scale if isinstance(scale, np.ndarray) else np.array(scale)
+    # int8 输入走 int32 L0C 的 VDEQF16 通路：量化向量是 19bit 编码，不是裸 float32；
+    # fp8/hifloat8 输入走 VQF322* 通路，scale 才是裸 float32。
+    if np.dtype(x_dtype_str) == np.int8:
+        scale_value = _decode_int32_quant_scale(scale_np)
+    else:
+        scale_value = scale_np.astype(np.uint32).view(np.float32)
     scale_tensor = torch.from_numpy(
-        scale_np.astype(np.uint32).view(np.float32).reshape(1, scale_np.shape[0], 1, 1)
+        np.ascontiguousarray(scale_value).reshape(1, scale_np.shape[0], 1, 1)
     )
     out = torch.multiply(out, scale_tensor)
     out = out.numpy()
@@ -368,6 +397,23 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
+def _scale_bits_like(arr, low=0.5, high=1.5, seed=0):
+    """把「以整数位型承载的 float32 scale」重写成合法浮点位型。
+
+    scale 在 IR 里是 INT64/UINT64 张量，低 32 bit 才是 float32 的位型；测试框架按
+    整数随机生成会得到 1/-1(NaN)/0 这类非法位型，golden 会把它当浮点数解读成
+    1e-45 或 NaN。这里在 customize_inputs 阶段改写为 [low, high) 均匀分布 float32
+    的位型，golden 与 device 读同一份数据才有比较意义。
+    """
+    if arr is None or getattr(getattr(arr, "dtype", None), "kind", "") not in ("i", "u"):
+        return arr
+    import numpy as _np
+
+    rng = _np.random.default_rng(seed)
+    values = rng.uniform(low, high, size=arr.shape).astype(_np.float32)
+    return values.view(_np.uint32).astype(arr.dtype)
+
+
 class QuantConv2DSpec:
     """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 
@@ -377,9 +423,17 @@ class QuantConv2DSpec:
     before the standard compare; other dtypes pass through unchanged.
     """
 
+    golden = staticmethod(quant_conv2d_golden)
+
+
+    @staticmethod
+    def customize_inputs(x, filter, scale, bias, offset, **kwargs):
+        """scale 是 float32 位型的 UINT64/INT64 量，按合法浮点位型重生成。"""
+        return (x, filter, _scale_bits_like(scale), bias, offset)
+
     @staticmethod
     def pre_compare(*arrays, **kwargs):
         return [_upcast_fp8_for_compare(arr) for arr in arrays]
 
 
-__spec__ = {"quant_conv2d": "QuantConv2DSpec"}
+__spec__ = {"quant_conv2d": "QuantConv2DSpec", "QuantConv2D": "QuantConv2DSpec"}
