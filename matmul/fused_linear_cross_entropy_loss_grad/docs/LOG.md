@@ -1,0 +1,158 @@
+# fused_linear_cross_entropy_loss_grad 开发日志
+
+## 基本信息
+| 项目 | 内容 |
+|------|------|
+| **算子名称** | fused_linear_cross_entropy_loss_grad |
+| **开发开始时间** | 2026-11-20 16:36 |
+| **最后更新时间** | 2026-11-20 16:36 |
+| **算子目录** | /home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad |
+| **开发分支** | flceg-a5-redev（基于 master e03c2c959，新克隆仓库 ops-nn-a5，原仓库 /home/m00813309/gitcode/ops-nn 未动） |
+| **目标芯片** | ascend950（A5 = Ascend 950 / DAV_3510，950PR/950DT） |
+| **门控等级** | L3（用户明确授权"给你所有权限"，最高自主等级推进，关键节点汇报） |
+| **用户原始需求** | 逐字记录如下：<br>1. "不要参考当前ops-nn仓的算子实现，重新开发A5上的fused_linear_cross_entropy_loss_grad算子实现。支持能力保持和A2/3一致，代码和A2/3代码隔离。"<br>2. "你需要新建一个分支来开发，不要影响当前仓库已有修改"（已满足：新克隆仓库 ops-nn-a5，分支 flceg-a5-redev）<br>3. "给你所有权限"（最高自主等级推进，关键节点汇报）<br>4. "最好是克隆一个新的ops-nn仓库来开发"（已满足） |
+
+## 关键语义澄清
+| 术语/要求 | 澄清结论 |
+|------|------|
+| **A5** | Ascend 950（DAV_3510，950PR/950DT） |
+| **A2/A3** | Atlas A2（ascend910b）/ Atlas A3（ascend910_93） |
+| **"不要参考当前ops-nn仓的算子实现"** | 不得参考/复制 ops-nn 仓该算子已有 op_kernel/op_host 实现代码（含历史分支如 flceg-a5-final、fused_linear_cross_entropy_loss_grad-ascend950 等上的 A5 尝试），A5 侧独立全新设计 |
+| **"支持能力保持和A2/3一致"** | 对外接口（输入/输出/属性/dtype/shape 约束/两种模式）与 master 分支 A2/A3 版本一致；能力基线信息仅允许读 master 分支的 docs/aclnnFusedLinearCrossEntropyLossGrad.md 和 README.md（接口能力描述） |
+| **"代码和A2/3代码隔离"** | A5 实现放独立文件与独立 config/ascend950 目录，与 A2/A3 代码物理隔离，禁止在 A2/3 文件里加 #ifdef |
+
+## 环境信息
+> 环境检查已由主 Agent 实测完成（本地无 NPU，编译/验证依赖远程 A5 容器）
+
+| 项目 | 内容 |
+|------|------|
+| **本地芯片** | 无 NPU（x86_64 开发机） |
+| **本地 CANN 版本** | cann-9.1.0（x86_64） |
+| **本地 ASCEND_HOME_PATH** | /usr/local/Ascend/cann-9.1.0（ascend-toolkit/latest 可 source） |
+| **A5 目标环境** | 远程 NPU 主机 123.60.114.41 docker 容器 w30038782（镜像 cann:9.0.1-950-ubuntu22.04-py3.12，x86_64），设备 Ascend950PR_958b（/dev/davinci0，torch_npu available=True），CANN 9.0.1（timestamp 20260625），torch 2.14.0.dev20260719+cpu + torch_npu 2.14.0.dev20260824，容器内有 cmake/git/sshpass |
+| **A5 容器代码同步目录** | 主机目录 /home/w30038782 挂载进容器同路径（可用作代码同步目录） |
+| **远程访问方式** | 经跳板 123.60.114.238:10136，封装脚本 /tmp/opencode/npu_ssh.sh，用法 `bash /tmp/opencode/npu_ssh.sh -e "命令"`；进容器：`/tmp/opencode/npu_ssh.sh -e "docker exec w30038782 bash -c '...'"`，容器内先 `source /usr/local/Ascend/ascend-toolkit/set_env.sh` |
+| **远程主机 driver** | 7.0.t9.0.B887 |
+| **备用环境** | 同主机另一容器 t00951754（同镜像，Up 3 天，暂不用）；CANNLab 950 DevEnv（/tmp/opencode/950_ssh.sh）平台授权拒绝（platform authorization denied），当前不可用，不阻塞 |
+| **A2/A3 环境** | 同一 NPU 主机的其他容器/主机本身（本次任务为 A5 独立开发，A2/A3 能力以 master 分支文档为基线，不要求 A2/A3 运行环境） |
+
+## 当前开发状态
+| 项目 | 状态 |
+|------|------|
+| **当前阶段** | 第一阶段-设计 |
+| **当前子阶段** | 1.1 开发准备 |
+| **当前迭代** | 不适用 |
+| **当前任务** | 开发准备已完成（LOG.md 创建、环境记录、issues/ 目录），待进入 1.2 需求分析 |
+
+## 开发进度跟踪
+
+### 四阶段进度
+| 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
+|------|------|----------|----------|------|
+| 第一阶段：设计 | 🔄 进行中 | 2026-11-20 16:36 | - | |
+| ├─ 1.1 开发准备 | ✅ 已完成 | 2026-11-20 16:36 | 2026-11-20 16:36 | 创建开发日志；环境检查由主 Agent 完成 |
+| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | 能力基线仅读 master 分支 aclnnFusedLinearCrossEntropyLossGrad.md + README.md |
+| ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 11-stage 校验 |
+| ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 17 条 SPEC-* 条款评审 |
+| ├─ CP1.5 spec确认 | ⬜ 未开始 | - | - | [AUTO_L1] gate PASS / [DEGRADED_L2] manual |
+| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 1.3a 准备 → 1.3b 切片 → 1.3c 并行分段 → 1.3d 组装校验，含迭代规划 |
+| └─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
+| 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
+| └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
+| 第三阶段：验收 | ⬜ 未开始 | - | - | |
+| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
+| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 可选，根据需求决定 |
+| 第四阶段：上库 | ⬜ 未开始 | - | - | |
+| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
+| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
+| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+
+> 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
+
+### 第二阶段迭代进度（双轨道并行）
+| 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
+|------|------|----------|----------|----------------|-----|-----|---------|
+| （待 1.3 方案设计后按 PLAN.md iteration_count 生成） | - | - | - | - | - | - | - |
+
+## 任务清单
+
+### 当前任务
+- [ ] 进入 1.2 需求分析：读 master 分支 docs/aclnnFusedLinearCrossEntropyLossGrad.md 和 README.md，提取 A2/3 接口能力基线
+
+### 待完成任务
+- [ ] 1.2 需求分析（能力基线仅限 master 分支两份文档，禁止读算子实现代码）
+- [ ] 1.2.5 spec 生成 + 1.2.5R spec 评审 + CP1.5 spec 确认
+- [ ] 1.3 方案设计（A5 独立全新设计，可参考 ascendc-blaze-best-practice 等 950 技能）
+- [ ] 1.4 测试设计
+- [ ] 第二阶段迭代开发（A5 代码与 A2/3 物理隔离：独立文件 + 独立 config/ascend950 目录）
+
+### 已完成任务
+- [x] 2026-11-20: 1.1 开发准备——环境检查（主 Agent）、LOG.md 创建、issues/ 目录创建
+
+## 交付件记录
+> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位文件
+
+- 开发日志：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/LOG.md`
+- 需求文档：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/REQUIREMENTS.md`（待生成）
+- L0 数学契约：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/spec.yaml`（待生成）
+- spec 评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/SPEC_REVIEW.md`（待生成）
+- 详细设计：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/DESIGN.md`（待生成）
+- 方案评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/DESIGN_REVIEW.md`（待生成）
+- 测试设计：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/TEST.md`（待生成）
+- 测试设计评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/TEST_REVIEW.md`（待生成）
+- ST测试代码：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/`
+- UT测试代码：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/ut/`
+- 代码检视报告（含设计一致性结论）：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/{source_file}_review_summary.md`（待生成）
+- 代码检视概要分析：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/code_summary.md`（待生成）
+- API 预研报告（如有）：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/api_prestudy.md`（待生成）
+
+## 场景恢复信息
+
+### 恢复检查点
+| 项目 | 内容 | 用途 |
+|------|------|------|
+| **中断时的迭代** | 不适用（第一阶段） | 快速定位当前迭代 |
+| **中断时的轨道** | 不适用（第一阶段） | 快速定位当前轨道 |
+| **中断时的任务** | 1.2 需求分析（待开始） | 快速定位当前任务 |
+| **待解决问题** | CANNLab 950 DevEnv 平台授权拒绝（platform authorization denied），不可用但不阻塞（有 docker 容器 w30038782 可用） | 环境备用通道缺失 |
+
+### 自动恢复提示
+> **主 Agent 读取到此日志时**：
+> 1. 检查 `中断时的阶段`、`中断时的轨道` 和 `中断时的任务`
+> 2. **必须调用对应 subagent 继续执行**（禁止直接执行开发任务）
+> 3. 子代理映射见 task-prompts.md#任务恢复映射表
+> 4. 如有 `待解决问题`，优先处理
+
+---
+
+## 开发记录
+
+> **记录原则**：只记结论，不记过程
+> - 正常进展：1-2 行摘要
+> - 问题解决：1 行摘要 + 链接到 `./issues/issue_{YYYYMMDD}_{关键词}_序号.md`（如 `issue_20260403_opbuild-dt-float16_01.md`）
+> - 代码片段：不放日志，放 commit 或设计文档
+> - 测试结果：不放日志，放 `./tests/reports/` 目录
+
+### 2026-11-20
+**当前阶段**：第一阶段-设计（1.1 开发准备）
+**当前任务**：创建开发日志、记录需求与环境信息
+
+#### 完成的工作
+- 新克隆仓库 /home/m00813309/gitcode/ops-nn-a5（分支 flceg-a5-redev，基于 master e03c2c959），原仓库 ops-nn 未动
+- 环境检查（主 Agent 实测）：本地无 NPU（CANN 9.1.0）；远程 A5 容器 w30038782（Ascend950PR_958b，CANN 9.0.1，torch_npu 可用）实测可用
+- 创建 docs/LOG.md 与 issues/ 目录，逐字记录用户原始需求与关键语义澄清（A5=Ascend 950/DAV_3510；禁止参考仓内已有实现含历史分支；能力基线仅读 master 两份文档；A5 代码物理隔离）
+
+#### 问题解决（如有）
+- CANNLab 950 DevEnv 平台授权拒绝（platform authorization denied）→ 不阻塞，改用 docker 容器 w30038782 作为 A5 验证环境（无需 issue）
+
+#### 关键决策
+- 开发分支采用用户要求的独立新仓库+新分支方案：ops-nn-a5 @ flceg-a5-redev，与原仓库完全隔离
+- 门控等级按用户授权执行最高自主等级（关键节点汇报）
+
+#### Git 记录
+- commit: e03c2c959 - ops-nn op_graph cmake add mmpa（master 基线，开发分支无新增 commit） | tag: -
+
+#### 下一步计划
+- 进入 1.2 需求分析：读 master 分支 docs/aclnnFusedLinearCrossEntropyLossGrad.md 与 README.md，提取 A2/3 对外接口能力基线（输入/输出/属性/dtype/shape 约束/两种模式）
+
+---
