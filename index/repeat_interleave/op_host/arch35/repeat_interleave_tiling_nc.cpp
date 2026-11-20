@@ -39,7 +39,30 @@ static constexpr int64_t NC_STRIDE_LIMIT = (1LL << 40);
 // LoopMode 部分行写回要求 blockLen/目的地址/步长按 32B 对齐(MTE 非原子搬运)
 static constexpr int64_t NC_MTE_ALIGN_BYTES = 32;
 
-bool RepeatInterleaveTilingKernelNc::IsCapable() { return ncActive_; }
+bool RepeatInterleaveTilingKernelNc::IsCapable()
+{
+    if (!ncActive_) {
+        return false;
+    }
+    // 架构门控前置到 IsCapable: DoOpTiling 阶段的 GRAPH_FAILED 会中止整个 tiling 流程(不落模板),
+    // 非 dav-3510/5102 架构(如 A6)必须在此让出, 由注册表落到后续 SIMT 模板
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    const auto curArch = platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch();
+    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102) {
+        return false;
+    }
+    // BOOL 输入 NC 不支持: 让出给 SIMT 模板(BOOL 走原始字节拷贝)
+    if (inputDtype_ == ge::DT_BOOL) {
+        return false;
+    }
+    // repeat 轴为尾轴时让出 SIMT 模板(路由约定与导师对齐): 输出为源行元素逐点展开,
+    // NDDMA 整段搬运优势失效, SIMT 按输出元素一次整除定位源元素、全量并行且写连续合并, 更高效
+    if (axis_ == viewDimNum_ - 1) {
+        return false;
+    }
+    return true;
+}
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::GetShapeAttrsInfo()
 {
@@ -493,5 +516,7 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNc, 0);
+// priority 越小优先级越高: NC(-1) 先于 SIMT(0) 竞选非尾轴视图; 同 op 重复 priority 注册会被注册表拒绝,
+// 故 NC 与 SIMT(见 repeat_interleave_tiling_simt.cpp)不得使用相同 priority
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNc, -1);
 } // namespace optiling
