@@ -119,3 +119,18 @@ def test_int8_golden_treats_aligned_scale_as_float32():
     assert out.dtype == np.float16
     assert out.shape == (1, 6, 4, 4)
     np.testing.assert_array_equal(out, expected)
+
+def test_pre_compare_aligns_golden_to_fp8_output():
+    """Promote 下 golden 是精确值、NPU 输出已量化到 fp8：钩子需先把 golden 对齐到输出网格。"""
+    try:
+        import ml_dtypes
+    except ImportError:  # fp8 是可选依赖：无 ml_dtypes 的环境跳过该用例
+        return
+
+    f8 = ml_dtypes.float8_e4m3fn
+    # 取 fp8 e4m3 上可表示的点：1.0 / 1.5 / 104.0（100 落在 96 与 104 之间不可表示）
+    out = np.array([[1.0, 1.5, 104.0]], dtype=np.float32).astype(f8)
+    golden = np.array([[1.001, 1.499, 100.4]], dtype=np.float32)
+    returned = _G.QuantConv2DSpec.pre_compare(out, golden)
+    assert returned[0].dtype == np.float32 and returned[1].dtype == np.float32
+    np.testing.assert_array_equal(returned[1], returned[0])
