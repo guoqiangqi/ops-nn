@@ -30,13 +30,13 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.rand(*shape) * 2 - 1
-        tmp_golden = tmp_input / (index + 1)
+        tmp_golden = tmp_input / (index + 2)
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_div{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_div{index}.bin")

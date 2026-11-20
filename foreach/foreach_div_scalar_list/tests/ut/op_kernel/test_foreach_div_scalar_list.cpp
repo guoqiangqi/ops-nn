@@ -38,7 +38,8 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_div_scalar_list/tests/ut/op_kernel/div_scalar_list_data ./");
     system("chmod -R 755 ./div_scalar_list_data/");
-    system("cd ./div_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'");
+    ASSERT_EQ(
+        system("cd ./div_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'float32'"), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -56,7 +57,7 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1)
     float* scalar = (float*)AscendC::GmAlloc(sizeof(float) * 3);
 
     for (int i = 0; i < 3; i++) {
-        scalar[i] = i + 1;
+        scalar[i] = i + 2;
     }
 
     ICPU_SET_TILING_KEY(2);
@@ -68,5 +69,5 @@ TEST_F(foreach_div_scalar_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./div_scalar_list_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./div_scalar_list_data/ && python3 compare_data.py 'float32'"), 0);
 }
