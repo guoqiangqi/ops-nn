@@ -329,6 +329,7 @@ numerical_stability:
 # 整体判定量，由 ST 测试器消费。
 numerical_tolerance:
   source: "ops-precision-standard 浮点计算类混合容差（REQUIREMENTS §4.5）"
+  # U 物化引入一次中间舍入（FP16 ~2^-11 / BF16 ~2^-8），由混合容差承接（已申报设计偏离，DESIGN_REVIEW MED-3 裁定）
   per_dtype:
     float16:
       rtol: 1.953125e-3          # 2^-9

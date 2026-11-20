@@ -67,7 +67,7 @@ iterations:
         scope: "全功能收尾：性能优化落地（tile 扩满、双缓冲流水、Vector 段路线定稿）、空 tensor（BT=0）短路路径加固（weightGradOut 全 0 输出）、大 BT 精度加固"
       a1_p: []
       b:
-        scope: "C++ 全量用例：boundary 14 条 + extreme 7 条（NaN 传播、fp16 上溢边界、targetMask 全 0/全 1、全零输出）+ 大 BT=8192 精度用例"
+        scope: "C++ 全量用例：boundary 15 条 + extreme 7 条（NaN 传播、fp16 上溢边界、targetMask 全 0/全 1、全零输出）+ 大 BT=8192 精度用例"
     wave2:
       a2:
         scope: "全覆盖 UT 无回归 + A2/3 隔离回归（ascend910b/ascend910_93 构建前后 kernel 二进制与 binary.json diff 为空）+ ascend950 binary.json 入库"
@@ -129,7 +129,7 @@ iterations:
 | --- | --- | --- | --- |
 | 全 dtype | 4 组有效组合（input/weight/两输出 ∈ {fp16, bf16} × maskedTarget ∈ {int64, int32}）× 2 模式 = 8 TilingKey 全实例化 | spec.yaml `dtype_policy.supported_combinations` | 覆盖所有输出 dtype（输出跟随 input dtype）；targetMask bool/uint8 双签名由 def 950 块声明同集，kernel 统一按 1 字节 LSB-first 位图处理 |
 | shape/broadcast | 输入间无广播（`broadcast.kind=none`、`input_alignment=fixed_contract`）；覆盖正常 shape 与 BT=0 空 tensor（inputGradOut 空 [0,H]、weightGradOut [V,H] 全 0）、BT=1、V=128 下界、BT=13 位图尾块（尾部 padding bit 置 1）、大 BT=8192；报错类（V<128、H 维不匹配、softmaxOptional 第 2 维不匹配、maskedTarget 长度不一致、targetMask 字节数×8<BT → 161002） | spec.yaml `outputs[].shape_rule`、`broadcast`、`boundary_conditions` | 报错类由共享 op_api 参数校验自动继承（161001 空指针 / 161002 参数非法），A5 零改动；空 tensor 走 tiling 短路直写 |
-| boundary/extreme | boundary 14 条 + extreme 7 条：NaN 传播（grad/logitsMaxOptional/input_ 注入 NaN）、fp16 上溢边界（input=6e4 使 logits=2.4e5 超 65504，max-shift 后 exp(0)=1 无溢出）、targetMask 全 0（范围内 one-hot 减 1）/全 1（全越界不减）、grad 全零且全越界（两输出全零） | spec.yaml `boundary_conditions`、`extreme_inputs` | 覆盖有效边界与数值极端输入；两模式在相同数学输入下输出等价须同批验证 |
+| boundary/extreme | boundary 15 条 + extreme 7 条：NaN 传播（grad/logitsMaxOptional/input_ 注入 NaN）、fp16 上溢边界（input=6e4 使 logits=2.4e5 超 65504，max-shift 后 exp(0)=1 无溢出）、targetMask 全 0（范围内 one-hot 减 1）/全 1（全越界不减）、grad 全零且全越界（两输出全零） | spec.yaml `boundary_conditions`、`extreme_inputs` | 覆盖有效边界与数值极端输入；两模式在相同数学输入下输出等价须同批验证 |
 | precision | fp16：rtol=atol=1.953125e-3（2^-9）、metric=max_relative、required_matched_ratio=0.99、max_abs_error_limit=0.1；bf16：rtol=atol=1.5625e-2（2^-6）、required_matched_ratio=0.99、max_abs_error_limit=1.0 | spec.yaml `numerical_tolerance.per_dtype` | 验收标准与 TEST.md 一致；grad_weight 为对 BT 求和的规约型输出，ST 必须覆盖万级 token 大 BT 用例验证 max_abs_error 不越上限 |
 
 迭代三除上表 spec 覆盖维度外，还须完成工程交付验收（A5 独立开发硬性验收项）：

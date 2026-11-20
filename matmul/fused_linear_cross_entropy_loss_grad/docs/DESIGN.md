@@ -206,7 +206,7 @@ operators/fused_linear_cross_entropy_loss_grad/
 
 1. 调用 `aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`：op_api 层完成参数校验（模式组合 / `V ≥ 128` / `labelSmoothing = 0` / dtype / shape）后调用注册的 tiling 入口；
 2. tiling 入口按运行期平台架构（DAV_3510）分发至 A5 tiling：`MatmulApiTiling` 逐 GEMM 计算（fwd/dgrad/wgrad 共 3 份）+ 自研 vector/编排 tiling + workspace 动态计算，下发 tiling 数据与核数（运行期动态获取，禁止硬编码）；
-3. 按 workspaceSize 申请 workspace，调用 `aclnnFusedLinearCrossEntropyLossGradRun`，框架将 kernel 下发至 NPU stream 执行。
+3. 按 workspaceSize 申请 workspace，调用 `aclnnFusedLinearCrossEntropyLossGrad`，框架将 kernel 下发至 NPU stream 执行。
 
 **Kernel 数据流——高性能模式**（`softmaxOptional` 非空）：
 
@@ -253,7 +253,7 @@ operators/fused_linear_cross_entropy_loss_grad/
 
 **ACLNN 两段式调用**：
 
-- 接口名遵循 aclnn 两段式通用形态：`aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`（返回 workspaceSize 与 executor）+ `aclnnFusedLinearCrossEntropyLossGradRun`（workspace + executor + stream 异步执行）；**C 原型与参数顺序以 `docs/aclnnFusedLinearCrossEntropyLossGrad.md` 为唯一权威**，本设计不重复抄录。
+- 接口名遵循 aclnn 两段式通用形态：`aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize`（返回 workspaceSize 与 executor）+ `aclnnFusedLinearCrossEntropyLossGrad`（workspace + executor + stream 异步执行）；**C 原型与参数顺序以 `docs/aclnnFusedLinearCrossEntropyLossGrad.md` 为唯一权威**，本设计不重复抄录。
 - 参数组成见 §2.1：5 必填输入 + `labelSmoothing`（host 标量，传 0）+ 3 可选输入 + 2 输出。
 - 模式组合规则：高性能模式传有效 `softmaxOptional`（`logitsMaxOptional`/`sumExpLogitsOptional` 可为空指针）；省显存模式 `softmaxOptional` 传空指针，必须同时传有效 `logitsMaxOptional`、`sumExpLogitsOptional`，组合不满足报 161001。
 - 调用伪代码（仅示意两段式流程）：
@@ -269,7 +269,7 @@ aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     inputGradOut, weightGradOut,
     &workspaceSize, &executor);
 // ② 按 workspaceSize 申请 workspace 后，异步执行
-aclnnFusedLinearCrossEntropyLossGradRun(workspace, workspaceSize, executor, stream);
+aclnnFusedLinearCrossEntropyLossGrad(workspace, workspaceSize, executor, stream);
 ```
 
 - 调用样例：`examples/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp`（A2/3 既有交付，A5 侧不修改；op_api 层零改动保证其对 A5 实现同样适用）。
@@ -517,7 +517,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 
 1. 重建链（logits 重算 C=FP32、max-shift 减、exp、除）全 FP32 ✓；高性能模式 P 直通 ✓。
 2. 两个 GEMM 以 FP32（`accumulator_dtype`）在 L0C 累加，输出 fixpipe 到 FP16/BF16 **单次舍入** ✓。
-3. **U 物化舍入声明**：U 物化为 input dtype（FP16/BF16）相对 spec formula 的 FP32 `u` 引入一次中间舍入。依据：DAV_3510 Cube 原生 MMAD 仅支持 FP16/BF16 操作数（FP32 累加），FP32 的 U 无法直接进入 Cube（硬件实在论）；该舍入发生在 FP32 计算链之后、FP32 GEMM 累加之前，单元素相对误差 ~2^-11 量级（BF16）/~2^-11（FP16 尾数 10bit），处于 ops-precision-standard 混合容差（REQUIREMENTS §4.5：bf16 atol 1.0 / fp16 atol 0.1 量级）内；A2/3 基线同等硬件约束下口径一致。**该点提请 1.3R 评审裁定**：若评审判定违反 AP-007"输出前仅做一次舍入"的字面口径，需回 spec-generation 修订该条（现路线内无消除手段；FP32 操作数路径不存在，hi/lo 拆分双 GEMM 被评估为容差体制下不必要且成本翻倍，不采纳）。
+3. **U 物化舍入声明**：U 物化为 input dtype（FP16/BF16）相对 spec formula 的 FP32 `u` 引入一次中间舍入。依据：DAV_3510 Cube 原生 MMAD 仅支持 FP16/BF16 操作数（FP32 累加），FP32 的 U 无法直接进入 Cube（硬件实在论）；该舍入发生在 FP32 计算链之后、FP32 GEMM 累加之前，单元素相对误差 ~2^-8 量级（BF16 尾数 7bit）/~2^-11（FP16 尾数 10bit），处于 ops-precision-standard 混合容差（REQUIREMENTS §4.5：bf16 atol 1.0 / fp16 atol 0.1 量级）内；A2/3 基线同等硬件约束下口径一致。**该点提请 1.3R 评审裁定**：若评审判定违反 AP-007"输出前仅做一次舍入"的字面口径，需回 spec-generation 修订该条（现路线内无消除手段；FP32 操作数路径不存在，hi/lo 拆分双 GEMM 被评估为容差体制下不必要且成本翻倍，不采纳）。
 4. FP16 U 的值域上界：|u| ≤ max|grad|+1（p ≤ 1、one-hot 项 ≤ 1），|grad|+1 ≲ 65504 时 FP16 可精确表达；超界 grad 的边界行为由 ST 按 spec extreme_inputs 用例对齐（风险 R-2 承接，见 §5）。
 
 **尾块/边界汇总**：stripe 尾（stripeTailRows）、vector 行尾（rbe<rb）、vector 列尾（cbe<cb，UB 行 pitch pad 到 32B）、GEMM M/N 尾（SetSingleShape + mBaseTail/nBaseTail 规则）、维非 16 对齐（Matmul `SetOrgShape` 内部 ND 对齐 + DataCopyPad 字节粒度，3510 KFC 非对齐支持面并入 P-1，ST 覆盖非对齐 V/BT/H 用例）。
@@ -723,7 +723,7 @@ API 状态全部引自 DESIGN_PREP.md §3「API 验证记录」；「待验证�
 ### 5.4 应对措施
 
 1. **POC 先行（阻塞级）**：进入 §3 定稿与开发前，容器 w30038782 内完成 P-1~P-3 POC（最小 GEMM kernel 走通 `build.sh --soc=ascend950` 编译 + aclnn 单测运行）；P-1 失败即启动后备路线 B（直调 MMAD），并在 §3.1/§3.7/DESIGN_PREP 同步修订；POC 闭合前相关 API 在 §3.7 保持「待验证」。
-2. **ST 全覆盖**：spec 15 条 `boundary_conditions`（含 5 条参数校验报错、BT=0/BT=1/V=128/BT=13/BT=8192）与 7 条 `extreme_inputs`（NaN×3、fp16 上溢边界、targetMask 全 0/全 1、grad 全零+全越界）逐条落 ST；两模式 × 4 组 dtype 组合全覆盖；golden 按 §5.2 P-4 口径分别构造。
+2. **ST 全覆盖**：spec 15 条 `boundary_conditions`（含 10 条参数校验报错、BT=0/BT=1/V=128/BT=13/BT=8192）与 7 条 `extreme_inputs`（NaN×3、fp16 上溢边界、targetMask 全 0/全 1、grad 全零+全越界）逐条落 ST；两模式 × 4 组 dtype 组合全覆盖；golden 按 §5.2 P-4 口径分别构造。
 3. **大 BT 精度专项**：BT=8192+ 用例验证 grad_weight `max_abs_error` 不越过 dtype 硬上限（fp16 0.1 / bf16 1.0）；超限按 ops-precision-standard 流程上报，不得擅自放宽容差。
 4. **资源核算门禁**：§3.10 逐项核算 Vector 段 UB 预算（≤ 可用 248KB/核）与 wgrad L0C tile 面（≤ 256KB/核）；tile 具备可缩能力（FP32 累加面 128×128=64KB 起）；生命周期不重叠的 buffer 复用同一 TBuf 池。
 5. **A2/3 隔离回归（硬性验收）**：910b/910_93 双 soc 构建前后 kernel 二进制与 binary.json **diff 为空**作为隔离验收项；def/CMakeLists 修改保持「最小注册修改」口径（A2/3 注册与逻辑零改动）。

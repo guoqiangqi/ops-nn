@@ -190,3 +190,9 @@
 - **决策**: D-1 已由主 Agent 确认（A2/3 tiling.cpp 3 行运行期分发桩 + A5 实现在 op_host/arch35/ + op_kernel/arch35/）；TilingKey=8 维持基线（mode×inDtype×idxDtype），iteration_count=3。
 - **新增文件**: docs/DESIGN.md、docs/PLAN.md、.spec-to-design/（bundles/sections）、tmp/checks/MDE_REVIEW.md
 - **问题**: validate_design 对 LaTeX \mathrm{T}} 误报模板残留 '}}'，已将公式写法微调为 weight^{T} 规避（内容无变化）。
+
+### 2026-11-20 1.3R 方案评审 + design-fix
+- **状态**: ✅通过（15/15 条款，0 HIGH/5 MED/2 LOW，无阻塞）
+- **关键结论**: UB 预算 97KB≤248KB、需求承接无缺项、spec 一致性逐字段一致、16 项关键 API 独立演练成立；U 物化 FP16/BF16 舍入裁定为已申报设计偏离（容差承接）；Blaze 豁免 N-1 成立；4 条范式差距闭合复核通过。
+- **design-fix**: MED-1（报错计数 5→10）、MED-2（boundary 14→15 两处）、MED-3（BF16 舍入量级 2^-8 + spec 注释，校验器复跑 PASS）、MED-5（删 Run 后缀 3 处）已修复；MED-4（非连续 Tensor ST 用例）转 1.4 承接；LOW ⑥⑦ 随 POC 闭合。
+- **新增文件**: tmp/checks/DESIGN_REVIEW.md
