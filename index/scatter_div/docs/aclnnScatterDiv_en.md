@@ -93,7 +93,7 @@ aclnnStatus aclnnScatterDiv(
       <td>indices</td>
       <td>Input</td>
       <td>Input indices in the formula, index positions to be updated.</td>
-      <td>The value range of indices is [0, varRef.shape[0]) (varRef.shape[0] is the size of the first dimension of varRef).</td>
+      <td>Index values can be any integer. Out-of-bounds indices (less than 0 or greater than or equal to varRef.shape[0], the size of the first dimension of varRef) are silently skipped and do not update a slice.</td>
       <td>INT32, INT64</td>
       <td>ND</td>
       <td>1-8</td>
