@@ -44,7 +44,7 @@ def get_file_lists():
 
 def process():
     golden_file_lists, output_file_lists = get_file_lists()
-    result = compare_data(golden_file_lists, output_file_lists)
+    return compare_data(golden_file_lists, output_file_lists)
 
 if __name__ == '__main__':
-    process()
+    sys.exit(0 if process() else 1)
