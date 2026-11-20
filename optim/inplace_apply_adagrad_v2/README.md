@@ -98,12 +98,10 @@
 ## 约束说明
 
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
-- 支持空Tensor
-- 支持的维度范围为0-8维
-- 动态Shape（`-1`未知维度）与动态Rank（`-2`未知秩）构图时，输出shape与输入一致（`-1`/`-2`标记随Shape推导传播），运行时var/accum/grad须解析为具体一致的shape
-- `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`；仅支持`use_locking=false`。
-- `lr`的shape须为`[1]`；`epsilon`须为非负有限值。
-- GE图通路仅接受ND格式。
+- 输入张量维度范围为0-8维
+- `lr`的shape须为`[1]`；`epsilon`须为非负有限值
+- `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`；仅支持`use_locking=false`
+- 数据格式仅接受ND
 
 ## 调用说明
 

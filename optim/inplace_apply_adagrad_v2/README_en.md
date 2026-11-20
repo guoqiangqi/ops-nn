@@ -100,12 +100,10 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Input tensors var, accum, and grad must have the same shape and data type.
-- Empty tensors are supported.
-- The supported dimension range is 0D to 8D.
-- When dynamic shape (`-1` unknown dimension) or dynamic rank (`-2` unknown rank) graphs are constructed, the output shape is the same as the input shape (the `-1`/`-2` markers propagate with shape inference), and var/accum/grad must be resolved to specific and consistent shapes at run time.
+- Input tensor rank range: 0-8.
 - `update_slots` and `use_locking` are optional attributes, with default values of `true` and `false` respectively. Only `use_locking=false` is supported.
 - The shape of `lr` must be `[1]`, and `epsilon` must be a non-negative finite value.
-- The GE graph path accepts only the ND format.
+- Data format: ND only.
 
 ## Invocation Description
 
