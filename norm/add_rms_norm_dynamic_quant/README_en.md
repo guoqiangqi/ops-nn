@@ -75,6 +75,8 @@ English | [简体中文](./README.md)
 
   `quantMax` is determined by the output type: INT8 is 127, INT4 is 7, FLOAT8_E4M3FN is 448, FLOAT8_E5M2 is 57344, and HIFLOAT8 is 32768. For INT8/INT4, `quantize` rounds to the nearest even and performs a saturating conversion; for floating-point quantization types, it performs the corresponding type conversion and does not perform integer rounding. For an all-zero row, the scale is 0 and the quantized value is 0. When beta is absent, it is treated as 0. An invalid output is only a placeholder, and its value has no practical meaning. In graph mode, INT4 outputs keep the logical shape; the INT32 packed storage view applies only to the ACLNN interface and is not within the support scope of `dst_type`.
 
+- For `aclnnAddRmsNormDynamicQuantV2`, the product support scope of INT32 packed outputs is defined by that API's product table. On Atlas A3 (10.1.30.29, CANN 9.2.0), a valid INT32 configuration returned 0 from `GetWorkspaceSize`, but execution returned 107002. Passing this single-stage check must not be interpreted as verified A3 INT32 NPU execution support.
+
 ## Parameters
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>

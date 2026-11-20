@@ -73,6 +73,8 @@
 
   `quantMax`由输出类型决定：INT8为127，INT4为7，FLOAT8_E4M3FN为448，FLOAT8_E5M2为57344，HIFLOAT8为32768。`quantize`对INT8/INT4按最近偶数舍入并饱和转换，对浮点量化类型执行对应类型转换，不执行整数round。全零行的scale为0，量化值为0。beta缺省时视为0；无效输出仅为占位，其数值无实际意义。图模式下INT4输出保持逻辑shape；INT32打包存储视图仅适用于ACLNN接口，不属于`dst_type`的支持范围。
 
+- 对 `aclnnAddRmsNormDynamicQuantV2`，INT32打包输出的产品支持范围以该接口文档中的产品表为准。Atlas A3（10.1.30.29，CANN 9.2.0）的实测中，合法INT32配置的 `GetWorkspaceSize` 返回0，但执行阶段返回107002；不能将单阶段校验通过解读为A3已支持INT32 NPU执行。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>
