@@ -318,8 +318,9 @@ class ConvSiluStage:
         if decoded_convolution_db:
             # Two Vector-owned slots: raw BF16, Conv BF16 and norms per panel.
             # FIXP outputs remain in their original independent rings.
-            assert row_block == 64 and raw_workspace_rows == 64
-            panel_elements = row_block * TILE * 2 + row_block * 2
+            assert raw_workspace_rows == 64  # N384 caller constrains actual Conv rows to at most 64.
+            panel_capacity = 64
+            panel_elements = panel_capacity * TILE * 2 + panel_capacity * 2
             self.panel_ring = RingBuffer(MemLoc.UB, dtypes.bfloat16,
                 make_layout((1, panel_elements)), depth=2)
             self.output_bf16 = None
@@ -776,10 +777,11 @@ class _Core32Projection256(_Core32ProjectionOperations):
         self,
         rows,
         allow_tail=False, defer_b=False, prefetch_results=False, column_panels=2,
-        row_capacity=2 * TILE, decode_panel_rows=32):
+        row_capacity=2 * TILE, decode_panel_rows=32, projection_k_slice=64):
         self.rows = rows
         self.row_capacity = row_capacity
         self.mx_panel_rows = decode_panel_rows
+        self.projection_k_slice = projection_k_slice
         self.allow_tail = bool(allow_tail)
         self.column_panels = column_panels
         self.input_l2_cache_ctl = 0
@@ -787,9 +789,9 @@ class _Core32Projection256(_Core32ProjectionOperations):
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((row_capacity * 256,)), depth=2, data_format="nd")
         self.a_l1_shape = (rows, 256)
         self.b_l1 = None if defer_b else RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((256, 256)), depth=2)
-        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((row_capacity * 64,)), depth=2, data_format="nd")
-        self.l0a_shape = (rows, 64)
-        self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, 64)), depth=2)
+        self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((row_capacity * projection_k_slice,)), depth=2, data_format="nd")
+        self.l0a_shape = (rows, projection_k_slice)
+        self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((128, projection_k_slice)), depth=2)
         self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((row_capacity * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
         if self.column_panels == 2:
             self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((row_capacity * 128,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((rows, 128)), data_format="nz")
@@ -2169,7 +2171,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
     """TP4/TP8 共用的 32 核主投影调度。"""
 
     def __init__(self, heads, rows, width, projection_row_capacity=2 * TILE, decode_panel_rows=32,
-                 packed_mxfp8_decode=False):
+                 packed_mxfp8_decode=False, projection_k_slice=64):
         super().__init__(heads, rows, width)
         self.projection_groups = 4 * heads * TILE // width
         self.mxfp8_l2_cache_ctl = None
@@ -2177,6 +2179,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
         self.decode_panel_rows = decode_panel_rows
         self.panel_convolution = True
         self.packed_mxfp8_decode = packed_mxfp8_decode
+        self.projection_k_slice = projection_k_slice
 
     @jit
     def main(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, enabled=True):
@@ -2245,7 +2248,8 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                 onchip_rewind(reset_sync_id=True)
                 projection = _Core32Projection256(self.main_rows, self.config.ragged_main,
                     defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)), prefetch_results=prefetch_results,
-                    row_capacity=self.projection_row_capacity, decode_panel_rows=self.decode_panel_rows)
+                    row_capacity=self.projection_row_capacity, decode_panel_rows=self.decode_panel_rows,
+                    projection_k_slice=self.projection_k_slice)
                 projection.weight_l2_cache_ctl = self.main_policy
                 projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
                 convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
@@ -4038,3 +4042,13 @@ class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
                 mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
                 mem_copy(lb, tile_slice(b, (TILE, 64), (0, ks)))
                 matmul(projection.l0c0, la, lb, init=kc == 0 and ks == 0)
+
+
+class PartialWindowProjectionScheduleMXFP8Dequant(Core32ProjectionSchedule):
+    """Packed N64 FP32 decode plus panel Conv for exactly covered partial row groups."""
+
+    def __init__(self):
+        super().__init__(TP8_HEADS, 128, 384, decode_panel_rows=64, packed_mxfp8_decode=True)
+        self.projection_groups = TP8_HEADS
+        self.mxfp8_l2_cache_ctl = 0
+        self.panel_convolution = True
