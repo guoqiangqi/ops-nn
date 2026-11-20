@@ -357,4 +357,3 @@ bash build.sh --pkg --experimental --soc=ascend950 --ops=rotate_dual_level_quant
 前三条分别演示普通、count 分组和 cumsum 分组的非空计算；最后一条演示合法空输入及空执行计划。
 非空计算的中间结果保存在 UB，用户 GM scratch 为零；Host 预留 16MiB 系统 workspace。
 ACLNN 返回的实际 workspace 还可能包含连续化及输出回写所需空间，调用方须按接口返回值分配。
-外层组件、Host/Device tiling 及 Tensor 侧接口见[外层 kernel 接口约定](docs/rotate_dual_level_quant_kernel_contract.md)。
