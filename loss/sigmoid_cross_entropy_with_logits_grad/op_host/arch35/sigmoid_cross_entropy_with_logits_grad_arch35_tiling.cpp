@@ -36,7 +36,7 @@ static constexpr size_t MAX_DIM_NUM = 8;
 static constexpr int64_t MIN_BITS_PER_CORE = 32768;
 static constexpr int64_t ELEM_ALIGN = 512;
 static constexpr int64_t BUFFER_NUM = 2;
-static constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
+static constexpr int64_t UB_RESERVE_BYTES = 8 * 1024; // headroom for per-buffer alignment padding in InitBuffer
 
 static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
