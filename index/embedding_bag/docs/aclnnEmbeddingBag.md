@@ -151,7 +151,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>weight</td>
         <td>输入</td>
         <td>词嵌入矩阵，包含所有词的嵌入向量。</td>
-        <td>不支持空Tensor。</td>
+        <td>-</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>indices</td>
         <td>输入</td>
         <td>包含索引的张量，指定要从weight中提取哪些词的嵌入向量。</td>
-        <td>不支持空Tensor。</td>
+        <td>-</td>
         <td>INT32、INT64、INT16、INT8、UINT8</td>
         <td>ND</td>
         <td>0-2</td>
@@ -171,7 +171,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>offsets</td>
         <td>输入</td>
         <td>用于将indices分割成多个bag的偏移量张量。</td>
-        <td>不支持空Tensor，元素需按升序排列。</td>
+        <td>元素需按升序排列。</td>
         <td>INT32、INT64、INT16、INT8、UINT8</td>
         <td>-</td>
         <td>0-1</td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>perSampleWeights</td>
         <td>输入</td>
         <td>指定样本权重。</td>
-        <td>可为nullptr；非nullptr时不支持空Tensor。</td>
+        <td> -</td>
         <td>FLOAT、FLOAT16、BFLOAT16</td>
         <td>-</td>
         <td>0-2</td>
@@ -331,19 +331,19 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="7">161002</td>
-      <td>weight为空Tensor、数据类型不在支持范围内或维度不是2维。</td>
+      <td>weight数据类型不在支持范围内,weight维度不是2维。</td>
       </tr>
       <tr>
-      <td>indices为空Tensor、数据类型不在支持范围内或维度不是1维。</td>
+      <td>indices数据类型不在支持范围内,indices维度不是1维。</td>
       </tr>
       <tr>
-      <td>offsets为空Tensor、数据类型不在支持范围内或维度不是1维。</td>
+      <td>offsets数据类型不在支持范围内, offsets维度不是1维。</td>
       </tr>
       <tr>
       <td>indices和offsets的数据类型都不是INT32或INT64。</td>
       </tr>
       <tr>
-      <td>perSampleWeights在传入非nullptr的情况下，为空Tensor或数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等,在非sum模式下，perSampleWeights不是nullptr。</td>
+      <td>perSampleWeights在传入非nullptr的情况下，数据类型与weight不一致, perSampleWeights不是1维，perSampleWeights元素数量与indices不相等,在非sum模式下，perSampleWeights不是nullptr。</td>
       </tr>
       <tr>
       <td>output数据类型与weight不一致,shape与定义不符。</td>
@@ -402,8 +402,7 @@ aclnnStatus aclnnEmbeddingBag(
 - 确定性计算：
   - aclnnEmbeddingBag默认确定性实现。
 
-- `sparse`与`scaleGradByFreq`仅支持输入`False`。
-- weight、indices、offsets不支持空Tensor；perSampleWeights可为nullptr，非nullptr时不支持空Tensor。
+`sparse`与`scaleGradByFreq`仅支持输入`False`。
 
 ## 调用示例
 

@@ -153,7 +153,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>weight</td>
         <td>Input</td>
         <td>Word embedding matrix, containing the embedding vectors of all words.</td>
-        <td>Empty tensors are not supported.</td>
+        <td>-</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>indices</td>
         <td>Input</td>
         <td>Tensor containing the indices, which specify the words whose embedding vectors are extracted from weight.</td>
-        <td>Empty tensors are not supported.</td>
+        <td>-</td>
         <td>INT32, INT64, INT16, INT8, UINT8</td>
         <td>ND</td>
         <td>0-2</td>
@@ -173,7 +173,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>offsets</td>
         <td>Input</td>
         <td>Tensor of offsets used to split indices into multiple bags.</td>
-        <td>Empty tensors are not supported. Elements must be sorted in ascending order.</td>
+        <td>Elements must be sorted in ascending order.</td>
         <td>INT32, INT64, INT16, INT8, UINT8</td>
         <td>-</td>
         <td>0-1</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnEmbeddingBag(
         <td>perSampleWeights</td>
         <td>Input</td>
         <td>Specifies sample weights.</td>
-        <td>May be nullptr. Empty tensors are not supported when this argument is not nullptr.</td>
+        <td>-</td>
         <td>FLOAT, FLOAT16, BFLOAT16</td>
         <td>-</td>
         <td>0-2</td>
@@ -333,19 +333,19 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="7">161002</td>
-      <td>weight is an empty tensor, its data type is not in the supported range, or it is not 2-dimensional.</td>
+      <td>The data type of weight is not in the supported range, or weight is not 2-dimensional.</td>
       </tr>
       <tr>
-      <td>indices is an empty tensor, its data type is not in the supported range, or it is not 1-dimensional.</td>
+      <td>The data type of indices is not in the supported range, or indices is not 1-dimensional.</td>
       </tr>
       <tr>
-      <td>offsets is an empty tensor, its data type is not in the supported range, or it is not 1-dimensional.</td>
+      <td>The data type of offsets is not in the supported range, or offsets is not 1-dimensional.</td>
       </tr>
       <tr>
       <td>Neither the data type of indices nor that of offsets is INT32 or INT64.</td>
       </tr>
       <tr>
-      <td>When perSampleWeights is not nullptr, it is an empty tensor, its data type is inconsistent with that of weight, perSampleWeights is not 1-dimensional, the number of elements in perSampleWeights is not equal to that of indices, or perSampleWeights is not nullptr in non-sum mode.</td>
+      <td>When perSampleWeights is not nullptr, its data type is inconsistent with that of weight, perSampleWeights is not 1-dimensional, the number of elements in perSampleWeights is not equal to that of indices, or perSampleWeights is not nullptr in non-sum mode.</td>
       </tr>
       <tr>
       <td>The data type of output is inconsistent with that of weight, or the shape does not match the definition.</td>
@@ -404,8 +404,7 @@ aclnnStatus aclnnEmbeddingBag(
 - Deterministic computation:
   - aclnnEmbeddingBag defaults to a deterministic implementation.
 
-- `sparse` and `scaleGradByFreq` only support input `False`.
-- weight, indices, and offsets must not be empty tensors. perSampleWeights may be nullptr; otherwise, it must not be empty.
+`sparse` and `scaleGradByFreq` only support input `False`.
 
 ## Example
 
