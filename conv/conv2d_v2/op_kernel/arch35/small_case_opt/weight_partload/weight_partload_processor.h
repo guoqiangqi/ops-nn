@@ -285,7 +285,7 @@ struct WeightPartloadProcessor {
 
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0); // all modes: FULL now pairs release/wait per spatial chunk
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0); // all modes: FULL pairs release/wait per (group, batch) window
         if (FmBufCnt(tiling) == 2) {
             SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
         }
@@ -373,11 +373,25 @@ private:
     }
 
     // One inner batch: scheme-driven spatial-chunk loop. Owns the FM cache generation
-    // counter; FULL mode pairs the per-chunk release/wait here.
+    // counter. FULL mode honors the tiling's fmap-fullload decision: the whole block
+    // window is L1-resident (Al1ElemPerBuf sizes it) and GM-loaded exactly once per
+    // (group, batch); the spatial chunks select their sub-windows via the block-window
+    // POSM, mirroring the full-load processor. SPLIT/FTS keep the per-chunk streaming.
     __aicore__ inline void ProcessChunks(const BlockCtx& blockCtx, const TilingData& tiling, const L1Layout& l1,
                                          GroupCtx& gm, GM_ADDR x, uint32_t groupChanOff, uint32_t batchIdx,
                                          WpFmCache& fmCache, uint32_t& l0pp, bool& btUsed, bool& biasL1Waited) const
     {
+        if constexpr (FmMode == FmapLoadMode::FULL) {
+            // One load per (group, batch): the release wait pairs with the previous
+            // batch's (or the entry) release set — the MTE2 overwrite must not race
+            // the previous window's L0A reads.
+            FmapRange blockWindow = scheme_.ResolveBlockWindow(blockCtx, tiling);
+            WaitFlag<HardEvent::MTE1_MTE2>(FmEv(0));
+            IssueFmLoad(blockCtx, tiling, gm, l1, 0, 0, blockWindow.curHi, blockWindow.hiStart, blockWindow.curWi,
+                        blockWindow.wiStart);
+            fmCache.loaded[0] = FmTag(fmCache.gen, 0);
+            fmCache.pend[0] = true;
+        }
         typename Scheme::ChunkIter chunkIter;
         SpatialChunk chunk;
         for (bool more = scheme_.ChunkFirst(blockCtx, tiling, chunkIter, chunk); more;
@@ -404,22 +418,15 @@ private:
                 }
             }
 
-            if constexpr (FmMode == FmapLoadMode::FULL) {
-                // Whole chunk window resident: one load per spatial chunk. The release
-                // wait pairs with the previous chunk's (or the entry) release set — the
-                // MTE2 overwrite must not race the previous chunk's L0A reads.
-                WaitFlag<HardEvent::MTE1_MTE2>(FmEv(0));
-                IssueFmLoad(blockCtx, tiling, gm, l1, 0, 0, chunk.curHi, chunk.hiLoadOff, chunk.curWi, chunk.wiLoadOff);
-                fmCache.loaded[0] = FmTag(fmCache.gen, 0);
-                fmCache.pend[0] = true;
-            }
             ProcessTiles(blockCtx, tiling, l1, gm, x, groupChanOff, chunk, nextUnit, fmCache, l0pp, btUsed,
                          biasL1Waited);
-            if constexpr (FmMode == FmapLoadMode::FULL) {
-                SetFlag<HardEvent::MTE1_MTE2>(FmEv(0)); // fires once this chunk's L0A reads complete
-                fmCache.loaded[0] = WP_INVALID_IDX;
-            }
             fmCache.gen++;
+        }
+        if constexpr (FmMode == FmapLoadMode::FULL) {
+            // Fires once the final chunk's L0A reads complete (its last kl0 already
+            // waited MTE1_M before the Mmad), i.e. the whole window is consumed.
+            SetFlag<HardEvent::MTE1_MTE2>(FmEv(0));
+            fmCache.loaded[0] = WP_INVALID_IDX;
         }
     }
 
@@ -544,7 +551,34 @@ private:
                             uint32_t cinOff;
                             uint32_t curCinOri;
                             CalcFmChunk(tiling, cinL1, fmChunk, cinOff, curCinOri);
-                            fmCache.ctx[fbuf] = setupLoad3dChunk_(tiling, chunk, AlignB(curCinOri, GK0Fmap));
+                            if constexpr (FmMode == FmapLoadMode::FULL) {
+                                // Block window resident: the FMatrix spans the whole
+                                // block window and this chunk selects its output range
+                                // via the block-window-relative POSM (mirrors the
+                                // full-load processor's per-chunk xmTmp update).
+                                FmapRange blockWindow = scheme_.ResolveBlockWindow(blockCtx, tiling);
+                                uint8_t padList[PAD_LIST_NUM] = {static_cast<uint8_t>(blockWindow.padLeft),
+                                                                 static_cast<uint8_t>(blockWindow.padRight),
+                                                                 static_cast<uint8_t>(blockWindow.padTop),
+                                                                 static_cast<uint8_t>(PAD_BOTTOM_VALUE)};
+                                Load3DSetFMatrixCal(blockWindow.curHi, blockWindow.orgWin, padList);
+                                Load3DSetPaddingCal(tiling.offsetx);
+                                Load3DCtx ctx;
+                                UnionDataXt xt;
+                                xt.n = static_cast<uint64_t>(tiling.unionDataXt);
+                                xt.bf.channelSize = AlignB(curCinOri, GK0Fmap);
+                                ctx.xtBase = xt.n;
+                                UnionDataXm xm;
+                                xm.n = 0;
+                                xm.bf.mExtension_ = chunk.curMAlign;
+                                xm.bf.mStartPt_ = chunk.blockWinPosM;
+                                ctx.xmTmp = xm.n;
+                                SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(
+                                    0, 1, 0, static_cast<uint16_t>(chunk.curMAlign / GM0)));
+                                fmCache.ctx[fbuf] = ctx;
+                            } else {
+                                fmCache.ctx[fbuf] = setupLoad3dChunk_(tiling, chunk, AlignB(curCinOri, GK0Fmap));
+                            }
                             fmCache.ctxTag[fbuf] = tag;
                         }
 
