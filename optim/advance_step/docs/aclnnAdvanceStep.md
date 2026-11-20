@@ -223,7 +223,9 @@ aclnnStatus aclnnAdvanceStep(
 
  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
- 第一段接口会完成入参校验，出现以下场景时报错：
+  在 Atlas A2 训练系列产品上，当四个原地输出（`inputTokens`、`inputPositions`、`seqLens` 和 `slotMapping`）均为空 Tensor 时，运行时可能在 Tiling 校验前将本次调用作为空操作处理。此时第一段接口可能返回成功（`0`），且 `workspaceSize` 为 `0`；第二段接口不执行算子计算。返回成功不表示支持空 Tensor，也不表示其他入参已通过校验。
+
+  除上述跳过 Tiling 校验的情形外，以下场景会报错：
 
  <table style="undefined;table-layout: fixed; width: 1048px"><colgroup>
  <col style="width: 319px">
@@ -259,7 +261,7 @@ aclnnStatus aclnnAdvanceStep(
     <td>输入的存储格式非ND。</td>
   </tr>
   <tr>
-    <td>输入存在空Tensor（所有必选输入不支持空Tensor）。</td>
+    <td>进入 Tiling 校验时，任一必选输入为空 Tensor。</td>
   </tr>
   <tr>
     <td>输入sampledTokenIds的shape的第一维长度与numQueries不一致，或者shape的第二维长度不为1。</td>
@@ -315,7 +317,7 @@ aclnnStatus aclnnAdvanceStep(
 
 ## 约束说明
 
-- Host侧校验约束（tiling阶段校验，不满足时报错终止）：
+- Host 侧校验约束（四个原地输出均为空 Tensor 时的例外见[返回值](#aclnnadvancestepgetworkspacesize)）：
   - 数据类型：所有输入、输出仅支持INT64。
   - 数据格式：所有输入仅支持ND。
   - 属性约束：numSeqs、numQueries、blockSize必须为大于0的整数，且numSeqs必须小于200000000；numSeqs必须大于numQueries。
