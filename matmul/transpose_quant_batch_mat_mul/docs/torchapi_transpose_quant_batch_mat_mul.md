@@ -30,7 +30,7 @@
   | --- | --- | --- | --- | --- |
   | MX | torch.float8_e4m3fn（MXFP8）或torch.uint8（MXFP4，x1_dtype/x2_dtype指定为float4_e2m1fn_x2） | torch.float8_e8m0fnu，4维 | torch.float8_e8m0fnu，4维 | K为64的倍数，N无限制 |
   | FP8（K-C） | torch.float8_e4m3fn与torch.float8_e5m2（可任意组合） | torch.float32，1维(M,) | torch.float32，1维(N,) | K=512，N=128 |
-  | HIFP8 | torch.uint8（hifloat8存储，x1_dtype/x2_dtype指定为torch_npu.hifloat8） | 不传（None） | torch.uint64或torch.int64（按位解释，低32位为float32位模式），1维(N,)，per-channel FIXPIPE反量化缩放因子 | K、N无限制，均为正数 |
+  | HIFP8 | torch.uint8（hifloat8存储，x1_dtype/x2_dtype指定为torch_npu.hifloat8） | 可传可不传 | torch.uint64或torch.int64（按位解释，低32位为float32位模式），1维(N,)，per-channel FIXPIPE反量化缩放因子 | K、N无限制，均为正数 |
   | INT8 W8A8（K-C） | torch.int8 | torch.float32，2维(M, B) | torch.float32，2维(B, N) | K为32的倍数，N为16的倍数 |
 
 - 计算公式（以batch维的每个切片为例）：
@@ -146,7 +146,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - group_sizes传[0, 0, 0]。
 - **HIFP8量化模式**：
   - x1与x2的存储类型为torch.uint8，必须通过x1_dtype、x2_dtype指定为torch_npu.hifloat8。
-  - x2_scale的数据类型必须为torch.uint64或torch.int64，shape为(N,)；两者均按64位**位模式**解释，int64不是数值语义。x2_scale需由per-channel FLOAT32缩放因子经[trans_quant_param](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)转换接口编码得到：每个元素的**低32位存放torch.float32的位模式**（低13位清零，保留19位精度），bit46为编码标志位，bits 37~45为offset位域（不使用offset时保持为0），本算子计算时仅按低32位解释。不要传入数值语义的整数（例如scale=2就传2），否则2会被按位重解释为float32的denormal位模式，导致结果错误且无告警。
+  - x2_scale的数据类型必须为torch.uint64或torch.int64，shape为(N,)；两者均按64位**位模式**解释，int64不是数值语义。其每个元素的**低32位存放torch.float32的位模式**（1.0编码为0x000000003F800000），高32位无意义。不要传入数值语义的整数（例如scale=2就传2），否则2会被按位重解释为float32的denormal位模式，导致结果错误且无告警。
   - x1_scale传入None，该参数不参与计算。
   - K、N无特殊对齐约束（均为正数即可），perm_x2支持[0, 1, 2]和[0, 2, 1]。
   - x2支持FRACTAL_NZ格式（与MXFP8一致，x2的NZ转换为viewshape视角下shape不变，仅物理排布不同）。
