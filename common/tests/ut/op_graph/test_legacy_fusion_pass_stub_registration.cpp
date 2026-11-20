@@ -78,6 +78,8 @@ const BaselineEntry kBaseline[] = {
     {"Conv3DBackpropInputToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
     {"Conv3DTransposeToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
     {"Conv3dToConv3dV2FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
+    {"DepthwiseDfFusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrSingleSceneOpen},
+    {"DepthwiseDwMulFusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
     {"DepthwiseToConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
     // ===== 融合 pass：编译门槛 9.1 组，固定 kCompatibleInherited（10 个）=====
     {"AConv2dMulFusion", fe::BUILT_IN_GRAPH_PASS, kAttrSingleSceneOpen},
@@ -224,7 +226,7 @@ TEST(LegacyFusionPassStubGateEnv, ExpectCount)
 class LegacyFusionPassStubGateTest : public ::testing::TestWithParam<std::pair<int, int>> {};
 
 // 参数：(LEGACY_STUB_UT_GE_VER, 期望登记条数)
-// 门槛分布：运行门槛 9.0 × 53 条、9.1 × 12 条、9.2+API × 1 条（共 66）
+// 门槛分布：运行门槛 9.0 × 55 条、9.1 × 12 条、9.2+API × 1 条（共 68）
 TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
 {
     const auto& param = GetParam();
@@ -254,11 +256,12 @@ TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
 }
 
 INSTANTIATE_TEST_SUITE_P(VersionGates, LegacyFusionPassStubGateTest,
-                         ::testing::Values(std::make_pair(80000000, 0),  // 版本不足 9.0：全部不登记
-                                           std::make_pair(90000000, 53), // 仅 9.0 门槛的 47 条（含 DECOMPOSE）
-                                           std::make_pair(90100000, 65), // +12 条运行判定型（9.1 门槛）
+                         ::testing::Values(std::make_pair(80000000, 0), // 版本不足 9.0：全部不登记
+                                           std::make_pair(90000000,
+                                                          55), // 9.0 门槛 55 条（含 DECOMPOSE 与 9.3 块固定 kCompat）
+                                           std::make_pair(90100000, 67), // +12 条运行判定型（9.1 门槛）
                                            std::make_pair(90200000,
-                                                          66))); // +MatmulQuantToFixpipe（9.2 门槛 + API 可用）
+                                                          68))); // +MatmulQuantToFixpipe（9.2 门槛 + API 可用）
 
 // 查询失败（弱符号返回错误码）场景：与版本不足同语义，全部不登记
 TEST(LegacyFusionPassStubGateTest, QueryFailRegistersNothing)
