@@ -101,8 +101,8 @@ class AclnnSituGluGroupApi(AclnnBaseApi):
         input_args[4] = ctypes.c_double(float(kw.get("beta", 1.0)))
         input_args[5] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
         # group_list_type selects the group_index semantics (0=cumsum, 1=count). Cases may omit it,
-        # so default to count mode when it is not already present.
-        group_list_type = ctypes.c_int64(int(kw.get("groupListType", 1)))
+        # so default to the operator default (0=cumsum) to stay consistent with the aclnn API docs.
+        group_list_type = ctypes.c_int64(int(kw.get("groupListType", 0)))
         if len(input_args) < 8:
             input_args.append(group_list_type)
         else:

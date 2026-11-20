@@ -14,7 +14,8 @@
  *
  * y = beta * tanh(gate / beta) * sigmoid(gate) * up'  (up' = linear_beta * tanh(up / linear_beta)
  * when linear_beta > 0, else up), optionally scaled per row by weight and truncated to the first
- * realBs = min(sum(group_index), bs) rows.
+ * realBs rows, where realBs = min(total, bs) and total is sum(group_index) in count mode or
+ * group_index[-1] in cumsum mode (a zero total writes no rows).
  */
 
 #ifndef SITU_GLU_GROUP_KERNEL_H
@@ -894,26 +895,28 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     // In count mode groupSum is already saturated at bs, so it equals min(trueSum, bs) for any
     // non-negative input and no int64 accumulated value can overflow.
     // Both modes must reject negative elements: a negative value would corrupt realBs and the
-    // operator would silently leave rows untouched, so fail explicitly instead.
+    // operator would silently leave rows untouched, so fail explicitly instead. groupMin is seeded
+    // at 0, so it only turns negative when an element is actually negative (a zero element keeps it
+    // at 0, which is legal).
+    // A zero total (cumsum last == 0, or count sum == 0) is legal and yields realBs = 0: no row is
+    // written, matching SwigluGroup and the golden (realBs = min(total, rows)).
     if (tilingData->groupListType == 0) {
         // The VF reduce above only yields min in cumsum mode, so read the last cumulative offset
         // from GM with the scalar pipe to recover the total row count.
         const int64_t lastIndex = tilingData->groupIndexElemNum - 1;
         int64_t groupLast = groupIndexGm.GetValue(static_cast<uint64_t>(lastIndex));
-        if (groupMin < 0 || groupLast <= 0) {
+        if (groupMin < 0) {
             KERNEL_LOG(KERNEL_ERROR,
-                       "SituGluGroup: cumsum group_index elements must be non-negative and end at a positive value, "
-                       "got min %ld and last %ld",
+                       "SituGluGroup: cumsum group_index elements must be non-negative, got min %ld and last %ld",
                        static_cast<int64_t>(groupMin), static_cast<int64_t>(groupLast));
             // Trap does not return; no fallthrough reset is needed here.
             AscendC::Trap();
         }
         realBs = groupLast > tilingData->bs ? tilingData->bs : groupLast;
     } else {
-        if (groupMin < 0 || groupSum <= 0) {
+        if (groupMin < 0) {
             KERNEL_LOG(KERNEL_ERROR,
-                       "SituGluGroup: count group_index elements must be non-negative and sum to a positive value, "
-                       "got min %ld and sum %ld",
+                       "SituGluGroup: count group_index elements must be non-negative, got min %ld and sum %ld",
                        static_cast<int64_t>(groupMin), static_cast<int64_t>(groupSum));
             // Trap does not return; no fallthrough reset is needed here.
             AscendC::Trap();
@@ -1035,10 +1038,15 @@ public:
         copyMode_ = COPY_MODE_SPLIT;
         if (colBlockNum_ == 1 && tilingData_->dFactor >= tilingData_->splitD) {
             if (tilingData_->splitD == 1) {
-                // The de-interleave load reads a full VL past the last row, so only take this mode
-                // when one tile buffer has enough room for that over-read.
+                // DIST_DINTLV puts the even (front) element of each [gate, up] pair into the first
+                // output register, so this mode hardcodes gate = front half. It is only valid with
+                // activate_left == 1; when activate_left == 0 the gate is the back half and DINTLV
+                // would silently swap gate/up, so keep the (correct) split path instead.
+                // The de-interleave load also reads a full VL past the last row, so only take this
+                // mode when one tile buffer has enough room for that over-read.
                 const int64_t bufElems = 2 * tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor);
-                if (2 * tilingData_->rowFactor + 2 * static_cast<int64_t>(VL_FP32) <= bufElems) {
+                if (tilingData_->activateLeft == 1 &&
+                    2 * tilingData_->rowFactor + 2 * static_cast<int64_t>(VL_FP32) <= bufElems) {
                     copyMode_ = COPY_MODE_DINTLV;
                 }
             } else if (IsSameType<T, float>::value && tilingData_->splitD == 2 && !hasWeight_) {

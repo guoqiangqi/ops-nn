@@ -27,11 +27,12 @@ namespace ge {
  * @li weight: An optional float32 tensor. Per-row scalar multiplied into the result. The element count must equal
  *   the product of the x dims before the dim axis.
  * @li group_index: An optional int64 tensor. Group token numbers whose semantics are selected by
- *   group_list_type. It must be 1D, its element values must be greater than or equal to 0, the total must be
- *   greater than 0, and it does not support being an empty tensor on its own. In count mode
- *   (group_list_type=1) the total is sum(group_index); in cumsum mode (group_list_type=0) only the last element
- *   group_index[-1] is used (intermediate elements do not participate and need not be monotonic). Only the first
- *   min(total, row count) rows are computed and written; the remaining rows are left untouched (contents undefined).
+ *   group_list_type. It must be 1D, its element values must be greater than or equal to 0, and it does not
+ *   support being an empty tensor on its own. In count mode (group_list_type=1) the total is sum(group_index);
+ *   in cumsum mode (group_list_type=0) only the last element group_index[-1] is used (intermediate elements do
+ *   not participate and need not be monotonic). A non-negative total is legal; a zero total writes no rows.
+ *   Only the first min(total, row count) rows are computed and written; the remaining rows are left untouched
+ *   (contents undefined).
  *
  * @par Outputs:
  * One output:

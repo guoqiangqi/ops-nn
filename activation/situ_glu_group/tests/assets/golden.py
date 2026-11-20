@@ -314,7 +314,7 @@ def _apply_group_truncation(
     if gi.size == 0:
         return result
     real_bs = _real_bs(gi, group_list_type, rows)
-    if real_bs <= 0 or real_bs >= rows or rows <= 0:
+    if rows <= 0 or real_bs >= rows:
         return result
     y = result[0]
     split_d = y.size // rows
@@ -322,6 +322,8 @@ def _apply_group_truncation(
         # cut 轴为 0（如最后一维为 0）时输出本身为空，没有可截断的前缀；
         # 返回原空张量，避免 reshape(-1, 0) 的歧义报错。
         return result
+    # real_bs == 0（总量为 0）时前缀为空：算子不写出任何行，输出内容全部未定义，
+    # pre_compare 会跳过比对（golden 侧同样给空张量，保持语义一致）。
     if d == nd - 1:
         return [y.reshape(rows, split_d)[:real_bs]]
     return [y.reshape(-1)[: real_bs * split_d]]
@@ -348,7 +350,10 @@ def _group_trunc_pre_compare(npu_out, golden_out):
     b = _to_np_output(golden_out)
     if a is None or b is None:
         return None
-    if a.size == b.size or b.size == 0 or a.size < b.size:
+    if b.size == 0:
+        # 总量为 0：算子不写出任何行，golden 给空前缀，比较 0 个元素。
+        return [a.reshape(-1)[:0].reshape(b.shape), b]
+    if a.size == b.size or a.size < b.size:
         return None
     return [a.reshape(-1)[: b.size].reshape(b.shape), b]
 
@@ -429,12 +434,13 @@ class _SituGluGroupTorchCompose:
             # Same reason as _real_bs: sum in Python integers, not in int64 (which would wrap).
             real_bs = sum(int(v) for v in gi.tolist())
         real_bs = max(0, min(real_bs, rows))
-        if real_bs <= 0 or real_bs >= rows:
+        if real_bs >= rows:
             return y
         split_d = y.numel() // rows
         if split_d == 0:
             # cut 轴为 0：输出本身为空，无前缀可截断（同 golden 侧守卫）。
             return y
+        # real_bs == 0（总量为 0）时返回空前缀：算子不写出任何行。
         if dim % x.dim() == x.dim() - 1:
             return y.reshape(rows, split_d)[:real_bs]
         return y.reshape(-1)[: real_bs * split_d]

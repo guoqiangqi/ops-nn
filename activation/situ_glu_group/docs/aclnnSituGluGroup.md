@@ -166,7 +166,7 @@ aclnnStatus aclnnSituGluGroup(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的可选输入group_index，分组的token数，语义由groupListType指定。传入时仅前realBs行参与计算并写出，其余行不写出（内容未定义）。不传时置nullptr。</td>
-      <td><ul><li>必须为1维非空Tensor，元素值必须大于等于0，且总量必须大于0。</li><li>groupListType=1（count模式）时sum(group_index)即有效行数；groupListType=0（cumsum模式）时仅最后一个元素即有效行数，中间元素不参与计算（不要求单调）。realBs超过行数时按行数截断。</li></ul></td>
+      <td><ul><li>必须为1维非空Tensor，元素值必须大于等于0。</li><li>groupListType=1（count模式）时sum(group_index)即有效行数；groupListType=0（cumsum模式）时仅最后一个元素即有效行数，中间元素不参与计算（不要求单调）。realBs超过行数时按行数截断。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -357,9 +357,9 @@ aclnnStatus aclnnSituGluGroup(
 - 确定性说明：aclnnSituGluGroup默认确定性实现。
 - beta必须为非零值，传入0会返回参数校验失败；weightOptional、groupIndexOptional为可选输入，不传时置nullptr。
 - groupListType支持0（cumsum模式）和1（count模式），默认0；传入其他值会返回参数校验失败。
-- groupIndexOptional传入时，元素值必须大于等于0且总量必须大于0：count模式下sum(group_index) > 0，cumsum模式下仅group_index[-1] > 0（中间元素不参与计算，不要求单调）；仅前realBs行写出，其余行内容未定义，调用方需自行掩码；realBs超过行数时按行数截断。
+- groupIndexOptional传入时，元素值必须大于等于0：count模式下总量为sum(group_index)，cumsum模式下总量为group_index[-1]（中间元素不参与计算，不要求单调）。总量为0时realBs=0，不写出任何行，输出内容全部未定义；总量大于行数时按行数截断。仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
 - 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
-- count模式下`sum(group_index)`按行数饱和累加，不会发生int64溢出；`group_index`含负值或总量不大于0时算子内部报错终止。
+- count模式下`sum(group_index)`按行数饱和累加，不会发生int64溢出；`group_index`含负值时算子内部报错终止。
 
 ## 调用示例
 

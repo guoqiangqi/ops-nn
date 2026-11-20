@@ -513,7 +513,7 @@ ge::graphStatus SituGluGroupArch35Tiling::CalcGroupIndexTiling()
         int64_t tryFactor = CeilDiv(groupIndexElemNum_, mid);
         int64_t trySize = SaturatingMul(SaturatingMul(RoundUp(tryFactor, int64Align), DOUBLE_BUFFER),
                                         static_cast<int64_t>(sizeof(int64_t)));
-        if (SaturatingAdd(trySize, groupIndexSumSize) < static_cast<int64_t>(ubSize_)) {
+        if (SaturatingAdd(trySize, groupIndexSumSize) <= static_cast<int64_t>(ubSize_)) {
             bestBase = mid;
             hi = mid - 1;
         } else {

@@ -644,7 +644,138 @@ void RunKernelLimitedBlocks()
     AscendC::GmFree(tiling);
 }
 
+// group_index total == 0 must return normally (no Trap) and write no row:
+//   count  (group_list_type=1): sum(group_index) == 0 -> every element is 0
+//   cumsum (group_list_type=0): group_index[-1] == 0  -> only the last element matters
+// y is pre-filled with a sentinel; any write (or an abnormal termination) fails the test.
+void RunKernelZeroTotal(int64_t groupListType)
+{
+    const int64_t bs = 8;
+    const int64_t d = 256;
+    const int64_t splitD = 128;
+    const int64_t gLen = 4;
+    const uint32_t blockDim = static_cast<uint32_t>(bs);
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+    const float kSentinel = 12345.0f;
+    const half kSentinelH = half(kSentinel);
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* groupIndex = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(gLen * sizeof(int64_t)));
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        yH[i] = kSentinelH;
+    }
+    auto* gi = reinterpret_cast<int64_t*>(groupIndex);
+    for (int64_t i = 0; i < gLen; i++) {
+        // cumsum: non-zero intermediate values but the last one is 0 (only the last is used).
+        // count : every element is 0, so the sum is 0.
+        gi[i] = (groupListType == 0 && i < gLen - 1) ? (i + 1) : 0;
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, 1, groupListType);
+    tilingData->hasWeight = 0;
+    tilingData->groupIndexLoop = 1;
+    tilingData->groupIndexFactor = gLen;
+    tilingData->tailGroupIndexFactor = gLen;
+    tilingData->groupIndexElemNum = gLen;
+    tilingData->hasGroupIndex = 1;
+
+    ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
+    ICPU_RUN_KF((situ_glu_group<0>), blockDim, x, nullptr, groupIndex, y, workspace, tiling);
+
+    for (int64_t i = 0; i < bs * splitD; i++) {
+        EXPECT_FLOAT_EQ(static_cast<float>(yH[i]), static_cast<float>(kSentinelH))
+            << "group_list_type=" << groupListType << " wrote element " << i << " with realBs=0";
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(groupIndex);
+    AscendC::GmFree(tiling);
+}
+
+// d == 2 (splitD == 1) with enough rows per core that COPY_MODE_DINTLV would be selected for
+// activate_left == 1. activate_left == 0 must stay on the split path: DINTLV hardcodes
+// gate = front half, so using it here would silently swap gate/up. CPU-debug does not model the
+// DINTLV load, so only the split-path (activate_left == 0) regression is exercised here; the
+// DINTLV-on path is covered by the on-device ST cases with dim on a size-2 axis.
+void RunKernelSplitD1(bool activateLeft, bool withWeight)
+{
+    const int64_t bs = 32;
+    const int64_t d = 2;
+    const int64_t splitD = 1;
+    const uint32_t blockDim = 4; // 8 rows per core
+    const int64_t rowFactor = 8; // >= 5 for fp16 unlocks DINTLV
+    const float beta = 2.0f;
+    const float linearBeta = 3.0f;
+
+    uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * d * sizeof(half)));
+    uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * splitD * sizeof(half)));
+    uint8_t* weight = withWeight ? reinterpret_cast<uint8_t*>(AscendC::GmAlloc(bs * sizeof(float))) : nullptr;
+    uint8_t* workspace = nullptr;
+    uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(sizeof(SituGluGroupTilingData)));
+
+    auto* xH = reinterpret_cast<half*>(x);
+    for (int64_t i = 0; i < bs * d; i++) {
+        xH[i] = half(static_cast<float>((i % 37) - 18) * 0.125f);
+    }
+    auto* w = reinterpret_cast<float*>(weight);
+    if (withWeight) {
+        for (int64_t r = 0; r < bs; r++) {
+            w[r] = 0.5f + 0.25f * static_cast<float>(r);
+        }
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    auto* tilingData = reinterpret_cast<SituGluGroupTilingData*>(tiling);
+    FillSituGluGroupTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft ? 1 : 0);
+    tilingData->rowFactor = rowFactor;
+    tilingData->hasWeight = withWeight ? 1 : 0;
+
+    ICPU_SET_TILING_KEY(0); // schMode == SITU_GLU_GROUP_TPL_SCH_MODE_0
+    ICPU_RUN_KF((situ_glu_group<0>), blockDim, x, weight, nullptr, y, workspace, tiling);
+
+    auto* yH = reinterpret_cast<half*>(y);
+    for (int64_t r = 0; r < bs; r++) {
+        const int64_t gateIdx = activateLeft ? (r * d) : (r * d + splitD);
+        const int64_t upIdx = activateLeft ? (r * d + splitD) : (r * d);
+        const float gate = static_cast<float>(xH[gateIdx]);
+        const float up = static_cast<float>(xH[upIdx]);
+        const float expected = RefSituGroup(gate, up, beta, linearBeta, withWeight ? w[r] : 1.0f);
+        EXPECT_NEAR(static_cast<float>(yH[r * splitD]), expected, 1e-2)
+            << "activateLeft=" << activateLeft << " row " << r;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    if (weight != nullptr) {
+        AscendC::GmFree(weight);
+    }
+    AscendC::GmFree(tiling);
+}
+
 TEST_F(SituGluGroupKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0.0f, 1); }
+
+// total == 0 must return normally and leave every row untouched (no Trap).
+TEST_F(SituGluGroupKernelTest, group_zero_total_count) { RunKernelZeroTotal(1); }
+TEST_F(SituGluGroupKernelTest, group_zero_total_cumsum) { RunKernelZeroTotal(0); }
+
+// splitD == 1 (d == 2), activate_left == false: gate is the back-half element and must not be
+// swapped. With rowFactor == 8 DINTLV would be selected for activate_left == 1, so this pins the
+// "fall back to the split path for activate_left == 0" fix.
+TEST_F(SituGluGroupKernelTest, split_d1_activate_right) { RunKernelSplitD1(false, false); }
+TEST_F(SituGluGroupKernelTest, split_d1_activate_right_weight) { RunKernelSplitD1(false, true); }
 
 TEST_F(SituGluGroupKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1); }
 

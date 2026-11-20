@@ -133,7 +133,7 @@
     <tr>
       <td>group_index</td>
       <td>可选输入</td>
-      <td><ul><li>分组token数，语义由group_list_type决定。1维非空Tensor，元素值必须大于等于0，且总量必须大于0。</li><li>count模式（1）：sum(group_index)为有效行数；cumsum模式（0）：仅最后一个元素为有效行数，中间元素不参与计算（不要求单调）。</li><li>传入时仅前realBs行参与计算并写出，其余行不写出（内容未定义），调用方需自行掩码；realBs超过行数时按行数截断。</li></ul></td>
+      <td><ul><li>分组token数，语义由group_list_type决定。1维非空Tensor，元素值必须大于等于0。</li><li>count模式（1）：sum(group_index)为有效行数；cumsum模式（0）：仅最后一个元素为有效行数，中间元素不参与计算（不要求单调）。</li><li>传入时仅前realBs行参与计算并写出，其余行不写出（内容未定义），调用方需自行掩码；realBs超过行数时按行数截断。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
@@ -150,10 +150,10 @@
 
 - 支持非连续Tensor。
 - weight与group_index为可选输入。
-- group_index传入时，元素值必须大于等于0且总量必须大于0：count模式下sum(group_index) > 0，cumsum模式下仅最后一个元素需大于0（中间元素不参与计算，不要求单调）。仅前realBs行写出，其余行内容未定义，调用方需自行掩码；realBs超过行数时按行数截断。
+- group_index传入时，元素值必须大于等于0：count模式下总量为sum(group_index)，cumsum模式下总量为最后一个元素（中间元素不参与计算，不要求单调）。总量为0时realBs=0，不写出任何行，输出内容全部未定义；总量大于行数时按行数截断。仅前realBs行写出，其余行内容未定义，调用方需自行掩码。
 - group_list_type支持0（cumsum模式）和1（count模式），默认0；不传group_index时该属性无影响，传入count语义数据时必须显式传1。传入其他值会返回参数校验失败。
 - 本算子同时支持Ascend 950与Ascend 350（两者共用arch35实现，支持情况相同）。
-- count模式下sum(group_index)按行数饱和累加，不会发生int64溢出；group_index含负值或总量不大于0时算子内部报错终止。
+- count模式下sum(group_index)按行数饱和累加，不会发生int64溢出；group_index含负值时算子内部报错终止。
 - beta必须为非零值，传入0会返回参数校验失败。
 
 ## 调用说明
