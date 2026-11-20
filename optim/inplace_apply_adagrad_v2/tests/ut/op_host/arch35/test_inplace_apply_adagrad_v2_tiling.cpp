@@ -95,7 +95,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
     nodeAttrs.emplace_back("update_slots", Ops::NN::AnyValue::CreateFrom<bool>(updateSlots));
 
     // V2D: 4 inputs (var/accum/grad = varDtype, lr = DT_FLOAT), 2 outputs (var, accum)
-    // 输入顺序对齐 CANNDEV ApplyAdagradV2D：var(0), accum(1), lr(2), grad(3)
+    // 输入顺序：var(0), accum(1), lr(2), grad(3)
     // 属性顺序：epsilon(0), update_slots(1)
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)

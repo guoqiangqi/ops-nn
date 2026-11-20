@@ -24,7 +24,7 @@
  * 模板参数：
  *   - UPDATE_SLOTS: 是否更新 accum（bool, 0=false / 1=true）
  *
- * 仅支持 FLOAT（对齐 CANNDEV ApplyAdagradV2D），无需 DTYPE 维度。
+ * 仅支持 FLOAT，无需 DTYPE 维度。
  * TilingKey 编码：1 updateSlots × 1 = 2 个 Kernel 二进制
  *
  * 禁止使用 TILING_KEY_IS 宏。

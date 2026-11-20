@@ -23,7 +23,7 @@
  * in TilingData. update_slots is a bool attribute encoded in TilingKey
  * (no cache collision for discrete bool).
  *
- * 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1)
+ * 属性顺序：epsilon(0), update_slots(1)
  *
  * Tiling 计算流程：
  *   1. 获取平台信息（ubSize, coreNum）
@@ -54,14 +54,14 @@ constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素�
 constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数
 constexpr uint32_t INPUT_COUNT = 4;
 
-// 输入索引（对齐 CANNDEV ApplyAdagradV2D：var, accum, lr, grad）
+// 输入索引：var, accum, lr, grad
 constexpr uint32_t VAR_INPUT_INDEX = 0;
 constexpr uint32_t ACCUM_INPUT_INDEX = 1;
 constexpr uint32_t LR_INPUT_INDEX = 2;
 constexpr uint32_t GRAD_INPUT_INDEX = 3;
 constexpr const char* INPUT_NAMES[INPUT_COUNT] = {"var", "accum", "lr", "grad"};
 
-// 属性索引（对齐 CANNDEV ApplyAdagradV2D：epsilon, update_slots）
+// 属性索引：epsilon, update_slots
 constexpr uint32_t EPSILON_ATTR_INDEX = 0;
 constexpr uint32_t UPDATE_SLOTS_ATTR_INDEX = 1;
 
@@ -219,7 +219,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // Compute multi-core partitioning and UB tiling, writing results into TilingData (steps 5-6).
-// V2D 仅支持 FP32（对齐 CANNDEV ApplyAdagradV2D），bufferDivisor 固定。
+// V2D 仅支持 FP32，bufferDivisor 固定。
 static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType, int64_t availableCoreNum, uint64_t ubSize,
                                       InplaceApplyAdagradV2TilingData* tiling)
 {

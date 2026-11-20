@@ -18,7 +18,7 @@
  * \file inplace_apply_adagrad_v2_def.cpp
  * \brief InplaceApplyAdagradV2 算子定义（输入输出、dtype、format 配置）
  *
- * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum），仅支持 FLOAT。
+ * 2 输出（var, accum），仅支持 FLOAT。
  * lr 为单元素 Tensor 输入，kernel 从 GM_ADDR 运行时读取（CACHE-SAFE）。
  * epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
@@ -79,7 +79,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1)
+        // 属性顺序：epsilon(0), update_slots(1)
         this->Attr("epsilon").Float();
         this->Attr("update_slots").AttrType(OPTIONAL).Bool(true);
         // use_locking 仅存在于图协议层(REG_OP),tiling/kernel 不读取,OpDef 不注册该属性

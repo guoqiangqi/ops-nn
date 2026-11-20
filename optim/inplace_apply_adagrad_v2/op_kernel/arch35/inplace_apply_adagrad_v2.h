@@ -18,12 +18,12 @@
  * \file inplace_apply_adagrad_v2.h
  * \brief InplaceApplyAdagradV2Kernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
- * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum），仅支持 FLOAT。
+ * 2 输出（var, accum），仅支持 FLOAT。
  * lr 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取（DataCopyPad + GetValue），
  * 不存入 TilingData。epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
  * 模板参数：
- *   - T: 数据类型（float，对齐 CANNDEV ApplyAdagradV2D 仅支持 float32）
+ *   - T: 数据类型（float，仅支持 float32）
  *   - UPDATE_SLOTS: 是否更新 accum（编译期 bool，编码到 TilingKey）
  *
  * 计算公式：
