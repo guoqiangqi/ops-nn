@@ -533,11 +533,19 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "of input"),
                      return false);
         }
+        // 数组存在两种入参约定: 空间维(2D为[sH,sW])与全维(2D为[n,c,sH,sW]), 空间维恒位于各数组末尾
+        // (参见aclnn层ViewPad4dAs6d取末4元素/View2dAs3d取前2元素)。按尾部对齐逐维比较,
+        // 覆盖inputDim==CONV2DINPUTDIM且outputPadding为全维(4)而stride/dilation为空间维(2)等
+        // 混合size场景, 避免漏检outputPadding中checkDim之后的真实空间元素
         const uint64_t checkDim = std::min(
             {params.outputPadding->Size(), params.stride->Size(), params.dilation->Size()});
-        for (uint64_t i = 0; i < checkDim; ++i) {
+        for (uint64_t i = 1; i <= checkDim; ++i) {
+            const uint64_t opIdx = params.outputPadding->Size() - i;
+            const uint64_t strideIdx = params.stride->Size() - i;
+            const uint64_t dilationIdx = params.dilation->Size() - i;
             OP_CHECK(
-                (*params.outputPadding)[i] < (*params.stride)[i] || (*params.outputPadding)[i] < (*params.dilation)[i],
+                (*params.outputPadding)[opIdx] < (*params.stride)[strideIdx] ||
+                    (*params.outputPadding)[opIdx] < (*params.dilation)[dilationIdx],
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
                     "when transposed=true, the value of outputPadding must be less than stride or dilation"),
