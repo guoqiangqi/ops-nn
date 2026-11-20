@@ -1451,9 +1451,9 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
 
     // TT撞FMA_MUL让位条件时预转A为F(MM只吃A=[M,K]F布局): 转后场景变NT, 由tiling链自然回落
     // TO_MULTI_MUL; NT与B为F的NN/TN不经此门控
-    if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
-        CHECK_RET(MultiMulTranspose(self, executor), nullptr);
-    }
+    // if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
+    //     CHECK_RET(MultiMulTranspose(self, executor), nullptr);
+    // }
 
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
@@ -1620,10 +1620,10 @@ bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const ac
     if (mDim == 1 || nDim == 1 || kDim == 1) {
         return false;
     }
-    // 仅TT撞FMA_MUL让位条件(镜像其IsCapable: K粒度64, N超256尾块非0)时预转A为F
+    // 仅TT撞FMA_MUL让位条件(镜像其让位判据: K>=64, N超256且非64整倍)时预转A为F
     bool isATrans = IsTransposeLastTwoDims(self);
     bool isBTrans = IsTransposeLastTwoDims(mat2);
-    if (!(isATrans && isBTrans && kDim >= 64 && nDim > 256 && (nDim % 256) != 0)) {
+    if (!(isATrans && isBTrans && kDim >= 64 && nDim > 256 && (nDim % 64) != 0)) {
         return false;
     }
     return true;

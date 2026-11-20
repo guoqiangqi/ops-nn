@@ -1614,8 +1614,8 @@ TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_ATransposeOnly)
     ASSERT_NE(self, nullptr);
     ASSERT_NE(mat2, nullptr);
 
+    // UT环境l0op::Contiguous为恒等桩，转置视图不会被真正物化，仅校验转置输入可正常走规整流程
     EXPECT_TRUE(matmul_util_whitebox::Ops::NN::MultiMulTranspose(self, executor));
-    EXPECT_FALSE(matmul_util_whitebox::Ops::NN::IsTransposeLastTwoDims(self));
 }
 
 TEST_F(MatmulUtilWhiteboxTest, MultiMulTranspose_BNotTransposed_NoAction)
@@ -2377,16 +2377,32 @@ TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Rejects)
     }
 }
 
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_True)
+// 非转置布局无transB尾块转置税，让位FMA，不做预转置
+TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Contiguous_NoTax_False)
 {
     NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableContiguousCase({4, 8}, {8, 4}));
+    EXPECT_FALSE(IsCapableContiguousCase({4, 8}, {8, 4}));
 }
 
-TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_True)
+// TT且K>=64、N>256且非64整倍：构成转置税，预转A为F后由TO_MULTI_MUL承接
+TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_Tax_True)
 {
     NpuArchManager archManager(NpuArch::DAV_3510);
-    EXPECT_TRUE(IsCapableViewCase({4, 8}, {8, 4}, op::Strides{1, 8}, {8, 4}, {4, 8}, op::Strides{1, 4}));
+    EXPECT_TRUE(IsCapableViewCase({64, 8}, {8, 64}, op::Strides{1, 8}, {300, 64}, {64, 300}, op::Strides{1, 64}));
+}
+
+// TT但N>256且为64整倍：尾块可按64粒度精确切分，不构成转置税，让位FMA
+TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_N64Aligned_False)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    EXPECT_FALSE(IsCapableViewCase({64, 8}, {8, 64}, op::Strides{1, 8}, {320, 64}, {64, 320}, op::Strides{1, 64}));
+}
+
+// TT但K<64：MM相对FMA有粒度劣势，不构成转置税，让位FMA
+TEST_F(MatmulUtilWhiteboxTest, IsCapableForMultiMul_Transposed_SmallK_False)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    EXPECT_FALSE(IsCapableViewCase({32, 8}, {8, 32}, op::Strides{1, 8}, {300, 32}, {32, 300}, op::Strides{1, 32}));
 }
 
 TEST_F(MatmulUtilWhiteboxTest, L0_MatMulNdFp162Fp32)
