@@ -256,9 +256,8 @@ TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
 }
 
 INSTANTIATE_TEST_SUITE_P(VersionGates, LegacyFusionPassStubGateTest,
-                         ::testing::Values(std::make_pair(80000000, 0), // 版本不足 9.0：全部不登记
-                                           std::make_pair(90000000,
-                                                          55), // 9.0 门槛 55 条（含 DECOMPOSE 与 9.3 块固定 kCompat）
+                         ::testing::Values(std::make_pair(80000000, 0),  // 版本不足 9.0：全部不登记
+                                           std::make_pair(90000000, 55), // 9.0 门槛 55 条（含 DECOMPOSE 与 9.3 块固定 kCompat）
                                            std::make_pair(90100000, 67), // +12 条运行判定型（9.1 门槛）
                                            std::make_pair(90200000,
                                                           68))); // +MatmulQuantToFixpipe（9.2 门槛 + API 可用）
