@@ -214,6 +214,20 @@ public:
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
 };
+
+// Sign is a pure unary op: the native vector Sign covers half/float/int32/int64,
+// while bf16 and int8 are promoted (to fp32 / fp16) before the same computation.
+class ForeachRegbaseTilingSign : public ForeachRegbaseTilingUnary {
+public:
+    explicit ForeachRegbaseTilingSign(gert::TilingContext* context) : ForeachRegbaseTilingUnary(context) {}
+    ~ForeachRegbaseTilingSign() override = default;
+
+    void Reset(gert::TilingContext* context) override { ForeachRegbaseTiling::Reset(context); }
+
+protected:
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+};
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_SOLO_REGBASE_H_
