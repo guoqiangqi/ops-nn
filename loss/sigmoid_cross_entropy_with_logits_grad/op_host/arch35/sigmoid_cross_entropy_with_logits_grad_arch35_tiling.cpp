@@ -18,6 +18,7 @@
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_tiling_data.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
+#include "util/platform_util.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -34,7 +35,6 @@ static constexpr size_t MAX_DIM_NUM = 8;
 
 static constexpr int64_t MIN_BITS_PER_CORE = 32768;
 static constexpr int64_t ELEM_ALIGN = 512;
-static constexpr int64_t UB_ALIGN_BYTES = 256;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
 
@@ -57,10 +57,10 @@ static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int6
     return true;
 }
 
-static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t coreNum, int64_t ubSize,
+static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t coreNum, int64_t ubSize, int64_t vRegSize,
                          SigmoidCrossEntropyWithLogitsGradTilingData& td)
 {
-    if (totalElements <= 0 || dtypeBytes <= 0 || coreNum <= 0 || ubSize <= 0) {
+    if (totalElements <= 0 || dtypeBytes <= 0 || coreNum <= 0 || ubSize <= 0 || vRegSize <= 0) {
         return false;
     }
 
@@ -76,11 +76,11 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
     // double-buffered pipeline (4 queues x BUFFER_NUM x dtype + 5 float temp buffers), then
     // align it down to the UB alignment granularity and cap it by the per-core chunk.
     int64_t perElemBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
-    int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
+    int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, vRegSize) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
     }
-    int64_t alignElems = UB_ALIGN_BYTES / dtypeBytes;
+    int64_t alignElems = vRegSize / dtypeBytes;
     int64_t maxElemsPerTile = ubAvailableBytes / perElemBytes;
     int64_t elemsPerTile = std::min(elemsPerCore, Ops::Base::FloorAlign(maxElemsPerTile, alignElems));
     if (elemsPerTile < alignElems || elemsPerTile * perElemBytes > ubAvailableBytes) {
@@ -213,9 +213,10 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         OP_LOGE(nodeName, "failed to get platform info");
         return ge::GRAPH_FAILED;
     }
+    int64_t vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
 
     int64_t dtypeBytes = (inputDtype == ge::DT_FLOAT) ? 4 : 2;
-    if (!ComputeSplit(totalElements, dtypeBytes, coreNum, ubSize, *tilingData)) {
+    if (!ComputeSplit(totalElements, dtypeBytes, coreNum, ubSize, vRegSize, *tilingData)) {
         OP_LOGE(nodeName, "failed to compute tiling split");
         return ge::GRAPH_FAILED;
     }
