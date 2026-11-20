@@ -192,6 +192,12 @@ def run_staged_flash_kda_grad(stage_two_gm_Aqk, stage_two_gm_qg, stage_two_gm_kg
         onchip_rewind(reset_sync_id=True)
         reverse = StagedReverseState(stage_two_scale, _metadata.STAGED_SPLIT_VALUE_ROWS)
         reverse.run(stage_two_gm_kg, stage_two_gm_w, stage_two_gm_g_cumsum, stage_two_gm_d_v_new, stage_two_gm_final_state_gradient, stage_two_gm_task_metadata, stage_two_gm_sequence_lengths, stage_two_gm_state_gradients, stage_two_gm_dh0, stage_two_gm_Aqk, stage_two_gm_output_gradient, stage_two_gm_qg, stage_two_gm_masked_aqk, stage_two_gm_masked_output_gradient, stage_two_gm_masked_qg, stage_two_gm_masked_v_new, stage_two_gm_d_v_new_output, padded_layout, task_count)
+    elif const_expr(plan_parts == 4):
+        onchip_rewind(reset_sync_id=True)
+        reverse = StagedReverseState(stage_two_scale, _metadata.STAGED_NARROW_VALUE_ROWS)
+        reverse.run(stage_two_gm_kg, stage_two_gm_w, stage_two_gm_g_cumsum, stage_two_gm_d_v_new, stage_two_gm_final_state_gradient, stage_two_gm_task_metadata, stage_two_gm_sequence_lengths, stage_two_gm_state_gradients, stage_two_gm_dh0, stage_two_gm_Aqk, stage_two_gm_output_gradient, stage_two_gm_qg, stage_two_gm_masked_aqk, stage_two_gm_masked_output_gradient, stage_two_gm_masked_qg, stage_two_gm_masked_v_new, stage_two_gm_d_v_new_output, padded_layout, task_count)
+    # plan_parts=0 retains the legacy 1/2-part entry. The launcher and
+    # AOT exports select the dedicated variant for every 4-part schedule.
     elif stage_two_gm_task_metadata[_metadata.HEADER_STATE_PARTS] == 1:
         reverse = StagedReverseState(stage_two_scale, _metadata.STAGED_FULL_VALUE_ROWS)
         reverse.run(stage_two_gm_kg, stage_two_gm_w, stage_two_gm_g_cumsum, stage_two_gm_d_v_new, stage_two_gm_final_state_gradient, stage_two_gm_task_metadata, stage_two_gm_sequence_lengths, stage_two_gm_state_gradients, stage_two_gm_dh0, stage_two_gm_Aqk, stage_two_gm_output_gradient, stage_two_gm_qg, stage_two_gm_masked_aqk, stage_two_gm_masked_output_gradient, stage_two_gm_masked_qg, stage_two_gm_masked_v_new, stage_two_gm_d_v_new_output, padded_layout, task_count)

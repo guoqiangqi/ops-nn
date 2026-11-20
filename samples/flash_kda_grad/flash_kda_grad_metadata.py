@@ -74,8 +74,10 @@ class MetadataTensorCache:
 CHUNK_SIZE = 64
 SUPPORTED_HEAD_DIM = 128
 MAX_AIC_CORES = 36
+MAX_ACTIVE_AIC_CORES = 32
 STAGED_FULL_VALUE_ROWS = SUPPORTED_HEAD_DIM
 STAGED_SPLIT_VALUE_ROWS = 64
+STAGED_NARROW_VALUE_ROWS = 32
 MAGIC = 1262764354
 ABI_VERSION = 2
 HEADER_MAGIC = 0
@@ -196,8 +198,13 @@ def _aicpu_boundary(a, plan, record, endpoint, target):
             units = a.value_heads * parts
             weight = valid_chunks
         sequence_cost = units * weight
-        if target < cost_prefix + sequence_cost:
-            local = (max(target - cost_prefix, 0) + weight // 2) // weight
+        target_prefix = cost_prefix
+        target_weight = weight
+        if plan == PLAN_STATE and parts == 4:
+            target_prefix = work_prefix
+            target_weight = 1
+        if target < target_prefix + units * target_weight:
+            local = (max(target - target_prefix, 0) + target_weight // 2) // target_weight
             if local < units:
                 n = local
                 chunk = 0
@@ -316,7 +323,6 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     parts = 1
     if a.batch * a.value_heads < a.core_num:
         parts = SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS
-    a.metadata[HEADER_STATE_PARTS] = parts
     chunk_count = 0
     chunk_work = 0
     persistent_work = 0
@@ -349,6 +355,9 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     if a.is_packed == 1 and a.cu_seqlens[a.batch] != a.storage_length:
         a.metadata[HEADER_STATUS] = STATUS_BAD_PACKED_END
         return STATUS_OK
+    if a.batch <= a.core_num // 4 // a.value_heads and chunk_count >= a.batch * 8:
+        parts = SUPPORTED_HEAD_DIM // STAGED_NARROW_VALUE_ROWS
+    a.metadata[HEADER_STATE_PARTS] = parts
     if (chunk_count + a.batch) * a.value_heads > INT32_MAX or a.batch * a.value_heads * parts > INT32_MAX or chunk_work * a.value_heads * parts > INT32_MAX:
         a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
         return STATUS_OK
@@ -368,6 +377,9 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
         if plan == PLAN_STATE:
             total_weight = total_weight * parts
             total_units = a.batch * a.value_heads * parts
+        target_total = total_weight
+        if plan == PLAN_STATE and parts == 4:
+            target_total = total_units
         active_cores = 0
         max_load = 0
         persistent_capacity = total_weight
@@ -384,8 +396,8 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
             persistent_capacity = low
         for core in range(0, a.core_num):
             record = HEADER_WORDS + (plan * MAX_AIC_CORES + core) * CORE_WORDS
-            start_target = (total_weight * core + a.core_num // 2) // a.core_num
-            end_target = (total_weight * (core + 1) + a.core_num // 2) // a.core_num
+            start_target = (target_total * core + a.core_num // 2) // a.core_num
+            end_target = (target_total * (core + 1) + a.core_num // 2) // a.core_num
             if plan == PLAN_PERSISTENT:
                 start_target = persistent_cursor
                 end_target = _aicpu_persistent_end(a, persistent_cursor, persistent_capacity)
@@ -445,7 +457,7 @@ def metadata_host_info(metadata):
             raise ValueError('backward metadata ABI does not match')
         if header[HEADER_STATUS] != STATUS_OK:
             raise ValueError(f'backward metadata status {header[HEADER_STATUS]}')
-        if header[HEADER_BATCH] < 1 or header[HEADER_VALUE_HEADS] < 1 or header[HEADER_QUERY_HEADS] < 1 or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS] or (not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES) or (header[HEADER_CAPACITY] != METADATA_WORDS) or (header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES) or (header[HEADER_FLAGS] not in (0, 1, 3)) or (header[HEADER_STATE_PARTS] not in (1, SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS)):
+        if header[HEADER_BATCH] < 1 or header[HEADER_VALUE_HEADS] < 1 or header[HEADER_QUERY_HEADS] < 1 or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS] or (not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES) or (header[HEADER_CAPACITY] != METADATA_WORDS) or (header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES) or (header[HEADER_FLAGS] not in (0, 1, 3)) or (header[HEADER_STATE_PARTS] not in (1, SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS, SUPPORTED_HEAD_DIM // STAGED_NARROW_VALUE_ROWS)):
             raise ValueError('backward metadata input shape or layout does not match')
         info = MetadataHostInfo(header)
         if version is not None:
@@ -491,12 +503,20 @@ def _task_info(metadata, gm_sequence_lengths, task):
 
 @jit
 def _owner_loop_bounds(gm_owner_schedule, groups):
-    record = HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
+    block = dtypes.int64(get_block_idx())
+    record = HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + block) * CORE_WORDS
     begin = dtypes.int64(gm_owner_schedule[record + CORE_WORK_BEGIN])
     end = dtypes.int64(gm_owner_schedule[record + CORE_WORK_END])
-    if groups == 0:
+    step = dtypes.int64(1)
+    cores = max(dtypes.int64(gm_owner_schedule[HEADER_CORE_NUM]), 1)
+    heads = dtypes.int64(gm_owner_schedule[HEADER_QUERY_HEADS])
+    if groups > 0 and gm_owner_schedule[HEADER_BATCH] > 1 and (heads % cores == 0):
+        begin = block
+        end = groups
+        step = cores
+    elif groups == 0:
         end = begin
-    return (begin, end, dtypes.int64(1))
+    return (begin, end, step)
 
 @jit
 def _scheduled_owner(gm_owner_schedule, slot):
@@ -608,7 +628,7 @@ def _metadata_core_num(device):
         cores = int(info.cube_core_num)
         if cores < 1:
             raise RuntimeError('device reports no Cube cores')
-        return min(cores, MAX_AIC_CORES)
+        return min(cores, MAX_ACTIVE_AIC_CORES)
 
 def build_packaged_aicpu(output, target):
     """Build the shape-independent metadata binary for the operator wheel."""

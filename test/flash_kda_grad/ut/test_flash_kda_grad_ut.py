@@ -2266,9 +2266,9 @@ def test_head_reduction_assigns_disjoint_token_rows_to_both_aivs():
 
 
 @pytest.mark.parametrize(
-    "physical_cores, expected", [(1, 1), (16, 16), (32, 32), (36, 36), (40, 36)]
+    "physical_cores, expected", [(1, 1), (16, 16), (32, 32), (36, 32), (40, 32)]
 )
-def test_backward_launch_uses_platform_cube_cores_up_to_36(
+def test_backward_launch_uses_platform_cube_cores_up_to_32(
     monkeypatch,
     physical_cores,
     expected,
@@ -7801,6 +7801,24 @@ def test_recompute_vector_math(
     )
 
 
+@pytest.mark.parametrize("rows", (17, 64))
+def test_recompute_prefix_retains_small_increments(recompute_vector_cpu, rows):
+    """The FP32 cache prefix follows a high-precision sum of FP32 steps."""
+    q = torch.full((rows, 128), 0.125, dtype=torch.bfloat16)
+    k = q.clone()
+    v = torch.zeros_like(q)
+    gate = torch.full((rows, 128), -2.5001, dtype=torch.float32)
+    beta = torch.zeros(rows, dtype=torch.float32)
+    _, actual, _, _ = _execute_recompute_preprocess(
+        recompute_vector_cpu, q, k, v, gate, beta, -2.0, None, -5.0, False, True
+    )
+    expected = gate.double().cumsum(0).float()
+    torch.testing.assert_close(actual[:rows], expected, atol=0, rtol=0)
+    torch.testing.assert_close(
+        actual[rows:], expected[-1:].expand(64 - rows, -1), atol=0, rtol=0
+    )
+
+
 @pytest.mark.parametrize("zero_initial", (False, True))
 def test_recompute_state_recurrence_matches_forward(recompute_vector_cpu, zero_initial):
     torch.manual_seed(983)
@@ -7849,19 +7867,20 @@ def test_fused_phases_publish_caches_for_the_selected_owners():
                 yield statement
 
     phase_body = list(flatten_scopes(body.body))
-    calls = [
-        node.value
-        for node in phase_body
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)
-    ]
-    assert [ast.unparse(call.func) for call in calls] == [
-        "_initialize_backward_gradients",
-        "_recompute_tracks",
-        "_backward_template(staged)",
-        "_finish_deterministic_gate_gradients",
-    ]
-    assert calls[-2].args[-1].value is True
-    assert calls[1].args[-1].value is True  # common chunk/value schedule
+    calls = [node for node in ast.walk(body) if isinstance(node, ast.Call)]
+    by_name = {}
+    for call in calls:
+        by_name.setdefault(ast.unparse(call.func), []).append(call)
+    initial = by_name["_initialize_backward_gradients"][0]
+    forward = by_name["_recompute_tracks"]
+    backward = by_name["_backward_template(staged)"]
+    final = by_name["_finish_deterministic_gate_gradients"][0]
+    assert len(forward) == 1 and len(backward) == 2
+    assert initial.lineno < forward[0].lineno < min(c.lineno for c in backward)
+    assert max(c.lineno for c in backward) < final.lineno
+    assert all(call.args[-1].value is True for call in forward + backward)
+    staged_call = next(call for call in backward if call.keywords)
+    assert ast.unparse(staged_call.keywords[0].value) == "plan_parts"
     joins = [node for node in ast.walk(body) if isinstance(node, ast.Call)
              and ast.unparse(node.func) == "_sync_cube_vector_handoff"]
     assert len(joins) == 2
@@ -8631,7 +8650,7 @@ def _prepare_backward_request(profile):
         qk_heads=96,
         value_heads=96,
         layout="BNSD",
-        core_num=integration.MAX_AIC_CORES,
+        core_num=integration._metadata.MAX_ACTIVE_AIC_CORES,
         use_qk_l2norm_in_kernel=True,
         use_gate_in_kernel=True,
         use_beta_sigmoid_in_kernel=True,
@@ -8763,7 +8782,7 @@ def test_fused_runtime_abi_preserves_backward_arguments(layout, beta_fp32, has_i
     specs, scalars = integration._recompute_dynamic_compile_request(beta_fp32)
     saved, _ = integration.backward_dynamic_compile_request(beta_fp32)
     assert specs[:91] == saved
-    assert len(specs) == 93 and len(specs) + len(scalars) == 111
+    assert len(specs) == 93 and len(specs) + len(scalars) == 112
     signature = inspect.signature(integration._RecomputeBackward.run)
     constexpr = {
         "stage_one_beta_fp32",
@@ -8771,6 +8790,7 @@ def test_fused_runtime_abi_preserves_backward_arguments(layout, beta_fp32, has_i
         "needs_masked_chunks",
         "staged",
         "cube_causal",
+        "plan_parts",
     }
     runtime_signature = signature.replace(
         parameters=[
@@ -8829,7 +8849,7 @@ def test_dynamic_export_matches_pooled_workspace_abi(
     assert names.index("stage_two_scale") == len(concrete) == len(dynamic) == 91
     assert len(names) == len(dynamic) + len(scalars) == 109
     specs = dict(zip(names, concrete))
-    slots = integration.MAX_AIC_CORES
+    slots = integration._metadata.MAX_ACTIVE_AIC_CORES
     rows = slots * integration.CHUNK_SIZE
     start = names.index("stage_one_gm_inverse")
     stop = names.index("gm_owner_schedule")
@@ -8844,7 +8864,7 @@ def test_dynamic_export_matches_pooled_workspace_abi(
         rows,
         integration.CHUNK_SIZE,
     )
-    state_slots = 2 * integration.MAX_AIC_CORES
+    state_slots = 2 * integration._metadata.MAX_ACTIVE_AIC_CORES
     assert specs["stage_two_gm_state_gradients"].shape == (
         state_slots * integration.SUPPORTED_HEAD_DIM,
         integration.SUPPORTED_HEAD_DIM,
@@ -8916,7 +8936,7 @@ def test_masked_workspace_is_omitted_only_when_every_chunk_is_full(length):
     )
     names = list(inspect.signature(integration.FlashKDAGrad.run).parameters)[1:]
     specs = dict(zip(names, concrete))
-    masked_cores = integration.MAX_AIC_CORES if length == 0 or length % 64 else 0
+    masked_cores = integration._metadata.MAX_ACTIVE_AIC_CORES if length == 0 or length % 64 else 0
     assert config[11] is True
     assert config[12] == bool(masked_cores)
     assert config[13] is False
@@ -8958,7 +8978,7 @@ def test_track_stage_two_gradients_use_one_chunk_per_core(
     names = list(inspect.signature(integration.FlashKDAGrad.run).parameters)[1:]
     specs = dict(zip(names, concrete))
     cores, chunk, width = (
-        integration.MAX_AIC_CORES,
+        integration._metadata.MAX_ACTIVE_AIC_CORES,
         integration.CHUNK_SIZE,
         integration.SUPPORTED_HEAD_DIM,
     )
@@ -9006,19 +9026,19 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     saved_variants = [
         (variant, parts)
         for variant in variants
-        for parts in ((0, 1, 2) if variant[4] else (0,))
+        for parts in ((0, 1, 2, 4) if variant[4] else (0,))
     ]
-    assert len(saved_variants) == 48
-    assert len(calls) == len(closed) == 90
-    for args, (variant, parts) in zip(calls[:48], saved_variants):
+    assert len(saved_variants) == 54
+    assert len(calls) == len(closed) == 114
+    for args, (variant, parts) in zip(calls[:54], saved_variants):
         specs, scalars = integration.backward_dynamic_compile_request(*variant, plan_parts=parts)
         inspect.signature(integration.FlashKDAGrad.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[48:84], variants):
-        specs, scalars = integration._recompute_dynamic_compile_request(*variant)
+    for args, (variant, parts) in zip(calls[54:108], saved_variants):
+        specs, scalars = integration._recompute_dynamic_compile_request(*variant, plan_parts=parts)
         inspect.signature(integration._RecomputeBackward.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[84:], integration._scalar_replay_variants()):
+    for args, variant in zip(calls[108:], integration._scalar_replay_variants()):
         specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
@@ -9087,18 +9107,19 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     expected = [
         (index, (False, variant, parts))
         for index, variant in enumerate(variants)
-        for parts in ((0, 1, 2) if variant[4] else (0,))
+        for parts in ((0, 1, 2, 4) if variant[4] else (0,))
     ] + [
-        (index, (True, variant, None))
+        (index, (True, variant, parts))
         for index, variant in enumerate(variants, start=36)
+        for parts in ((0, 1, 2, 4) if variant[4] else (0,))
     ] + [
         (index, ("scalar", variant, None))
         for index, variant in enumerate(integration._scalar_replay_variants(), start=72)
     ]
-    assert len(expected) == 90
+    assert len(expected) == 114
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
-        integration, "_recompute_dynamic_compile_request", lambda *v: (v, ())
+        integration, "_recompute_dynamic_compile_request", lambda *v, plan_parts=0: ((v, plan_parts), ())
     )
     monkeypatch.setattr(
         integration, "_scalar_replay_compile_request", lambda *v: (v, ())
@@ -9118,7 +9139,7 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append(("scalar" if fn is integration._run_scalar_gradient_replay else True, args, None)) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar", args, None) if fn is integration._run_scalar_gradient_replay else (True, args[0], args[1])) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
@@ -9126,7 +9147,7 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
                     if index % shards == shard]
         assert calls == [call for _, call in assigned]
         seen.extend(position for position, _ in assigned)
-    assert sorted(seen) == list(range(90))
+    assert sorted(seen) == list(range(114))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9952,7 +9973,7 @@ def test_every_owner_uses_bounded_state_and_chunk_scratch(heads, value_heads, le
     )
     names = list(inspect.signature(integration.FlashKDAGrad.run).parameters)[1:]
     specs = dict(zip(names, concrete))
-    cores, width = integration.MAX_AIC_CORES, integration.SUPPORTED_HEAD_DIM
+    cores, width = integration._metadata.MAX_ACTIVE_AIC_CORES, integration.SUPPORTED_HEAD_DIM
     assert specs["stage_two_gm_state_gradients"].shape == (2 * cores * width, width)
     slots = cores * value_heads // heads
     assert specs["stage_one_gm_d_gate_last"].shape == (slots, width)
@@ -12825,7 +12846,8 @@ def test_deterministic_parameter_storage_preserves_scalar_abi(staged, determinis
     rebuilt, rebuilt_scalars = integration._recompute_dynamic_compile_request(True, staged=staged, deterministic=deterministic)
     assert len(rebuilt) == 93
     assert rebuilt[58].shape[1] == specs[58].shape[1]
-    assert len(rebuilt_scalars) == len(scalars)
+    assert len(rebuilt_scalars) == len(scalars) + 1
+    assert rebuilt_scalars[-2] == scalars[-2] == 0  # Same state-part constexpr.
 
 
 @pytest.mark.npu
