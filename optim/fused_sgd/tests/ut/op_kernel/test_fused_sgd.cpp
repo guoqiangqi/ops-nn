@@ -152,7 +152,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 
-    system("cd ./sgd_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./sgd_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(FusedSgdKernelTest, test_fp16_basic)
@@ -209,5 +209,5 @@ TEST_F(FusedSgdKernelTest, test_fp16_basic)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 
-    system("cd ./sgd_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./sgd_data/ && python3 compare_data.py 'float16'"), 0);
 }
