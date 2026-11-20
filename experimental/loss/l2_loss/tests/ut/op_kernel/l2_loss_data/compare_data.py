@@ -17,20 +17,44 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
+def read_bfloat16_data(file_path):
+    bits = np.fromfile(file_path, np.uint16).astype(np.uint32)
+    return (bits << 16).view(np.float32)
+
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     if d_type == "float16":
         np_dtype = np.float16
+        rtol = 1e-3
+        atol = 1e-5
     elif d_type == "float32":
         np_dtype = np.float32
+        rtol = 1e-3
+        atol = 1e-5
+    elif d_type == "bfloat16":
+        np_dtype = np.uint16
+        rtol = 1e-2
+        atol = 1e-3
     else:
-        raise ValueError("d_type must be float16 or float32")
+        raise ValueError("d_type must be float16, float32, or bfloat16")
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
-        tmp_out = np.fromfile(out, np_dtype)
-        tmp_gold = np.fromfile(gold, np_dtype)
-        diff_res = np.isclose(tmp_out, tmp_gold, rtol=1e-3, atol=1e-5, equal_nan=True)
-        diff_idx = np.where(diff_res != True)[0]
+        if d_type == "bfloat16":
+            tmp_out = read_bfloat16_data(out)
+            tmp_gold = read_bfloat16_data(gold)
+        else:
+            tmp_out = np.fromfile(out, np_dtype)
+            tmp_gold = np.fromfile(gold, np_dtype)
+        diff_res = np.isclose(
+            tmp_out,
+            tmp_gold,
+            rtol=rtol,
+            atol=atol,
+            equal_nan=True,
+        )
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -38,15 +62,19 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             for idx in diff_idx[:5]:
                 abs_diff = abs(float(tmp_out[idx]) - float(tmp_gold[idx]))
                 rel_diff = abs_diff / (abs(float(tmp_gold[idx])) + 1e-12)
-                print(f"index: [{idx}]  real output value: [{tmp_out[idx]}] expected value: [{tmp_gold[idx]}]"
-                      f"  abs_diff={abs_diff:.6g}  rel_diff={rel_diff:.3e}")
+                print(
+                    f"index: [{idx}]  real output value: [{tmp_out[idx]}] expected value: [{tmp_gold[idx]}]"
+                    f"  abs_diff={abs_diff:.6g}  rel_diff={rel_diff:.3e}"
+                )
             data_same = False
     return data_same
+
 
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
+
 
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
@@ -54,6 +82,7 @@ def process(d_type):
     print("compare result:", result)
     return result
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     ret = process(sys.argv[1])
     exit(0 if ret else 1)

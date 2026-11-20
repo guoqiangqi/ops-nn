@@ -98,7 +98,7 @@ TEST_F(L2LossTest, test_case_float16_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./l2_loss_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./l2_loss_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(L2LossTest, test_case_float32_1)
@@ -143,7 +143,7 @@ TEST_F(L2LossTest, test_case_float32_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./l2_loss_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./l2_loss_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(L2LossTest, test_case_bfloat16_1)
@@ -188,5 +188,5 @@ TEST_F(L2LossTest, test_case_bfloat16_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./l2_loss_data/ && python3 compare_data.py 'bfloat16'");
+    ASSERT_EQ(system("cd ./l2_loss_data/ && python3 compare_data.py 'bfloat16'"), 0);
 }
