@@ -99,7 +99,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
 | dtype | int | 必选 | 输出y的数据类型枚举值：1表示torch.float16，27表示torch.bfloat16，34表示HIFLOAT8（仅T-C量化支持，torch侧以torch.uint8承载）。INT8 W8A8 仅支持 27。 | int64 | - |
 | bias | Tensor | 可选 | 矩阵乘运算后累加的偏置。预留参数，当前暂不支持，必须传入None。 | - | - |
 | x1_scale | Tensor | 可选 | x1的量化缩放因子。MX场景必选；FP8（K-C）场景必选，为per-token缩放因子；INT8 W8A8必选，shape为(M, B)；HIFP8场景不参与计算，传入None。 | MX：torch.float8_e8m0fnu；FP8、INT8 W8A8：torch.float32 | MX：4维，(M, B, K/64, 2)；FP8：1维，(M,)；INT8 W8A8：2维，(M, B) |
-| x2_scale | Tensor | 可选 | x2的量化缩放因子。MX场景必选；FP8（K-C）场景必选，为per-channel缩放因子；INT8 W8A8必选，shape为(B, N)；HIFP8场景必选，为per-channel FIXPIPE缩放因子。 | MX：torch.float8_e8m0fnu；FP8、INT8 W8A8：torch.float32；HIFP8：torch.uint64或torch.int64（按位解释为uint64） | MX：4维，perm_x2为[0, 1, 2]时为(B, K/64, N, 2)，perm_x2为[0, 2, 1]时为(B, N, K/64, 2)；FP8：1维，(N,)；INT8 W8A8：2维，(B, N)；HIFP8：1维，(N,) |
+| x2_scale | Tensor | 可选 | x2的量化缩放因子。MX场景必选；FP8（K-C）场景必选，为per-channel缩放因子；INT8 W8A8必选，shape为(B, N)；HIFP8场景必选，为per-channel FIXPIPE缩放因子，需提前调用torch_npu.npu_trans_quant_param将FLOAT32缩放因子转换为torch.int64/torch.uint64后传入。 | MX：torch.float8_e8m0fnu；FP8、INT8 W8A8：torch.float32；HIFP8：torch.uint64或torch.int64（按位解释为uint64） | MX：4维，perm_x2为[0, 1, 2]时为(B, K/64, N, 2)，perm_x2为[0, 2, 1]时为(B, N, K/64, 2)；FP8：1维，(N,)；INT8 W8A8：2维，(B, N)；HIFP8：1维，(N,) |
 | group_sizes | List[int] | 可选 | 量化分组大小[groupSizeM, groupSizeN, groupSizeK]，每个元素取值范围为[0, 65535]。MX量化场景groupSizeM和groupSizeN仅支持0或1（取值为0时由接口根据scale的shape推断），groupSizeK仅支持32；FP8（K-C）场景固定传[0, 0, 0]；HIFP8场景传[0, 0, 0]。 | int64 | - |
 | perm_x1 | List[int] | 可选 | x1的转置序列，仅支持[1, 0, 2]，默认值[1, 0, 2]。 | int64 | - |
 | perm_x2 | List[int] | 可选 | x2的转置序列，支持[0, 1, 2]和[0, 2, 1]，默认值[0, 1, 2]。FP8（K-C）与 INT8 W8A8 仅支持[0, 1, 2]。 | int64 | - |
@@ -256,15 +256,10 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     # HIFLOAT8按uint8存储，通过x1_dtype/x2_dtype指定逻辑类型
     x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
     x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    # x2_scale需由per-channel FLOAT32缩放因子经trans_quant_param转换接口处理得到，
-    # 编码与aclnnTransQuantParamV2（round_mode=0）一致：低32位为float32位模式
-    # （低13位清零，保留19位精度），bit46置1（如1.0编码为0x000040003F800000）；
-    # 可传torch.uint64或torch.int64，两者均按位解释，不是数值语义（不要直接传2这类整数当scale）
+    # x2_scale为per-channel FLOAT32缩放因子经torch_npu.npu_trans_quant_param转换得到的
+    # int64位模式数据，按位解释、不是数值语义；HIFP8场景不使用offset，offset不传入
     scale = torch.rand(N, dtype=torch.float32)
-    scale_bits = scale.view(torch.int32).to(torch.int64)
-    x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).to(torch.uint64).npu()
-    # int64承载方式（与上面uint64位模式等价）：
-    # x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).npu()
+    x2_scale = torch_npu.npu_trans_quant_param(scale.npu())
 
     y = cann_ops_nn.transpose_quant_batch_mat_mul(
         x1,
@@ -331,10 +326,9 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     M, B, K, N = 64, 16, 128, 96
     x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
     x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    # x2_scale由per-channel FLOAT32缩放因子经trans_quant_param转换接口编码为UINT64
+    # x2_scale由per-channel FLOAT32缩放因子经torch_npu.npu_trans_quant_param转换得到（同单算子模式示例）
     scale = torch.rand(N, dtype=torch.float32)
-    scale_bits = scale.view(torch.int32).to(torch.int64)
-    x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).to(torch.uint64).npu()
+    x2_scale = torch_npu.npu_trans_quant_param(scale.npu())
     y = func(x1, x2, x2_scale)
     print(y.shape, y.dtype)
     ```
