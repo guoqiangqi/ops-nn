@@ -1,0 +1,123 @@
+=== upload + run (mode=all) ===
+=== [0] CANN 环境 ===
+ASCEND_HOME_PATH=/usr/local/Ascend/cann-9.0.1
+=== [1] 编译（dav-3510） ===
+-- Ascend toolkit path: /usr/local/Ascend/cann-9.0.1
+-- System processer: x86_64
+-- CMAKE_ASC_COMPILER: /usr/local/Ascend/cann-9.0.1/bin/bisheng
+-- ASCEND_CANN_PACKAGE_LINUX_PATH: /usr/local/Ascend/cann-9.0.1/x86_64-linux
+-- CMAKE_ASC_LLD_LINKER: /usr/local/Ascend/cann-9.0.1/x86_64-linux/ccec_compiler/bin/ld.lld
+-- The CXX compiler identification is GNU 11.4.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/w30038782/probe_large_bt_precision/build
+[ 50%] Building ASC object CMakeFiles/probe_flceg_largebt.dir/op_host/flceg_largebt_host.asc.o
+[100%] Linking ASC executable probe_flceg_largebt
+[100%] Built target probe_flceg_largebt
+
+================ case_bt2048 (BT=2048, V=128, H=4) ================
+--- [1/3] gen data + FP64 golden ---
+[gen] case=build/case_bt2048 BT=2048 V=128 H=4 paddedBt=2048 maskBytes=256 outOfRange=835/2048 | golden_ig range=[-0.690,0.798] | golden_wg range=[-2.824,2.754] （wg 为对 BT=2048 维求和的规约输出）
+--- [2/3] run kernels on NPU (double-run for determinism) ---
+[probe] bt=2048 v=128 h=4 maskBytes=256 paddedBt=2048
+[probe] core num: AIC=32 AIV=64
+[probe][tiling] M=2048 N=4 K=128 transA=0 | sM=128 sN=16 sK=128 | baseM=128 baseN=16 baseK=128 | depthA1=1 depthB1=1 usedCore=32
+[probe][tiling] M=128 N=4 K=2048 transA=1 | sM=128 sN=16 sK=2048 | baseM=64 baseN=16 baseK=256 | depthA1=1 depthB1=1 usedCore=32
+[probe] vecTiles=128(vecGrid=64) gemmBlocks=17 (dgrad 16=16*1, wgrad 1=1*1, wgradK=2048)
+[probe] sysWsBytes=16777216 tilingBytes=476 uBytes=524288
+[probe] kernels done in 35.046 ms (vec 64 blocks + gemm 17 blocks)
+[probe] kernels done in 0.068 ms (vec 64 blocks + gemm 17 blocks)
+[probe][determinism] inputgrad bitwise IDENTICAL | weightgrad bitwise IDENTICAL
+[probe] main exit 0
+--- [3/3] verify (fp16 tol: rtol=atol=2^-9, ratio>=0.99, max_abs<=0.1) ---
+[PASS] build/case_bt2048 inputgrad.bin: matched_ratio=1.000000(8192/8192) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt2048 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=1.953125e-03 (limit=0.1)
+[PASS] build/case_bt2048 inputgrad.bin: determinism double-run bitwise IDENTICAL (16384B vs 16384B)
+[PASS] build/case_bt2048 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+
+=== BT error trend (weightGrad = reduction over K=BT, fp16 tol: max_abs<=0.1) ===
+      BT |   ig_max_abs |   wg_max_abs |  ig_tol |  wg_tol |  determ
+    2048 | 4.882812e-04 | 1.953125e-03 |    PASS |    PASS |    PASS
+
+verify_result: PASS
+
+================ case_bt4096 (BT=4096, V=128, H=4) ================
+--- [1/3] gen data + FP64 golden ---
+[gen] case=build/case_bt4096 BT=4096 V=128 H=4 paddedBt=4096 maskBytes=512 outOfRange=1607/4096 | golden_ig range=[-0.737,0.818] | golden_wg range=[-4.418,3.396] （wg 为对 BT=4096 维求和的规约输出）
+--- [2/3] run kernels on NPU (double-run for determinism) ---
+[probe] bt=4096 v=128 h=4 maskBytes=512 paddedBt=4096
+[probe] core num: AIC=32 AIV=64
+[probe][tiling] M=4096 N=4 K=128 transA=0 | sM=128 sN=16 sK=128 | baseM=128 baseN=16 baseK=128 | depthA1=1 depthB1=1 usedCore=32
+[probe][tiling] M=128 N=4 K=4096 transA=1 | sM=128 sN=16 sK=4096 | baseM=128 baseN=16 baseK=128 | depthA1=1 depthB1=1 usedCore=32
+[probe] vecTiles=256(vecGrid=64) gemmBlocks=33 (dgrad 32=32*1, wgrad 1=1*1, wgradK=4096)
+[probe] sysWsBytes=16777216 tilingBytes=476 uBytes=1048576
+[probe] kernels done in 254.333 ms (vec 64 blocks + gemm 33 blocks)
+[probe] kernels done in 0.084 ms (vec 64 blocks + gemm 33 blocks)
+[probe][determinism] inputgrad bitwise IDENTICAL | weightgrad bitwise IDENTICAL
+[probe] main exit 0
+--- [3/3] verify (fp16 tol: rtol=atol=2^-9, ratio>=0.99, max_abs<=0.1) ---
+[PASS] build/case_bt4096 inputgrad.bin: matched_ratio=1.000000(16384/16384) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt4096 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=1.953125e-03 (limit=0.1)
+[PASS] build/case_bt4096 inputgrad.bin: determinism double-run bitwise IDENTICAL (32768B vs 32768B)
+[PASS] build/case_bt4096 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+
+=== BT error trend (weightGrad = reduction over K=BT, fp16 tol: max_abs<=0.1) ===
+      BT |   ig_max_abs |   wg_max_abs |  ig_tol |  wg_tol |  determ
+    4096 | 4.882812e-04 | 1.953125e-03 |    PASS |    PASS |    PASS
+
+verify_result: PASS
+
+================ case_bt8192 (BT=8192, V=128, H=4) ================
+--- [1/3] gen data + FP64 golden ---
+[gen] case=build/case_bt8192 BT=8192 V=128 H=4 paddedBt=8192 maskBytes=1024 outOfRange=3276/8192 | golden_ig range=[-0.838,0.753] | golden_wg range=[-5.195,6.684] （wg 为对 BT=8192 维求和的规约输出）
+--- [2/3] run kernels on NPU (double-run for determinism) ---
+[probe] bt=8192 v=128 h=4 maskBytes=1024 paddedBt=8192
+[probe] core num: AIC=32 AIV=64
+[probe][tiling] M=8192 N=4 K=128 transA=0 | sM=128 sN=16 sK=128 | baseM=128 baseN=16 baseK=128 | depthA1=1 depthB1=1 usedCore=32
+[probe][tiling] M=128 N=4 K=8192 transA=1 | sM=128 sN=16 sK=8192 | baseM=128 baseN=16 baseK=128 | depthA1=1 depthB1=1 usedCore=32
+[probe] vecTiles=512(vecGrid=64) gemmBlocks=65 (dgrad 64=64*1, wgrad 1=1*1, wgradK=8192)
+[probe] sysWsBytes=16777216 tilingBytes=476 uBytes=2097152
+[probe] kernels done in 0.669 ms (vec 64 blocks + gemm 65 blocks)
+[probe] kernels done in 0.070 ms (vec 64 blocks + gemm 65 blocks)
+[probe][determinism] inputgrad bitwise IDENTICAL | weightgrad bitwise IDENTICAL
+[probe] main exit 0
+--- [3/3] verify (fp16 tol: rtol=atol=2^-9, ratio>=0.99, max_abs<=0.1) ---
+[PASS] build/case_bt8192 inputgrad.bin: matched_ratio=1.000000(32768/32768) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt8192 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=3.906250e-03 (limit=0.1)
+[PASS] build/case_bt8192 inputgrad.bin: determinism double-run bitwise IDENTICAL (65536B vs 65536B)
+[PASS] build/case_bt8192 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+
+=== BT error trend (weightGrad = reduction over K=BT, fp16 tol: max_abs<=0.1) ===
+      BT |   ig_max_abs |   wg_max_abs |  ig_tol |  wg_tol |  determ
+    8192 | 4.882812e-04 | 3.906250e-03 |    PASS |    PASS |    PASS
+
+verify_result: PASS
+
+=== BT 趋势汇总（三档合并判定） ===
+[PASS] build/case_bt2048 inputgrad.bin: matched_ratio=1.000000(8192/8192) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt2048 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=1.953125e-03 (limit=0.1)
+[PASS] build/case_bt2048 inputgrad.bin: determinism double-run bitwise IDENTICAL (16384B vs 16384B)
+[PASS] build/case_bt2048 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+[PASS] build/case_bt4096 inputgrad.bin: matched_ratio=1.000000(16384/16384) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt4096 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=1.953125e-03 (limit=0.1)
+[PASS] build/case_bt4096 inputgrad.bin: determinism double-run bitwise IDENTICAL (32768B vs 32768B)
+[PASS] build/case_bt4096 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+[PASS] build/case_bt8192 inputgrad.bin: matched_ratio=1.000000(32768/32768) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] build/case_bt8192 weightgrad.bin: matched_ratio=1.000000(512/512) max_abs_err=3.906250e-03 (limit=0.1)
+[PASS] build/case_bt8192 inputgrad.bin: determinism double-run bitwise IDENTICAL (65536B vs 65536B)
+[PASS] build/case_bt8192 weightgrad.bin: determinism double-run bitwise IDENTICAL (1024B vs 1024B)
+
+=== BT error trend (weightGrad = reduction over K=BT, fp16 tol: max_abs<=0.1) ===
+      BT |   ig_max_abs |   wg_max_abs |  ig_tol |  wg_tol |  determ
+    2048 | 4.882812e-04 | 1.953125e-03 |    PASS |    PASS |    PASS
+    4096 | 4.882812e-04 | 1.953125e-03 |    PASS |    PASS |    PASS
+    8192 | 4.882812e-04 | 3.906250e-03 |    PASS |    PASS |    PASS
+trend: BT 2048→8192 (x4.0), wg_max_abs 1.953125e-03→3.906250e-03 (x2.00) — sub-linear/sqrt-like growth; all far below 0.1 hard limit: YES
+
+verify_result: PASS
+=== run_container.sh done (ALL PASS) ===

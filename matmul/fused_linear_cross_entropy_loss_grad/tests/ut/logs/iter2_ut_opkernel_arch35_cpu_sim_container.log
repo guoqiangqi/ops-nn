@@ -1,0 +1,98 @@
+Note: Google Test filter = FlcegArch35KernelCpuSim.*
+[==========] Running 6 tests from 1 test suite.
+[----------] Global test environment set-up.
+Global Environment SetpUp.
+getenv BUILD_PATH failed.
+[----------] 6 tests from FlcegArch35KernelCpuSim
+FlcegArch35KernelCpuSim SetUp (ascend950pr_9599 cpu sim)
+[ RUN      ] FlcegArch35KernelCpuSim.vector_stage_u_materialization_golden
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[SUCCESS][CORE_0][pid 3520609] exit success!
+[       OK ] FlcegArch35KernelCpuSim.vector_stage_u_materialization_golden (1758 ms)
+[ RUN      ] FlcegArch35KernelCpuSim.vector_stage_u_row_tail_col_tail_mask_golden
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[SUCCESS][CORE_0][pid 3520610] exit success!
+[       OK ] FlcegArch35KernelCpuSim.vector_stage_u_row_tail_col_tail_mask_golden (5193 ms)
+[ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_bt0_zero_path
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[SUCCESS][CORE_0][pid 3520611] exit success!
+[       OK ] FlcegArch35KernelCpuSim.kernel_entry_bt0_zero_path (496 ms)
+[ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_h0_early_return
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[SUCCESS][CORE_0][pid 3520612] exit success!
+[       OK ] FlcegArch35KernelCpuSim.kernel_entry_h0_early_return (248 ms)
+[ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_full_highperf_dual_gemm_golden
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+munmap_chunk(): invalid pointer
+[SUCCESS][CORE_0][pid 3520613] exit success!
+[SUCCESS][CORE_1][pid 3520614] exit success!
+[ERROR][CORE_0][pid 3520615] error happened! ========= 
+SIGABRT Signal (Abort Signal from abort) catched, backtrace info:
+[#0] 0x00000000000ed918: AscendC::StackTrace() at ??:?
+[#1] 0x00000000000edd01: AscendC::BacktracePrint(int) at ??:?
+[#2] 0x0000000000087582: Handler(int) at ??:?
+[#3] 0x0000000000086ba8: auto AscendC::ConstDefiner::Free()::{lambda(auto:1*&)#1}::operator()<unsigned char>(unsigned char*&) const at ??:?
+[#4] 0x0000000000086d58: AscendC::ConstDefiner::Free() at ??:?
+[#5] 0x000000000008665b: AscendC::ConstDefiner::~ConstDefiner() at ??:?
+[#6] 0x0000000000097037: void AscendC::RunKernelFunctionOnCpu<void (*)(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*), unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, decltype(nullptr), decltype(nullptr), unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*>(void (*)(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*), char const*, unsigned int, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, decltype(nullptr), decltype(nullptr), unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*) at ??:?
+[#7] 0x0000000000057c13: FlcegArch35KernelCpuSim_kernel_entry_full_highperf_dual_gemm_golden_Test::TestBody() at ??:?
+[#8] 0x000000000012030e: void testing::internal::HandleExceptionsInMethodIfSupported<testing::Test, void>(testing::Test*, void (testing::Test::*)(), char const*) at ??:?
+[#9] 0x000000000010f6b5: testing::Test::Run() at ??:?
+[#10] 0x000000000010f8b4: testing::TestInfo::Run() at ??:?
+[#11] 0x0000000000112288: testing::TestSuite::Run() at ??:?
+[#12] 0x0000000000115a3e: testing::internal::UnitTestImpl::RunAllTests() at ??:?
+[#13] 0x00000000001208d6: bool testing::internal::HandleExceptionsInMethodIfSupported<testing::internal::UnitTestImpl, bool>(testing::internal::UnitTestImpl*, bool (testing::internal::UnitTestImpl::*)(), char const*) at ??:?
+[#14] 0x000000000010f96a: testing::UnitTest::Run() at ??:?
+[#15] 0x000000000004955f: RUN_ALL_TESTS() at /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest/include/gtest/gtest.h:2317
+[#16] 0x000000000003e7eb: main at /home/w30038782/flceg/ops-nn-a5/tests/ut/op_kernel/test_op_kernel_main.cpp:49
+[#17] 0x000000000003e684: _start at ??:?
+
+[       OK ] FlcegArch35KernelCpuSim.kernel_entry_full_highperf_dual_gemm_golden (2473 ms)
+[ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_full_memsave_wave_golden
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+double free or corruption (out)
+[SUCCESS][CORE_0][pid 3520652] exit success!
+[SUCCESS][CORE_1][pid 3520653] exit success!
+[ERROR][CORE_0][pid 3520654] error happened! ========= 
+SIGABRT Signal (Abort Signal from abort) catched, backtrace info:
+[#0] 0x00000000000ed918: AscendC::StackTrace() at ??:?
+[#1] 0x00000000000edd01: AscendC::BacktracePrint(int) at ??:?
+[#2] 0x0000000000087582: Handler(int) at ??:?
+[#3] 0x0000000000086ba8: auto AscendC::ConstDefiner::Free()::{lambda(auto:1*&)#1}::operator()<unsigned char>(unsigned char*&) const at ??:?
+[#4] 0x0000000000086d58: AscendC::ConstDefiner::Free() at ??:?
+[#5] 0x000000000008665b: AscendC::ConstDefiner::~ConstDefiner() at ??:?
+[#6] 0x00000000000983d1: void AscendC::RunKernelFunctionOnCpu<void (*)(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*), unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, decltype(nullptr), unsigned char*, unsigned char*, unsigned char*, unsigned char*>(void (*)(unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*), char const*, unsigned int, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, unsigned char*, decltype(nullptr), unsigned char*, unsigned char*, unsigned char*, unsigned char*) at ??:?
+[#7] 0x000000000005976b: FlcegArch35KernelCpuSim_kernel_entry_full_memsave_wave_golden_Test::TestBody() at ??:?
+[#8] 0x000000000012030e: void testing::internal::HandleExceptionsInMethodIfSupported<testing::Test, void>(testing::Test*, void (testing::Test::*)(), char const*) at ??:?
+[#9] 0x000000000010f6b5: testing::Test::Run() at ??:?
+[#10] 0x000000000010f8b4: testing::TestInfo::Run() at ??:?
+[#11] 0x0000000000112288: testing::TestSuite::Run() at ??:?
+[#12] 0x0000000000115a3e: testing::internal::UnitTestImpl::RunAllTests() at ??:?
+[#13] 0x00000000001208d6: bool testing::internal::HandleExceptionsInMethodIfSupported<testing::internal::UnitTestImpl, bool>(testing::internal::UnitTestImpl*, bool (testing::internal::UnitTestImpl::*)(), char const*) at ??:?
+[#14] 0x000000000010f96a: testing::UnitTest::Run() at ??:?
+[#15] 0x000000000004955f: RUN_ALL_TESTS() at /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest/include/gtest/gtest.h:2317
+[#16] 0x000000000003e7eb: main at /home/w30038782/flceg/ops-nn-a5/tests/ut/op_kernel/test_op_kernel_main.cpp:49
+[#17] 0x000000000003e684: _start at ??:?
+
+[       OK ] FlcegArch35KernelCpuSim.kernel_entry_full_memsave_wave_golden (9018 ms)
+FlcegArch35KernelCpuSim TearDown
+[----------] 6 tests from FlcegArch35KernelCpuSim (19188 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 6 tests from 1 test suite ran. (19188 ms total)
+[  PASSED  ] 6 tests.

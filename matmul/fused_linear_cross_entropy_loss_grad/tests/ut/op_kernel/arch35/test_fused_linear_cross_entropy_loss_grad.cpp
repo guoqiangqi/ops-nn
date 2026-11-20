@@ -42,6 +42,7 @@
 
 #include <cstring>
 #include <cstdio>
+#include <cmath>
 #include <vector>
 
 namespace {
@@ -125,7 +126,8 @@ __global__ __aicore__ void FlcegVecStageOnlyKernel(GM_ADDR soft, GM_ADDR grad, G
     TPipe pipe;
     if ASCEND_IS_AIV {
         flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> stage;
-        stage.Init(&t, &pipe, soft, grad, mask, idx, uWs);
+        // lmax/lsum 仅 memSave 消费（高性能模式直通 softmax，nullptr 绑定不被解引用）
+        stage.Init(&t, &pipe, soft, grad, mask, idx, nullptr, nullptr, uWs);
         stage.ProcessHighPerf();
     }
 }
@@ -488,6 +490,179 @@ TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_highperf_dual_gemm_golden)
     AscendC::GmFree(mk);
     AscendC::GmFree(idxGm);
     AscendC::GmFree(softGm);
+    AscendC::GmFree(inputGradOut);
+    AscendC::GmFree(weightGradOut);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingGm);
+}
+
+// ── 迭代二：省显存模式全链（wave 级双缓冲 + softmax 重建 + 双 GEMM）CPU 仿真 golden ──
+// 入口模板实参 <T_IDX=0, T_IN=0, MODE=1>（memSave × fp16 × int64，KEY=4）：
+// 覆盖 fwdGemm 产出 logits 槽 → 减给定 lmax → Exp → 除给定 lsum → 乘 grad → one-hot 减 →
+// U 物化 → dgrad/wgrad 双 GEMM 全链数据流；bt=40、R=16 → 3 stripes（16+16+8，尾 stripe）→ 2 waves。
+TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_memsave_wave_golden)
+{
+    const uint32_t bt = 40;   // 3 stripes（R=16）：两整 stripe + 尾 stripe 8 行 → waveCnt=2
+    const uint32_t v = 128;
+    const uint32_t h = 4;
+    const uint32_t r = 16;    // CPU 仿真小 shape 用 R=16（16 对齐、rb 整数倍）
+    FlcegTilingData tiling;
+    FillVectorTiling(tiling, bt, v, h);
+    // 省显存编排字段（host tiling 公式：R/stripe/wave + fwd 单核网格）
+    tiling.tilingKey = 4;
+    tiling.stripeRows = r;
+    tiling.stripeCnt = (bt + r - 1) / r;
+    tiling.stripeTailRows = bt - (tiling.stripeCnt - 1) * r;
+    tiling.waveCnt = (tiling.stripeCnt + 1) / 2;
+    tiling.wsLogitsSize = ((int64_t)2 * r * v * 4 + 31) / 32 * 32;
+    FillSingleCoreCubeTiling(tiling.fwdT, (int32_t)r, (int32_t)v, (int32_t)h);
+    tiling.fwdMIdxCnt = 1;
+    tiling.fwdNIdxCnt = 1;
+    FillSingleCoreCubeTiling(tiling.dgradT, (int32_t)bt, (int32_t)h, (int32_t)v);
+    FillSingleCoreCubeTiling(tiling.wgradT, (int32_t)v, (int32_t)h, (int32_t)bt);
+    tiling.dgradMIdxCnt = 1;
+    tiling.dgradNIdxCnt = 1;
+    tiling.wgradMIdxCnt = 1;
+    tiling.wgradNIdxCnt = 1;
+    tiling.dgradBlockCnt = 1;
+    tiling.wgradBlockCnt = 1;
+    tiling.dgradTailM = (int32_t)bt;
+    tiling.dgradTailN = (int32_t)h;
+    tiling.wgradTailM = (int32_t)v;
+    tiling.wgradTailN = (int32_t)h;
+
+    // host 侧输入（fp16 GEMM 面）与省显存给定值（lmax/lsum 按 AP-004 口径由 logits 派生）
+    std::vector<float> gradF(bt);
+    std::vector<uint16_t> inF((size_t)bt * h);
+    std::vector<uint16_t> wF((size_t)v * h);
+    std::vector<int64_t> idx(bt);
+    std::vector<uint8_t> mask((bt + 7) / 8, 0);  // bit=0 范围内；行 3/7 置 bit=1（越界不减）
+    mask[0] = 0x08;  // bit3 → 行 3
+    mask[0] |= 0x80; // bit7 → 行 7
+    for (uint32_t i = 0; i < bt; i++) {
+        gradF[i] = 0.5f + 0.25f * (float)((i * 13) % 7);
+    }
+    for (size_t k = 0; k < inF.size(); k++) {
+        inF[k] = Fp32ToFp16Bits(-0.5f + 0.01f * (float)(k % 29));
+    }
+    for (size_t k = 0; k < wF.size(); k++) {
+        wF[k] = Fp32ToFp16Bits(-0.4f + 0.01f * (float)(k % 31));
+    }
+    for (uint32_t i = 0; i < bt; i++) {
+        idx[i] = (int64_t)((i * 19) % v);
+    }
+    // logits（FP32 语义：fp16 输入积和）→ lmax/lsum（上游 all-reduce 给定值模拟）
+    std::vector<float> logits((size_t)bt * v);
+    std::vector<float> lmaxF(bt);
+    std::vector<float> lsumF(bt);
+    for (uint32_t i = 0; i < bt; i++) {
+        float rowMax = -3.4e38f;
+        for (uint32_t j = 0; j < v; j++) {
+            float acc = 0.0f;
+            for (uint32_t k = 0; k < h; k++) {
+                acc += Fp16BitsToFp32(inF[(size_t)i * h + k]) * Fp16BitsToFp32(wF[(size_t)j * h + k]);
+            }
+            logits[(size_t)i * v + j] = acc;
+            if (acc > rowMax) {
+                rowMax = acc;
+            }
+        }
+        double se = 0.0;
+        for (uint32_t j = 0; j < v; j++) {
+            se += std::exp((double)logits[(size_t)i * v + j] - (double)rowMax);
+        }
+        lmaxF[i] = rowMax;
+        lsumF[i] = (float)se;
+    }
+
+    const size_t inBytes = inF.size() * 2;
+    const size_t wBytes = wF.size() * 2;
+    const size_t igradBytes = (size_t)bt * h * 2;
+    const size_t wgradBytes = (size_t)v * h * 2;
+    const size_t wsBytes = 16 * 1024 * 1024 + (size_t)tiling.wsUSize + (size_t)tiling.wsLogitsSize + 4096;
+
+    uint8_t *grad = (uint8_t *)AscendC::GmAlloc(bt * 4);
+    uint8_t *in = (uint8_t *)AscendC::GmAlloc(inBytes);
+    uint8_t *weight = (uint8_t *)AscendC::GmAlloc(wBytes);
+    uint8_t *mk = (uint8_t *)AscendC::GmAlloc(32);
+    uint8_t *idxGm = (uint8_t *)AscendC::GmAlloc(bt * 8);
+    uint8_t *lmaxGm = (uint8_t *)AscendC::GmAlloc(bt * 4);
+    uint8_t *lsumGm = (uint8_t *)AscendC::GmAlloc(bt * 4);
+    uint8_t *inputGradOut = (uint8_t *)AscendC::GmAlloc(igradBytes);
+    uint8_t *weightGradOut = (uint8_t *)AscendC::GmAlloc(wgradBytes);
+    uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(wsBytes);
+    uint8_t *tilingGm = (uint8_t *)AscendC::GmAlloc(sizeof(FlcegTilingData));
+    ASSERT_NE(workspace, nullptr);
+    memcpy(grad, gradF.data(), bt * 4);
+    memcpy(in, inF.data(), inBytes);
+    memcpy(weight, wF.data(), wBytes);
+    memcpy(mk, mask.data(), mask.size());
+    memcpy(idxGm, idx.data(), bt * 8);
+    memcpy(lmaxGm, lmaxF.data(), bt * 4);
+    memcpy(lsumGm, lsumF.data(), bt * 4);
+    memset(inputGradOut, 0x11, igradBytes);
+    memset(weightGradOut, 0x22, wgradBytes);
+    memcpy(tilingGm, &tiling, sizeof(FlcegTilingData));
+
+    // memSave 入口：softmax=nullptr、lmax/lsum 非空（op_api 组合契约）
+    auto kernFunc = &fused_linear_cross_entropy_loss_grad<MAINLINE_KEY, MAINLINE_KEY, 1>;
+    AscendC::SetKernelMode(KernelMode::MIX_MODE);
+    ICPU_RUN_KF(kernFunc, 1, grad, in, weight, mk, idxGm, lmaxGm, lsumGm, nullptr,
+                inputGradOut, weightGradOut, workspace, tilingGm);
+
+    // golden：P=exp(l−mx)/sm → U=P·g−onehot（FP16 物化）→ 双 GEMM（FP32 累加单次舍入）
+    std::vector<uint16_t> uExp((size_t)bt * v);
+    for (uint32_t i = 0; i < bt; i++) {
+        const uint32_t ci = (uint32_t)idx[i];
+        const bool outOfRange = ((mask[i >> 3] >> (i & 7)) & 1) != 0;
+        for (uint32_t j = 0; j < v; j++) {
+            float p = (float)(std::exp((double)logits[(size_t)i * v + j] - (double)lmaxF[i]) / (double)lsumF[i]);
+            float u = p * gradF[i];
+            if (j == ci && !outOfRange) {
+                u -= 1.0f;
+            }
+            uExp[(size_t)i * v + j] = Fp32ToFp16Bits(u);
+        }
+    }
+
+    // U workspace 内容（省显存重建链数据流锚点）
+    const uint16_t *uWsBits = reinterpret_cast<const uint16_t *>(workspace);
+    for (size_t k = 0; k < (size_t)bt * v; k++) {
+        ASSERT_EQ(uWsBits[k], uExp[k]) << "U[" << (k / v) << "][" << (k % v) << "] mismatch";
+    }
+
+    const uint16_t *igBits = reinterpret_cast<const uint16_t *>(inputGradOut);
+    for (uint32_t i = 0; i < bt; i++) {
+        for (uint32_t hh = 0; hh < h; hh++) {
+            float acc = 0.0f;
+            for (uint32_t j = 0; j < v; j++) {
+                acc += Fp16BitsToFp32(uExp[(size_t)i * v + j]) * Fp16BitsToFp32(wF[(size_t)j * h + hh]);
+            }
+            const uint16_t expect = Fp32ToFp16Bits(acc);
+            const uint16_t got = igBits[(size_t)i * h + hh];
+            ASSERT_EQ(got, expect) << "memSave inputGradOut[" << i << "][" << hh << "]";
+        }
+    }
+    const uint16_t *wgBits = reinterpret_cast<const uint16_t *>(weightGradOut);
+    for (uint32_t j = 0; j < v; j++) {
+        for (uint32_t hh = 0; hh < h; hh++) {
+            float acc = 0.0f;
+            for (uint32_t i = 0; i < bt; i++) {
+                acc += Fp16BitsToFp32(uExp[(size_t)i * v + j]) * Fp16BitsToFp32(inF[(size_t)i * h + hh]);
+            }
+            const uint16_t expect = Fp32ToFp16Bits(acc);
+            const uint16_t got = wgBits[(size_t)j * h + hh];
+            ASSERT_EQ(got, expect) << "memSave weightGradOut[" << j << "][" << hh << "]";
+        }
+    }
+
+    AscendC::GmFree(grad);
+    AscendC::GmFree(in);
+    AscendC::GmFree(weight);
+    AscendC::GmFree(mk);
+    AscendC::GmFree(idxGm);
+    AscendC::GmFree(lmaxGm);
+    AscendC::GmFree(lsumGm);
     AscendC::GmFree(inputGradOut);
     AscendC::GmFree(weightGradOut);
     AscendC::GmFree(workspace);

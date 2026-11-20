@@ -10,17 +10,25 @@
 
 /*!
  * \file test_flceg_a5_smoke.cpp
- * \brief fused_linear_cross_entropy_loss_grad A5（arch35）主线 NPU 冒烟测试（迭代一）。
+ * \brief fused_linear_cross_entropy_loss_grad A5（arch35）主线 NPU 冒烟测试。
  *
- * 覆盖（PLAN.md 迭代一 L0 主线 + 边界）：
+ * 迭代一覆盖（PLAN.md L0 主线 + 边界，回归项）：
  *   case1 正常 shape：BT=8, V=128, H=4（高性能模式 fp16 × int64，softmaxOptional 非空）
- *   case2 BT=1 单 token
- *   case3 BT=13 位图尾块（仅读前 BT bit，padding bit 置 1）
- *   case4 BT=0 空 tensor（inputGradOut [0,H] 空、weightGradOut [V,H] 全 0）
+ *   case2 BT=1 单 token / case3 BT=13 位图尾块 / case4 BT=0 空 tensor
+ *
+ * 迭代二覆盖（PLAN.md iterations[2]：省显存全链 + 全 dtype 矩阵抽查）：
+ *   case5 省显存 fp16×int64 多 wave：BT=320, V=256, H=8——3 stripes（128+128+64）→ 2 waves，
+ *        fwd N 列切分（V=256 经收缩网格切分，transB 列切片闭合）+ wgrad M 切分 + dgrad M 切分；
+ *   case6 省显存 fp16×int64 位图尾块：BT=13, V=128, H=4（单 stripe 尾行 < R，仅读前 BT bit）；
+ *   case7 高性能 bf16×int64：BT=64, V=512, H=256（穿刺2 shape 回归；bf16 容差 2^-6）；
+ *   case8 高性能 fp16×int32：BT=64, V=256, H=128（穿刺3 shape 回归；int32 零开销扩展）；
+ *   case9 省显存 bf16×int32：BT=160, V=256, H=8（全矩阵余下组合，2 waves）。
  *
  * golden 按 spec.yaml math_semantics（REQUIREMENTS §4.2.3 统一语义）CPU FP64/FP32 高精度实现；
- * 比对口径 spec numerical_tolerance fp16：atol=rtol=1.953125e-3（2^-9）、matched_ratio ≥ 0.99、
- * max_abs_error ≤ 0.1。
+ * 高性能模式 P=softmaxOptional 直通；省显存模式 P=exp(logits−lmax)/lsum（logits=input·weight^T
+ * FP64 重算，lmax/lsum 取该 logits 的行 max/行 exp 和——模拟上游 all-reduce 给定值，AP-004 口径）。
+ * 比对口径 spec numerical_tolerance：fp16 atol=rtol=2^-9 / bf16 2^-6、matched_ratio ≥ 0.99、
+ * max_abs_error ≤ 0.1 / 1.0。
  */
 
 #include <cstdio>
@@ -39,6 +47,9 @@
             expr;              \
         }                      \
     } while (0)
+
+enum InDtype { IN_FP16, IN_BF16 };
+enum IdxDtype { IDX_INT64, IDX_INT32 };
 
 static int64_t ShapeSize(const std::vector<int64_t> &shape)
 {
@@ -129,6 +140,30 @@ static float Fp16BitsToFp32(uint16_t bits)
     return f;
 }
 
+// 软件 fp32→bf16 位级转换（就近舍入到偶，bf16 = fp32 高 16 位 + RNE）
+static uint16_t Fp32ToBf16Bits(float v)
+{
+    uint32_t x;
+    std::memcpy(&x, &v, sizeof(x));
+    const uint16_t sign = static_cast<uint16_t>((x >> 16) & 0x8000u);
+    const uint32_t mant = x & 0x7FFFFFu;
+    uint16_t high = static_cast<uint16_t>(x >> 16);
+    const uint32_t rem = mant & 0xFFFFu;       // 低 16 位（舍入判据）
+    const uint32_t half = 0x8000u;
+    if (rem > half || (rem == half && (high & 1u))) {
+        high++;  // 就近舍入到偶（含尾数进位到指数）
+    }
+    return sign | (high & 0x7FFFu);
+}
+
+static float Bf16BitsToFp32(uint16_t bits)
+{
+    const uint32_t x = static_cast<uint32_t>(bits) << 16;
+    float f;
+    std::memcpy(&f, &x, sizeof(f));
+    return f;
+}
+
 struct CaseResult {
     bool pass;
     double maxAbsErr;
@@ -138,8 +173,9 @@ struct CaseResult {
     int64_t mismatchWgrad;
 };
 
-// CPU golden（spec formula，FP64 中间）：U = P*grad − onehot*(1−bit)；dgrad=U·W；wgrad=U^T·x
-static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<float> &softmax,
+// CPU golden 后段（spec formula，FP64 中间）：U = P*grad − onehot*(1−bit)；dgrad=U·W；wgrad=U^T·x
+// （P 由调用方按模式构造：高性能=softmaxOptional 直通；省显存=exp(logits−lmax)/lsum）
+static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<float> &prob,
     const std::vector<float> &grad, const std::vector<uint8_t> &maskBytes, const std::vector<int64_t> &target,
     const std::vector<float> &inputFp32, const std::vector<float> &weightFp32, std::vector<float> &dgradGolden,
     std::vector<float> &wgradGolden)
@@ -151,7 +187,7 @@ static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<fl
         const float bit = static_cast<float>((mbyte >> (i & 7)) & 1);
         const float upd = 1.0f - bit;
         for (int64_t j = 0; j < v; j++) {
-            double u = static_cast<double>(softmax[static_cast<size_t>(i * v + j)]) *
+            double u = static_cast<double>(prob[static_cast<size_t>(i * v + j)]) *
                        static_cast<double>(grad[static_cast<size_t>(i)]);
             if (j == target[static_cast<size_t>(i)] && upd != 0.0f) {
                 u -= static_cast<double>(upd);
@@ -167,15 +203,15 @@ static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<fl
 }
 
 static bool CompareFp16(const std::vector<uint16_t> &actual, const std::vector<float> &golden, const char *tag,
-    int64_t &mismatchOut)
+    int64_t &mismatchOut, bool isBf16)
 {
-    const double atol = 1.953125e-3;  // 2^-9（spec fp16）
-    const double rtol = 1.953125e-3;
-    const double maxAbsLimit = 0.1;
+    const double atol = isBf16 ? 1.5625e-2 : 1.953125e-3;  // bf16 2^-6 / fp16 2^-9（spec）
+    const double rtol = atol;
+    const double maxAbsLimit = isBf16 ? 1.0 : 0.1;
     int64_t mismatch = 0;
     double maxAbs = 0.0;
     for (size_t k = 0; k < actual.size(); k++) {
-        const double a = static_cast<double>(Fp16BitsToFp32(actual[k]));
+        const double a = static_cast<double>(isBf16 ? Bf16BitsToFp32(actual[k]) : Fp16BitsToFp32(actual[k]));
         const double g = static_cast<double>(golden[k]);
         const double absErr = std::fabs(a - g);
         const double allow = atol + rtol * std::fabs(g);
@@ -190,12 +226,15 @@ static bool CompareFp16(const std::vector<uint16_t> &actual, const std::vector<f
     return pass;
 }
 
-static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, uint32_t seed)
+// 通用用例：mode（highPerf=softmax 直通 / memSave=softmax 空指针 + 给定 lmax/lsum）× inDtype × idxDtype
+static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, uint32_t seed, InDtype inDtype,
+    IdxDtype idxDtype, bool memSave)
 {
-    CaseResult res{true, 0.0, 1.0, 0.1, 0, 0};
+    CaseResult res{true, 0.0, 1.0, inDtype == IN_BF16 ? 1.0 : 0.1, 0, 0};
+    const bool isBf16 = (inDtype == IN_BF16);
     std::mt19937 rng(seed);
 
-    // ── 构造输入（fp16 主线：input/weight fp16，grad/softmax fp32，mask uint8，target int64）──
+    // ── 构造输入（grad/softmax/lmax/lsum FP32；input/weight 目标 dtype；mask uint8；target idx dtype）──
     std::vector<float> gradFp32(static_cast<size_t>(bt));
     std::vector<float> softmaxFp32(static_cast<size_t>(bt * v));
     std::vector<float> inputFp32(static_cast<size_t>(bt * h));
@@ -206,7 +245,7 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     std::uniform_real_distribution<float> upm(-1.0f, 1.0f);
     for (int64_t i = 0; i < bt; i++) {
         gradFp32[static_cast<size_t>(i)] = upm(rng);
-        // softmax 行归一化（高性能模式 P 直通消费：行内合法概率分布）
+        // softmax 行归一化（高性能模式 P 直通消费：行内合法概率分布；省显存模式不消费此输入）
         double rowSum = 0.0;
         for (int64_t j = 0; j < v; j++) {
             double x = std::exp(4.0 * u01(rng) - 2.0);  // (0, e^2]
@@ -232,16 +271,52 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     }
     for (auto &w : weightFp32) w = upm(rng);
 
-    // fp16 化（kernel GEMM A/B 面为 fp16，golden 用 fp32 输入序列以隔离 GEMM 输入舍入差异于容差内）
-    std::vector<uint16_t> inputFp16(inputFp32.size());
-    for (size_t k = 0; k < inputFp32.size(); k++) inputFp16[k] = Fp32ToFp16Bits(inputFp32[k]);
-    std::vector<uint16_t> weightFp16(weightFp32.size());
-    for (size_t k = 0; k < weightFp32.size(); k++) weightFp16[k] = Fp32ToFp16Bits(weightFp32[k]);
-
-    // ── golden（FP64 中间）──
+    // ── P 构造 + golden（FP64 中间；省显存模式按 AP-004 口径使用"给定的"全局 lmax/lsum）──
+    std::vector<float> prob(static_cast<size_t>(bt * v));
+    std::vector<float> lmaxFp32(static_cast<size_t>(bt));
+    std::vector<float> lsumFp32(static_cast<size_t>(bt));
+    if (memSave) {
+        // logits = input·weight^T（FP64）；lmax/lsum = 该 logits 的行 max / 行 exp 和（上游 all-reduce 模拟）
+        for (int64_t i = 0; i < bt; i++) {
+            double rowMax = -1e300;
+            for (int64_t j = 0; j < v; j++) {
+                double s = 0.0;
+                for (int64_t k = 0; k < h; k++) {
+                    s += static_cast<double>(inputFp32[static_cast<size_t>(i * h + k)]) *
+                         static_cast<double>(weightFp32[static_cast<size_t>(j * h + k)]);
+                }
+                softmaxFp32[static_cast<size_t>(i * v + j)] = static_cast<float>(s);  // 复用缓存 logits
+                if (s > rowMax) rowMax = s;
+            }
+            double se = 0.0;
+            for (int64_t j = 0; j < v; j++) {
+                se += std::exp(static_cast<double>(softmaxFp32[static_cast<size_t>(i * v + j)]) - rowMax);
+            }
+            lmaxFp32[static_cast<size_t>(i)] = static_cast<float>(rowMax);
+            lsumFp32[static_cast<size_t>(i)] = static_cast<float>(se);
+            for (int64_t j = 0; j < v; j++) {
+                prob[static_cast<size_t>(i * v + j)] = static_cast<float>(
+                    std::exp(static_cast<double>(softmaxFp32[static_cast<size_t>(i * v + j)]) - rowMax) / se);
+            }
+        }
+    } else {
+        prob = softmaxFp32;  // 高性能模式：P 直通（不重新归一化）
+    }
     std::vector<float> dgradGolden;
     std::vector<float> wgradGolden;
-    GoldenCompute(bt, v, h, softmaxFp32, gradFp32, maskBytes, target, inputFp32, weightFp32, dgradGolden, wgradGolden);
+    GoldenCompute(bt, v, h, prob, gradFp32, maskBytes, target, inputFp32, weightFp32, dgradGolden, wgradGolden);
+
+    // ── 目标 dtype 位级转换（kernel GEMM A/B 面；golden 用 fp32 输入序列以隔离输入舍入差异于容差内）──
+    std::vector<uint16_t> inputBits(inputFp32.size());
+    std::vector<uint16_t> weightBits(weightFp32.size());
+    for (size_t k = 0; k < inputFp32.size(); k++) {
+        inputBits[k] = isBf16 ? Fp32ToBf16Bits(inputFp32[k]) : Fp32ToFp16Bits(inputFp32[k]);
+    }
+    for (size_t k = 0; k < weightFp32.size(); k++) {
+        weightBits[k] = isBf16 ? Fp32ToBf16Bits(weightFp32[k]) : Fp32ToFp16Bits(weightFp32[k]);
+    }
+    const aclDataType inAcl = isBf16 ? ACL_BF16 : ACL_FLOAT16;
+    const aclDataType idxAcl = (idxDtype == IDX_INT32) ? ACL_INT32 : ACL_INT64;
 
     // ── device 侧构造 + aclnn 两段式调用 ──
     const std::vector<int64_t> gradShape{bt};
@@ -255,16 +330,28 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
 
     // BT=0：宿主侧至少 1 元素（避免空指针 memcpy），shape 仍为真实 0 维
     if (gradFp32.empty()) gradFp32.resize(1);
-    if (inputFp16.empty()) inputFp16.resize(1);
-    if (weightFp16.empty()) weightFp16.resize(1);
+    if (inputBits.empty()) inputBits.resize(1);
+    if (weightBits.empty()) weightBits.resize(1);
     if (maskBytes.empty()) maskBytes.resize(1, 0xFF);
     if (target.empty()) target.resize(1);
     if (softmaxFp32.empty()) softmaxFp32.resize(1);
+    if (lmaxFp32.empty()) lmaxFp32.resize(1);
+    if (lsumFp32.empty()) lsumFp32.resize(1);
+    // maskedTarget 按 idx dtype 下发（int32 用独立缓冲；上游契约索引 ∈ [0,V)，int32 无损承载）
+    std::vector<int32_t> targetI32;
+    if (idxDtype == IDX_INT32) {
+        targetI32.reserve(target.size());
+        for (auto t : target) targetI32.push_back(static_cast<int32_t>(t));
+    }
     void *gradDev = H2D(gradFp32.data(), gradFp32.size() * sizeof(float));
-    void *inputDev = H2D(inputFp16.data(), inputFp16.size() * sizeof(uint16_t));
-    void *weightDev = H2D(weightFp16.data(), weightFp16.size() * sizeof(uint16_t));
+    void *inputDev = H2D(inputBits.data(), inputBits.size() * sizeof(uint16_t));
+    void *weightDev = H2D(weightBits.data(), weightBits.size() * sizeof(uint16_t));
     void *maskDev = H2D(maskBytes.data(), maskBytes.size());
-    void *targetDev = H2D(target.data(), target.size() * sizeof(int64_t));
+    void *targetDev = (idxDtype == IDX_INT32) ?
+        H2D(targetI32.data(), targetI32.size() * sizeof(int32_t)) :
+        H2D(target.data(), target.size() * sizeof(int64_t));
+    void *lmaxDev = H2D(lmaxFp32.data(), lmaxFp32.size() * sizeof(float));
+    void *lsumDev = H2D(lsumFp32.data(), lsumFp32.size() * sizeof(float));
     void *softmaxDev = H2D(softmaxFp32.data(), softmaxFp32.size() * sizeof(float));
     std::vector<uint16_t> dgradHost(static_cast<size_t>(std::max<int64_t>(bt * h, 1)), 0x7CFF /*fill junk*/);
     std::vector<uint16_t> wgradHost(static_cast<size_t>(std::max<int64_t>(v * h, 1)), 0x7CFF);
@@ -272,19 +359,24 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     void *wgradDev = H2D(wgradHost.data(), wgradHost.size() * sizeof(uint16_t));
 
     aclTensor *gradT = MakeTensor(gradDev, gradShape, ACL_FLOAT);
-    aclTensor *inputT = MakeTensor(inputDev, inputShape, ACL_FLOAT16);
-    aclTensor *weightT = MakeTensor(weightDev, weightShape, ACL_FLOAT16);
+    aclTensor *inputT = MakeTensor(inputDev, inputShape, inAcl);
+    aclTensor *weightT = MakeTensor(weightDev, weightShape, inAcl);
     aclTensor *maskT = MakeTensor(maskDev, maskShape, ACL_UINT8);
-    aclTensor *targetT = MakeTensor(targetDev, targetShape, ACL_INT64);
+    aclTensor *targetT = MakeTensor(targetDev, targetShape, idxAcl);
+    aclTensor *lmaxT = MakeTensor(lmaxDev, gradShape, ACL_FLOAT);
+    aclTensor *lsumT = MakeTensor(lsumDev, gradShape, ACL_FLOAT);
     aclTensor *softmaxT = MakeTensor(softmaxDev, softmaxShape, ACL_FLOAT);
-    aclTensor *dgradT = MakeTensor(dgradDev, dgradShape, ACL_FLOAT16);
-    aclTensor *wgradT = MakeTensor(wgradDev, wgradShape, ACL_FLOAT16);
+    aclTensor *dgradT = MakeTensor(dgradDev, dgradShape, inAcl);
+    aclTensor *wgradT = MakeTensor(wgradDev, wgradShape, inAcl);
 
     const float labelSmoothing = 0.0f;
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor = nullptr;
+    // 高性能：softmax 非空（lmax/lsum 空指针，spec 注释口径——被忽略）；省显存：softmax 空指针 +
+    // lmax/lsum 必填（模拟上游 all-reduce 给定值）
     auto ret = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(gradT, inputT, weightT, maskT, targetT,
-        labelSmoothing, nullptr, nullptr, softmaxT, dgradT, wgradT, &workspaceSize, &executor);
+        labelSmoothing, memSave ? lmaxT : nullptr, memSave ? lsumT : nullptr, memSave ? nullptr : softmaxT,
+        dgradT, wgradT, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
         printf("GetWorkspaceSize failed ret=%d\n", ret); res.pass = false; return res);
     void *workspace = nullptr;
@@ -308,92 +400,18 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     CHECK_RET(aclrtMemcpy(wgradOut.data(), wgradBytes, wgradDev, wgradBytes, ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
         printf("wgrad copy fail\n"); res.pass = false; return res);
 
-    printf("case bt=%ld v=%ld h=%ld (ws=%luB):\n", bt, v, h, static_cast<unsigned long>(workspaceSize));
+    const char *modeTag = memSave ? "memSave" : "highPerf";
+    const char *inTag = isBf16 ? "bf16" : "fp16";
+    const char *idxTag = (idxDtype == IDX_INT32) ? "int32" : "int64";
+    printf("case bt=%ld v=%ld h=%ld mode=%s in=%s idx=%s (ws=%luB):\n", bt, v, h, modeTag, inTag, idxTag,
+        static_cast<unsigned long>(workspaceSize));
 
-    // ── U workspace 回读诊断：判定 AIV 侧写入是否生效（U 布局 = workspace 起始 [BT,V] fp16）──
-    if (bt > 0 && workspace != nullptr) {
-        // ── 全 workspace 扫描：按 golden U 首行 fp16 位模式定位真实 U 偏移 ──
-        {
-            const size_t wsTotal = static_cast<size_t>(workspaceSize);
-            std::vector<uint16_t> wsDump(wsTotal / sizeof(uint16_t), 0);
-            CHECK_RET(aclrtMemcpy(wsDump.data(), wsTotal, workspace, wsTotal, ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
-                printf("ws scan copy failed\n"); res.pass = false; return res);
-            // golden U 首行前 4 个值的 fp16 位模式
-            const float g0v = gradFp32[0];
-            const int64_t t0v = target[0];
-            const float upd0v = 1.0f - static_cast<float>((maskBytes[0]) & 1);
-            uint16_t pat[4];
-            for (int k = 0; k < 4; k++) {
-                float u = softmaxFp32[static_cast<size_t>(k)] * g0v - ((t0v == k && upd0v != 0.0f) ? 1.0f : 0.0f);
-                pat[k] = Fp32ToFp16Bits(u);
-            }
-            printf("  [ws scan] pattern fp16 bits: %04x %04x %04x %04x\n", pat[0], pat[1], pat[2], pat[3]);
-            int hits = 0;
-            for (size_t i = 0; i + 4 <= wsDump.size() && hits < 3; i++) {
-                if (wsDump[i] == pat[0] && wsDump[i + 1] == pat[1] && wsDump[i + 2] == pat[2] &&
-                    wsDump[i + 3] == pat[3]) {
-                    printf("  [ws scan] FOUND at byte offset %zu (0x%zx)\n", i * sizeof(uint16_t), i * sizeof(uint16_t));
-                    hits++;
-                }
-            }
-            if (hits == 0) {
-                printf("  [ws scan] pattern NOT found anywhere in %zuB workspace\n", wsTotal);
-            }
-        }
-        // user workspace 起点 = workspace + 系统区（host tiling 预留 SYS_WORKSPACE_BYTES=16MB）
-        const size_t sysPart = 16 * 1024 * 1024;
-        std::vector<uint16_t> uDump(static_cast<size_t>(bt * v), 0);
-        CHECK_RET(aclrtMemcpy(uDump.data(), uDump.size() * sizeof(uint16_t),
-            static_cast<char *>(workspace) + sysPart, uDump.size() * sizeof(uint16_t),
-            ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
-            printf("U dump copy failed\n"); res.pass = false; return res);
-        {
-            printf("  [U dump] per-row first 3 elems (rows=%ld):\n", static_cast<long>(bt));
-            for (int64_t r = 0; r < bt && r < 8; r++) {
-                printf("    row%ld: %.6f %.6f %.6f  (grad=%.6f target=%ld bit=%d)\n", static_cast<long>(r),
-                    Fp16BitsToFp32(uDump[static_cast<size_t>(r * v)]),
-                    Fp16BitsToFp32(uDump[static_cast<size_t>(r * v + 1)]),
-                    Fp16BitsToFp32(uDump[static_cast<size_t>(r * v + 2)]),
-                    gradFp32[static_cast<size_t>(r)], static_cast<long>(target[static_cast<size_t>(r)]),
-                    (maskBytes[static_cast<size_t>(r >> 3)] >> (r & 7)) & 1);
-            }
-            printf("  [U golden] per-row first 3 elems:\n");
-            for (int64_t r = 0; r < bt && r < 8; r++) {
-                const float g = gradFp32[static_cast<size_t>(r)];
-                const int64_t t = target[static_cast<size_t>(r)];
-                const float upd = 1.0f - static_cast<float>((maskBytes[static_cast<size_t>(r >> 3)] >> (r & 7)) & 1);
-                printf("    row%ld: %.6f %.6f %.6f\n", static_cast<long>(r),
-                    softmaxFp32[static_cast<size_t>(r * v)] * g - ((t == 0 && upd != 0.0f) ? 1.0f : 0.0f),
-                    softmaxFp32[static_cast<size_t>(r * v + 1)] * g - ((t == 1 && upd != 0.0f) ? 1.0f : 0.0f),
-                    softmaxFp32[static_cast<size_t>(r * v + 2)] * g - ((t == 2 && upd != 0.0f) ? 1.0f : 0.0f));
-            }
-            // AIV 心跳探针已随 issue_20261121 攻关结束移除（U 尾写入曾污染 GEMM 输入面；
-            // 调试期证据见 issues/issue_20261121_mix_aiv_partition_not_executing_1.md 重试记录）
-            printf("  [softmax raw] row0 first 3: %.6f %.6f %.6f; row1 first 3: %.6f %.6f %.6f\n",
-                softmaxFp32[0], softmaxFp32[1], softmaxFp32[2],
-                softmaxFp32[static_cast<size_t>(v)], softmaxFp32[static_cast<size_t>(v + 1)],
-                softmaxFp32[static_cast<size_t>(v + 2)]);
-            // 与 golden U 首行对比（利用 golden 重算）
-            std::vector<float> uGoldenRow(static_cast<size_t>(v));
-            const float g0 = gradFp32[0];
-            const int64_t t0 = target[0];
-            const float upd0 = 1.0f - static_cast<float>((maskBytes[0] >> 0) & 1);
-            for (int64_t j = 0; j < v; j++) {
-                float u = softmaxFp32[static_cast<size_t>(j)] * g0;
-                if (j == t0 && upd0 != 0.0f) u -= 1.0f;
-                uGoldenRow[static_cast<size_t>(j)] = u;
-            }
-            printf("  [U golden row (10 elems)]: ");
-            for (int k = 0; k < 10 && k < v; k++) printf("%.6f ", uGoldenRow[static_cast<size_t>(k)]);
-            printf("\n");
-        }
-    }
-    const bool passD = CompareFp16(dgradOut, dgradGolden, "inputGradOut", res.mismatchDgrad);
-    const bool passW = CompareFp16(wgradOut, wgradGolden, "weightGradOut", res.mismatchWgrad);
+    const bool passD = CompareFp16(dgradOut, dgradGolden, "inputGradOut", res.mismatchDgrad, isBf16);
+    const bool passW = CompareFp16(wgradOut, wgradGolden, "weightGradOut", res.mismatchWgrad, isBf16);
     res.pass = passD && passW;
     if (bt == 0) {
-        // BT=0 诊断：输出是否仍为宿主 junk 填充（0x7CFF=NaN → AIV 清零未执行的指纹）
-        printf("  [BT=0 wgrad first 8 fp16 bits]:");
+        // BT=0 诊断：输出是否仍为宿主 junk 填充（0x7CFF=NaN → 清零未执行的指纹）
+        printf("  [BT=0 wgrad first 8 bits]:");
         for (int k = 0; k < 8; k++) printf(" %04x", wgradOut[static_cast<size_t>(k)]);
         printf(" (junk-fill=7cff -> zero-path NOT executed; all-0 -> executed)\n");
     }
@@ -403,6 +421,8 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     aclDestroyTensor(weightT);
     aclDestroyTensor(maskT);
     aclDestroyTensor(targetT);
+    aclDestroyTensor(lmaxT);
+    aclDestroyTensor(lsumT);
     aclDestroyTensor(softmaxT);
     aclDestroyTensor(dgradT);
     aclDestroyTensor(wgradT);
@@ -417,14 +437,27 @@ int main()
     CHECK_RET(aclrtCreateStream(&stream) == ACL_SUCCESS, printf("createStream fail\n"); return 1);
 
     bool allPass = true;
-    // case1：正常 shape（PLAN L0 主线）
-    allPass &= RunCase(stream, 8, 128, 4, 20261120).pass;
-    // case2：BT=1 单 token
-    allPass &= RunCase(stream, 1, 128, 4, 20261121).pass;
-    // case3：BT=13 位图尾块（2 字节 16 bit ≥ 13，padding bit 置 1）
-    allPass &= RunCase(stream, 13, 128, 4, 20261122).pass;
-    // case4：BT=0 空 tensor（weightGradOut 全 0 断言在 golden 内：对 0 行求和）
-    allPass &= RunCase(stream, 0, 128, 4, 20261123).pass;
+    // ── 迭代一回归（高性能 fp16 × int64）──
+    allPass &= RunCase(stream, 8, 128, 4, 20261120, IN_FP16, IDX_INT64, false).pass;
+    allPass &= RunCase(stream, 1, 128, 4, 20261121, IN_FP16, IDX_INT64, false).pass;
+    allPass &= RunCase(stream, 13, 128, 4, 20261122, IN_FP16, IDX_INT64, false).pass;
+    allPass &= RunCase(stream, 0, 128, 4, 20261123, IN_FP16, IDX_INT64, false).pass;
+    // ── 迭代二：省显存全链（fp16 × int64 新链路）──
+    // BT=320/V=256/H=8：3 stripes（128+128+64）→ 2 waves；wgrad M 切分（transA M 列切片）+ dgrad M 切分
+    allPass &= RunCase(stream, 320, 256, 8, 20261124, IN_FP16, IDX_INT64, true).pass;
+    // BT=13 位图尾块（单 stripe 尾行 13 < R=128；仅读前 BT bit）
+    allPass &= RunCase(stream, 13, 128, 4, 20261125, IN_FP16, IDX_INT64, true).pass;
+    // BT=160/V=2048/H=8：fwd N 列切分（V=2048/scN 多块，transB 列切片闭合）+ 大网格双 GEMM
+    allPass &= RunCase(stream, 160, 2048, 8, 20261129, IN_FP16, IDX_INT64, true).pass;
+    // ── 迭代二：dtype 矩阵抽查 ──
+    // 高性能 bf16 × int64（穿刺2 shape 回归；bf16 容差 2^-6）
+    allPass &= RunCase(stream, 64, 512, 256, 20261126, IN_BF16, IDX_INT64, false).pass;
+    // 高性能 fp16 × int32（穿刺3 shape 回归；int32 零开销扩展）
+    allPass &= RunCase(stream, 64, 256, 128, 20261127, IN_FP16, IDX_INT32, false).pass;
+    // 省显存 bf16 × int32（全矩阵余下组合；2 stripes → 1 wave + 尾 stripe 32 行）
+    allPass &= RunCase(stream, 160, 256, 8, 20261128, IN_BF16, IDX_INT32, true).pass;
+    // 高性能 fp16 × int64 大 H：dgrad/wgrad N 列切分（B 侧列切片闭合，H=1024 → 多 N 块）
+    allPass &= RunCase(stream, 64, 128, 1024, 20261130, IN_FP16, IDX_INT64, false).pass;
 
     (void)aclrtDestroyStream(stream);
     (void)aclrtResetDevice(0);

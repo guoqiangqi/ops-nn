@@ -15,10 +15,22 @@
  * 单一 kernel 入口、内部三段编排（DESIGN.md §2 架构总基线）：
  *   高性能模式（MODE=highPerf，迭代一主线）：Vector 更新链 → U 物化 GM workspace → 段间全参与屏障
  *     → dgrad/wgrad 双 GEMM（省显存 prologue 编译期裁剪）。
- *   省显存模式（MODE=memSave，迭代二启用）：fwdGemm prologue → softmax 重建 → 同上公共链。
+ *   省显存模式（MODE=memSave，迭代二）：fwdGemm prologue → softmax 重建 → 同上公共链。
+ *     编排为 wave 级双缓冲（DESIGN §3.4/§3.5 在 KFC 约束下的落地形态，见下方编排说明）。
  *
- * 编排形态：KERNEL_TYPE_MIX_AIC_1_1（1 AIC + 1 AIV 成组）；AIV 跑 Vector 段、AIC 经
- * AscendC::Matmul 跑 GEMM 段；段2→段3 之间一次 SyncAll<false>（AIC+AIV 全参与屏障，P-3 定稿）。
+ * 编排形态：KERNEL_TYPE_MIX_AIC_1_2（1 AIC + 2 AIV 成组，AIC:AIV=1:2）；AIC 经 AscendC::Matmul
+ * KFC 服务循环承载全部 3 个 GEMM（fwd/dgrad/wgrad），AIV client 驱动请求 + 跑 Vector 段；
+ * 段间屏障取 SyncAll()（AIV 全核，P-3 定稿）。
+ *
+ * 省显存模式 wave 编排说明（迭代二）：
+ *   - DESIGN §3.5 的 stripe 级 CrossCore flag 握手以"AIC 产出后 Set ready flag"为前提；KFC 模型下
+ *     AIC 分区在 REGIST 宏内进 KfcServer 服务循环、无用户态代码，该形态不可实现；
+ *   - 落地形态：logits 双缓冲槽（slot = stripe%2，2×[R,V] FP32，不物化全量 [BT,V] logits）按 wave
+ *     推进——每 wave 产出 2 个 stripe（AIV client 轮转驱动 fwdGemm 块，IterateAll sync=true 保证
+ *     逐请求 fixpipe 完成可见）→ SyncAll（槽全量就绪）→ Vector 消费两槽（softmax 重建 + U 物化）
+ *     → SyncAll（消费完毕、槽可复用；末 wave 兼作段2→段3 屏障）；
+ *   - wave 循环内 SyncAll 为 KFC 约束下的正确性编排（替代多 kernel 直调的 host 流同步，闭合穿刺
+ *     简化项 1/2）；跨 wave 生产/消费重叠（细粒度流水）为迭代三性能项（PLAN.md iterations[3]）。
  *
  * 边界短路（DESIGN.md §3.5）：
  *   - H==0：两输出均无元素，直接 return；
@@ -114,7 +126,8 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         // ── 段2：Vector 更新链（AIV）——P 直通 softmaxOptional，U 物化 GM workspace ──
         if ASCEND_IS_AIV {
             flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
-            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget, userWorkspace);
+            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
+                logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
             vecStage.ProcessHighPerf();
         }
         // ── 段2→段3 屏障：U 全量物化完成后、段3 读 U 前。KFC 模型下 AIC 已在服务循环内，
@@ -126,7 +139,34 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
             gemmStage.ProcessDualGemm();
         }
     } else {
-        // MODE == FLCEG_MODE_MEM_SAVE：省显存模式（fwdGemm prologue + softmax 重建链），迭代二启用
-        return;
+        // ── MODE == FLCEG_MODE_MEM_SAVE：省显存模式（fwdGemm prologue + softmax 重建 + 双 GEMM）──
+        // 3 个 Matmul 对象（fwd/dgrad/wgrad）一次 REGIST 注册（变参，MAX_MATMUL_OBJ=4 内；
+        // P-1-5 多对象共存 + flat_quant 双对象先例；AIC 服务循环按 instID 分发请求）。
+        flceg::FlcegGemmStage<DTYPE_INPUT> gemmStage;
+        gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
+        REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.fwdMm_, &tilingData.fwdT,
+            gemmStage.dgradMm_, &tilingData.dgradT, gemmStage.wgradMm_, &tilingData.wgradT);
+
+        if ASCEND_IS_AIV {
+            flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
+            vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
+                logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
+            // ── wave 循环（wave 级双缓冲，见文件头编排说明；全部 AIV 同步执行相同轮数）──
+            const uint32_t waveCnt = tilingData.waveCnt;
+            for (uint32_t w = 0; w < waveCnt; w++) {
+                // 段1：本 wave 两 stripe 的 fwdGemm 块（AIV client 轮转驱动；IterateAll sync=true
+                //      保证逐请求完成，末请求返回即本核全部块就绪）
+                gemmStage.ProcessFwdWave(w);
+                SyncAll();  // 槽全量就绪（全部 AIV 的 fwd 块完成且 GM 可见）
+                // 段2：消费两槽——减给定全局 max → Exp → 除给定全局 sum → 乘 grad → one-hot 减
+                //      → U 物化（P 重建链，AP-004）
+                vecStage.ProcessMemSaveWave(w);
+                SyncAll();  // 消费完毕、槽可复用；末 wave 兼作段2→段3 屏障（U 全量物化）
+            }
+            // 段1 收尾（fwd Matmul 对象 End，per-object 消息；KfcServer 至 client 析构才退出）
+            gemmStage.EndFwd();
+            // 段3：双反向 GEMM（AIV client 驱动）——dgrad=U·weight(K=V)、wgrad=U^T·input(K=BT)
+            gemmStage.ProcessDualGemm();
+        }
     }
 }

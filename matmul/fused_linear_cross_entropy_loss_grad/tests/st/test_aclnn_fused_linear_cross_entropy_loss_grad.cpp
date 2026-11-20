@@ -15,12 +15,28 @@
  *   L0 基础用例：高性能模式 fp16 × int64 正常 shape + 边界
  *   （BT=0 空 tensor、BT=1、V=128 下界、BT=13 位图尾块）
  *
+ * 迭代 2 范围（PLAN.md iterations[2].wave1.b）——本文件新增 GetIteration2Cases()：
+ *   省显存模式全链 + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）
+ *   + BT=13 位图尾块 / V=128 下界（-MS 变体）+ 两模式数学等价性：
+ *   - SPC-BND-001~004 -MS 变体（BT=0/BT=1/V=128/BT=13 的省显存半边；
+ *     SPC-BND-003-MS 采用 CSV 锚定 dtype=bf16+int64，同时补齐迭代一遗留的 bf16 锚定变体）
+ *   - ITER2-MS-NORMAL-001：正常 shape（L0_001 行 BT=8/H=512/V=512）-MS 变体
+ *   - ITER2-MS-BT1-004：L0_004 原生省显存锚定形态（9-tensor，softmax 省略=nullptr；
+ *     迭代一验收报告 LOW 建议补记，与 ITER1-HP-BT1-002 构成同 shape 两模式配对）
+ *   - SPC-DTYPE-001~008：dtype_policy.supported_combinations 4 组合 × 2 模式逐格直通
+ *     （偶数行=MS 锚定，shapes 按 TEST.md §10 编码约定省略 softmax = 传 nullptr）
+ *   - SPC-ADD-003：两模式数学等价（一致链 D-1 同批数据，HP 与 MS 输出容差内等价；
+ *     HP 侧 P=softmaxOptional 直通，MS 侧 P=exp(logits−给定max)/给定sum 数值自洽）
+ *
  * 用例来源（tests/st/testcases/，禁止使用 tests/cases/）：
- *   - aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv（L0 自动用例，本迭代消费 L0_001/L0_004）
- *   - fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv（spec 锚定，本迭代消费
- *     SPC-BND-001/002/003/004 的 -HP 变体）
- *   - 迭代 2/3 扩展：L1/L2 CSV + extreme/supplement 锚定（用例驱动结构已支持：
- *     check_kind 分发、dtype/mode 枚举、空指针注入槽位均已就绪）
+ *   - aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv（L0 自动用例：迭代 1 消费
+ *     L0_001/L0_004 的 -HP 形态；迭代 2 消费 L0_001 -MS 变体 + L0_004 原生 MS 形态）
+ *   - fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv（spec 锚定：
+ *     迭代 1 消费 SPC-BND-001~004 -HP 变体；迭代 2 消费 SPC-BND-001~004 -MS 变体）
+ *   - fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv（spec 锚定：
+ *     迭代 2 消费 SPC-DTYPE-001~008 + SPC-ADD-003）
+ *   - 迭代 3 扩展（预留）：SPC-EXT-001~007、SPC-ERR-001~010、SPC-ADD-001/002/004/005/006、
+ *     SPC-BND-005（大 BT=8192）、L1/L2 CSV（check_kind 分发、空指针注入槽位已就绪）
  *
  * CPU golden 构造（TEST.md §5 / spec.yaml math_semantics，FP64 计算）：
  *   统一语义：
@@ -380,13 +396,184 @@ static std::vector<CaseSpec> GetIteration1Cases()
     return cases;
 }
 
-// 迭代 2/3 用例组在此追加（GetIteration2Cases / GetIteration3Cases）：
-//   迭代 2：SPC-DTYPE-001~008、SPC-BND-001~004 -MS 变体、SPC-ADD-006（给定 max 偏置）、L1 CSV 多 shape
-//   迭代 3：SPC-EXT-001~007、SPC-ERR-001~010、SPC-ADD-001~005、SPC-BND-005（大 BT=8192）、L2 CSV
+// ----------------------------------------------------------------------------
+// 迭代 2 用例表（PLAN.md iterations[2].wave1.b）：省显存模式全链 + 4 组 dtype 组合
+// （fp16/bf16 × int64/int32，两模式）+ BT=13 位图尾块/V=128 下界 -MS 变体 + 两模式数学等价
+// 来源：tests/st/testcases/ 下 L0 TTK CSV + spec boundary/supplement 锚定 CSV
+// TTK 行模式适配口径（迭代一验收 LOW 建议承接，见 EXECUTION_LIST §3）：
+//   L0 CSV 为 10-tensor 高性能形态（含 softmax）/ 9-tensor 省显存形态（softmax 省略）编码；
+//   跨模式消费同一行时保持 shape/dtype/flavor 不变，softmax 按 D-1 一致链构造（→高性能）
+//   或置 nullptr（→省显存），logitsMax/sumExp 恒按 D-1 一致链同源提供。
+// ----------------------------------------------------------------------------
+static std::vector<CaseSpec> GetIteration2Cases()
+{
+    std::vector<CaseSpec> cases;
+
+    // ---- 省显存模式正常 shape / L0 TTK 行 ----
+
+    // 正常 shape 省显存用例：L0_001 行（BT=8, H=512, V=512）-MS 变体
+    // flavor 保持 L0_001：grad 恒 1、掩码全 0（全部样本在本卡分片范围内）；
+    // 与 ITER1-HP-NORMAL-001 构成同 shape 两模式配对
+    cases.push_back({"ITER2-MS-NORMAL-001",
+                     "aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001(-MS 变体)",
+                     "省显存模式 fp16×int64 正常 shape BT=8 H=512 V=512（L0 自动用例 -MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 512, 512, 2,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.0, 1.0, 1.0, -0.1, 0.1, -1.0, 1.0, 200001U});
+
+    // L0_004 原生省显存锚定形态（9-tensor MS 形态行，softmax 省略=nullptr）：
+    // 迭代一 ITER1-HP-BT1-002 复用其 shape/flavor 执行高性能半边（已验收通过），
+    // 本用例补齐原锚定形态（迭代一验收报告 LOW 建议承接）；
+    // flavor 保持 L0_004：grad 恒 -1、掩码全 255（全部越界，update=0 不减 1）
+    cases.push_back({"ITER2-MS-BT1-004",
+                     "aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004",
+                     "省显存模式 fp16×int64 BT=1 单 token H=4096 V=512（L0 原生 MS 形态，全越界掩码）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     1, 512, 4096, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     1.0, -1.0, -1.0, -0.1, 0.1, -1.0, 1.0, 200002U});
+
+    // ---- SPC-BND-001~004 -MS 变体（spec boundary 锚定，mode=both 行的省显存半边）----
+
+    // SPC-BND-001 -MS 变体：BT=0 空 tensor
+    // D-7：全部输入 numel=0（targetMask [0]），weight/weightGradOut 正常 [V,H]；
+    // 断言① inputGradOut 空 [0,H]、断言② weightGradOut 逐元素全 0
+    cases.push_back({"SPC-BND-001-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001",
+                     "空 tensor BT=0：inputGradOut 空 [0,H]、weightGradOut [V,H] 全 0（-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     0, 128, 4, 0,
+                     CheckKind::EMPTY_WITH_ZERO_WGRAD, 0, SLOT_NONE, 0.0f,
+                     0.0, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200003U});
+
+    // SPC-BND-002 -MS 变体：BT=1 单 token（列广播退化）
+    // targetMask 1 字节 8 bit：bit0 为样本位、bit1~7 padding 置 1（D-4/D-6）
+    cases.push_back({"SPC-BND-002-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002",
+                     "BT=1 单 token（batch 维 size-1，列广播退化）（-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     1, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200004U});
+
+    // SPC-BND-003 -MS 变体：V=128 下界
+    // dtype 采用 CSV 锚定 dtype_combo=bf16+int64（同时补齐迭代一验收遗留的 bf16
+    // 锚定子集变体——迭代一 -HP 侧按当时 scope 执行了 fp16+int64）
+    cases.push_back({"SPC-BND-003-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003",
+                     "V=128 最小词汇表分片（V >= 128 下界）（-MS 变体，CSV 锚定 bf16+int64）",
+                     OpMode::MEM_SAVE, InDtype::BF16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200005U});
+
+    // SPC-BND-004 -MS 变体：BT=13 位图尾块
+    // 位图 LSB-first 2 字节 16 bit：bit0~12 有效样本（0/1 混合）、bit13~15 padding=1（D-6）；
+    // padding 位不参与计算（读取越界 padding 导致输出差异即缺陷）
+    cases.push_back({"SPC-BND-004-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004",
+                     "BT 非 8 的倍数（BT=13）位图尾块：仅读前 13 个 bit（-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     13, 128, 4, 2,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.5, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200006U});
+
+    // ---- SPC-DTYPE-001~008：dtype_policy.supported_combinations 4 组合 × 2 模式逐格直通
+    //      （supplement CSV 锚定 shape BT=64, V=256, H=64, maskBytes=8；
+    //       偶数行=MS：shapes 省略 softmax = 传 nullptr，logitsMax/sumExp 按 D-1 同源）----
+
+    cases.push_back({"SPC-DTYPE-001",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-001",
+                     "dtype 组合直通：fp16+int64 × 高性能模式（BT=64 V=256 H=64）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200101U});
+
+    cases.push_back({"SPC-DTYPE-002",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-002",
+                     "dtype 组合直通：fp16+int64 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200102U});
+
+    cases.push_back({"SPC-DTYPE-003",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-003",
+                     "dtype 组合直通：fp16+int32 × 高性能模式（BT=64 V=256 H=64）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT32,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200103U});
+
+    cases.push_back({"SPC-DTYPE-004",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-004",
+                     "dtype 组合直通：fp16+int32 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT32,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200104U});
+
+    cases.push_back({"SPC-DTYPE-005",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-005",
+                     "dtype 组合直通：bf16+int64 × 高性能模式（BT=64 V=256 H=64）",
+                     OpMode::HIGH_PERF, InDtype::BF16, IdxDtype::INT64,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200105U});
+
+    cases.push_back({"SPC-DTYPE-006",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-006",
+                     "dtype 组合直通：bf16+int64 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）",
+                     OpMode::MEM_SAVE, InDtype::BF16, IdxDtype::INT64,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200106U});
+
+    cases.push_back({"SPC-DTYPE-007",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-007",
+                     "dtype 组合直通：bf16+int32 × 高性能模式（BT=64 V=256 H=64）",
+                     OpMode::HIGH_PERF, InDtype::BF16, IdxDtype::INT32,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200107U});
+
+    cases.push_back({"SPC-DTYPE-008",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-008",
+                     "dtype 组合直通：bf16+int32 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）",
+                     OpMode::MEM_SAVE, InDtype::BF16, IdxDtype::INT32,
+                     64, 256, 64, 8,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200108U});
+
+    // ---- SPC-ADD-003：两模式数学等价（spec semantic_cases / REQUIREMENTS §4.1）----
+    // 一致链 D-1 同批数据：HP 侧 P=softmaxOptional 直通（与 MS 重算 P 数值自洽——
+    // 同一 CPU 重算链产出 softmax 与给定 max/sum）；MS 侧 P=exp(重算 logits−给定max)/给定sum。
+    // Mock：golden 侧两模式交叉等价比对；Real：算子输出 vs 各自 golden + 6 项互拍
+    // （spec.mode 字段由 MODE_EQUIVALENCE 检查内部分派两模式，初值 HIGH_PERF 仅占位）
+    cases.push_back({"SPC-ADD-003",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-003",
+                     "两模式数学等价：一致链 D-1 同批数据下 HP 与 MS 输出容差内等价（BT=256 V=512 H=128）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     256, 512, 128, 32,
+                     CheckKind::MODE_EQUIVALENCE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 200201U});
+
+    return cases;
+}
+
+// 迭代 3 用例组在此追加（GetIteration3Cases）：
+//   SPC-EXT-001~007（NaN×3/上溢/极性×2/全零）、SPC-ERR-001~010（161001/161002 错误码）、
+//   SPC-ADD-001/002/004/005/006（非连续/被忽略/确定性/直通/给定 max 偏置 D-2）、
+//   SPC-BND-005（大 BT=8192 精度）、L1 CSV 多 shape、L2 CSV
 
 static std::vector<CaseSpec> GetAllCases()
 {
-    return GetIteration1Cases();
+    std::vector<CaseSpec> cases = GetIteration1Cases();
+    const std::vector<CaseSpec> iter2 = GetIteration2Cases();
+    cases.insert(cases.end(), iter2.begin(), iter2.end());
+    return cases;
 }
 
 // ============================================================================
@@ -1059,7 +1246,33 @@ static bool RunCaseMock(const CaseSpec &spec)
             LOG_PRINT("  [SKIP] 参数校验报错用例需真实算子（NPU 执行阶段验证错误码 %ld）",
                       static_cast<long>(spec.expectErr));
             return true;  // Mock 阶段不计失败
-        case CheckKind::MODE_EQUIVALENCE:
+        case CheckKind::MODE_EQUIVALENCE: {
+            // 迭代 2：Mock 阶段验证 golden 侧两模式等价链（一致链 D-1）——
+            // 同批数据下 HP golden（P=softmaxOptional 直通，与重算链同源产出）与
+            // MS golden（P=exp(logits−给定max)/给定sum，严格用给定全局 max/sum）
+            // 交叉比对容差内等价（两模式数学等价性的 golden 侧证据）；
+            // NPU Real 阶段另执行 6 项互拍（见 RunCaseReal 的 MODE_EQUIVALENCE 分支）
+            CaseSpec hp = spec;
+            hp.mode = OpMode::HIGH_PERF;
+            CaseSpec ms = spec;
+            ms.mode = OpMode::MEM_SAVE;
+            const HostData dHp = GenHostData(hp);   // D-1 一致链：softmax 与给定 max/sum 同源
+            HostData dMs = dHp;                      // 同批 input/weight/grad/位图/max/sum
+            dMs.softmax.clear();                      // MS：softmaxOptional = nullptr
+            const GoldenOut gHp = RoundGolden(ComputeGoldenDouble(hp, dHp), hp.inDtype);
+            const GoldenOut gMs = RoundGolden(ComputeGoldenDouble(ms, dMs), ms.inDtype);
+            const CmpStat s1 = CompareTolerance(gHp.inputGradBits, gMs.inputGradBits, hp.inDtype);
+            const CmpStat s2 = CompareTolerance(gHp.weightGradBits, gMs.weightGradBits, hp.inDtype);
+            ReportCmp("HP golden vs MS golden inputGradOut(两模式等价 golden 侧)", s1);
+            ReportCmp("HP golden vs MS golden weightGradOut(两模式等价 golden 侧)", s2);
+            bool ok = s1.pass && s2.pass;
+            if (HasNaNBits(gHp.inputGradBits, spec.inDtype) ||
+                HasNaNBits(gHp.weightGradBits, spec.inDtype)) {
+                LOG_PRINT("  [FAIL] 一致链 golden 出现 NaN（数据构造/一致链异常）");
+                ok = false;
+            }
+            return ok;
+        }
         case CheckKind::BITWISE_DUAL_RUN:
             LOG_PRINT("  [SKIP] 该 check 依赖真实算子执行（NPU 阶段验证）");
             return true;
@@ -1401,6 +1614,8 @@ int main(int argc, char *argv[])
 #endif
     LOG_PRINT("迭代 1 范围: L0 基础用例 —— 高性能模式 fp16×int64 正常 shape + 边界");
     LOG_PRINT("          （BT=0 空 tensor / BT=1 / V=128 下界 / BT=13 位图尾块）");
+    LOG_PRINT("迭代 2 范围: 省显存模式全链（SPC-BND -MS 变体 + 正常 shape MS + L0_004 原生 MS 形态）");
+    LOG_PRINT("          + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）+ 两模式数学等价");
 
     std::vector<std::string> filters;
     bool listOnly = false;
@@ -1460,7 +1675,7 @@ int main(int argc, char *argv[])
 #endif
 
     LOG_PRINT("\n========================================");
-    LOG_PRINT("执行测试用例（迭代 1：%zu 条注册）", allCases.size());
+    LOG_PRINT("执行测试用例（迭代 1+2 累计：%zu 条注册）", allCases.size());
     LOG_PRINT("========================================");
     for (const auto &c : allCases) {
         if (!filters.empty()) {

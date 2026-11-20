@@ -1,0 +1,135 @@
+########## correct cases ##########
+==== case1_normal ====
+[prv][correct] aivCores=64 rowTileCnt=4 launch=4
+[prv][correct] mode=0 done -> u_a_f16.bin
+[prv][correct] mode=1 done -> u_b1_f16.bin
+[prv][correct] mode=2 done -> u_b2_f16.bin
+[verify][correct] bt=64 v=256 h=128
+  [A(MemBase)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B1(RegBase-same)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B2(RegBase-fused)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B1] bitwise_identical=True diff_elems=0
+  [A vs B2] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B2] diff_elems=0 / 16384 (0.0000%)
+[verify] correct TOTAL: PASS
+==== case2_v128 ====
+[prv][correct] aivCores=64 rowTileCnt=1 launch=1
+[prv][correct] mode=0 done -> u_a_f16.bin
+[prv][correct] mode=1 done -> u_b1_f16.bin
+[prv][correct] mode=2 done -> u_b2_f16.bin
+[verify][correct] bt=16 v=128 h=64
+  [A(MemBase)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B1(RegBase-same)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B2(RegBase-fused)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B1] bitwise_identical=True diff_elems=0
+  [A vs B2] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B2] diff_elems=0 / 2048 (0.0000%)
+[verify] correct TOTAL: PASS
+==== case3_bt13 ====
+[prv][correct] aivCores=64 rowTileCnt=1 launch=1
+[prv][correct] mode=0 done -> u_a_f16.bin
+[prv][correct] mode=1 done -> u_b1_f16.bin
+[prv][correct] mode=2 done -> u_b2_f16.bin
+[verify][correct] bt=13 v=128 h=64
+  [A(MemBase)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B1(RegBase-same)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B2(RegBase-fused)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B1] bitwise_identical=True diff_elems=0
+  [A vs B2] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [A vs B2] diff_elems=0 / 1664 (0.0000%)
+[verify] correct TOTAL: PASS
+==== case4_bigbt ====
+[prv][correct] aivCores=64 rowTileCnt=512 launch=64
+[prv][correct] mode=0 done -> u_a_f16.bin
+[prv][correct] mode=1 done -> u_b1_f16.bin
+[prv][correct] mode=2 done -> u_b2_f16.bin
+[verify][correct] bt=8192 v=128 h=4
+  [A(MemBase)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B1(RegBase-same)] matched_ratio=1.000000 max_abs=0.000000e+00 -> PASS
+  [B2(RegBase-fused)] matched_ratio=1.000000 max_abs=4.882812e-04 -> PASS
+  [A vs B1] bitwise_identical=True diff_elems=0
+  [A vs B2] matched_ratio=1.000000 max_abs=4.882812e-04 -> PASS
+  [A vs B2] diff_elems=40 / 1048576 (0.0038%)
+[verify] correct TOTAL: PASS
+
+########## vector perf ##########
+cfg,mode,bufn,rb,cb,ub_kb,launch,round,reps,avg_ms
+A_SB_16x512,0,1,16,512,80,64,0,5,0.3202
+A_SB_16x512,0,1,16,512,80,64,1,5,0.3182
+A_SB_16x512,0,1,16,512,80,64,2,5,0.3185
+A_DB_16x512,0,2,16,512,128,64,0,5,0.6752
+A_DB_16x512,0,2,16,512,128,64,1,5,0.6761
+A_DB_16x512,0,2,16,512,128,64,2,5,0.6849
+A_SB_16x1024,0,1,16,1024,160,64,0,5,0.2759
+A_SB_16x1024,0,1,16,1024,160,64,1,5,0.2744
+A_SB_16x1024,0,1,16,1024,160,64,2,5,0.2745
+A_SB_8x2048,0,1,8,2048,160,64,0,5,0.3229
+A_SB_8x2048,0,1,8,2048,160,64,1,5,0.3222
+A_SB_8x2048,0,1,8,2048,160,64,2,5,0.3211
+B1_SB_16x512,1,1,16,512,80,64,0,5,0.4167
+B1_SB_16x512,1,1,16,512,80,64,1,5,0.4171
+B1_SB_16x512,1,1,16,512,80,64,2,5,0.4168
+B1_DB_16x512,1,2,16,512,128,64,0,5,0.6920
+B1_DB_16x512,1,2,16,512,128,64,1,5,0.6962
+B1_DB_16x512,1,2,16,512,128,64,2,5,0.6968
+B1_SB_16x1024,1,1,16,1024,160,64,0,5,0.3128
+B1_SB_16x1024,1,1,16,1024,160,64,1,5,0.3124
+B1_SB_16x1024,1,1,16,1024,160,64,2,5,0.3126
+B1_SB_8x2048,1,1,8,2048,160,64,0,5,0.3220
+B1_SB_8x2048,1,1,8,2048,160,64,1,5,0.3231
+B1_SB_8x2048,1,1,8,2048,160,64,2,5,0.3236
+B2_SB_16x512,2,1,16,512,48,64,0,5,0.3253
+B2_SB_16x512,2,1,16,512,48,64,1,5,0.3259
+B2_SB_16x512,2,1,16,512,48,64,2,5,0.3263
+B2_DB_16x512,2,2,16,512,96,64,0,5,0.6796
+B2_DB_16x512,2,2,16,512,96,64,1,5,0.6804
+B2_DB_16x512,2,2,16,512,96,64,2,5,0.6872
+B2_SB_16x1024,2,1,16,1024,96,64,0,5,0.2807
+B2_SB_16x1024,2,1,16,1024,96,64,1,5,0.2795
+B2_SB_16x1024,2,1,16,1024,96,64,2,5,0.2809
+B2_DB_16x1024,2,2,16,1024,192,64,0,5,0.6617
+B2_DB_16x1024,2,2,16,1024,192,64,1,5,0.6608
+B2_DB_16x1024,2,2,16,1024,192,64,2,5,0.6594
+B2_SB_8x2048,2,1,8,2048,96,64,0,5,0.3113
+B2_SB_8x2048,2,1,8,2048,96,64,1,5,0.3136
+B2_SB_8x2048,2,1,8,2048,96,64,2,5,0.3119
+B2_DB_8x2048,2,2,8,2048,192,64,0,5,0.6571
+B2_DB_8x2048,2,2,8,2048,192,64,1,5,0.6574
+B2_DB_8x2048,2,2,8,2048,192,64,2,5,0.6569
+B2_SB_16x2048,2,1,16,2048,192,64,0,5,0.3066
+B2_SB_16x2048,2,1,16,2048,192,64,1,5,0.3107
+B2_SB_16x2048,2,1,16,2048,192,64,2,5,0.3094
+
+########## gemm perf ##########
+gemm_mode,map_mode,launch,round,time_ms
+dgrad,contig,32,0,7.1710
+dgrad,contig,32,1,7.1604
+dgrad,contig,32,2,7.1706
+dgrad,roundrobin,32,0,7.6003
+dgrad,roundrobin,32,1,7.6000
+dgrad,roundrobin,32,2,7.6048
+dgrad,hwlaunch,1024,0,7.8781
+dgrad,hwlaunch,1024,1,7.8292
+dgrad,hwlaunch,1024,2,7.8690
+wgrad,contig,32,0,7.1424
+wgrad,contig,32,1,7.1473
+wgrad,contig,32,2,7.1329
+wgrad,roundrobin,32,0,6.9516
+wgrad,roundrobin,32,1,6.9443
+wgrad,roundrobin,32,2,6.9493
+wgrad,hwlaunch,2048,0,7.2886
+wgrad,hwlaunch,2048,1,7.2867
+wgrad,hwlaunch,2048,2,7.2988
+both,contig,32,0,22.6012
+both,contig,32,1,22.5731
+both,contig,32,2,22.5919
+both,roundrobin,32,0,14.5339
+both,roundrobin,32,1,14.5411
+both,roundrobin,32,2,14.5314
+both,hwlaunch,3072,0,19.1688
+both,hwlaunch,3072,1,19.1421
+both,hwlaunch,3072,2,19.1725
+
+########## gemm determinism ##########
+[verify][gemmdet] run1=0964fa3198ed6538a6167eb3c1205410 run2=0964fa3198ed6538a6167eb3c1205410 -> PASS
+[verify] gemmdet TOTAL: PASS

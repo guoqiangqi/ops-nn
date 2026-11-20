@@ -10,15 +10,17 @@
 
 /*!
  * \file test_fused_linear_cross_entropy_loss_grad_arch35_tiling.cpp
- * \brief fused_linear_cross_entropy_loss_grad A5（DAV_3510/arch35）host tiling 单元测试（迭代一）。
+ * \brief fused_linear_cross_entropy_loss_grad A5（DAV_3510/arch35）host tiling 单元测试。
  *
- * 覆盖 PLAN.md iterations[1].wave2.a2 核心路径：
+ * 覆盖 PLAN.md iterations[1].wave2.a2 核心路径 + iterations[2] 全组合扩展：
  *   1. ASCENDC_TPL TilingKey 编码（KEY = mode×4 + inDtype×2 + idxDtype，声明顺序 T_IDX→T_IN→MODE）；
  *   2. arch35 tiling 主线计算（MatmulApiTiling dgrad transA=false / wgrad transA=true 的 M/N/K 映射、
  *      多核收缩网格不变量、vector 编排参数、workspace = 16MB sys + U 全量动态）；
  *   3. BT=0 / H=0 空 tensor 短路（tiling 层标志：GEMM/Vector tiling 不参与、wsU=0、KEY=0）；
- *   4. 迭代一 dtype/mode 门控（fp16×int64×highPerf 单主线，其余显式报错）；
- *   5. 根 tiling 入口的运行期 soc 分发桩（D-1：NpuArch=3510 → arch35；非 3510 → A2/3 回退零改动）。
+ *   4. 迭代二 dtype/mode 全矩阵（8 组合成功 + KEY 编码：fp16/bf16 × int64/int32 × 两模式）；
+ *   5. 省显存模式 tiling（KEY=4、fwd 网格不变量（R=128, transB, C=FP32）、stripe/wave 参数、
+ *      workspace = sys + U + logits 双缓冲 2×R×V×4B、BT=13 尾 stripe）；
+ *   6. 根 tiling 入口的运行期 soc 分发桩（D-1：NpuArch=3510 → arch35；非 3510 → A2/3 回退零改动）。
  *
  * 本文件位于 tests/ut/op_host/arch35/，仅 ascend950 UT 构建（target_dir=arch35）时由
  * add_modules_ut_sources 的 glob 接入；910b/910_93 构建不编译（arch35 tiling 符号缺席）。
@@ -196,7 +198,9 @@ static void BuildTilingEnv(const FlcegTilingCase &c, FlcegTilingEnv &env, const 
 }
 
 // 断言双 GEMM 网格不变量（多核收缩 ShrinkSingleCoreTile 的输出契约）：
-//   Ka/Kb == K（K 维不切分）；(cnt-1)*sc < M <= cnt*sc；0 < tail <= sc；sc 16 对齐且 >= base
+//   Ka/Kb == K（K 维不切分）；(cnt-1)*sc < M <= cnt*sc；0 < tail <= sc；
+//   维度 ≥ 16：sc 16 对齐且 >= base（收缩循环约束）；维度 < 16：API 自适应单块 sc == 维度
+//   （P1-6 实测：tiny shape GetTiling 自适应非对齐尾块，如 N=8 → scN=8，NPU 冒烟验证正确）
 static void AssertGemmGrid(const FlcegTCubeTiling &t, uint32_t mCnt, uint32_t nCnt, int32_t tailM, int32_t tailN,
     uint64_t m, uint64_t n, uint64_t k, const char *tag)
 {
@@ -208,10 +212,20 @@ static void AssertGemmGrid(const FlcegTCubeTiling &t, uint32_t mCnt, uint32_t nC
     EXPECT_EQ(nCnt, CeilDiv(n, scN)) << tag << ": N grid count";
     EXPECT_GT(scM, 0U) << tag;
     EXPECT_GT(scN, 0U) << tag;
-    EXPECT_EQ(scM % 16, 0U) << tag << ": singleCoreM must keep 16 alignment after shrink";
-    EXPECT_EQ(scN % 16, 0U) << tag << ": singleCoreN must keep 16 alignment after shrink";
-    EXPECT_GE(scM, static_cast<uint32_t>(t.baseM)) << tag << ": singleCoreM must not shrink below baseM";
-    EXPECT_GE(scN, static_cast<uint32_t>(t.baseN)) << tag << ": singleCoreN must not shrink below baseN";
+    if (m >= 16) {
+        EXPECT_EQ(scM % 16, 0U) << tag << ": singleCoreM must keep 16 alignment after shrink";
+        EXPECT_GE(scM, static_cast<uint32_t>(t.baseM)) << tag << ": singleCoreM must not shrink below baseM";
+    } else {
+        EXPECT_EQ(scM, static_cast<uint32_t>(m)) << tag << ": tiny M adapts to single non-aligned block";
+        EXPECT_EQ(mCnt, 1U) << tag << ": tiny M is a single block";
+    }
+    if (n >= 16) {
+        EXPECT_EQ(scN % 16, 0U) << tag << ": singleCoreN must keep 16 alignment after shrink";
+        EXPECT_GE(scN, static_cast<uint32_t>(t.baseN)) << tag << ": singleCoreN must not shrink below baseN";
+    } else {
+        EXPECT_EQ(scN, static_cast<uint32_t>(n)) << tag << ": tiny N adapts to single non-aligned block";
+        EXPECT_EQ(nCnt, 1U) << tag << ": tiny N is a single block";
+    }
     EXPECT_GT(tailM, 0) << tag;
     EXPECT_GT(tailN, 0) << tag;
     EXPECT_LE(static_cast<uint32_t>(tailM), scM) << tag << ": tail M block rows";
@@ -319,11 +333,13 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 256) - 1) * 256));
     EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt);
 
-    // 高性能模式：省显存 fwd/stripe 字段全部清零（迭代二启用）
+    // 高性能模式：省显存 fwd/stripe/wave 字段全部清零（迭代二起由 mode 分支填充）
     EXPECT_EQ(td->stripeRows, 0U);
     EXPECT_EQ(td->stripeCnt, 0U);
     EXPECT_EQ(td->stripeTailRows, 0U);
-    EXPECT_EQ(td->fwdMBlocksPerStripe, 0U);
+    EXPECT_EQ(td->waveCnt, 0U);
+    EXPECT_EQ(td->fwdMIdxCnt, 0U);
+    EXPECT_EQ(td->fwdNIdxCnt, 0U);
     EXPECT_EQ(td->wsLogitsSize, 0);
 
     // workspace = 16MB 系统空间 + U 全量（BT×V×2B，32B 对齐）
@@ -428,57 +444,124 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, h0_short_circuit)
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE);
 }
 
-// ── 6. 省显存模式（softmaxOptional 缺席）：迭代一显式报错（迭代二交付）──
-TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_not_supported_in_iteration1)
+// ── 6. 省显存模式（softmaxOptional 缺席，迭代二交付）：KEY=4 + fwd/stripe/wave tiling + logits workspace ──
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_success)
 {
-    constexpr int64_t bt = 8;
-    constexpr int64_t h = 4;
-    constexpr int64_t v = 128;
+    constexpr int64_t bt = 320;   // 3 stripes（128+128+64）→ 2 waves：多 wave 循环 + 尾 stripe
+    constexpr int64_t h = 8;
+    constexpr int64_t v = 256;    // fwd N 网格经收缩切分（transB 列切分闭合的 host 侧锚点）
     FlcegTilingCase c{true,
         {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
-        ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_FAILED};
+        ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
     ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
-    EXPECT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_FAILED);
+    ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
+
+    // 模板分发：memSave × fp16 × int64 → KEY = 1×4 + 0×2 + 0 = 4（DESIGN §3.2）
+    EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
+
+    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    ASSERT_NE(td, nullptr);
+    EXPECT_EQ(td->tilingKey, 4U);
+
+    // dgrad/wgrad 网格不变量（与高性能模式同款）
+    AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
+        bt, h, v, "dgrad");
+    AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
+        v, h, bt, "wgrad");
+    // fwd：SetShape(M=R=128, N=V, K=H)，transB=true、C=FP32；M/N 网格不变量（K 维不切）
+    AssertGemmGrid(td->fwdT, td->fwdMIdxCnt, td->fwdNIdxCnt,
+        static_cast<int32_t>(128 - (td->fwdMIdxCnt - 1) * td->fwdT.singleCoreM),
+        static_cast<int32_t>(v - (td->fwdNIdxCnt - 1) * td->fwdT.singleCoreN), 128, v, h, "fwd");
+    EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
+
+    // stripe/wave 编排参数（DESIGN §3.3/§3.4）：R=128（16 对齐、rb 整数倍）；wave = ceil(stripeCnt/2)
+    EXPECT_EQ(td->stripeRows, 128U);
+    EXPECT_EQ(td->stripeCnt, CeilDiv(bt, 128));
+    EXPECT_EQ(td->stripeTailRows, static_cast<uint32_t>(bt - (td->stripeCnt - 1) * 128));
+    EXPECT_EQ(td->waveCnt, CeilDiv(td->stripeCnt, 2));
+
+    // workspace = 16MB sys + U（BT×V×2B）+ logits 双缓冲（2×R×V×4B），均 32B 对齐
+    const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
+    const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
+    EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
+    EXPECT_EQ(td->wsLogitsSize, static_cast<int64_t>(expectLogits));
+    auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
+    ASSERT_NE(wsSizes, nullptr);
+    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
 }
 
-// ── 7. 迭代一 dtype 门控：仅 fp16 × int64 主线，bf16 / int32 显式报错 ──
-TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_gate_bf16_and_int32_rejected)
+// ── 6b. 省显存 BT=13 位图尾块：单 stripe（尾行 < R）+ 短路外全字段 ──
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
+{
+    constexpr int64_t bt = 13;  // stripeCnt=1（尾 stripe 即全部 13 行）→ waveCnt=1
+    constexpr int64_t h = 4;
+    constexpr int64_t v = 128;
+    FlcegTilingCase c{true,
+        {bt}, {bt, h}, {v, h}, {2}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+        ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
+
+    FlcegTilingEnv env;
+    ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
+    ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
+    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    ASSERT_NE(td, nullptr);
+    EXPECT_EQ(td->stripeCnt, 1U);
+    EXPECT_EQ(td->stripeTailRows, 13U);
+    EXPECT_EQ(td->waveCnt, 1U);
+}
+
+// ── 7. 迭代二 dtype 矩阵：bf16 / int32 组合全成功（KEY = mode×4 + inDtype×2 + idxDtype）──
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_success)
 {
     constexpr int64_t bt = 8;
     constexpr int64_t h = 4;
     constexpr int64_t v = 128;
-    // bf16 input（int64 idx）
-    {
-        FlcegTilingCase c{false,
+    struct Combo {
+        ge::DataType inDtype;
+        ge::DataType idxDtype;
+        bool memSave;
+        uint64_t expectKey;
+    };
+    const std::vector<Combo> combos = {
+        {ge::DT_FLOAT16, ge::DT_INT64, false, 0},   // 迭代一主线回归
+        {ge::DT_FLOAT16, ge::DT_INT32, false, 1},   // 穿刺3：int32 零开销扩展
+        {ge::DT_BF16, ge::DT_INT64, false, 2},      // 穿刺2：bf16 模板实例化
+        {ge::DT_BF16, ge::DT_INT32, false, 3},
+        {ge::DT_FLOAT16, ge::DT_INT64, true, 4},    // 穿刺1：省显存模式
+        {ge::DT_FLOAT16, ge::DT_INT32, true, 5},
+        {ge::DT_BF16, ge::DT_INT64, true, 6},
+        {ge::DT_BF16, ge::DT_INT32, true, 7},
+    };
+    for (const auto &c : combos) {
+        FlcegTilingCase tc{c.memSave,
             {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
-            ge::DT_BF16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_FAILED};
+            c.inDtype, c.idxDtype, ge::DT_UINT8, ge::GRAPH_SUCCESS};
         FlcegTilingEnv env;
-        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
-        EXPECT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_FAILED);
-    }
-    // int32 maskedTarget（fp16 input）
-    {
-        FlcegTilingCase c{false,
-            {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
-            ge::DT_FLOAT16, ge::DT_INT32, ge::DT_UINT8, ge::GRAPH_FAILED};
-        FlcegTilingEnv env;
-        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
-        EXPECT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_FAILED);
+        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(tc, env));
+        ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
+            << "inDtype=" << c.inDtype << " idxDtype=" << c.idxDtype << " memSave=" << c.memSave;
+        EXPECT_EQ(env.ctx->GetTilingKey(), c.expectKey)
+            << "KEY = mode*4 + inDtype*2 + idxDtype (mode=" << c.memSave
+            << " in=" << c.inDtype << " idx=" << c.idxDtype << ")";
+        auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+        ASSERT_NE(td, nullptr);
+        EXPECT_EQ(td->tilingKey, static_cast<uint32_t>(c.expectKey));
     }
 }
 
-// ── 8. 运行期 soc 分发桩（D-1）：NpuArch=3510 时 arch35 接管（省显存请求由 arch35 显式报错，
-//       而 A2/3 MemFriendly 路径本会成功——FAILED 即证明 arch35 生效）──
+// ── 8. 运行期 soc 分发桩（D-1）：NpuArch=3510 时 arch35 接管（判别锚点：arch35 memSave
+//       KEY=4；若未接管则 A2/3 MemFriendly 路径会置 KEY=101 且 tiling 数据结构完全不同）──
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_over_on_3510)
 {
     constexpr int64_t bt = 8192;
     constexpr int64_t h = 4096;
     constexpr int64_t v = 19392;
-    FlcegTilingCase c{true,  // softmax 缺席 → arch35 迭代一报错；若未接管则 A2/3 MemFriendly 会成功
+    FlcegTilingCase c{true,  // softmax 缺席 → memSave：arch35 置 KEY=4（A2/3 MemFriendly 为 101）
         {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
-        ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_FAILED};
+        ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
 
     FlcegTilingEnv env;
     ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env, "3510"));
@@ -486,7 +569,8 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_arch35_takes_o
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
-    EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_FAILED);  // arch35 接管后的迭代一显式报错
+    EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_SUCCESS);  // arch35 接管（memSave 迭代二起成功）
+    EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);  // 4=arch35 memSave KEY；101=A2/3 MemFriendly（未接管）
 }
 
 // ── 9. 运行期 soc 分发桩回退：非 3510 平台走 A2/3 既有路径零改动（高性能分支 KEY=100）──

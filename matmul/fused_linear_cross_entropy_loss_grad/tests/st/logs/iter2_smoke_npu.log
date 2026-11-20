@@ -1,0 +1,43 @@
+# 迭代二主线 NPU 冒烟（probe/test_flceg_a5_smoke.cpp）
+# 环境：容器 w30038782（Ascend950PR_958b，CANN 9.0.1 x86_64，aic=32/aiv=64）；官方 .run 安装链路 + vendors md5 32/32 匹配
+# 时间：2026-11-20 20:51-20:55 UTC（容器时钟）；确定性：连续 3 轮全量运行输出逐位一致
+# 说明：含 V=2048/H=1024 扩展用例的完整 11 例日志见容器 /tmp/smoke_plog2.txt；本文件为 9 例主矩阵 + 摘要
+
+case bt=8 v=128 h=4 mode=highPerf in=fp16 idx=int64 (ws=16779776B):
+  [inputGradOut] elems=32 mismatch=0 ratio=1.000000 maxAbsErr=0.00050032(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=512 mismatch=0 ratio=1.000000 maxAbsErr=0.00058377(maxLimit=0.10) -> PASS
+case bt=1 v=128 h=4 mode=highPerf in=fp16 idx=int64 (ws=16777728B):
+  [inputGradOut] elems=4 mismatch=0 ratio=1.000000 maxAbsErr=0.00017202(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=512 mismatch=0 ratio=1.000000 maxAbsErr=0.00013554(maxLimit=0.10) -> PASS
+case bt=13 v=128 h=4 mode=highPerf in=fp16 idx=int64 (ws=16780800B):
+  [inputGradOut] elems=52 mismatch=0 ratio=1.000000 maxAbsErr=0.00047868(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=512 mismatch=0 ratio=1.000000 maxAbsErr=0.00043213(maxLimit=0.10) -> PASS
+case bt=0 v=128 h=4 mode=highPerf in=fp16 idx=int64 (ws=16777728B):
+  [inputGradOut] elems=0 mismatch=0 ratio=1.000000 maxAbsErr=0.00000000(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=512 mismatch=0 ratio=1.000000 maxAbsErr=0.00000000(maxLimit=0.10) -> PASS
+case bt=320 v=256 h=8 mode=memSave in=fp16 idx=int64 (ws=17203712B):
+  [inputGradOut] elems=2560 mismatch=0 ratio=1.000000 maxAbsErr=0.00084698(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=2048 mismatch=0 ratio=1.000000 maxAbsErr=0.00129032(maxLimit=0.10) -> PASS
+case bt=13 v=128 h=4 mode=memSave in=fp16 idx=int64 (ws=16911872B):
+  [inputGradOut] elems=52 mismatch=0 ratio=1.000000 maxAbsErr=0.00064355(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=512 mismatch=0 ratio=1.000000 maxAbsErr=0.00058943(maxLimit=0.10) -> PASS
+case bt=64 v=512 h=256 mode=highPerf in=bf16 idx=int64 (ws=16843264B):
+  [inputGradOut] elems=16384 mismatch=0 ratio=1.000000 maxAbsErr=0.00714731(maxLimit=1.00) -> PASS
+  [weightGradOut] elems=131072 mismatch=0 ratio=1.000000 maxAbsErr=0.00667560(maxLimit=1.00) -> PASS
+case bt=64 v=256 h=128 mode=highPerf in=fp16 idx=int32 (ws=16810496B):
+  [inputGradOut] elems=8192 mismatch=0 ratio=1.000000 maxAbsErr=0.00098479(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=32768 mismatch=0 ratio=1.000000 maxAbsErr=0.00090361(maxLimit=0.10) -> PASS
+case bt=160 v=256 h=8 mode=memSave in=bf16 idx=int32 (ws=17121792B):
+  [inputGradOut] elems=1280 mismatch=0 ratio=1.000000 maxAbsErr=0.00685441(maxLimit=1.00) -> PASS
+  [weightGradOut] elems=2048 mismatch=0 ratio=1.000000 maxAbsErr=0.00640333(maxLimit=1.00) -> PASS
+==== ALL CASES PASS ====
+
+# 追加用例（列切分闭合验证）：
+case bt=160 v=2048 h=8 mode=memSave in=fp16 idx=int64 (ws=19530240B):
+  [inputGradOut] elems=1280 mismatch=0 ratio=1.000000 maxAbsErr=0.00066507(maxLimit=0.10) -> PASS  # fwdGrid=1x8(transB N 列切分)+wgrad M=2x1
+  [weightGradOut] elems=16384 mismatch=0 ratio=1.000000 maxAbsErr=0.00087440(maxLimit=0.10) -> PASS
+case bt=64 v=128 h=1024 mode=highPerf in=fp16 idx=int64 (ws=16794112B):
+  [inputGradOut] elems=65536 mismatch=0 ratio=1.000000 maxAbsErr=0.00105941(maxLimit=0.10) -> PASS  # dgrad/wgradGrid=1x4(B 侧 N 列切分)
+  [weightGradOut] elems=131072 mismatch=0 ratio=1.000000 maxAbsErr=0.00149298(maxLimit=0.10) -> PASS
+
+# TilingKey 运行期路由（plog）：11 次 launch = KEY 0,0,0,101(Fill/BT=0),4,4,4,2,1,7,0 —— 与 KEY=mode×4+inDtype×2+idxDtype 全一致

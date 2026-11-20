@@ -50,7 +50,7 @@ struct alignas(8) FlcegTilingData {
     // ── 段3：双反向 GEMM（K 维不跨核切分；enAtomic=0；FP32 L0C 累加；输出单次舍入）──
     FlcegTCubeTiling dgradT;  // SetShape(M=BT, N=H, K=V)：A=U(transA=false)、B=weight
     FlcegTCubeTiling wgradT;  // SetShape(M=V, N=H, K=BT)：A=U(transA=true)、B=input
-    FlcegTCubeTiling fwdT;    // memSave：SetShape(M=stripeRows, N=V, K=H)：A=input、B=weight(transB)（迭代二启用）
+    FlcegTCubeTiling fwdT;    // memSave：SetShape(M=stripeRows, N=V, K=H)：A=input、B=weight(transB)
     uint32_t dgradBlockCnt;   // dgradMIdxCnt × dgradNIdxCnt
     uint32_t wgradBlockCnt;   // wgradMIdxCnt × wgradNIdxCnt
     uint32_t dgradMIdxCnt;    // ceil(BT / dgradT.singleCoreM)
@@ -61,14 +61,16 @@ struct alignas(8) FlcegTilingData {
     int32_t dgradTailN;       // dgrad 尾 N 块列数
     int32_t wgradTailM;       // wgrad 尾 M 块行数
     int32_t wgradTailN;       // wgrad 尾 N 块列数
-    // ── 段1：fwdGemm stripe（仅 memSave；迭代二启用，高性能模式置 0）──
-    uint32_t stripeRows;      // R：stripe 行数（16 对齐、≥ rb 且为 rb 整数倍）
+    // ── 段1：fwdGemm stripe（仅 memSave；高性能模式置 0）──
+    uint32_t stripeRows;      // R：stripe 行数（128：16 对齐、≥ rb 且为 rb 整数倍）
     uint32_t stripeCnt;       // ceil(BT / R)
     uint32_t stripeTailRows;  // 尾 stripe 行数
-    uint32_t fwdMBlocksPerStripe; // ceil(R / fwdT.singleCoreM)
+    uint32_t waveCnt;         // ceil(stripeCnt / 2)：双缓冲槽（slot = stripe%2）的 wave 数
+    uint32_t fwdMIdxCnt;      // ceil(R / fwdT.singleCoreM)：单 stripe 内 M 块数（A=input 行连续切分）
+    uint32_t fwdNIdxCnt;      // ceil(V / fwdT.singleCoreN)：N 块数（transB 列切分，穿刺简化项闭合）
     // ── workspace 布局（GM，host 计算，32B 对齐）──
     int64_t wsUSize;          // U：BT×V×sizeof(inDtype)；BT=0 时为 0
-    int64_t wsLogitsSize;     // memSave：2×R×V×4B；高性能模式为 0
+    int64_t wsLogitsSize;     // memSave：2×R×V×4B（stripe 双缓冲槽）；高性能模式为 0
 };
 #pragma pack(pop)
 

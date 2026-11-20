@@ -18,8 +18,11 @@
  * 模板分发仅用 ASCENDC_TPL_ARGS_DECL / ASCENDC_TPL_SEL（编译期 if constexpr），全文禁用废弃宏
  * TILING_KEY_IS / BEGIN_TILING_DATA_DEF。
  *
- * 迭代一：仅实例化主线组合 highPerf × fp16 × int64（KEY=0）；省显存模式（KEY=4~7）与
- * bf16/int32 组合随迭代二扩展（DESIGN.md §7 / PLAN.md 迭代划分）。
+ * 迭代二（PLAN.md iterations[2]）：8 组合全模板实例化——每个 ASCENDC_TPL_ARGS_SEL 生成一个
+ * TilingKey 实例（KEY=0~7，升序与 DESIGN §3.2 表一致；仓先例 transpose_batch_mat_mul 同款
+ * "一组合一选择器" 写法）。idxDtype 维度按穿刺3 结论（int32 零开销扩展、bitwise 一致）保留独立
+ * TilingKey（KEY 基线 8 维持，收敛决策归 1.3R 评审）；kernel 侧 idx 读取统一
+ * LocalTensor<TIdx> + static_cast<int64_t>，两 dtype 分支共用全部后续代码。
  */
 
 #ifndef FLCEG_TILING_KEY_H
@@ -45,14 +48,25 @@
     ASCENDC_TPL_UINT_DECL(MODE, ASCENDC_TPL_1_BW, ASCENDC_TPL_UI_LIST,                          \
         FLCEG_MODE_HIGH_PERF, FLCEG_MODE_MEM_SAVE)
 
-// 迭代一主线：仅 highPerf × fp16 × int64（KEY=0）
-#define FLCEG_TPL_MAINLINE_KEY_SEL()                                                             \
-    ASCENDC_TPL_UINT_SEL(T_IDX, ASCENDC_TPL_UI_LIST, FLCEG_T_IDX_INT64),                         \
-    ASCENDC_TPL_UINT_SEL(T_IN, ASCENDC_TPL_UI_LIST, FLCEG_T_IN_FP16),                            \
-    ASCENDC_TPL_UINT_SEL(MODE, ASCENDC_TPL_UI_LIST, FLCEG_MODE_HIGH_PERF)
+// 迭代二：8 组合全实例化（KEY = mode×4 + inDtype×2 + idxDtype，升序 0~7；
+// 每个组合一个 ASCENDC_TPL_ARGS_SEL（仓先例 transpose_batch_mat_mul 同款"一组合一选择器"写法））
+#define FLCEG_TPL_COMBO_SEL(idxV, inV, modeV)                                                      \
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(T_IDX, ASCENDC_TPL_UI_LIST, idxV),                   \
+                         ASCENDC_TPL_UINT_SEL(T_IN, ASCENDC_TPL_UI_LIST, inV),                     \
+                         ASCENDC_TPL_UINT_SEL(MODE, ASCENDC_TPL_UI_LIST, modeV))
+
+#define FLCEG_TPL_ALL_KEY_SEL()                                                                    \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT64, FLCEG_T_IN_FP16, FLCEG_MODE_HIGH_PERF),                 \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT32, FLCEG_T_IN_FP16, FLCEG_MODE_HIGH_PERF),                 \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT64, FLCEG_T_IN_BF16, FLCEG_MODE_HIGH_PERF),                 \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT32, FLCEG_T_IN_BF16, FLCEG_MODE_HIGH_PERF),                 \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT64, FLCEG_T_IN_FP16, FLCEG_MODE_MEM_SAVE),                  \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT32, FLCEG_T_IN_FP16, FLCEG_MODE_MEM_SAVE),                  \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT64, FLCEG_T_IN_BF16, FLCEG_MODE_MEM_SAVE),                  \
+    FLCEG_TPL_COMBO_SEL(FLCEG_T_IDX_INT32, FLCEG_T_IN_BF16, FLCEG_MODE_MEM_SAVE)
 
 ASCENDC_TPL_ARGS_DECL(FusedLinearCrossEntropyLossGrad, FLCEG_TPL_KEY_DECL());
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(FLCEG_TPL_MAINLINE_KEY_SEL()));
+ASCENDC_TPL_SEL(FLCEG_TPL_ALL_KEY_SEL());
 
 #endif  // FLCEG_TILING_KEY_H
