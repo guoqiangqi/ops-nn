@@ -240,8 +240,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     inputParams_.aDtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     inputParams_.bDtype = x2Desc->GetDataType();
-    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
-    inputParams_.scaleDtype = scaleDesc->GetDataType();
+    inputParams_.scaleDtype = context_->GetInputDesc(GetScaleIdx())->GetDataType();
     auto pertokenScaleDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
     inputParams_.perTokenScaleDtype = pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() :
                                                                      inputParams_.perTokenScaleDtype;
@@ -250,7 +249,8 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeDtype()
     inputParams_.cDtype = context_->GetOutputDesc(0)->GetDataType();
     isUbQuant_ = inputParams_.cDtype == ge::DT_BF16 || pertokenScaleDesc != nullptr;
     SetFormat();
-    inputParams_.scaleFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat()));
+    inputParams_.scaleFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(context_->GetInputDesc(GetScaleIdx())->GetStorageFormat()));
 
     OP_TILING_CHECK(!CheckDtype(), CUBE_INNER_ERR_REPORT(inputParams_.opName, "CheckDtype failed!"), return false);
     return true;
