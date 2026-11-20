@@ -1887,15 +1887,17 @@ private:
         constexpr bool intInputs = IsSameType<X1T, int32_t>::value && IsSameType<X2T, int32_t>::value;
         constexpr bool floatInputs = IsSameType<X1T, float>::value && IsSameType<X2T, float>::value;
         if constexpr (intInputs || floatInputs) {
+            const bool scalarX2 = td_->x2Num == 1;
             const bool generic = td_->fastPath == COSINE_EMBEDDING_LOSS_GENERIC_PATH ||
-                                 (intInputs && td_->fastPath == COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH);
+                                 (scalarX2 && td_->fastPath == COSINE_EMBEDDING_LOSS_CONST_REDUCTION_PATH);
             // With INT32 inputs the compensated FP32 norms remain finite over this feature range.
             const int64_t maxFeatures = intInputs ? 4096 : 255;
+            const int64_t targetBudget = scalarX2 ? td_->n : td_->n / 4;
             if (!generic || td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ||
                 td_->d < 64 || td_->d > maxFeatures ||
-                td_->x1ReduceStride < CEL_STREAM_COLUMNS || td_->x1ReduceStride > UINT32_MAX / sizeof(X1T) ||
-                td_->x2ReduceStride != 0 || (intInputs && td_->x2Num != 1) ||
-                td_->targetNum <= 0 || td_->targetNum > td_->n / 4) {
+                td_->x1ReduceStride < CEL_VF_LENGTH || td_->x1ReduceStride > UINT32_MAX / sizeof(X1T) ||
+                td_->x2ReduceStride != 0 || (intInputs && !scalarX2) ||
+                td_->targetNum <= 0 || td_->targetNum > targetBudget) {
                 return;
             }
             int64_t repeat = 1;
