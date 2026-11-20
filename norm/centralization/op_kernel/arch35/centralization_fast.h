@@ -134,9 +134,8 @@ private:
         sum = next;
     }
 
-    __aicore__ inline void FinalizeMeanHiLo(float sum, float corr, int64_t count, float& hi, float& lo) const
+    __aicore__ inline void FinalizeMeanHiLo(float sum, float corr, float n, float& hi, float& lo) const
     {
-        const float n = static_cast<float>(count);
         hi = sum / n;
         constexpr float kMaxFinite = 3.4028235e38f;
         if (!(hi <= kMaxFinite && hi >= -kMaxFinite)) {
@@ -145,6 +144,24 @@ private:
         }
         const float r = MeanProductResidual(hi, n, sum);
         lo = (r + corr) / n;
+    }
+
+    // Scale both the inputs and the divisor so that the mean is computed in the original units.
+    __aicore__ inline void RecomputeScaledMean(LocalTensor<T>& input, int64_t base, int64_t count, float& meanHi,
+                                               float& meanLo) const
+    {
+        uint32_t power = 1;
+        while (power < count) {
+            power <<= 1;
+        }
+        const float restore = static_cast<float>(2 * power);
+        const float scale = 1.0f / restore;
+        float sum = 0.0f;
+        float corr = 0.0f;
+        for (int64_t col = 0; col < count; ++col) {
+            AddNeumaier(sum, corr, static_cast<float>(input.GetValue(base + col)) * scale);
+        }
+        FinalizeMeanHiLo(sum, corr, static_cast<float>(count) * scale, meanHi, meanLo);
     }
 
     __aicore__ inline void ComputeBatchScalar(LocalTensor<T>& input, LocalTensor<T>& output, int64_t rowCount)
@@ -162,7 +179,12 @@ private:
             }
             float meanHi = 0.0f;
             float meanLo = 0.0f;
-            FinalizeMeanHiLo(sum, corr, count, meanHi, meanLo);
+            constexpr float kMaxFinite = 0x1.fffffep127f;
+            if (IsSameType<T, float>::value && !(sum <= kMaxFinite && sum >= -kMaxFinite)) {
+                RecomputeScaledMean(input, base, count, meanHi, meanLo);
+            } else {
+                FinalizeMeanHiLo(sum, corr, static_cast<float>(count), meanHi, meanLo);
+            }
             for (int64_t col = 0; col < count; ++col) {
                 const float value = static_cast<float>(input.GetValue(base + col));
                 output.SetValue(base + col, static_cast<T>((value - meanHi) - meanLo));
@@ -183,6 +205,9 @@ private:
         const uint32_t stride = static_cast<uint32_t>(alignedCols_);
         const uint16_t cols = static_cast<uint16_t>(cols_);
         const uint16_t blocks = static_cast<uint16_t>((rowCount + V_LENGTH - 1) / V_LENGTH);
+        // Keep headroom for the sum and the residual calculation even at FLT_MAX.
+        const float restoreFactor = cols == 4 ? 8.0f : 16.0f;
+        const float scaleFactor = 1.0f / restoreFactor;
         __VEC_SCOPE__
         {
             RegTensor<uint32_t> rowOffsets;
@@ -203,18 +228,36 @@ private:
                 RegTensor<float> value;
                 RegTensor<float> meanHi;
                 RegTensor<float> meanLo;
+                RegTensor<float> scale;
+                RegTensor<float> divisor;
+                RegTensor<float> one;
+                // Probe in the same column order as the compensated sum, one lane per row.
+                Duplicate(sum, 0.0f, active);
+                for (uint16_t col = 0; col < cols; ++col) {
+                    Adds(offsets, rowOffsets, static_cast<uint32_t>(col), active);
+                    AscendC::Reg::Gather(value, inputAddr + base, offsets, active);
+                    Add(sum, sum, value, active);
+                }
+                Abs(value, sum, active);
+                MaskReg unscaled;
+                Compares<float, CMPMODE::LE>(unscaled, value, 0x1.fffffep127f, active);
+                Duplicate(one, 1.0f, active);
+                Duplicate(scale, scaleFactor, active);
+                Select(scale, one, scale, unscaled);
+                Mul(divisor, count, scale, active);
                 Duplicate(sum, 0.0f, active);
                 Duplicate(correction, 0.0f, active);
                 for (uint16_t col = 0; col < cols; ++col) {
                     Adds(offsets, rowOffsets, static_cast<uint32_t>(col), active);
                     AscendC::Reg::Gather(value, inputAddr + base, offsets, active);
+                    Mul(value, value, scale, active);
                     AddWithResidual(sum, correction, value, active);
                 }
-                Div(meanHi, sum, count, active);
+                Div(meanHi, sum, divisor, active);
                 Muls(meanLo, meanHi, -1.0f, active);
-                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(meanLo, count, sum, active);
+                MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(meanLo, divisor, sum, active);
                 Add(meanLo, meanLo, correction, active);
-                Div(meanLo, meanLo, count, active);
+                Div(meanLo, meanLo, divisor, active);
                 Abs(value, meanHi, active);
                 MaskReg finite;
                 Compares<float, CMPMODE::LE>(finite, value, 3.4028235e38f, active);

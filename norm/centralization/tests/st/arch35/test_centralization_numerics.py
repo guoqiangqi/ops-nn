@@ -35,7 +35,7 @@ class TestCentralizationNumerics(unittest.TestCase):
 
     def assert_centered(self, x, axis):
         wide = x.astype(np.float64)
-        with np.errstate(invalid="ignore"):
+        with np.errstate(invalid="ignore", over="ignore"):
             expected = (wide - wide.mean(axis=axis, keepdims=True)).astype(x.dtype)
         np.testing.assert_array_equal(self.centralize(x, axis).numpy(), expected)
 
@@ -44,6 +44,26 @@ class TestCentralizationNumerics(unittest.TestCase):
             with self.subTest(sign=sign):
                 value = sign * float.fromhex("0x1.fffffep+126")
                 self.assert_centered(np.full((1, 2), value, dtype=np.float32), 1)
+
+    def test_short_rows_with_overflowing_sums(self):
+        limit = np.finfo(np.float32).max
+        for width in (2, 3, 4, 5, 6, 64):
+            with self.subTest(width=width):
+                x = np.tile(np.arange(width, dtype=np.float32), (129, 1))
+                x[0] = limit
+                x[63] = -limit
+                x[64, 0] = np.inf
+                x[65, 0] = np.nan
+                x[-1] = limit
+                if width >= 4:
+                    x[1] = 0
+                    x[1, :4] = [limit, limit, -limit, -limit]
+                    if width > 4:
+                        x[1, -1] = 1.0
+                        x[3] = x[1]
+                        x[3, -1] = 2.0**-120
+                    x[2, :3] = [limit, limit, -np.inf]
+                self.assert_centered(x, 1)
 
     def test_nonfinite_mean_in_fast_vector_path(self):
         for value in (np.inf, -np.inf):
