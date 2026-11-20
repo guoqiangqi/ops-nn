@@ -15,6 +15,7 @@
 
 #ifndef TENSOR_LIST_OPERATE_H
 #define TENSOR_LIST_OPERATE_H
+#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -29,7 +30,7 @@ inline T1 CeilA2B(T1 a, T2 b)
 
 template <typename T>
 uint8_t* CreateTensorListForeachAddcdivScalarList(const std::vector<std::vector<uint64_t>>& shapeInfos, char* d_type,
-                                                  char* tensor_name)
+                                                  char* tensor_name, bool loadInput = true)
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
     for (auto s : shapeInfos) {
@@ -58,7 +59,11 @@ uint8_t* CreateTensorListForeachAddcdivScalarList(const std::vector<std::vector<
         std::stringstream fileName;
         fileName << "./addcdiv_scalar_list_data/" << d_type << "_" << tensor_name << "_t_foreach_addcdiv" << i
                  << ".bin";
-        ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        if (loadInput) {
+            ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        } else {
+            std::memset(dataPtr, 0, dataSize);
+        }
         *(tensorListDesc + addrIndex) = (uint64_t)dataPtr;
     }
     return (uint8_t*)tensorListDesc;
