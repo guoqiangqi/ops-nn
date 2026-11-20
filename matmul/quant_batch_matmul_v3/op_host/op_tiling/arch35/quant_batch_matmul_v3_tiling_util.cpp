@@ -160,7 +160,9 @@ void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecif
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,
                                                      bool tensorApiEnabled)
 {
-    if (npuArch != Ops::Base::DAV_3510 || !tensorApiEnabled || !IsMxBasicApiCapable(inputParams)) {
+    // MX L0C ping-pong 模板在 DAV_3510/DAV_9201 生效。
+    if ((npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201) || !tensorApiEnabled ||
+        !IsMxBasicApiCapable(inputParams)) {
         return {};
     }
 

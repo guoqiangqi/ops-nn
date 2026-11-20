@@ -390,8 +390,14 @@ bool L1TilingDataCalculator::CalStepKs()
     }
     if (HasPerGroupScale(inputParams_)) {
         // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
-        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
-        l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
+        // splitN 场景（走 MX L0C ping-pong，需切 N）下，kL1=4*baseK 会让
+        // mte1/mmad 流水指令过多、阻塞 mte2 指令发射导致性能劣化，故 stepK 上限收敛到 2。
+        const MxL0CPingpongEligibility eligibility =
+            GetMxL0CPingpongEligibility(inputParams_, compileInfo_.npuArch, IsTensorapiCapable());
+        const bool needSplitN = eligibility.explicitPlan || eligibility.legacyTail;
+        const uint64_t maxStepK = needSplitN ? 2UL : 4UL;
+        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, maxStepK);
+        l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, maxStepK);
     }
     if (inputParams_.isPerBlock && inputParams_.hasBias) {
         // The current pertile/perblock tiling constraints keep the smaller stepK within L1 capacity.

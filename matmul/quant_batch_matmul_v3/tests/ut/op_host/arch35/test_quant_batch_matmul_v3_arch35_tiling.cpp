@@ -355,7 +355,7 @@ TEST(QuantBatchMatmulMxState, PingpongScaleFactorNeverGrowsAndHandlesZeroStep)
     EXPECT_EQ(factor, 1U);
 }
 
-TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
+TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnPingpongArchs)
 {
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
@@ -368,15 +368,16 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
     EXPECT_EQ(factorA, 16U);
     EXPECT_EQ(factorB, 8U);
+    // 9201 使能 MX L0C ping-pong 后与 3510 行为一致：legacy 尾路径同样回写收敛后的 scaleFactor。
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
                                                                              tiling.compileInfo_.npuArch, true);
-    EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.explicitPlan);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     factorA = 64;
     factorB = 32;
-    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
-    EXPECT_EQ(factorA, 64U);
-    EXPECT_EQ(factorB, 32U);
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
+    EXPECT_EQ(factorA, 16U);
+    EXPECT_EQ(factorB, 8U);
 }
 
 TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
