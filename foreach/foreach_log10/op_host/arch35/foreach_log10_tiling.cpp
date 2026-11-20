@@ -118,8 +118,9 @@ static ge::graphStatus ForeachLog10TilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_LOG10_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType).c_str(),
-                                              "only support FLOAT, FLOAT16 and BF16");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "ForeachLog10"),
+            "x", Ops::Base::ToString(dataType).c_str(), "only support FLOAT, FLOAT16 and BF16");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

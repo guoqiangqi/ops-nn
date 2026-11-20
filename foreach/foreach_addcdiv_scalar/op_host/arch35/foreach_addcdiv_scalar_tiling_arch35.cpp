@@ -53,8 +53,10 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 2;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dtype).c_str(),
-                                                  "supported dtypes are float16, float32 and bfloat16");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "ForeachAddcdivScalar"),
+                "x1", Ops::Base::ToString(dtype).c_str(), "supported dtypes are float16, float32 and bfloat16");
             return ge::GRAPH_FAILED;
     }
 }
@@ -168,7 +170,9 @@ static ge::graphStatus CheckTensorListInfo(gert::TilingContext* context, uint64_
         OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
         OP_CHECK_IF(instanceInfoPtr->GetInstanceNum() != tensorNum,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        context->GetNodeName(), (std::string("x") + std::to_string(listIdx + 1)).c_str(),
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        (std::string("x") + std::to_string(listIdx + 1)).c_str(),
                         std::to_string(instanceInfoPtr->GetInstanceNum()),
                         "must be equal to x1 tensor num " + std::to_string(tensorNum)),
                     return ge::GRAPH_FAILED);
@@ -190,22 +194,27 @@ static ge::graphStatus CheckTensorListInfo(gert::TilingContext* context, uint64_
         auto x1ShapePtr = context->GetDynamicInputShape(INPUT_X1_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
         const auto& x1Shape = x1ShapePtr->GetStorageShape();
-        OP_CHECK_IF(static_cast<int64_t>(x1Shape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x1",
-                                                             (std::to_string(x1Shape.GetDimNum()) + "D").c_str(),
-                                                             "dim num must be less than or equal to 8"),
-                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            !IsShapeAllNonNegative(x1Shape),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(x1Shape).c_str(),
-                                                  "all dims must be non-negative"),
+            static_cast<int64_t>(x1Shape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "ForeachAddcdivScalar"),
+                "x1", (std::to_string(x1Shape.GetDimNum()) + "D").c_str(), "dim num must be less than or equal to 8"),
             return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsShapeAllNonNegative(x1Shape),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        "x1", Ops::Base::ToString(x1Shape).c_str(), "all dims must be non-negative"),
+                    return ge::GRAPH_FAILED);
         auto x1DescPtr = context->GetDynamicInputDesc(INPUT_X1_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, x1DescPtr);
         OP_CHECK_IF(x1DescPtr->GetDataType() != dataType,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1",
-                                                          Ops::Base::ToString(x1DescPtr->GetDataType()).c_str(),
-                                                          "all tensors in x1 must have the same dtype as x1[0]"),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        "x1", Ops::Base::ToString(x1DescPtr->GetDataType()).c_str(),
+                        "all tensors in x1 must have the same dtype as x1[0]"),
                     return ge::GRAPH_FAILED);
 
         for (int64_t listIdx = INPUT_X2_IDX; listIdx <= INPUT_X3_IDX; listIdx++) {
@@ -215,68 +224,86 @@ static ge::graphStatus CheckTensorListInfo(gert::TilingContext* context, uint64_
             OP_CHECK_IF(
                 static_cast<int64_t>(shape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), (std::string("x") + std::to_string(listIdx + 1)).c_str(),
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachAddcdivScalar"),
+                    (std::string("x") + std::to_string(listIdx + 1)).c_str(),
                     (std::to_string(shape.GetDimNum()) + "D").c_str(), "dim num must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
             OP_CHECK_IF(!IsShapeAllNonNegative(shape),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context->GetNodeName(), (std::string("x") + std::to_string(listIdx + 1)).c_str(),
+                            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                           "ForeachAddcdivScalar"),
+                            (std::string("x") + std::to_string(listIdx + 1)).c_str(),
                             Ops::Base::ToString(shape).c_str(), "all dims must be non-negative"),
                         return ge::GRAPH_FAILED);
             OP_CHECK_IF(shape != x1Shape,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                            context->GetNodeName(), (std::string("x") + std::to_string(listIdx + 1)).c_str(),
+                            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                           "ForeachAddcdivScalar"),
+                            (std::string("x") + std::to_string(listIdx + 1)).c_str(),
                             Ops::Base::ToString(shape).c_str(), "shape of x2/x3 must be the same as x1"),
                         return ge::GRAPH_FAILED);
             auto descPtr = context->GetDynamicInputDesc(listIdx, i);
             OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
-            OP_CHECK_IF(descPtr->GetDataType() != dataType,
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(),
-                                                              (std::string("x") + std::to_string(listIdx + 1)).c_str(),
-                                                              Ops::Base::ToString(descPtr->GetDataType()).c_str(),
-                                                              "dtype of x2/x3 must be the same as x1"),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                descPtr->GetDataType() != dataType,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachAddcdivScalar"),
+                    (std::string("x") + std::to_string(listIdx + 1)).c_str(),
+                    Ops::Base::ToString(descPtr->GetDataType()).c_str(), "dtype of x2/x3 must be the same as x1"),
+                return ge::GRAPH_FAILED);
         }
 
         auto outShapePtr = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShapePtr);
         const auto& outShape = outShapePtr->GetStorageShape();
-        OP_CHECK_IF(static_cast<int64_t>(outShape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
-                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y",
-                                                             (std::to_string(outShape.GetDimNum()) + "D").c_str(),
-                                                             "dim num must be less than or equal to 8"),
-                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            !IsShapeAllNonNegative(outShape),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y", Ops::Base::ToString(outShape).c_str(),
-                                                  "all dims must be non-negative"),
+            static_cast<int64_t>(outShape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "ForeachAddcdivScalar"),
+                "y", (std::to_string(outShape.GetDimNum()) + "D").c_str(), "dim num must be less than or equal to 8"),
             return ge::GRAPH_FAILED);
+        OP_CHECK_IF(!IsShapeAllNonNegative(outShape),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        "y", Ops::Base::ToString(outShape).c_str(), "all dims must be non-negative"),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF(outShape.GetShapeSize() < x1Shape.GetShapeSize(),
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                        context->GetNodeName(), "y", std::to_string(outShape.GetShapeSize()).c_str(),
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        "y", std::to_string(outShape.GetShapeSize()).c_str(),
                         "shape size of y must be greater than or equal to that of x1"),
                     return ge::GRAPH_FAILED);
         auto outDescPtr = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outDescPtr);
-        OP_CHECK_IF(outDescPtr->GetDataType() != dataType,
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y",
-                                                          Ops::Base::ToString(outDescPtr->GetDataType()).c_str(),
-                                                          "dtype of y must be the same as x1"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outDescPtr->GetDataType() != dataType,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "ForeachAddcdivScalar"),
+                "y", Ops::Base::ToString(outDescPtr->GetDataType()).c_str(), "dtype of y must be the same as x1"),
+            return ge::GRAPH_FAILED);
     }
 
     auto scalarShapePtr = context->GetRequiredInputShape(INPUT_SCALAR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarShapePtr);
     const auto& scalarShape = scalarShapePtr->GetStorageShape();
     OP_CHECK_IF(static_cast<int64_t>(scalarShape.GetDimNum()) > MAX_SUPPORT_DIM_NUMS,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "scalar",
-                                                         (std::to_string(scalarShape.GetDimNum()) + "D").c_str(),
-                                                         "dim num must be less than or equal to 8"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachAddcdivScalar"),
+                    "scalar", (std::to_string(scalarShape.GetDimNum()) + "D").c_str(),
+                    "dim num must be less than or equal to 8"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(scalarShape.GetShapeSize() != 1,
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "scalar",
-                                                          std::to_string(scalarShape.GetShapeSize()).c_str(),
-                                                          "element count of scalar must be 1"),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                   "ForeachAddcdivScalar"),
+                    "scalar", std::to_string(scalarShape.GetShapeSize()).c_str(), "element count of scalar must be 1"),
                 return ge::GRAPH_FAILED);
     if (tensorNum > 0) {
         auto scalarDescPtr = context->GetRequiredInputDesc(INPUT_SCALAR_IDX);
@@ -284,7 +311,9 @@ static ge::graphStatus CheckTensorListInfo(gert::TilingContext* context, uint64_
         ge::DataType scalarDtype = scalarDescPtr->GetDataType();
         OP_CHECK_IF(!IsScalarDtypeMatched(dataType, scalarDtype),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context->GetNodeName(), "scalar", Ops::Base::ToString(scalarDtype).c_str(),
+                        ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                                       "ForeachAddcdivScalar"),
+                        "scalar", Ops::Base::ToString(scalarDtype).c_str(),
                         "scalar dtype must be float32 when x1 is float32/bfloat16, and float16 when x1 is float16"),
                     return ge::GRAPH_FAILED);
     }
@@ -355,8 +384,10 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
             dataTypeSize = 2;
             break;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1", Ops::Base::ToString(dataType).c_str(),
-                                                  "supported dtypes are float16, float32 and bfloat16");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "ForeachAddcdivScalar"),
+                "x1", Ops::Base::ToString(dataType).c_str(), "supported dtypes are float16, float32 and bfloat16");
             return ge::GRAPH_FAILED;
     }
 
