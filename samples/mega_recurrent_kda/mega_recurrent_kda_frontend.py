@@ -3885,7 +3885,7 @@ class PartialWindowProjectionSchedule(TailMaskedCore32ProjectionSchedule):
 
 
 
-class Projection256SequentialResultsMXFP8Dequant(_Core32Projection256):
+class Projection256SequentialResults(_Core32Projection256):
     """Keep two Cube accumulators but hand Conv one FP32 result slot at a time."""
 
     def __init__(self, rows):
@@ -3896,18 +3896,68 @@ class Projection256SequentialResultsMXFP8Dequant(_Core32Projection256):
             make_layout((256 * 128,)), depth=1, data_format="nd").next_write().reinterpret(
                 layout=make_layout((rows, 128)), data_format="nz")
         self.prefetch_results = False
+
+
+class Projection256SequentialResultsMXFP8Dequant(Projection256SequentialResults):
+    """Use packed decoded weights with the shared sequential result slots."""
+
+    def __init__(self, rows):
+        super().__init__(rows)
         self.mxfp8_l2_cache_ctl = 0
         self.mxfp8_packed_output = True
 
 
-class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
+class Projection256SequentialResultsBF16(Projection256SequentialResults):
+    """Use direct BF16 weights with the shared sequential result slots."""
+
+
+class QKVPairHeadDirectBF16:
+    """Prefetch direct BF16 pair/tail weights into two Cube-owned L1 slots."""
+
+    def __init__(self):
+        self.l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16,
+            make_layout((2 * TILE, PROJECTION_KC)), depth=2)
+
+    @jit
+    def _load_pair(self, weight, first_head, kc, policy):
+        slot = self.l1.next_write()
+        _copy_weight_with_policy(slot,
+            tile_slice(weight, (2 * TILE, PROJECTION_KC), (first_head // 2, kc)), policy)
+
+    @jit
+    def _load_head(self, weight, head, kc, policy):
+        slot = self.l1.next_write()
+        _copy_weight_with_policy(tile_slice(slot, (TILE, PROJECTION_KC), (0, 0)),
+            tile_slice(weight, (TILE, PROJECTION_KC), (head, kc)), policy)
+
+    @jit
+    def prefetch_pair(self, weight, first_head, policy):
+        self._load_pair(weight, first_head, 0, policy)
+
+    @jit
+    def stage_pair(self, weight, first_head, kc, policy):
+        if kc + 1 < HIDDEN_SIZE // PROJECTION_KC:
+            self._load_pair(weight, first_head, kc + 1, policy)
+        return self.l1.next_read()
+
+    @jit
+    def prefetch_tail(self, weight, head, policy):
+        for kc in range_constexpr(2):
+            self._load_head(weight, head, kc, policy)
+
+    @jit
+    def stage_tail(self, weight, head, kc, policy):
+        self._load_head(weight, head, kc, policy)
+
+
+class _TP8PairHeadWaveProjection(Core32ProjectionSchedule):
     """Full waves share A over two heads; remaining heads and Z fill the next wave."""
 
     def __init__(self):
         super().__init__(TP8_HEADS, 128, 256)
 
     @jit
-    def execute(self, q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc,
+    def _execute_projection(self, q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc,
         total_rows, weight_policy):
         groups = ceil_div(total_rows, 256)
         rows = ceil_div(total_rows, groups * 16) * 16
@@ -3918,11 +3968,16 @@ class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
         full_pair_jobs = pair_jobs // cores * cores
         tail_head_jobs = 2 * (pair_jobs - full_pair_jobs)
         onchip_rewind(reset_sync_id=True)
-        producer = QKVPairHeadLookaheadMXFP8Dequant()
-        cache_policy = weight_policy // 4 * 4
-        wide = Projection256SequentialResultsMXFP8Dequant(rows)
+        if const_expr(isinstance(wqkv, _MXQKVWeight)):
+            producer = QKVPairHeadLookaheadMXFP8Dequant()
+            cache_policy = weight_policy // 4 * 4
+            wide = Projection256SequentialResultsMXFP8Dequant(rows)
+            wide.mxfp8_l2_cache_ctl = weight_policy // 4 * 4
+        else:
+            producer = QKVPairHeadDirectBF16()
+            cache_policy = weight_policy
+            wide = Projection256SequentialResultsBF16(rows)
         wide.weight_l2_cache_ctl = weight_policy
-        wide.mxfp8_l2_cache_ctl = weight_policy // 4 * 4
         convolution = ConvSiluStage(8, rows // 2, 128,
             direct_history=True, panel_convolution=True, raw_workspace_rows=64)
         wide.projection_bf16 = convolution.output_bf16
@@ -4042,6 +4097,26 @@ class TP8PairHeadWaveMXFP8Dequant(Core32ProjectionSchedule):
                 mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
                 mem_copy(lb, tile_slice(b, (TILE, 64), (0, ks)))
                 matmul(projection.l0c0, la, lb, init=kc == 0 and ks == 0)
+
+
+class TP8PairHeadWaveMXFP8Dequant(_TP8PairHeadWaveProjection):
+    """Feed the shared paired-head schedule through packed FP32 dequantization."""
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc,
+        total_rows, weight_policy):
+        self._execute_projection(q, k, v, gate, x, wqkv, wz, conv, indices,
+            accepted, wc, total_rows, weight_policy)
+
+
+class TP8PairHeadWaveBF16(_TP8PairHeadWaveProjection):
+    """Feed the shared paired-head schedule through direct BF16 weight DMA."""
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, indices, accepted, wc,
+        model_batch, total_rows, weight_policy):
+        self._execute_projection(q, k, v, gate, x, wqkv, wz, conv, indices,
+            accepted, wc, total_rows, weight_policy)
 
 
 class PartialWindowProjectionScheduleMXFP8Dequant(Core32ProjectionSchedule):
