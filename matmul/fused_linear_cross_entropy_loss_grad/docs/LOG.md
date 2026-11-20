@@ -233,3 +233,10 @@
 - **状态**: ✅通过（UT 25/25、ST Real 6/6 通过率 100%，抽查复跑逐位一致，POC 证据链完整）
 - **LOW 建议**: L0_004（省显存形态行）被 highPerf 适配执行，迭代二补记 -MS 变体执行项
 - **Git**: iter1-passed tag
+
+### 2026-11-21 迭代二 Wave 1
+- **A1-Main**: ✅ 省显存模式单 kernel 三段编排（wave 级双缓冲+SyncAll；KFC 下 AIC 无用户态 flag 握手不可实现，偏离已记录整合报告）+ 8 TilingKey 全实例化；NPU 冒烟 11/11（含穿刺简化项闭合：transB N 列切分/transA M 切分/多 wave/位图尾块），3 轮逐位一致；UT 21/21+6/6
+- **穿刺 large_bt_precision**: ✅ BT=8192 wgrad max_abs=3.9e-3≪0.1、√BT 亚线性、双跑 bitwise 一致，无需 split-K
+- **穿刺 regbase_vector**: ✅ RegBase 同构无红利（+14~31%）、融合形态持平；tile 定稿 rb16×cb1024 单缓冲（-13.8%）；**双缓冲实测负收益 2.1×**（DESIGN §3.9/§4.2 假设需修订，迭代三不采纳）；GEMM 统一池轮转映射定稿（连续分块 +55.2%）
+- **B**: ✅ 15 条新用例（省显存 -MS 变体×5 + SPC-DTYPE 8 + 等价 SPC-ADD-003 + 正常/L0_004）；Mock 21/21 双环境
+- **设计偏离待迭代三回写**: 双缓冲负收益、RegBase B2 备选、wave 级编排
