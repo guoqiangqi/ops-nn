@@ -13,6 +13,7 @@
  */
 
 #include <limits>
+#include <string>
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "index_put_with_sort_v2_simd_tiling_arch35.h"
@@ -120,16 +121,20 @@ bool IndexPutWithSortV2SIMDTiling::IsCapable()
 // [001100]
 bool IndexPutWithSortV2SIMDTiling::CheckIndexedSizesPattern()
 {
+    if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "self", std::to_string(selfDimNum_) + "D",
+                                                 "the rank of self must be in [1, 8]");
+        return false;
+    }
     auto const inputShape = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
+    if (inputShape == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "self",
+                                                 "input shape of self must not be nullptr");
+        return false;
+    }
     auto const inShapeVal = inputShape->GetStorageShape();
     for (size_t i = 0; i < selfDimNum_; ++i) {
         inputShapes_[i] = inShapeVal.GetDim(i);
-    }
-
-    if (selfDimNum_ == 0 || selfDimNum_ > MAX_DIM_NUM) {
-        OP_LOGI(context_->GetNodeName(), "CheckIndexedSizesPattern: invalid selfDimNum_=%u", selfDimNum_);
-        return false;
     }
 
     size_t firstOneIdx = FindFirstOneIdx();
