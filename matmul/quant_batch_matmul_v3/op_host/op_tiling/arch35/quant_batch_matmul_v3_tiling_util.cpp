@@ -173,10 +173,14 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         return {};
     }
 
+    // 9201 保持原版走入条件：仅 mxfp8 cube bound 用例走 legacy 尾路径（L0C ping-pong 模板），
+    // 不进入 3510 的 explicitPlan/L0 tile 规划。
+    const bool isA6 = npuArch == Ops::Base::DAV_9201;
+
     // The legacy tail path has additional gates and also controls the original scale window adjustment.
     if (inputParams.scaleDtype != ge::DT_FLOAT8_E8M0 ||
         (inputParams.cDtype != ge::DT_FLOAT16 && inputParams.cDtype != ge::DT_BF16)) {
-        return {true, false};
+        return {!isA6, false};
     }
     const uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
@@ -186,7 +190,7 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
     const bool legacyTail = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                             GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL &&
                             IsMxCubeBound(inputParams);
-    return {true, legacyTail};
+    return {!isA6, legacyTail};
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,

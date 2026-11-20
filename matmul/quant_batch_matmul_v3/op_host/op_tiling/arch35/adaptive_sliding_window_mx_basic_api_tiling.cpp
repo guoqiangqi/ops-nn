@@ -257,6 +257,16 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     return ApplyMxL0CPingpongPlan();
 }
 
+void AdaptiveSlidingWindowMXBasicAPITiling::ApplyA6PingpongRoundGate()
+{
+    // 9201 保持原版走入条件：总分块数仅够每核计算单轮（totalWinCnt == 1）时，L0C 双缓冲
+    // 无下一轮计算可流水掩盖，只剩半幅 L0C 与 stepK 收敛的代价，此类用例回退常规模板。
+    if (compileInfo_.npuArch != Ops::Base::DAV_9201 || adaptiveWin_.totalWinCnt > 1UL) {
+        return;
+    }
+    mxL0CPingpongEligibility_.legacyTail = false;
+}
+
 bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
 {
     auto& cube = tilingData_.matmulTiling;
@@ -631,6 +641,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     // The full-load dry run and final L1 calculation use the same legacy scale-window gate.
     mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_.npuArch, IsTensorApiEnabled());
+    // totalWinCnt 已在 CalcBlockWindowInfo 定型，此处收敛后续全部消费点（bias 检查/规划/scaleKL1）。
+    ApplyA6PingpongRoundGate();
     isABFullLoad_ = false;
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
