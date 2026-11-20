@@ -53,9 +53,14 @@ inline uint64_t SelectKey(const Geometry& geometry)
         !IsProfileWeightStrategy(geometry.l0bChunks2, geometry.l0bPP2)) {
         return GENERAL;
     }
+    // 共载位：两层均分段、L0B 双槽且段内单块时启用。shared L0C + midBufferCount=1 组合
+    // 在原 KernelExecutor 路径上仍需恰好 2 个共载槽 0 初始许可（Stage B 未修复），
+    // 该组合暂回退非共载模板。
     const uint32_t coLoad = (geometry.l0bChunks1 > 1 && geometry.l0bChunks2 > 1 &&
                              geometry.l0bPP1 != 0 && geometry.l0bPP2 != 0 &&
-                             geometry.tilesPerChunk1 == 1 && geometry.tilesPerChunk2 == 1) ?
+                             geometry.tilesPerChunk1 == 1 && geometry.tilesPerChunk2 == 1 &&
+                             !(geometry.midBufferCount == 1 &&
+                               geometry.l0cStride != 0 && geometry.l0cStride == geometry.l0cStride2)) ?
                                 CO_LOAD :
                                 0U;
     const uint32_t profileMask = (geometry.l0bChunks1 > 1 ? FIRST_SEGMENTED : 0U) |

@@ -1059,7 +1059,18 @@ inline long long CoreCostCycles(const ConvTilingGeometry& geometry, int chunksPe
         residentWeightBytes += (long long)Align(geometry.inputs.outputChannels2, MMAD_M0) * geometry.reductionLength2 *
                                WeightElemBytes(geometry.inputs);
     }
-    return (long long)chunksPerCore * (worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar) +
+    long long bandCost = worst.cube + worst.mte1 + worst.mte2 + worst.fix + worst.scalar;
+    // v4 计划4 overlap 成本模型：midBufferCount=2 时 conv1(band+1) 与 conv2(band) 并行。
+    // shared L0C：band 成本逼近 max(L1,L2)+边界项，近似取串行成本的 5/8
+    // （L1≈L2 时 max ≈ 50%，加边界项后 ~62.5%）。
+    // 非 shared L0C：overlap 去掉 band 间 PipeBarrier 全排空，近似省 15%。
+    if (geometry.midBufferCount == 2 && geometry.l0cSlotStride != 0 &&
+        geometry.l0cSlotStride == geometry.l0cSlotStride2) {
+        bandCost = bandCost * 5 / 8;
+    } else if (geometry.midBufferCount == 2 && chunksPerCore > 1) {
+        bandCost = bandCost - bandCost * 3 / 20;
+    }
+    return (long long)chunksPerCore * bandCost +
            residentWeightBytes / MTE2_COST_FACTOR + SCALAR_BASE_COST;
 }
 
