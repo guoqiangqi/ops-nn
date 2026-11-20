@@ -113,11 +113,7 @@ upgrade()
         has_same_file=-1
         for file_a in ${sourcedir}/$vendordir/$1/*; do
             file_b=${file_a##*/};
-            if [ "ls ${targetdir}/$vendordir/$1" = "" ]; then
-                log "[INFO] ${targetdir}/$vendordir/$1 is empty !!"
-		        return 1
-	          fi
-            grep -q $file_b <<<`ls ${targetdir}/$vendordir/$1`;
+            grep -qxF "$file_b" <<< "$(ls "${targetdir}/$vendordir/$1")";
             if [[ $? -eq 0 ]]; then
                 echo -n "${file_b} "
                 has_same_file=0
