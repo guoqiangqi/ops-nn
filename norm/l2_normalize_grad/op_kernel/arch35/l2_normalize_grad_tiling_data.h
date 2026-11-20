@@ -22,6 +22,15 @@
 
 #include <cstdint>
 
+namespace L2NormalizeGrad {
+constexpr int64_t ORDERED_DOT_LANES = 8;
+constexpr int64_t ORDERED_DOT_WIDTH = 4 * ORDERED_DOT_LANES;
+constexpr int64_t ORDERED_DOT_GROUP = 16;
+constexpr int64_t ORDERED_DOT_BLOCK = ORDERED_DOT_WIDTH * ORDERED_DOT_GROUP *
+                                     ORDERED_DOT_GROUP * ORDERED_DOT_GROUP;
+constexpr int64_t ORDERED_DOT_TAIL_SLOTS = 4; // Three cascade levels and the final products.
+} // namespace L2NormalizeGrad
+
 struct L2NormalizeGradTilingData {
     int64_t outer = 0;       // product of dims before the reduce axis
     int64_t dimLen = 0;      // D = length of the reduce axis
@@ -59,6 +68,7 @@ struct L2NormalizeGradTilingData {
     int64_t coreDimLen = 0;        // 7040/7060: D rows per core (block aligned)
     int64_t coresPerGroup = 0; // 7040/7060: collaborating shards for one outer
     int64_t independentTasksPerCore = 0; // 7000-7030: independent reduction tasks
+    int64_t orderedDotBlocks = 0; // 7040 FP16: number of complete logical FP32 reduction blocks
     float eps = 0.0f;              // denominator floor
 };
 

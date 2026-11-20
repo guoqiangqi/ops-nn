@@ -469,6 +469,21 @@ static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElem
     plan.key = ar ? CROSS_CORE_D_KEY : STRIDED_CROSS_CORE_KEY;
     t->usedCoreNum = plan.usedCoreNum;
     userWorkspace = static_cast<size_t>(plan.usedCoreNum) * slotBytes;
+    using namespace L2NormalizeGrad;
+    // The eight-lane reference uses groups of 16 up through 2^19 four-vector groups.
+    // Keep the existing core ownership and put the independent dot blocks after the core slots.
+    constexpr int64_t maxReferenceGroups = 1L << 19;
+    if (ar && block == FP16_BLOCK && vlElems == 2 * ORDERED_DOT_WIDTH && t->outer == 1 &&
+        t->dimLen >= ORDERED_DOT_BLOCK && t->dimLen / ORDERED_DOT_WIDTH <= maxReferenceGroups) {
+        const int64_t blocks = t->dimLen / ORDERED_DOT_BLOCK;
+        const size_t dotBytes = (blocks + ORDERED_DOT_TAIL_SLOTS) * ORDERED_DOT_WIDTH * FLOAT_BYTE;
+        // A vector load from the final 32-float slot also reads the inactive upper half.
+        if (blocks >= q && dotBytes + ORDERED_DOT_WIDTH * FLOAT_BYTE <= static_cast<size_t>(t->qBufBytes) &&
+            dotBytes <= maxSize - sysWorkspace - userWorkspace) {
+            t->orderedDotBlocks = blocks;
+            userWorkspace += dotBytes;
+        }
+    }
     return true;
 }
 
@@ -598,6 +613,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, uint32_t til
     tiling->coresPerGroup = 0;
     tiling->independentTasksPerCore = 0;
     tiling->coreDimLen = 0;
+    tiling->orderedDotBlocks = 0;
     tiling->usedCoreNum = usedCoreNum;
     tiling->colFactor = colFactor;
     tiling->dFactor = dFactor;
@@ -680,9 +696,9 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(plan.key);
     OP_LOGI(context->GetNodeName(),
             "L2NormalizeGrad tiling: key=%u outer=%ld D=%ld inner=%ld tasksPerCore=%ld usedCore=%ld "
-            "coresPerGroup=%ld coreDimLen=%ld colFactor=%ld dFactor=%ld userWorkspace=%zu eps=%f",
+            "coresPerGroup=%ld coreDimLen=%ld colFactor=%ld dFactor=%ld userWorkspace=%zu eps=%f orderedDotBlocks=%ld",
             plan.key, outer, dimLen, inner, plan.tasksPerCore, plan.usedCoreNum, tiling->coresPerGroup,
-            tiling->coreDimLen, plan.colFactor, plan.dFactor, userWorkspace, eps);
+            tiling->coreDimLen, plan.colFactor, plan.dFactor, userWorkspace, eps, tiling->orderedDotBlocks);
     return ge::GRAPH_SUCCESS;
 }
 

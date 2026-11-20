@@ -111,6 +111,7 @@ protected:
     }
 
     // Reduce the whole row into per-row scalars sq (sum x*x) and s (sum y*dy).
+    template <bool reduceDot = true>
     __aicore__ inline void FormerProcess(int64_t rowIdx)
     {
         LocalTensor<float> accumSqLocal = accumBufSq_.Get<float>();
@@ -133,8 +134,10 @@ protected:
             // 末轴走 ReduceARReuseSourceUnAligned 分支,pad 槽根本不进入归约,自然无需 Duplicate。
             for (int64_t slot = 0; slot < groupSlots; slot++, colIdx += ubFactorD_) {
                 int64_t cnt = Min(ubFactorD_, cols_ - colIdx);
-                ReduceChunk(rowIdx, colIdx, cnt, accumSqLocal, accumSLocal, slot);
-                DfAccumScalar(totalSHi_, totalSLo_, chunkHi_, chunkLo_);
+                ReduceChunk<reduceDot>(rowIdx, colIdx, cnt, accumSqLocal, accumSLocal, slot);
+                if constexpr (reduceDot) {
+                    DfAccumScalar(totalSHi_, totalSLo_, chunkHi_, chunkLo_);
+                }
             }
             uint32_t accShape[2] = {1U, static_cast<uint32_t>(groupSlots)};
             AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, accumSqLocal, accShape, false);
@@ -153,15 +156,23 @@ protected:
     }
 
     // Load one chunk, compute sum(x*x) and sum(y*dy) over it, store into accum[chunkIdx].
+    template <bool reduceDot>
     __aicore__ inline void ReduceChunk(int64_t rowIdx, int64_t colIdx, int64_t cnt, LocalTensor<float>& accumSqLocal,
                                        LocalTensor<float>& accumSLocal, int64_t chunkIdx)
     {
         CopyIn(inQueueX_, xGm_, rowIdx, colIdx, cnt);
         LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
-        CopyIn(inQueueY_, yGm_, rowIdx, colIdx, cnt);
-        LocalTensor<float> yLocal = inQueueY_.DeQue<float>();
-        CopyIn(inQueueDy_, dyGm_, rowIdx, colIdx, cnt);
-        LocalTensor<float> dyLocal = inQueueDy_.DeQue<float>();
+        LocalTensor<float> yLocal, dyLocal;
+        __local_mem__ T_X* yAddr = nullptr;
+        __local_mem__ T_X* dyAddr = nullptr;
+        if constexpr (reduceDot) {
+            CopyIn(inQueueY_, yGm_, rowIdx, colIdx, cnt);
+            yLocal = inQueueY_.DeQue<float>();
+            CopyIn(inQueueDy_, dyGm_, rowIdx, colIdx, cnt);
+            dyLocal = inQueueDy_.DeQue<float>();
+            yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+            dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
+        }
 
         LocalTensor<float> reduceSqLocal = reduceBufSq_.Get<float>();
         // 1VL 对齐 => VF 循环恰好铺满 [0, cntAlignVL); Mul 的 ZEROING 已把末轮多余 lane 置 0,
@@ -171,8 +182,6 @@ protected:
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint16_t repeatCount = static_cast<uint16_t>(DivCeil(cnt, static_cast<int64_t>(oneRepeat)));
         __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
         __local_mem__ float* reduceSqAddr = (__ubuf__ float*)reduceSqLocal.GetPhyAddr();
         // accumSLocal 原是 s 的 chunk 槽位数组; 改走 double-float 后不再需要槽位,
         // 它整块转作 (hi,lo) 暂存(host 已按 4 个 VL 保底其尺寸)。
@@ -188,63 +197,73 @@ protected:
             MaskReg fullMask = CreateMask<float>(); // MaskPattern::ALL, 整 VL 写出
             uint32_t sreg = static_cast<uint32_t>(cnt);
             MaskReg maskReg;
-            Duplicate(accHiReg, 0.0f, fullMask);
-            Duplicate(accLoReg, 0.0f, fullMask);
-            Duplicate(zeroReg, 0.0f, fullMask);
+            if constexpr (reduceDot) {
+                Duplicate(accHiReg, 0.0f, fullMask);
+                Duplicate(accLoReg, 0.0f, fullMask);
+                Duplicate(zeroReg, 0.0f, fullMask);
+            }
             for (uint16_t i = 0; i < repeatCount; i++) {
                 maskReg = UpdateMask<float>(sreg);
                 LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
                 Mul(sqReg, xReg, xReg, maskReg);
                 DataCopy(reduceSqAddr + static_cast<uint32_t>(i * oneRepeat), sqReg, fullMask);
-                LoadAndCast(yReg, yAddr, maskReg, i * oneRepeat);
-                LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
-                // Mul 的 ZEROING 已把末轮越界 lane 置 0, 累加它们是恒等操作, 无需额外掩码。
-                Mul(sReg, yReg, dyReg, maskReg);
-                DfAccumVec(accHiReg, accLoReg, sReg, fullMask);
+                if constexpr (reduceDot) {
+                    LoadAndCast(yReg, yAddr, maskReg, i * oneRepeat);
+                    LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
+                    // Mul 的 ZEROING 已把末轮越界 lane 置 0, 累加它们是恒等操作。
+                    Mul(sReg, yReg, dyReg, maskReg);
+                    DfAccumVec(accHiReg, accLoReg, sReg, fullMask);
+                }
             }
-            DataCopy(dfAddr, accHiReg, fullMask);
-            DataCopy(dfAddr + V_LENGTH, zeroReg, fullMask);
-            DataCopy(dfAddr + DF_LO_OFFSET, accLoReg, fullMask);
-            DataCopy(dfAddr + DF_LO_OFFSET + V_LENGTH, zeroReg, fullMask);
+            if constexpr (reduceDot) {
+                DataCopy(dfAddr, accHiReg, fullMask);
+                DataCopy(dfAddr + V_LENGTH, zeroReg, fullMask);
+                DataCopy(dfAddr + DF_LO_OFFSET, accLoReg, fullMask);
+                DataCopy(dfAddr + DF_LO_OFFSET + V_LENGTH, zeroReg, fullMask);
+            }
         }
         // 车道间 double-float 树形合并: stride 逐级折半, 折到 DF_MIN_VEC_STRIDE 为止。
         // 不再往下折是因为 UB 的向量读要求 32B 对齐, stride < 8 时偏移只有 16B/8B/4B。
         // 折完 lane j (j < DF_MIN_VEC_STRIDE) 持有 {j, j+8, j+16, ...} 之和, 余下 8 条车道
         // 由标量 double-float 收尾——只有 8 次, 代价可忽略。
-        __VEC_SCOPE__
-        {
-            RegTensor<float> hiReg, loReg, hi2Reg, lo2Reg;
-            MaskReg fullMask = CreateMask<float>();
-            for (uint16_t stride = V_LENGTH / HALF_DIV; stride >= DF_MIN_VEC_STRIDE; stride >>= 1U) {
-                LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-                DataCopy(hiReg, dfAddr);
-                DataCopy(hi2Reg, dfAddr + stride);
-                DataCopy(loReg, dfAddr + DF_LO_OFFSET);
-                DataCopy(lo2Reg, dfAddr + DF_LO_OFFSET + stride);
-                DfAccumPairVec(hiReg, loReg, hi2Reg, lo2Reg, fullMask);
-                DataCopy(dfAddr, hiReg, fullMask);
-                DataCopy(dfAddr + DF_LO_OFFSET, loReg, fullMask);
+        if constexpr (reduceDot) {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> hiReg, loReg, hi2Reg, lo2Reg;
+                MaskReg fullMask = CreateMask<float>();
+                for (uint16_t stride = V_LENGTH / HALF_DIV; stride >= DF_MIN_VEC_STRIDE; stride >>= 1U) {
+                    LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+                    DataCopy(hiReg, dfAddr);
+                    DataCopy(hi2Reg, dfAddr + stride);
+                    DataCopy(loReg, dfAddr + DF_LO_OFFSET);
+                    DataCopy(lo2Reg, dfAddr + DF_LO_OFFSET + stride);
+                    DfAccumPairVec(hiReg, loReg, hi2Reg, lo2Reg, fullMask);
+                    DataCopy(dfAddr, hiReg, fullMask);
+                    DataCopy(dfAddr + DF_LO_OFFSET, loReg, fullMask);
+                }
             }
+            inQueueY_.FreeTensor(yLocal);
+            inQueueDy_.FreeTensor(dyLocal);
         }
         inQueueX_.FreeTensor(xLocal);
-        inQueueY_.FreeTensor(yLocal);
-        inQueueDy_.FreeTensor(dyLocal);
 
         uint32_t chunkShape[2] = {1U, static_cast<uint32_t>(cntAlignVL)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(accumSqLocal[chunkIdx], reduceSqLocal, chunkShape,
                                                                       false);
         // s 的本块结果已是 (hi, lo) 对, 放在暂存槽 lane 0; 交给调用方按
         // double-float 跨块累加(走槽位数组再 ReduceSum 会把残差丢掉, 前功尽弃)。
-        SetFlag<HardEvent::V_S>(EVENT_ID1);
-        WaitFlag<HardEvent::V_S>(EVENT_ID1);
-        chunkHi_ = 0.0f;
-        chunkLo_ = 0.0f;
-        for (uint16_t lane = 0; lane < DF_MIN_VEC_STRIDE; lane++) {
-            DfAccumScalar(chunkHi_, chunkLo_, accumSLocal.GetValue(lane), accumSLocal.GetValue(DF_LO_OFFSET + lane));
+        if constexpr (reduceDot) {
+            SetFlag<HardEvent::V_S>(EVENT_ID1);
+            WaitFlag<HardEvent::V_S>(EVENT_ID1);
+            chunkHi_ = 0.0f;
+            chunkLo_ = 0.0f;
+            for (uint16_t lane = 0; lane < DF_MIN_VEC_STRIDE; lane++) {
+                DfAccumScalar(chunkHi_, chunkLo_, accumSLocal.GetValue(lane), accumSLocal.GetValue(DF_LO_OFFSET + lane));
+            }
+            // 标量读完才允许下一块的向量写覆盖暂存槽(WAR)。
+            SetFlag<HardEvent::S_V>(EVENT_ID1);
+            WaitFlag<HardEvent::S_V>(EVENT_ID1);
         }
-        // 标量读完才允许下一块的向量写覆盖暂存槽(WAR)。
-        SetFlag<HardEvent::S_V>(EVENT_ID1);
-        WaitFlag<HardEvent::S_V>(EVENT_ID1);
     }
 
     // Re-stream the row and write dx = (dy - y*s) / max(sqrt(sq), eps).
