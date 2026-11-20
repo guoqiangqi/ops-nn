@@ -298,12 +298,10 @@ private:
         WriteCount(totalCnt);
     }
 
-    // 汇总各核 Pass1 计数：返回全局非零数 total，prefix 为本核起始偏移；
-    // block0 额外写出输出 shape，并计算本核数据段 [coreOff, coreOff+curNum)
-    __aicore__ inline int64_t CollectCounts(int64_t& prefix, int64_t& coreOff, int64_t& curNum)
+    __aicore__ inline void Pass2FillRank1()
     {
         int64_t total = 0;
-        prefix = 0;
+        int64_t prefix = 0;
 
         LocalTensor<int32_t> countsUb = countsQue_.AllocTensor<int32_t>();
         GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * 8));
@@ -323,17 +321,8 @@ private:
             WriteOutShape(total);
         }
 
-        coreOff = SegmentBase();
-        curNum = SegmentLen();
-        return total;
-    }
-
-    __aicore__ inline void Pass2FillRank1()
-    {
-        int64_t prefix = 0;
-        int64_t coreOff = 0;
-        int64_t curNum = 0;
-        CollectCounts(prefix, coreOff, curNum);
+        int64_t coreOff = SegmentBase();
+        int64_t curNum = SegmentLen();
         if (curNum <= 0) {
             return;
         }
@@ -534,10 +523,29 @@ private:
 
     __aicore__ inline void Pass2Fill()
     {
+        int64_t total = 0;
         int64_t prefix = 0;
-        int64_t coreOff = 0;
-        int64_t curNum = 0;
-        int64_t total = CollectCounts(prefix, coreOff, curNum);
+
+        LocalTensor<int32_t> countsUb = countsQue_.AllocTensor<int32_t>();
+        GmToUb(countsUb, countsGm_[0], static_cast<uint32_t>(realCoreNum_ * 8));
+        countsQue_.EnQue(countsUb);
+        LocalTensor<int32_t> countsIn = countsQue_.DeQue<int32_t>();
+        SyncMTE2ToS();
+        for (int32_t i = 0; i < realCoreNum_; i++) {
+            int64_t cnt = countsIn.GetValue(i * 8);
+            if (i < blockIdx_) {
+                prefix += cnt;
+            }
+            total += cnt;
+        }
+        countsQue_.FreeTensor(countsIn);
+
+        if (blockIdx_ == 0) {
+            WriteOutShape(total);
+        }
+
+        int64_t coreOff = SegmentBase();
+        int64_t curNum = SegmentLen();
         if (curNum <= 0) {
             return;
         }
