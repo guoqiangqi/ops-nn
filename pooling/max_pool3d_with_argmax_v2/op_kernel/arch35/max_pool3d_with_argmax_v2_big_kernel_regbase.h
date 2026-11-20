@@ -106,7 +106,7 @@ __aicore__ inline void LoadOneRegTensor(const __ubuf__ void* input, Reg::RegTens
 }
 
 template <typename T>
-__aicore__ inline void SetAllNegInfReg(Reg::RegTensor<T>& negInfReg)
+__simd_callee__ inline void SetAllNegInfReg(Reg::RegTensor<T>& negInfReg)
 {
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
@@ -654,6 +654,26 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::SplitK
         }
     }
 }
+template <bool CLEAR, typename T1, typename TINDEX>
+__simd_vf__ void InitOutBuffer_simd_vf_1(uint16_t repeatTimes, uint32_t maxNum, uint32_t repeatElm,
+                                         __ubuf__ T1* dstAddr, TINDEX defaultIndex, uint16_t repeatIndexTimes,
+                                         uint32_t indexNum, uint32_t repeatIndexElm, __ubuf__ TINDEX* indexAddr)
+{
+    Reg::RegTensor<T1> v0;
+    SetAllNegInfReg<T1>(v0);
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        Reg::MaskReg p0 = Reg::UpdateMask<T1>(maxNum);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);
+        Reg::StoreAlign(dstAddr, v0, offsetReg, p0);
+    }
+    Reg::RegTensor<TINDEX> v1;
+    Reg::Duplicate(v1, defaultIndex);
+    for (uint16_t i = 0; i < repeatIndexTimes; i++) {
+        Reg::MaskReg p0 = Reg::UpdateMask<TINDEX>(indexNum);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, repeatIndexElm);
+        Reg::StoreAlign(indexAddr, v1, offsetReg, p0);
+    }
+}
 
 template <typename T1, typename TINDEX>
 template <bool CLEAR>
@@ -682,23 +702,8 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::InitOu
     uint32_t maxNum = maxLocalLen;
     uint32_t indexNum = maxLocalLen;
     TINDEX defaultIndex = -1;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T1> v0;
-        SetAllNegInfReg<T1>(v0);
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<T1>(maxNum);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T1>(i, repeatElm);
-            Reg::StoreAlign(dstAddr, v0, offsetReg, p0);
-        }
-        Reg::RegTensor<TINDEX> v1;
-        Reg::Duplicate(v1, defaultIndex);
-        for (uint16_t i = 0; i < repeatIndexTimes; i++) {
-            Reg::MaskReg p0 = Reg::UpdateMask<TINDEX>(indexNum);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, repeatIndexElm);
-            Reg::StoreAlign(indexAddr, v1, offsetReg, p0);
-        }
-    }
+    InitOutBuffer_simd_vf_1<CLEAR, T1, TINDEX>(repeatTimes, maxNum, repeatElm, dstAddr, defaultIndex, repeatIndexTimes,
+                                               indexNum, repeatIndexElm, indexAddr);
 }
 
 template <typename T1, typename TINDEX>
