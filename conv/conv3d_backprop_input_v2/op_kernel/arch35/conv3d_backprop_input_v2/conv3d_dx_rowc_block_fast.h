@@ -377,7 +377,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     }
     const uint64_t stepKaTailKIdx = self->ctx.kIterStepKaTail;
     const uint64_t stepKbTailKIdx = self->ctx.kIterStepKbTail;
-    // B 窗口总数: 窗口 w 的槽仅被 w+2 复写, 末两窗免发 Set 以平衡块内配对
+    // B 窗口总数: 轮边界屏障据此判定 slot1 是否被本轮使用
     const uint32_t b1WinTotal = (stepKbTailKIdx == 0) ?
                                     1 :
                                     (static_cast<uint32_t>(stepKbTailKIdx) / self->ctx.curStepKb_ + 1);
@@ -521,13 +521,15 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 ComputeL0B<Intf, hasBias, false>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
             }
             if ASCEND_IS_AIC_SCALAR {
-                // 本窗末次读入队后发 WAR Set; 末两窗无 w+2 复写, 免发以平衡配对
-                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast && b1WinIdx + 2 < b1WinTotal) {
+                // 本窗末次读入队后发 WAR Set。PipeBarrier 建立与 MTE1 队列的
+                // 顺序依赖: 标量直发的 SetFlag 无此依赖会提前置位, WAR 等待穿透
+                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast) {
+                    PipeBarrier<PIPE_MTE1>();
                     SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
                 }
             }
             if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+                SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
             }
         }
 
@@ -603,7 +605,8 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             }
             if ASCEND_IS_AIC_SCALAR {
                 // 同常规段; stepKb==1 的窗口仅经此提前装载路径
-                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast && b1WinIdx + 2 < b1WinTotal) {
+                if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast) {
+                    PipeBarrier<PIPE_MTE1>();
                     SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
                 }
             }
@@ -613,6 +616,18 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
             l0Hoisted = true;
         }
         isFirstDk = false;
+    }
+
+    // 轮(kd/块)边界屏障: 直写绕过簿记后 TQue 空闲表已失真, 末两窗的 MTE1 读
+    // 与 MTE2 写须全部排空, 下一轮 Phase3 的 Alloc 才真实安全。配对: 每窗
+    // 1 Set, 直写生产 N-2 次 + 此处 2 次 = N, 轮内严格平衡无跨轮残留
+    if ASCEND_IS_AIC_SCALAR {
+        if (b1Fast) {
+            WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv0_);
+            if (b1WinTotal > 1) {
+                WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv1_);
+            }
+        }
     }
 }
 
