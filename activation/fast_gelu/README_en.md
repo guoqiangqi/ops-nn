@@ -10,8 +10,8 @@ English | [简体中文](./README.md)
 |  <term>Atlas A3 products</term>   |     √    |
 |  <term>Atlas A2 products</term>     |     √    |
 |  <term>Atlas 200I/500 A2 inference products</term>    |     ×    |
-|  <term>Atlas inference products</term>     |     √    |
-|  <term>Atlas training products</term>    |     √    |
+|  <term>Atlas inference products</term>     |     ×    |
+|  <term>Atlas training products</term>    |     ×    |
 
 ## Function
 
@@ -22,6 +22,8 @@ English | [简体中文](./README.md)
  $$ FastGelu(x_i) = \frac {x_i} {1 + e^{-1.702 x_i}} $$
 
 ## Parameters
+
+The following parameters describe the `aclnnFastGelu` interface.
 
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
   <col style="width: 100px">
@@ -40,24 +42,24 @@ English | [简体中文](./README.md)
     </tr></thead>
   <tbody>
     <tr>
-      <td>x</td>
+      <td>self</td>
       <td>Input</td>
-      <td>Inputs a tensor.</td>
-      <td>DT_BF16, FLOAT16, DT_FLOAT</td>
+      <td>Input tensor, x in the formula.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>y</td>
+      <td>out</td>
       <td>Output</td>
-      <td>Outputs a tensor.</td>
-      <td>DT_BF16, FLOAT16, DT_FLOAT</td>
+      <td>Result of the FastGelu calculation.</td>
+      <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
 ## Constraints
 
-None
+`self` and `out` must have the same shape, data type, and data format. The rank must not exceed 8.
 
 ## Invocation Description
 
