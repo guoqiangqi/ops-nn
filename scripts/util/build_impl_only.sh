@@ -241,10 +241,13 @@ for arg in "$@"; do
     --no_force) HAS_NO_FORCE=TRUE; ARGS+=("${arg}") ;;
     --cann_3rd_lib_path=*) CANN3RD_ARG="${arg#*=}" ;;
     --vendor_name=*) VENDOR_NAME_ARG="${arg#*=}"; ARGS+=("${arg}") ;;
+    # 内层是普通 build.sh 调用：剥离已在影子树完成，入口标志不能再带进去
     --no_dependency|--no_dependcy) ;;
     *) ARGS+=("${arg}") ;;
   esac
 done
+# 与上游单算子打包命令保持一致：binary 模式下只为目标算子生成 binary script
+# （--jit 打包时该参数不产生作用）
 if [[ "${HAS_NO_FORCE}" != "TRUE" ]]; then
   ARGS+=("--no_force")
 fi
