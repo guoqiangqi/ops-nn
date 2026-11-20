@@ -85,8 +85,7 @@ static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 static inline int64_t GetBatchDimFromRight(const op::Shape& shape, size_t dimNum, size_t idxFromRight)
 {
     // idxFromRight = 0 means the last batch dim (rank - 3); missing axes are treated as 1.
-    if (static_cast<int64_t>(dimNum) <
-        static_cast<int64_t>(MATRIX_DIM_NUM) + 1 + static_cast<int64_t>(idxFromRight)) {
+    if (static_cast<int64_t>(dimNum) < static_cast<int64_t>(MATRIX_DIM_NUM) + 1 + static_cast<int64_t>(idxFromRight)) {
         return 1;
     }
     return shape.GetDim(dimNum - MATRIX_DIM_NUM - 1 - idxFromRight);
@@ -99,8 +98,8 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     auto otherDimNum = otherTensor->GetViewShape().GetDimNum();
     auto outDimNum = outTensor->GetViewShape().GetDimNum();
     const size_t maxRank = allowMultiBatch ? MAX_BMM_RANK : MIN_BMM_RANK;
-    if (selfDimNum < MIN_BMM_RANK || otherDimNum < MIN_BMM_RANK || outDimNum < MIN_BMM_RANK ||
-        selfDimNum > maxRank || otherDimNum > maxRank || outDimNum > maxRank) {
+    if (selfDimNum < MIN_BMM_RANK || otherDimNum < MIN_BMM_RANK || outDimNum < MIN_BMM_RANK || selfDimNum > maxRank ||
+        otherDimNum > maxRank || outDimNum > maxRank) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "Rank of self, mat2 and out should be in [%zu, %zu], actual self [%zu], mat2 [%zu], out [%zu].",
                 MIN_BMM_RANK, maxRank, selfDimNum, otherDimNum, outDimNum);
@@ -123,8 +122,8 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     }
     const size_t expectOutDimNum = std::max(selfDimNum, otherDimNum);
     if (outDimNum != expectOutDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "out rank should be max(rank(self), rank(mat2)) [%zu], but actual [%zu].", expectOutDimNum, outDimNum);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "out rank should be max(rank(self), rank(mat2)) [%zu], but actual [%zu].",
+                expectOutDimNum, outDimNum);
         return false;
     }
     // Batch dims are aligned from the right and broadcast following the PyTorch rules.

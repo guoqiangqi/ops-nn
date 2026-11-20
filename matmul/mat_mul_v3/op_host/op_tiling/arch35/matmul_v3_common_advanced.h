@@ -107,8 +107,7 @@ struct MatMulV3BatchInfo {
     // True when the 8D-only batch slots participate; these cases are handled by the BASE strategy.
     bool HasExtendedBatch() const
     {
-        return batchA4 != 1UL || batchA5 != 1UL || batchB4 != 1UL || batchB5 != 1UL || batchC4 != 1UL ||
-               batchC5 != 1UL;
+        return batchA4 != 1UL || batchA5 != 1UL || batchB4 != 1UL || batchB5 != 1UL || batchC4 != 1UL || batchC5 != 1UL;
     }
 };
 
