@@ -67,8 +67,7 @@ TEST_F(foreach_div_scalar_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./div_scalar_data && python compare_data.py 3 'float32'");
-    std::cout << "exit = " << ret << std::endl;
+    ASSERT_EQ(system("cd ./div_scalar_data && python compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_div_scalar_test, test_case_float16_2)
@@ -106,8 +105,7 @@ TEST_F(foreach_div_scalar_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./div_scalar_data && python compare_data.py 3 'float16'");
-    std::cout << "exit = " << ret << std::endl;
+    ASSERT_EQ(system("cd ./div_scalar_data && python compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_div_scalar_test, test_case_bfloat16_3)
@@ -145,6 +143,5 @@ TEST_F(foreach_div_scalar_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./div_scalar_data && python compare_data.py 3 'bfloat16_t'");
-    std::cout << "exit = " << ret << std::endl;
+    ASSERT_EQ(system("cd ./div_scalar_data && python compare_data.py 'bfloat16_t'"), 0);
 }
