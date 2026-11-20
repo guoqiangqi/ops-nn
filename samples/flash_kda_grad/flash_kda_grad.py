@@ -3079,8 +3079,8 @@ class CenteredCausalMatmul:
         mem_copy(col_a.next_write(), permute(self.coefficients_low, (1, 0)))
         a_low = col_a.next_read()
         matmul(result, a_low, self._feature_operand(self.query_beta_high), init=False)
-        if const_expr(not self.shared.compact_stage):
-            matmul(result, a_low, self._feature_operand(self.query_beta_low), init=False)
+        # Preserve the column residual product before contracting gate gradients.
+        matmul(result, a_low, self._feature_operand(self.query_beta_low), init=False)
         mem_copy(self.col_result, col_c.next_read().partition(dim=0))
 
     @jit
