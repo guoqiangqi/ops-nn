@@ -612,11 +612,11 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
 // 当前仅覆盖 WithDim(tensor repeats) 场景, 其余接口一律 Contiguous 兜底。
 static bool IsNcDirectReadSupported(const aclTensor* x)
 {
-    // 仅 dav-3510/5102/9201/9202 存在 NDDMA 指令(ascend950 / ascend350+mc62 / ascend960dt / ascend960pr;
-    // 960 系支持性经 ops-math Sort 内核 NdDmaDci 同指令族构建佐证)
-    const auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (arch != NpuArch::DAV_3510 && arch != NpuArch::DAV_5102 && arch != NpuArch::DAV_9201 &&
-        arch != NpuArch::DAV_9202) {
+    // 本 op 部署面全为 RegBase(ascend950/350/960dt/960pr)且均存在 NDDMA 指令(经 ops-math Sort 内核
+    // NdDmaDci 同指令族构建佐证); A2/A3 等非 RegBase 架构 op 未注册 aicore config, 不会进入本路径,
+    // IsRegbase 门控即可覆盖, 无需逐架构枚举(tiling IsCapable/ValidateNcParams 与内核 __NPU_ARCH__
+    // 守卫仍保留精确白名单作正确性防御)
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
     if (x->GetViewShape() == x->GetStorageShape()) {
