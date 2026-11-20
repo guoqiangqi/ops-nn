@@ -24,7 +24,7 @@
 
 namespace small_conv {
 
-template <typename BlockCtx, typename TilingData, typename Scheme>
+template <typename BlockCtx, typename TilingData, typename Scheme, bool OneBatch = false>
 struct FmPartloadProcessor {
     using FmapT = typename BlockCtx::FmapT;
     using WeightT = typename BlockCtx::WeightT;
@@ -35,8 +35,9 @@ struct FmPartloadProcessor {
     using State = CinState<BlockCtx, TilingData>;
 
     Scheme scheme_;
-    CinSplitProcessor<BlockCtx, TilingData, Scheme> base_;
+    CinSplitProcessor<BlockCtx, TilingData, Scheme, OneBatch> base_;
     SetupGmTool<BlockCtx, TilingData> setupGm_;
+    SetupFmapGmBatchTool<BlockCtx, TilingData> setupFmapGmBatch_;
     LoadWeightL1Tool<BlockCtx, TilingData> loadWeight_;
     LoadBiasScaleL1Tool<BlockCtx, TilingData> loadBiasScale_;
 
@@ -138,12 +139,20 @@ private:
 
             uint32_t kL0 = static_cast<uint32_t>(tiling.kL0);
             uint32_t kL0Iters = static_cast<uint32_t>(CeilDiv(blockCtx.kTotalFmap, kL0));
-            for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
-                blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
-                base_.setupFmapGmBatch(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, state.fmapGm);
+            if constexpr (OneBatch) {
+                // BatchOne key: fmapGm is already based at batchStart (SetupGmTool) and
+                // curBatchIdx was set by the scheduler; skip the loop and the re-base.
                 base_.ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0,
-                                      kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, batchIdx,
-                                      false, needLoadBias);
+                                      kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff, 0, false,
+                                      needLoadBias);
+            } else {
+                for (uint32_t batchIdx = 0; batchIdx < blockCtx.singleCoreBatch; batchIdx++) {
+                    blockCtx.curBatchIdx = blockCtx.batchStart + batchIdx;
+                    setupFmapGmBatch_(tiling, x, blockCtx.curBatchIdx, groupPlan.groupChanOff, state.fmapGm);
+                    base_.ProcessOneBatch(blockCtx, tiling, state, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
+                                          kL0, kL0Iters, y, y1, x, groupPlan.groupCoutOff, groupPlan.groupChanOff,
+                                          batchIdx, false, needLoadBias);
+                }
             }
             if (tiling.hasBias && tiling.nL0 < tiling.nBL1) {
                 SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
