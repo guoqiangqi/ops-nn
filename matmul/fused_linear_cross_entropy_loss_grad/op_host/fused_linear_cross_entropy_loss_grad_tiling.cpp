@@ -296,7 +296,10 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     tiling.set_mm2BaseLastVec(mm2BaseLastVec);
     tiling.set_mm2BaseLastVecId(mm2BaseLastVecId);
     tiling.set_mm2LastBaseK(mm2LastBaseK);
-    tiling.set_userWorkspaceSize(userWorkspaceSize);
+    // 软件同步区 512B: userWS 头部
+    uint64_t syncRegionBytes = 2048;
+    tiling.set_syncRegionBytes(syncRegionBytes);
+    tiling.set_userWorkspaceSize(userWorkspaceSize + syncRegionBytes);
     tiling.set_wsNum(wsNum);
 
     // tiling设定

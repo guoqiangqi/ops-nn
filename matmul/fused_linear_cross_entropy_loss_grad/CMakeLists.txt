@@ -10,7 +10,6 @@
 
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
-    DEPENDENCIES mat_mul_v3
 )
 
 # [COMPUTE_UNITS ascendxx] soc版本，支持配置多个unit，缺省为配置所有的soc

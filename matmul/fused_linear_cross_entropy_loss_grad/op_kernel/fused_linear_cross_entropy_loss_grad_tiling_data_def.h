@@ -26,7 +26,7 @@ constexpr uint32_t INDEX_2 = 2;
 constexpr uint32_t INDEX_3 = 3;
 constexpr uint32_t IN_BYTE_SIZE = 4;
 constexpr uint32_t OUT_BYTE_SIZE = 2;
-constexpr uint32_t TBUF_BYTE_SIZE = 32;
+constexpr uint32_t TBUF_BYTE_SIZE = 2080;
 constexpr uint32_t SIZE_2 = 2;
 constexpr uint32_t SIZE_4 = 4;
 constexpr uint32_t SIZE_8 = 8;
@@ -94,6 +94,7 @@ struct FusedLinearCrossEntropyLossGradHighPerfTilingData {
     uint64_t VOut32BAlignedSize;
     uint64_t targetMaskSize;
     uint64_t userWorkspaceSize;
+    uint64_t syncRegionBytes;
     uint64_t taskCntTotal;
     uint32_t aicNum;
     uint32_t aivNum;

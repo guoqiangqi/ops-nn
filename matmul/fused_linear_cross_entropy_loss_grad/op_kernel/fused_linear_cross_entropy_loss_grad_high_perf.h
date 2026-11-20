@@ -54,9 +54,10 @@ public:
         }
 
         softmaxHalfGM.SetGlobalBuffer((__gm__ HalfType*)softmax, tilingData.BT * tilingData.VOut512BAlignedSize);
-        auto nzGMSize = tilingData.userWorkspaceSize / tilingData.wsNum;
+        syncBasePtr = reinterpret_cast<__gm__ uint8_t*>(GetUserWorkspace(workspace));
+        auto nzGMSize = (tilingData.userWorkspaceSize - tilingData.syncRegionBytes) / tilingData.wsNum;
         for (uint32_t i = 0; i < tilingData.wsNum; i++) {
-            A1NZGMs[i].SetGlobalBuffer((__gm__ HalfType*)GetUserWorkspace(workspace) + i * nzGMSize, nzGMSize);
+            A1NZGMs[i].SetGlobalBuffer(reinterpret_cast<__gm__ HalfType*>(syncBasePtr + tilingData.syncRegionBytes) + i * nzGMSize, nzGMSize);
             hasA1NZGMTask[i] = false;
         }
 
@@ -104,6 +105,7 @@ public:
     __aicore__ inline void ProcessVec()
     {
         InitSyncVec();
+        SyncRegionInit(syncBasePtr);
 
         // softmax update
         if (btThisCore) {
@@ -120,6 +122,7 @@ public:
 
     __aicore__ inline void ProcessCube()
     {
+        SyncRegionInit(syncBasePtr);
         InitSyncCube();
 
         // matmul
@@ -131,32 +134,146 @@ public:
 private:
     __aicore__ inline void InitSyncVec()
     {
+        evtIDMTE2ToS = GetTPipePtr()->AllocEventID<HardEvent::MTE2_S>();
         evtIDMTE3ToS = GetTPipePtr()->AllocEventID<HardEvent::MTE3_S>();
         evtIDSToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::S_MTE3>();
-        evtIDVToMTE3 = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
     }
 
     __aicore__ inline void CloseSyncVec()
     {
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_S>(evtIDMTE2ToS);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_S>(evtIDMTE3ToS);
         GetTPipePtr()->ReleaseEventID<HardEvent::S_MTE3>(evtIDSToMTE3);
-        GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(evtIDVToMTE3);
     }
 
     __aicore__ inline void InitSyncCube() { evtIDFixToMTE2 = GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>(); }
 
     __aicore__ inline void CloseSyncCube() { GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(evtIDFixToMTE2); }
 
+    // ======== 软同步区 (C 方案) ========
+    static constexpr uint32_t SYNC_NOTIFY_BASE = 1;        // 32 组
+    static constexpr uint32_t SYNC_RELEASE_MM1_BASE = 33;  // 5 ws * 32 组 = 160
+    static constexpr uint32_t SYNC_BARRIER_BASE = 353;     // 2 槽
+    static constexpr uint32_t SYNC_TOTAL_UINT32 = 512; // 自举需要, 覆盖整个 2048B 区域
+    static constexpr uint32_t SYNC_REGION_BYTES = 2048;
+    static constexpr uint32_t SYNC_AIC_READY_BASE = 460; // 32 组
+    static constexpr uint32_t SYNC_BOOT_MAGIC0_OFF = 508;
+    static constexpr uint32_t SYNC_BOOT_MAGIC0 = 0xC0DE0001;
+    static constexpr uint32_t SYNC_BOOT_MAGIC1_OFF = 509;
+    static constexpr uint32_t SYNC_BOOT_MAGIC1 = 0xC0DE0002;
+    __gm__ volatile uint32_t* syncGM = nullptr;
+    __gm__ uint32_t* syncGMW = nullptr;
+    GlobalTensor<uint32_t> syncTensorView;
+    uint32_t myBarrierGen[2] = {0, 0};
+    uint32_t myUseCnt[MAX_WS_NUM] = {0};
+    uint32_t myNotifyConsumed = 0;
+    __gm__ uint8_t* syncBasePtr = nullptr;
+
+    __aicore__ inline uint32_t MyGroup()
+    {
+        if ASCEND_IS_AIV {
+            return static_cast<uint32_t>(GetBlockIdx() / 2);
+        }
+        return static_cast<uint32_t>(GetBlockIdx());
+    }
+
+    __aicore__ inline void SyncRegionInit(__gm__ uint8_t* userWs)
+    {
+        syncGMW = reinterpret_cast<__gm__ uint32_t*>(userWs);
+        syncGM = reinterpret_cast<__gm__ volatile uint32_t*>(syncGMW);
+        syncTensorView.SetGlobalBuffer(syncGMW, SYNC_TOTAL_UINT32);
+        // 内核自初始化 (纯软件, 不依赖 host memset; kernel 直调路径的
+        // workspace 为随机填充)。仅使用已验证原语: MTE3 DataCopy 落地 +
+        // dcci 轮询 + atomic。协议为纯 DAG 无环, 不会死锁:
+        //   AIV0: 清零全区(末尾带双字 magic) -> MTE3_S 等待自身拷贝落地
+        //   全体 AIV: 轮询 magic (看到 magic <=> 全区清零已落地, 垃圾误报率 2^-64)
+        //   偶 AIV 2g: atomic 置 AIC_READY[g]
+        //   AIC g: 先轮询 magic, 再轮询 AIC_READY[g] >= 1
+        if ASCEND_IS_AIV {
+            if (GetBlockIdx() == 0) {
+                // 全部走 S pipe 标量写 UB (与 ProcessUpdate 相同的已验证模式),
+                // 避免 V(pipe) 与 S(pipe) 的跨流水线顺序问题
+                pipe.InitBuffer(syncInitBuf, SYNC_REGION_BYTES);
+                auto initUB = syncInitBuf.Get<uint32_t>();
+                for (uint32_t i = 0; i < SYNC_TOTAL_UINT32; i++) {
+                    initUB.SetValue(i, 0);
+                }
+                initUB.SetValue(SYNC_BOOT_MAGIC0_OFF, SYNC_BOOT_MAGIC0);
+                initUB.SetValue(SYNC_BOOT_MAGIC1_OFF, SYNC_BOOT_MAGIC1);
+                SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
+                WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
+                DataCopy(syncTensorView, initUB, SYNC_TOTAL_UINT32);
+                // S 等待自身 MTE3 拷贝落地, 保证后续 atomic 不会被清零覆盖
+                SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+                WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+            } else {
+                SyncBootWaitMagic();
+            }
+            if ((GetBlockIdx() & 1U) == 0U) {
+                __gm__ uint32_t* readyW = syncGMW + SYNC_AIC_READY_BASE + MyGroup();
+                SetAtomicAdd<int32_t>();
+                (void)AtomicAdd(reinterpret_cast<__gm__ int32_t*>(readyW), 1);
+                SetAtomicNone();
+            }
+        } else {
+            SyncBootWaitMagic();
+            __gm__ volatile uint32_t* ready = syncGM + SYNC_AIC_READY_BASE + MyGroup();
+            while (*ready < 1U) {
+                DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE,
+                    DcciDst::CACHELINE_ATOMIC>(syncTensorView[SYNC_AIC_READY_BASE + MyGroup()]);
+            }
+        }
+    }
+
+    __aicore__ inline void SyncBootWaitMagic()
+    {
+        __gm__ volatile uint32_t* m0 = syncGM + SYNC_BOOT_MAGIC0_OFF;
+        __gm__ volatile uint32_t* m1 = syncGM + SYNC_BOOT_MAGIC1_OFF;
+        while (!(*m0 == SYNC_BOOT_MAGIC0 && *m1 == SYNC_BOOT_MAGIC1)) {
+            DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE,
+                DcciDst::CACHELINE_ATOMIC>(syncTensorView[SYNC_BOOT_MAGIC0_OFF]);
+            DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE,
+                DcciDst::CACHELINE_ATOMIC>(syncTensorView[SYNC_BOOT_MAGIC1_OFF]);
+        }
+    }
+
+    __aicore__ inline void SoftBarrierVec(uint32_t slot)
+    {
+        if ASCEND_IS_NOT_AIV {
+            return;
+        }
+        // 恢复原版 CrossCoreSetFlag<0, PIPE_MTE2/3> 的流水线排空语义:
+        // 原版 SetFlag 带 PIPE 参数 = flag 置位等待该流水线队列排空(数据落地)后才生效。
+        // PipeBarrier 无法保证 MTE 数据对其他核可见 (epoch 尾部 NaN / mm2 部分值根因),
+        // 必须用硬件事件门控: 到达计数前等待 MTE2/MTE3 队列真正排空。
+        if (slot == 0) {
+            SetFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
+            WaitFlag<HardEvent::MTE2_S>(evtIDMTE2ToS);
+        } else {
+            SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+            WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
+        }
+        __gm__ volatile uint32_t* cnt = syncGM + SYNC_BARRIER_BASE + slot;
+        __gm__ uint32_t* cntW = syncGMW + SYNC_BARRIER_BASE + slot;
+        SetAtomicAdd<int32_t>();
+        AtomicAdd(reinterpret_cast<__gm__ int32_t*>(cntW), 1);
+        SetAtomicNone();
+        myBarrierGen[slot]++;
+        uint32_t expect = myBarrierGen[slot] * tilingData.aivNum;
+        uint32_t cntOff = SYNC_BARRIER_BASE + slot;
+        while (*cnt < expect) {
+            DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_ATOMIC>(syncTensorView[cntOff]);
+        }
+    }
+
     __aicore__ inline void SyncAllVecMTE2()
     {
-        CrossCoreSetFlag<0, PIPE_MTE2>(VecSyncMTE2FlagId);
-        CrossCoreWaitFlag(VecSyncMTE2FlagId);
+        SoftBarrierVec(0);
     }
 
     __aicore__ inline void SyncAllVecMTE3()
     {
-        CrossCoreSetFlag<0, PIPE_MTE3>(VecSyncMTE3FlagId);
-        CrossCoreWaitFlag(VecSyncMTE3FlagId);
+        SoftBarrierVec(1);
     }
 
     __aicore__ inline void SyncFixPipe()
@@ -203,13 +320,22 @@ private:
         }
     }
 
-    __aicore__ inline void TogetherWaitingNzGM(uint8_t numNzGM, uint16_t flagId)
+    __aicore__ inline void TogetherWaitingNzGM(uint8_t numNzGM)
     {
         if (hasA1NZGMTask[numNzGM]) {
-            CrossCoreWaitFlag(flagId); // 等待workspace的上组mm搬入完毕
+            // 统一 release 计数器: mm1/mm2 共用 MM1 槽区 (对齐原版单一一次性 flag 的
+            // 累计完成语义)。need 取两阶段 use 计数之和 — 关键修复: mm2 首次复用
+            // 槽位时 need 含 mm1 残留计数, 不会因 MM2 计数器为 0 而跳过等待,
+            // 否则 mm2 nd2nz 覆写与 mm1 尾块 cube 读并发 (grad_input 尾块损坏根因)。
+            __gm__ volatile uint32_t* rel = syncGM + SYNC_RELEASE_MM1_BASE + numNzGM * 32 + MyGroup();
+            uint32_t need = myUseCnt[numNzGM];
+            uint32_t relOff = SYNC_RELEASE_MM1_BASE + numNzGM * 32 + MyGroup();
+            while (*rel < need) {
+                DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_ATOMIC>(syncTensorView[relOff]);
+            }
             hasA1NZGMTask[numNzGM] = false;
         }
-        SyncAllVecMTE2(); // 仅指令位置同步
+        SyncAllVecMTE2();
     }
 
     __aicore__ inline void SuperviseMM1(uint32_t baseMIdx, uint8_t numNzGM)
@@ -222,13 +348,24 @@ private:
             mm1ProcessingBaseBlockIdx += tilingData.aicNum;
         }
         if (hasA1NZGMTask[numNzGM]) {
+            myUseCnt[numNzGM]++;
             NotifyMM();
         }
     }
 
     __aicore__ inline void NotifyMM()
     {
-        CrossCoreSetFlag<CVModeId, PIPE_MTE3>(CubeWaitVecFlagId); // 通知cube启动mm
+        // 原版 CrossCoreSetFlag<CVModeId, PIPE_MTE3> 的 PIPE 语义:
+        // flag 置位等待 MTE3 队列(含 CopyOut 写 workspace)排空且数据落地 GM。
+        // 软件版 AtomicAdd 无此保证 → 通知前必须 clean 所有脏 cache 行
+        // 确保 workspace 数据对 cube 核可见 (否则 mm1 读到垃圾数据)。
+        DataCacheCleanAndInvalid<uint32_t, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(syncTensorView);
+        if ((GetBlockIdx() & 1U) == 0U) {
+            __gm__ uint32_t* cntW = syncGMW + SYNC_NOTIFY_BASE + MyGroup();
+            SetAtomicAdd<int32_t>();
+            (void)AtomicAdd(reinterpret_cast<__gm__ int32_t*>(cntW), 1);
+            SetAtomicNone();
+        }
     }
 
     __aicore__ inline void ListeningMM1()
@@ -240,14 +377,23 @@ private:
 
             while (mm1ProcessingBaseBlockIdx < readyBaseBlock) {
                 if (not hasTask) {
-                    CrossCoreWaitFlag(CubeWaitVecFlagId); // 等待启动mm
+                    __gm__ volatile uint32_t* cnt = syncGM + SYNC_NOTIFY_BASE + MyGroup();
+                    uint32_t need = myNotifyConsumed + 1;
+                    uint32_t cntOff = SYNC_NOTIFY_BASE + MyGroup();
+                    while (*cnt < need) {
+                        DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_ATOMIC>(syncTensorView[cntOff]);
+                    }
+                    myNotifyConsumed++;
                     hasTask = true;
                 }
                 LaunchMM1(baseMIdx, numNzGM);
                 mm1ProcessingBaseBlockIdx += tilingData.aicNum;
             }
             if (hasTask) {
-                CrossCoreSetFlag<CVModeId, PIPE_MTE2>(mmSingleAReadFlagId); // 通知vec本块workspace搬入完毕
+                __gm__ uint32_t* relW = syncGMW + SYNC_RELEASE_MM1_BASE + numNzGM * 32 + MyGroup();
+                SetAtomicAdd<int32_t>();
+                (void)AtomicAdd(reinterpret_cast<__gm__ int32_t*>(relW), 1);
+                SetAtomicNone();
             }
         }
     }
@@ -282,6 +428,7 @@ private:
             mm2ProcessingBaseBlockIdx += tilingData.aicNum;
         }
         if (hasA1NZGMTask[numNzGM]) {
+            myUseCnt[numNzGM]++;
             NotifyMM();
         }
     }
@@ -296,14 +443,24 @@ private:
 
             while (mm2ProcessingBaseBlockIdx < readyBaseBlock) {
                 if (not hasTask) {
-                    CrossCoreWaitFlag(CubeWaitVecFlagId); // 等待启动mm
+                    __gm__ volatile uint32_t* cnt = syncGM + SYNC_NOTIFY_BASE + MyGroup();
+                    uint32_t need = myNotifyConsumed + 1;
+                    uint32_t cntOff = SYNC_NOTIFY_BASE + MyGroup();
+                    while (*cnt < need) {
+                        DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_ATOMIC>(syncTensorView[cntOff]);
+                    }
+                    myNotifyConsumed++;
                     hasTask = true;
                 }
                 LaunchMM2(baseMIdx, numNzGM);
                 mm2ProcessingBaseBlockIdx += tilingData.aicNum;
             }
             if (hasTask) {
-                CrossCoreSetFlag<CVModeId, PIPE_MTE2>(mmSingleAReadFlagId); // 通知vec本块workspace搬入完毕
+                // 统一 release 计数器: mm2 完成也写 MM1 槽区, 与 vec 侧累计 need 配对
+                __gm__ uint32_t* relW = syncGMW + SYNC_RELEASE_MM1_BASE + numNzGM * 32 + MyGroup();
+                SetAtomicAdd<int32_t>();
+                (void)AtomicAdd(reinterpret_cast<__gm__ int32_t*>(relW), 1);
+                SetAtomicNone();
             }
         }
     }
@@ -345,7 +502,7 @@ private:
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm1BaseMCnt; baseMIdx++) {
             uint8_t numNzGM = baseMIdx % tilingData.wsNum; // 当前singleA要输出的workspace序号
             if (baseMIdx >= tilingData.wsNum) {
-                TogetherWaitingNzGM(numNzGM, mmSingleAReadFlagId);
+                TogetherWaitingNzGM(numNzGM);
             }
             if (baseMIdx == tilingData.mm1BaseMCnt - 1) {
                 epochCnt = tilingData.lastEpochCnt;
@@ -384,7 +541,7 @@ private:
         uint8_t nextNumNzGM = tilingData.mm1BaseMCnt % tilingData.wsNum;
         for (uint32_t baseMIdx = 0; baseMIdx < tilingData.mm2BaseMCnt; baseMIdx++) {
             uint8_t numNzGM = (baseMIdx + nextNumNzGM) % tilingData.wsNum; // 当前singleA要输出的workspace序号
-            TogetherWaitingNzGM(numNzGM, mmSingleAReadFlagId);
+            TogetherWaitingNzGM(numNzGM);
             uint32_t mm2BaseCurrVec = 0;
             if (blockIdx < tilingData.mm2BaseLastVecId) {
                 mm2BaseCurrVec = tilingData.mm2BasePerVec;
@@ -507,9 +664,10 @@ public:
     TPipe pipe;
     TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_NUM> queBindSoftmax;
     TBuf<TPosition::VECCALC> updateBuf;
+    TBuf<TPosition::VECCALC> syncInitBuf;
+    TEventID evtIDMTE2ToS;           // S等搬入
     TEventID evtIDMTE3ToS;           // S等搬出
     TEventID evtIDSToMTE3;           // 搬出等S
-    TEventID evtIDVToMTE3;           // 搬出等计算
     TEventID evtIDFixToMTE2;         // 搬入等搬出
     GlobalTensor<HalfType> inputGM;  // [BT, H]
     GlobalTensor<HalfType> weightGM; // [V, H]
@@ -527,10 +685,6 @@ public:
     const int64_t blockIdx = GetBlockIdx();
     const int64_t ctrlBlockIdx = blockIdx / 2;
     const uint64_t btOffset = tilingData.btPerCore * GetBlockIdx();
-    const uint16_t VecSyncMTE2FlagId = 0;
-    const uint16_t VecSyncMTE3FlagId = 1;
-    const uint16_t CubeWaitVecFlagId = 2;   // 仅指令位置同步，借用MTE3
-    const uint16_t mmSingleAReadFlagId = 3; // 用于判断mm workspace释放，MTE2
     bool hasA1NZGMTask[MAX_WS_NUM];
 
     uint32_t btThisCore;
