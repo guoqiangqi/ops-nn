@@ -166,8 +166,10 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         return {};
     }
 
-    // mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，暂回退常规 blaze 模板。
-    if (inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1) {
+    // 9201 上 mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，暂回退常规 blaze 模板；
+    // 3510 上该组合保持 shape 级判定不受影响。
+    if (npuArch == Ops::Base::DAV_9201 && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
+        inputParams.bDtype == ge::DT_FLOAT4_E2M1) {
         return {};
     }
 
