@@ -238,8 +238,8 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         return {};
     }
 
-    // 9201 保持原版走入条件：仅 mxfp8 cube bound 用例走 legacy 尾路径（L0C ping-pong 模板），
-    // 不进入 3510 的 explicitPlan/L0 tile 规划。
+    // 9201 的 mxfp8 cube bound 用例同时开放显式 L0 tile 规划（explicitPlan）与 legacy 尾路径；
+    // 单轮用例由调用方的 round gate 统一收敛。
     const bool isDav9201 = npuArch == Ops::Base::DAV_9201;
 
     // The legacy tail path has additional gates and also controls the original scale window adjustment.
@@ -264,7 +264,8 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, socParams)) {
             return {false, false};
         }
-        return {false, IsMxCubeBound(inputParams, socParams, compileInfo.aicNum)};
+        const bool isCubeBound = IsMxCubeBound(inputParams, socParams, compileInfo.aicNum);
+        return {isCubeBound, isCubeBound};
     }
     return {true, IsMxCubeBound(inputParams)};
 }

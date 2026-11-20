@@ -470,32 +470,49 @@ TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsMxfp4InputCases)
     EXPECT_TRUE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
 }
 
-TEST(QuantBatchMatmulMxState, Dav9201PingpongKeepsLegacyTemplateOnlyForMultiRoundCases)
+TEST(QuantBatchMatmulMxState, Dav9201PingpongUsesExplicitL0TilePlanForMultiRoundCases)
 {
-    // 9201 保持原版走入条件：仅 mxfp8 cube bound 且每核多轮的用例走 legacy 尾路径
-    // （L0C ping-pong 模板），不进入 3510 的 explicitPlan/L0 tile 规划。
+    // 9201 的 mxfp8 cube bound 且每核多轮的用例走入 L0C ping-pong：
+    // 显式 L0 tile 规划（explicitPlan）与 legacy 尾路径同时开放，单轮用例由 round gate 统一收敛。
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     const auto eligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
     ASSERT_TRUE(eligibility.legacyTail);
-    EXPECT_FALSE(eligibility.explicitPlan);
+    EXPECT_TRUE(eligibility.explicitPlan);
 
-    // 每核仅单轮：gate 收敛 legacyTail，回退常规 blaze 模板。
+    // 每核仅单轮：gate 收敛 explicitPlan/legacyTail，回退常规 blaze 模板。
     tiling.mxL0CPingpongEligibility_ = eligibility;
     tiling.adaptiveWin_.totalWinCnt = 1U;
     tiling.ApplyDav9201PingpongRoundGate();
+    EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.explicitPlan);
     EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.legacyTail);
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
     EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
 
-    // 每核多轮：保持 legacy 尾路径，走 ping-pong kernel type。
+    // 每核多轮且基块可规划：显式 L0 tile 规划生效（mL0 != 0 并开启 L0C 双缓冲）。
     tiling.mxL0CPingpongEligibility_ = eligibility;
     tiling.adaptiveWin_.totalWinCnt = 2U;
     tiling.ApplyDav9201PingpongRoundGate();
+    EXPECT_TRUE(tiling.mxL0CPingpongEligibility_.explicitPlan);
     EXPECT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
+    auto& cube = tiling.tilingData_.matmulTiling;
+    cube.baseM = cube.baseN = 128U;
+    cube.kBL1 = 256U;
+    tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64UL * 1024UL;
+    tiling.compileInfo_.l0cSize = 256UL * 1024UL;
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_NE(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
+    EXPECT_EQ(cube.dbL0C, optiling::qmmv3_tiling_const::DOUBLE_BUFFER_NUM);
+    EXPECT_EQ(tiling.GetKernelType(),
+              static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
+
+    // 基块不可规划（baseM 为 0）时规划失败退回 legacy 尾路径，模板选择不变。
+    tiling.mxL0CPingpongEligibility_ = eligibility;
+    cube.baseM = cube.baseN = 0U;
+    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
     EXPECT_EQ(tiling.GetKernelType(),
               static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
 }
@@ -503,7 +520,7 @@ TEST(QuantBatchMatmulMxState, Dav9201PingpongKeepsLegacyTemplateOnlyForMultiRoun
 TEST(QuantBatchMatmulMxState, Dav9201PingpongRequiresCubeBoundCases)
 {
     // 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准在 9201 上失真）：
-    // socSpec 未填充或 memory bound 用例保守回退常规 blaze 模板。
+    // socSpec 未填充或 memory bound 用例保守回退常规 blaze 模板（显式规划与 legacy 尾一并关闭）。
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
@@ -511,17 +528,26 @@ TEST(QuantBatchMatmulMxState, Dav9201PingpongRequiresCubeBoundCases)
 
     // socSpec 未填充时保守不进。
     tiling.compileInfo_.socSpec = {};
-    EXPECT_FALSE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
+    const auto emptyEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_FALSE(emptyEligibility.explicitPlan);
+    EXPECT_FALSE(emptyEligibility.legacyTail);
 
-    // 平台规格填充后（1.65GHz / hbm 4TB/s / l2 5.2TB/s / 40 核）：4096x4096x8192 为 cube bound。
+    // 平台规格填充后（1.65GHz / hbm 4TB/s / l2 5.2TB/s / 40 核）：4096x4096x8192 为 cube bound，
+    // 显式 L0 tile 规划与 legacy 尾路径同时开放。
     tiling.compileInfo_.socSpec.freq = 1.65;
     tiling.compileInfo_.socSpec.hbmBw = 4.0;
     tiling.compileInfo_.socSpec.l2Bw = 5.2;
-    EXPECT_TRUE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
+    const auto cubeBoundEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                            true);
+    EXPECT_TRUE(cubeBoundEligibility.explicitPlan);
+    EXPECT_TRUE(cubeBoundEligibility.legacyTail);
 
     // 算力翻倍（8GHz）后同一用例转为 memory bound，回退常规模板。
     tiling.compileInfo_.socSpec.freq = 8.0;
-    EXPECT_FALSE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
+    const auto memoryBoundEligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                              true);
+    EXPECT_FALSE(memoryBoundEligibility.explicitPlan);
+    EXPECT_FALSE(memoryBoundEligibility.legacyTail);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)

@@ -259,11 +259,13 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
 
 void AdaptiveSlidingWindowMXBasicAPITiling::ApplyDav9201PingpongRoundGate()
 {
-    // 9201 保持原版走入条件：总分块数仅够每核计算单轮（totalWinCnt == 1）时，L0C 双缓冲
+    // 9201 仅每核多轮（totalWinCnt > 1）的用例走入 L0C ping-pong：单轮时 L0C 双缓冲
     // 无下一轮计算可流水掩盖，只剩半幅 L0C 与 stepK 收敛的代价，此类用例回退常规模板。
+    // 显式 L0 tile 规划与 legacy 尾路径一并收敛。
     if (compileInfo_.npuArch != Ops::Base::DAV_9201 || adaptiveWin_.totalWinCnt > 1UL) {
         return;
     }
+    mxL0CPingpongEligibility_.explicitPlan = false;
     mxL0CPingpongEligibility_.legacyTail = false;
 }
 
