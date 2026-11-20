@@ -1084,7 +1084,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
     <td>实现卷积功能，支持2D卷积，同时支持可变形卷积、分组卷积。</td>
   </tr>
@@ -3274,9 +3274,9 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
-    <td>完成量化矩阵乘后计算GELU、SwiGLU或SiLU激活，再执行动态MX量化。</td>
+    <td>完成量化矩阵乘后，执行GELU、SwiGLU、SiLU激活，或执行sigmoid后与x3逐元素相乘，再执行动态MX量化。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -4575,10 +4575,20 @@
     <td>✓</td>
     <td>✗</td>
     <td>✓</td>
-    <td>AI Core</td>
-    <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
-  </tr>
+     <td>AI Core</td>
+     <td>ApplyAdagrad是自适应梯度算法的核心更新操作，主要用于在优化器（如随机梯度下降）中更新模型参数。</td>
+   </tr>
   <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adagrad/README.md">apply_adagrad</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+     <td>ApplyAdagrad自Ascend 950起由InplaceApplyAdagrad替代，当前仅保留GEIR原型与图推导；GEIR通路调用时经ApplyAdagradToInplaceFusionPass在图编译期改写为InplaceApplyAdagrad，实际调用InplaceApplyAdagrad的实现（tiling与AICore kernel复用）；其余产品由内置实现支持。</td>
+  </tr>
+   <tr>
     <td>optim</td>
     <td><a href="../../optim/inplace_apply_adagrad/README.md">inplace_apply_adagrad</a></td>
     <td>✓</td>
@@ -5161,12 +5171,12 @@
   <tr>
     <td>quant</td>
     <td><a href="../../quant/ascend_dequant/README.md">ascend_dequant</a></td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对INT32输入按UINT64反量化系数逐元素反量化，输出FLOAT16或FLOAT32结果，系数支持右对齐广播。</td>
   </tr>
   <tr>
     <td>quant</td>

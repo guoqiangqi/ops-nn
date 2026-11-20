@@ -40,7 +40,7 @@ QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPI
 
 void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 {
-    ResetActivationQuantTilingData(tilingData_);
+    tilingData_ = {};
     withoutBatchTilingData_ = {};
     arch92TilingData_ = {};
     useWithoutBatchTilingData_ = false;
@@ -230,6 +230,9 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetEpilogueType() const
     }
     if (tilingData_.activationType == QMMAQ::ActivationAlg::SILU) {
         return TPL_EPILOGUE_SILU;
+    }
+    if (tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
+        return TPL_EPILOGUE_SIGMOID_MUL;
     }
     return TPL_EPILOGUE_GELU;
 }

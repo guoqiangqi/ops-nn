@@ -11,6 +11,7 @@
 #pragma once
 
 #include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
+#include "blaze/epilogue/block/block_epilogue_sigmoid_mul_mx_quant.h"
 #include "blaze/epilogue/block/block_epilogue_swiglu_mx_quant.h"
 #include "blaze/epilogue/block/block_epilogue_swish_mx_quant.h"
 #include "blaze/gemm/utils/sync.h"
@@ -28,6 +29,7 @@ namespace Sync = Blaze::Gemm::Sync;
 template <class AType, class BType, class OutType, bool TransA, bool TransB, bool WeightNz, int Activation>
 class QuantMatmulActivationMxQuantArch92 {
     static constexpr bool IS_SWIGLU = Activation == TPL_EPILOGUE_SWIGLU;
+    static constexpr bool IS_SIGMOID_MUL = Activation == TPL_EPILOGUE_SIGMOID_MUL;
     static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
     static constexpr int64_t ACTIVATION_BRANCHES = IS_SWIGLU ? 2 : 1;
     static constexpr int64_t MX_GROUP_SIZE = 32;
@@ -50,8 +52,10 @@ class QuantMatmulActivationMxQuantArch92 {
     using Gelu = Epilogue::BlockEpilogueGeluMxQuant<OutType, float>;
     using Silu = Epilogue::BlockEpilogueSwishMxQuant<OutType, float>;
     using SwiGlu = Epilogue::BlockEpilogueSwigluMxQuant<OutType, float, AscendC::fp8_e8m0_t>;
+    using SigmoidMul = Epilogue::BlockEpilogueSigmoidMulMxQuant<OutType, float>;
     using SiluOrSwiGlu = typename AscendC::Conditional<IS_SWIGLU, SwiGlu, Silu>::type;
-    using BlockEpilogue = typename AscendC::Conditional<Activation == TPL_EPILOGUE_GELU, Gelu, SiluOrSwiGlu>::type;
+    using NonGelu = typename AscendC::Conditional<IS_SIGMOID_MUL, SigmoidMul, SiluOrSwiGlu>::type;
+    using BlockEpilogue = typename AscendC::Conditional<Activation == TPL_EPILOGUE_GELU, Gelu, NonGelu>::type;
     using MxMode = CmctGemm::QuantBatchMatmul::QuantMode;
 
     struct Inputs {
@@ -63,8 +67,8 @@ class QuantMatmulActivationMxQuantArch92 {
     };
 
 public:
-    __aicore__ inline void Run(GM_ADDR a, GM_ADDR b, GM_ADDR bias, GM_ADDR scaleA, GM_ADDR scaleB, GM_ADDR y,
-                               GM_ADDR yScale, const QMMAQArch92TilingData& tiling)
+    __aicore__ inline void Run(GM_ADDR a, GM_ADDR b, GM_ADDR bias, GM_ADDR scaleA, GM_ADDR scaleB, GM_ADDR x3,
+                               GM_ADDR y, GM_ADDR yScale, const QMMAQArch92TilingData& tiling)
     {
         const auto& data = tiling.matmul;
         const int64_t outputN = data.n / ACTIVATION_BRANCHES;
@@ -90,7 +94,7 @@ public:
             RunCube(data, shape, blockN, scheduler, cube, input);
         }
         if ASCEND_IS_AIV {
-            RunVector(data, shape, blockN, scheduler, y, yScale);
+            RunVector(data, shape, blockN, scheduler, x3, y, yScale);
         }
     }
 
@@ -167,20 +171,25 @@ private:
     }
 
     __aicore__ static inline void RunVector(const QMMAQTilingData& data, const CmctGemm::MatmulShape& shape,
-                                            int64_t blockN, Scheduler& scheduler, GM_ADDR y, GM_ADDR yScale)
+                                            int64_t blockN, Scheduler& scheduler, GM_ADDR x3, GM_ADDR y, GM_ADDR yScale)
     {
         typename BlockEpilogue::Params params{};
         params.yGmAddr = y;
         params.yScaleGmAddr = yScale;
-        params.baseM = data.baseM;
-        params.baseN = blockN;
-        if constexpr (Activation == TPL_EPILOGUE_GELU) {
-            params.geluAlg = static_cast<Epilogue::GeluAlg>(data.activationType);
-            params.quantAlg = static_cast<Epilogue::QuantAlg>(data.scaleAlg);
-            params.fp4RoundMode = static_cast<Epilogue::ROUND_MODE_FP4>(data.roundMode);
-            params.dtypeMax = data.dstTypeMax;
-        } else {
+        if constexpr (IS_SIGMOID_MUL) {
+            params.mulGmAddr = x3;
             params.scaleAlg = static_cast<uint32_t>(data.scaleAlg);
+        } else {
+            params.baseM = data.baseM;
+            params.baseN = blockN;
+            if constexpr (Activation == TPL_EPILOGUE_GELU) {
+                params.geluAlg = static_cast<Epilogue::GeluAlg>(data.activationType);
+                params.quantAlg = static_cast<Epilogue::QuantAlg>(data.scaleAlg);
+                params.fp4RoundMode = static_cast<Epilogue::ROUND_MODE_FP4>(data.roundMode);
+                params.dtypeMax = data.dstTypeMax;
+            } else {
+                params.scaleAlg = static_cast<uint32_t>(data.scaleAlg);
+            }
         }
         BlockEpilogue vector;
         vector.Init(params);

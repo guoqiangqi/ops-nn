@@ -46,6 +46,8 @@
      output = round(\frac{y}{outputScale} + outputZeroPoint)
      $$
 
+     `round`表示舍入到最近整数，恰好处于两个整数中间时向远离0的方向舍入。例如，`round(0.5) = 1`，`round(-0.5) = -1`。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnQuantizedBatchNormGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnQuantizedBatchNorm”接口执行计算。
@@ -308,7 +310,11 @@ aclnnStatus aclnnQuantizedBatchNorm(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
+  ACLNN_ERR_INNER_NULLPTR（561103）表示执行过程中发生内部空指针异常，可能由不支持的数据格式等原因触发，需结合错误日志定位。
+
 ## 约束说明
+
+- input和output仅支持NCHW格式。传入ND或NHWC等不支持的格式时，错误码可能在第二段接口返回，调用方需检查两段接口的返回值。
 
 - 确定性计算：
   - aclnnQuantizedBatchNorm默认确定性实现。
