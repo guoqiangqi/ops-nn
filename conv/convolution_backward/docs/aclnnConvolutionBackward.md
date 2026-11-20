@@ -237,8 +237,8 @@ aclnnStatus aclnnConvolutionBackward(
       <td>输入</td>
       <td>反向传播过程中对于输出填充。</td>
       <td>
-       <ul><li>数组长度可以为weight维度减2，各维度的数值范围满足[0,stride对应维度数值)。</li>
-       <li>transposed为False场景下，要求每个元素值为0。</li></ul>
+        <ul><li>数组长度可以为weight维度减2，各维度的数值范围满足[0, max(stride对应维度数值, dilation对应维度数值))。</li>
+        <li>transposed为False场景下，要求每个元素值为0。</li></ul>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -372,8 +372,8 @@ aclnnStatus aclnnConvolutionBackward(
    <tbody>
 
    <tr>
-     <td rowspan="2">ACLNN_ERR_PARAM_NULLPTR</td>
-     <td rowspan="2">161001</td>
+     <td >ACLNN_ERR_PARAM_NULLPTR</td>
+     <td >161001</td>
      <td>传入的gradOutput、input、weight、biasSizes、stride、padding、dilation、outputPadding、outputMask、求解gradInput、求解gradWeight、求解gradBias时是空指针。</td>
    </tr>
    <tr>
