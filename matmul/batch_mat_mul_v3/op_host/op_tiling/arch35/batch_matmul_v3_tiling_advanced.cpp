@@ -73,17 +73,26 @@ ge::graphStatus BatchMatMulV3Tiling::ExtractMatrixBatchInfo()
     batchInfo_.batchA2 = aDims > ONE_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - TWO_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchA1 = aDims > TWO_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - THREE_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchA0 = aDims > THREE_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - FOUR_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchA4 = aDims > FOUR_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - FIVE_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchA5 = aDims > FIVE_BATCH_SHAPE_DIM ? aShape.GetDim(aDims - SIX_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchB3 = bDims > NO_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - ONE_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchB2 = bDims > ONE_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - TWO_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchB1 = bDims > TWO_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - THREE_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchB0 = bDims > THREE_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - FOUR_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchB4 = bDims > FOUR_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - FIVE_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchB5 = bDims > FIVE_BATCH_SHAPE_DIM ? bShape.GetDim(bDims - SIX_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchC3 = cDims > NO_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - ONE_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchC2 = cDims > ONE_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - TWO_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchC1 = cDims > TWO_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - THREE_BATCH_SHAPE_DIM) : 1UL;
     batchInfo_.batchC0 = cDims > THREE_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - FOUR_BATCH_SHAPE_DIM) : 1UL;
-    batchInfo_.batchA = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3;
-    batchInfo_.batchB = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3;
-    batchInfo_.batchC = batchInfo_.batchC0 * batchInfo_.batchC1 * batchInfo_.batchC2 * batchInfo_.batchC3;
+    batchInfo_.batchC4 = cDims > FOUR_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - FIVE_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchC5 = cDims > FIVE_BATCH_SHAPE_DIM ? cShape.GetDim(cDims - SIX_BATCH_SHAPE_DIM) : 1UL;
+    batchInfo_.batchA = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3 *
+                        batchInfo_.batchA4 * batchInfo_.batchA5;
+    batchInfo_.batchB = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3 *
+                        batchInfo_.batchB4 * batchInfo_.batchB5;
+    batchInfo_.batchC = batchInfo_.batchC0 * batchInfo_.batchC1 * batchInfo_.batchC2 * batchInfo_.batchC3 *
+                        batchInfo_.batchC4 * batchInfo_.batchC5;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -111,7 +120,11 @@ ge::graphStatus BatchMatMulV3Tiling::ValidateMatrixBatchInfo()
                          batchInfo_.batchB1 != 1UL;
     bool batch0Invalid = batchInfo_.batchA0 != batchInfo_.batchB0 && batchInfo_.batchA0 != 1UL &&
                          batchInfo_.batchB0 != 1UL;
-    if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid) {
+    bool batch4Invalid = batchInfo_.batchA4 != batchInfo_.batchB4 && batchInfo_.batchA4 != 1UL &&
+                         batchInfo_.batchB4 != 1UL;
+    bool batch5Invalid = batchInfo_.batchA5 != batchInfo_.batchB5 && batchInfo_.batchA5 != 1UL &&
+                         batchInfo_.batchB5 != 1UL;
+    if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid || batch4Invalid || batch5Invalid) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args_.opName, "self, mat2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
@@ -137,13 +150,17 @@ ge::graphStatus BatchMatMulV3Tiling::ExtractOptionalBatchInfo()
         uint64_t batchBias2 = 1UL;
         uint64_t batchBias1 = 1UL;
         uint64_t batchBias0 = 1UL;
+        uint64_t batchBias4 = 1UL;
+        uint64_t batchBias5 = 1UL;
         if (biasDims > NUM_TWO) {
             batchBias3 = biasDims > NO_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - ONE_BATCH_SHAPE_DIM) : 1UL;
             batchBias2 = biasDims > ONE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - TWO_BATCH_SHAPE_DIM) : 1UL;
             batchBias1 = biasDims > TWO_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - THREE_BATCH_SHAPE_DIM) : 1UL;
             batchBias0 = biasDims > THREE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - FOUR_BATCH_SHAPE_DIM) : 1UL;
+            batchBias4 = biasDims > FOUR_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - FIVE_BATCH_SHAPE_DIM) : 1UL;
+            batchBias5 = biasDims > FIVE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - SIX_BATCH_SHAPE_DIM) : 1UL;
         }
-        batchInfo_.batchBias = batchBias3 * batchBias2 * batchBias1 * batchBias0;
+        batchInfo_.batchBias = batchBias5 * batchBias4 * batchBias3 * batchBias2 * batchBias1 * batchBias0;
     }
     args_.batchInfo = &batchInfo_;
     return ge::GRAPH_SUCCESS;
@@ -164,7 +181,10 @@ ge::graphStatus BatchMatMulV3Tiling::ValidateOptionalBatchInfo()
         uint64_t batchBias1 = biasDims > TWO_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - THREE_BATCH_SHAPE_DIM) : 1UL;
         uint64_t batchBias0 = biasDims > THREE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - FOUR_BATCH_SHAPE_DIM) :
                                                                  1UL;
-        if (!(batchBias3 == batchInfo_.batchC3 && batchBias2 == batchInfo_.batchC2 &&
+        uint64_t batchBias4 = biasDims > FOUR_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - FIVE_BATCH_SHAPE_DIM) : 1UL;
+        uint64_t batchBias5 = biasDims > FIVE_BATCH_SHAPE_DIM ? biasShape.GetDim(biasDims - SIX_BATCH_SHAPE_DIM) : 1UL;
+        if (!(batchBias5 == batchInfo_.batchC5 && batchBias4 == batchInfo_.batchC4 &&
+              batchBias3 == batchInfo_.batchC3 && batchBias2 == batchInfo_.batchC2 &&
               batchBias1 == batchInfo_.batchC1 && batchBias0 == batchInfo_.batchC0)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                 args_.opName, "bias, out",
@@ -196,11 +216,15 @@ void BatchMatMulV3Tiling::MergeBatchAndMAxis(MatMulV3BatchInfo& batchInfo)
     }
     OP_LOGD(args_.opName, "Merge Batch and M axis");
     args_.mValue = batchInfo.batchA * args_.mValue;
+    batchInfo.batchA5 = 1UL;
+    batchInfo.batchA4 = 1UL;
     batchInfo.batchA3 = 1UL;
     batchInfo.batchA2 = 1UL;
     batchInfo.batchA1 = 1UL;
     batchInfo.batchA0 = 1UL;
     batchInfo.batchA = 1UL;
+    batchInfo.batchC5 = 1UL;
+    batchInfo.batchC4 = 1UL;
     batchInfo.batchC3 = 1UL;
     batchInfo.batchC2 = 1UL;
     batchInfo.batchC1 = 1UL;

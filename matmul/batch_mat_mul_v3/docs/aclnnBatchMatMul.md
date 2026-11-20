@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量self与张量mat2的矩阵乘计算。仅支持三维的Tensor传入。第一维是batch维度，最后两个维度做矩阵乘法。也支持其中一个输入的batch轴为1时做broadcast，见示例。
+- 接口功能：完成张量self与张量mat2的矩阵乘计算。支持3~8维Tensor传入，batch维度为1~6维，最后两个维度做矩阵乘法。其余维度按从右向左对齐的规则做broadcast（对应维度相等或其中一个为1），见示例。
 
 - 计算公式：
 
@@ -33,9 +33,11 @@
 
 - 示例：
 
-  self的shape是[A, M, K]，mat2的shape是[A, K, N]，计算输出out的shape是[A, M, N]。第一维相等，后两维做矩阵乘运算。
-  self的shape是[A, M, K]，mat2的shape是[1, K, N]，计算输出out的shape是[A, M, N]。mat2第一维为1，会broadcast到A，后两维做矩阵乘运算。
-  self的shape是[1, M, K]，mat2的shape是[B, K, N]，计算输出out的shape是[B, M, N]。self第一维为1，会broadcast到B，后两维做矩阵乘运算。
+  self的shape是[A, M, K]，mat2的shape是[A, K, N]，计算输出out的shape是[A, M, N]。
+  self的shape是[A, M, K]，mat2的shape是[1, K, N]，计算输出out的shape是[A, M, N]。mat2的batch轴为1，broadcast到A。
+  self的shape是[1, M, K]，mat2的shape是[B, K, N]，计算输出out的shape是[B, M, N]。self的batch轴为1，broadcast到B。
+  self的shape是[X, Y, M, K]，mat2的shape是[Y, K, N]，计算输出out的shape是[X, Y, M, N]。self的batch轴为2维，mat2缺少的高阶batch轴按1处理。
+  self的shape是[X, 1, M, K]，mat2的shape是[1, Y, K, N]，计算输出out的shape是[X, Y, M, N]。batch轴按从右向左逐轴broadcast。
 
 ## 函数原型
 
@@ -205,13 +207,13 @@ aclnnStatus aclnnBatchMatMul(
       <td>self、mat2或out的数据格式不在支持的范围内。</td>
     </tr>
     <tr>
-      <td>self和mat2的维度不是三维。</td>
+      <td>self、mat2或out的维度不在3~8维范围内，或out的维度不等于max(self维度, mat2维度)。</td>
     </tr>
     <tr>
       <td>self的最后一维和mat2的倒数第二维不相等。</td>
     </tr>
     <tr>
-      <td>self和mat2的batch维不相等，且两者均不为1。</td>
+      <td>self和mat2的batch维无法广播，或out的batch维不等于广播结果。</td>
     </tr>
   </tbody>
   </table>

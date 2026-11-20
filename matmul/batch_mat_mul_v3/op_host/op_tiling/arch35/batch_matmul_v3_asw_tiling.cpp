@@ -58,8 +58,10 @@ void BatchMatMulV3AswTiling::CheckTensorApiSupport()
         fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
         isSplitK = true;
     }
-    // 非切K且连续场景下才允许切换tensor api实现
-    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK && !args_.isAvoidTensorApi) ?
+    // 非切K且连续场景下才允许切换tensor api实现；8D batch 轴必须使用支持 6 轴索引的 high-level 模板
+    bool useHighLevelForExtendedBatch = (batchInfo_ != nullptr) && batchInfo_->HasExtendedBatch();
+    apiLevel_ = (!useHighLevelForExtendedBatch && isBatchMatmul && !isNonContiguous && !isSplitK &&
+                 !args_.isAvoidTensorApi) ?
                     MatMulV3ApiLevel::TENSOR_LEVEL :
                     MatMulV3ApiLevel::HIGH_LEVEL;
     // 1952当前只支持基础API
