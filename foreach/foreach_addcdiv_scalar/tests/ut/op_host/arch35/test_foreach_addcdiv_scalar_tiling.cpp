@@ -704,9 +704,13 @@ TEST_F(ForeachAddcdivScalarTilingArch35, foreach_addcdiv_scalar_arch35_out_shape
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // y 元素数 < x1 -> EZ0015，param_name = y
+    // y[0] 元素数 8 < x1[0] 元素数 32 -> EZ0015，保留 y[0]、x1[0] 与所需元素数 32
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    ExpectSingleError(CaptureError(), "EZ0015", "y");
+    auto error = CaptureError();
+    ExpectSingleError(error, "EZ0015", "y[0]");
+    EXPECT_EQ(ErrorValue(error, "incorrect_size"), "8");
+    EXPECT_NE(ErrorValue(error, "reason").find("x1[0]"), std::string::npos);
+    EXPECT_NE(ErrorValue(error, "reason").find("32"), std::string::npos);
     // 二次读取为空证明无重复上报
     EXPECT_EQ(CaptureError().count, 0U) << "duplicate report detected";
 }

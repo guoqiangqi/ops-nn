@@ -275,8 +275,10 @@ static ge::graphStatus CheckTensorListInfo(gert::TilingContext* context, uint64_
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                         ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
                                                                                        "ForeachAddcdivScalar"),
-                        "y", std::to_string(outShape.GetShapeSize()).c_str(),
-                        "shape size of y must be greater than or equal to that of x1"),
+                        ("y[" + std::to_string(i) + "]").c_str(), std::to_string(outShape.GetShapeSize()).c_str(),
+                        ("shape size of y[" + std::to_string(i) + "] must be greater than or equal to that of x1[" +
+                         std::to_string(i) + "] (required " + std::to_string(x1Shape.GetShapeSize()) + ")")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         auto outDescPtr = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outDescPtr);
