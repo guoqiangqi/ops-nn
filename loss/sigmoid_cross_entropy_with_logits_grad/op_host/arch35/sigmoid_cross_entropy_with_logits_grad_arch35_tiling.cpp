@@ -37,45 +37,45 @@ static constexpr int64_t ELEM_ALIGN = 512;
 static constexpr int64_t UB_ALIGN_BYTES = 256;
 static constexpr int64_t BUFFER_NUM = 2;
 
-static bool ReadPlatformResources(gert::TilingContext* context, int64_t& availableCoreNum, int64_t& platformUbBytes)
+static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
         return false;
     }
-    const platform_ascendc::PlatformAscendC platform(platformInfo);
-    const uint64_t coreNum = platform.GetCoreNumAiv();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    const uint64_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubBytes = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
-    if (coreNum == 0 || ubBytes == 0 || coreNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    if (aivCoreNum == 0 || ubBytes == 0 || aivCoreNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
         ubBytes > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
         return false;
     }
-    availableCoreNum = static_cast<int64_t>(coreNum);
-    platformUbBytes = static_cast<int64_t>(ubBytes);
+    coreNum = static_cast<int64_t>(aivCoreNum);
+    ubSize = static_cast<int64_t>(ubBytes);
     return true;
 }
 
-static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t availableCoreNum, int64_t platformUbBytes,
+static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t coreNum, int64_t ubSize,
                          SigmoidCrossEntropyWithLogitsGradTilingData& td)
 {
-    if (totalElements <= 0 || dtypeBytes <= 0 || availableCoreNum <= 0 || platformUbBytes <= 0) {
+    if (totalElements <= 0 || dtypeBytes <= 0 || coreNum <= 0 || ubSize <= 0) {
         return false;
     }
 
     // Multi-core split: keep at least MIN_BITS_PER_CORE bits of work per core to amortize launch overhead.
     int64_t minElemsPerCore = std::max<int64_t>(1, MIN_BITS_PER_CORE / (dtypeBytes * 8));
     int64_t requestedCoreNum = Ops::Base::CeilDiv(totalElements, minElemsPerCore);
-    int64_t coreNum = std::max<int64_t>(1, std::min(requestedCoreNum, availableCoreNum));
+    int64_t usedCoreNum = std::max<int64_t>(1, std::min(requestedCoreNum, coreNum));
 
-    int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, coreNum), ELEM_ALIGN);
+    int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
     int64_t blockNum = Ops::Base::CeilDiv(totalElements, blockFormer);
 
     // UB split: 4 queues x BUFFER_NUM(2) x sizeof(T) + 5 float temp buffers, per element.
     // Reserve a fixed margin for the per-buffer alignment overhead added by TPipe's InitBuffer.
     constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
     int64_t perElemUbBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
-    int64_t ubAvailableBytes = Ops::Base::FloorAlign(platformUbBytes, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
+    int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
     }
@@ -206,15 +206,15 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t availableCoreNum = 0;
-    int64_t platformUbBytes = 0;
-    if (!ReadPlatformResources(context, availableCoreNum, platformUbBytes)) {
-        OP_LOGE(nodeName, "failed to read platform resources");
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    if (!GetPlatformInfo(context, coreNum, ubSize)) {
+        OP_LOGE(nodeName, "failed to get platform info");
         return ge::GRAPH_FAILED;
     }
 
     int64_t dtypeBytes = (inputDtype == ge::DT_FLOAT) ? 4 : 2;
-    if (!ComputeSplit(totalElements, dtypeBytes, availableCoreNum, platformUbBytes, *tilingData)) {
+    if (!ComputeSplit(totalElements, dtypeBytes, coreNum, ubSize, *tilingData)) {
         OP_LOGE(nodeName, "failed to compute tiling split");
         return ge::GRAPH_FAILED;
     }
