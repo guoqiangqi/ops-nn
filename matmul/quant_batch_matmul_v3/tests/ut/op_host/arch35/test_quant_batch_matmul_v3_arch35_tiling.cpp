@@ -386,6 +386,7 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
     cube.baseM = cube.baseN = 128;
     cube.baseK = 64;
     cube.kBL1 = 256;
+    cube.nBufferNum = 3;
     cube.dbL0C = 1;
     tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64 * 1024;
     tiling.compileInfo_.l0cSize = 256 * 1024;
@@ -419,6 +420,48 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
                                                                              tiling.compileInfo_.npuArch, false);
     tiling.ApplyMxL0CPingpongPlan();
     EXPECT_EQ(tiling.GetKernelType(), basic);
+}
+
+TEST(QuantBatchMatmulMxState, RequiresAdditionalL1BufferForFullKSplit)
+{
+    for (auto dtype : {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2}) {
+        for (uint8_t bufferNum : {2U, 3U, 4U}) {
+            for (bool legacyTail : {false, true}) {
+                for (uint8_t dbL0C : {1U, 2U}) {
+                    SCOPED_TRACE(::testing::Message() << "dtype=" << dtype << ", bufferNum=" << +bufferNum
+                                                      << ", legacyTail=" << legacyTail << ", dbL0C=" << +dbL0C);
+                    MxStateProbe tiling;
+                    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = dtype;
+                    tiling.inputParams_.transA = true;
+                    tiling.inputParams_.transB = false;
+                    tiling.compileInfo_.l0aSize = tiling.compileInfo_.l0bSize = 64 * 1024;
+                    tiling.compileInfo_.l0cSize = 256 * 1024;
+                    tiling.mxL0CPingpongEligibility_ = {true, legacyTail};
+                    auto& cube = tiling.tilingData_.matmulTiling;
+                    cube.baseM = cube.baseN = 256;
+                    cube.baseK = dtype == ge::DT_FLOAT4_E2M1 ? 256 : 128;
+                    cube.kAL1 = cube.kBL1 = 2 * cube.baseK;
+                    cube.nBufferNum = bufferNum;
+                    cube.dbL0C = dbL0C;
+                    const auto originalBaseK = cube.baseK;
+                    ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
+                    const auto& window = tiling.tilingData_.adaptiveSlidingWin;
+                    if (bufferNum == 2) {
+                        EXPECT_EQ(window.mL0, 0U);
+                        EXPECT_EQ(window.nL0, 0U);
+                        EXPECT_EQ(cube.baseK, originalBaseK);
+                        EXPECT_EQ(cube.dbL0C, dbL0C);
+                        EXPECT_EQ(tiling.useMxL0CPingpong_, legacyTail);
+                    } else {
+                        EXPECT_EQ(window.mL0, 256U);
+                        EXPECT_EQ(window.nL0, 128U);
+                        EXPECT_EQ(cube.dbL0C, 2U);
+                        EXPECT_TRUE(tiling.useMxL0CPingpong_);
+                    }
+                }
+            }
+        }
+    }
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)

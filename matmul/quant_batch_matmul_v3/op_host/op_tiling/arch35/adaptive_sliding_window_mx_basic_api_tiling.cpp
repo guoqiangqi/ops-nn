@@ -269,7 +269,8 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::ApplyMxL0CPingpongPlan()
                               cube.baseN, MX_BIAS_TABLE_SIZE),
         return false);
     MxL0TilePlan plan{};
-    if (mxL0CPingpongEligibility_.explicitPlan) {
+    // Keep the legacy L0 path when L1 only supports double buffering.
+    if (mxL0CPingpongEligibility_.explicitPlan && cube.nBufferNum > qmmv3_tiling_const::L1_TWO_BUFFER) {
         plan = SelectMxL0TilePlan(cube.baseM, cube.baseN, cube.kBL1, compileInfo_.l0aSize, compileInfo_.l0bSize,
                                   compileInfo_.l0cSize, inputParams_.transA, inputParams_.transB);
     }
