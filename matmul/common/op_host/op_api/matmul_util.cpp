@@ -1449,12 +1449,6 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                          output
   */
 
-    // TT撞FMA_MUL让位条件时预转A为F(MM只吃A=[M,K]F布局): 转后场景变NT, 由tiling链自然回落
-    // TO_MULTI_MUL; NT与B为F的NN/TN不经此门控
-    // if (IsCapableForMultiMul(self, mat2, bias, cubeMathType)) {
-    //     CHECK_RET(MultiMulTranspose(self, executor), nullptr);
-    // }
-
     // 左输入矩阵非连续
     bool isSelfSlice = IsSliceNonContiguous(self, mat2, cubeMathType);
     CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
@@ -1587,62 +1581,6 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     CHECK_RET(mmTransdataOut != nullptr, nullptr);
 
     return mmTransdataOut;
-}
-
-bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, int8_t cubeMathType)
-{
-    bool enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD && IsNpuArch3510Series();
-    if (!enableForceGrpAccForFp32) {
-        return false;
-    }
-    if (bias != nullptr) {
-        return false;
-    }
-    if (self->IsEmpty() || mat2->IsEmpty()) {
-        return false;
-    }
-    if (self->GetViewShape().GetDimNum() != MM_DIM || mat2->GetViewShape().GetDimNum() != MM_DIM) {
-        return false;
-    }
-    if (self->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND) {
-        return false;
-    }
-    if (self->GetDataType() != DataType::DT_FLOAT || mat2->GetDataType() != DataType::DT_FLOAT) {
-        return false;
-    }
-    // m/n=1时tiling按优先级必选TO_MUL, k=1时无需转置规整, 均不进入multi_mul
-    // 视图恒为mm可直乘约定([M,K]/[K,N], 存储T由stride检出): m=dim0/k=dim1(A), n=dim1(B)
-    auto selfShape = self->GetViewShape();
-    auto mat2Shape = mat2->GetViewShape();
-    int64_t mDim = selfShape.GetDim(0);
-    int64_t kDim = selfShape.GetDim(1);
-    int64_t nDim = mat2Shape.GetDim(1);
-    if (mDim == 1 || nDim == 1 || kDim == 1) {
-        return false;
-    }
-    // 仅TT撞FMA_MUL让位条件(镜像其让位判据: K>=64, N超256且非64整倍)时预转A为F
-    bool isATrans = IsTransposeLastTwoDims(self);
-    bool isBTrans = IsTransposeLastTwoDims(mat2);
-    if (!(isATrans && isBTrans && kDim >= 64 && nDim > 256 && (nDim % 64) != 0)) {
-        return false;
-    }
-    return true;
-}
-
-/*
-true : 转置流程正常完成（A非T存储时提前退出）
-false : l0op::Contiguous 返回 nullptr，算子图构建失败
-A的T->F物化: A为T存储上的[M,K]转置视图, Contiguous按视图逻辑落成[M,K]F布局;
-B保持T原生直搬不动
-*/
-bool MultiMulTranspose(const aclTensor*& self, aclOpExecutor* executor)
-{
-    if (!IsTransposeLastTwoDims(self)) {
-        return true;
-    }
-    self = l0op::Contiguous(self, executor);
-    CHECK_RET(self != nullptr, false);
-    return true;
 }
 
 /*
