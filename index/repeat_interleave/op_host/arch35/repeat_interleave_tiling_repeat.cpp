@@ -247,5 +247,6 @@ ge::graphStatus RepeatInterleaveTilingKernelRepeatTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelRepeatTiling, 1);
+// priority 顺移(1→2): 为 SIMT 非连续视图模板腾位, 相对顺序(先于 Norm 兜底)不变
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelRepeatTiling, 2);
 } // namespace optiling

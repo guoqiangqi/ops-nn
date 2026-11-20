@@ -518,7 +518,7 @@ void RepeatInterleaveTilingKernelNc::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-// priority 越小优先级越高: NC(-1) 先于 SIMT(0) 竞选非尾轴视图; 同 op 重复 priority 注册会被注册表拒绝,
-// 故 NC 与 SIMT(见 repeat_interleave_tiling_simt.cpp)不得使用相同 priority
-REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNc, -1);
+// priority 越小优先级越高: NC(0) 先于 SIMT(1) 竞选非尾轴视图; 同 op 重复 priority 注册会被注册表拒绝,
+// 且 priority 参与注册符号 token 拼接(static_register_symbol.h)不可为负, 故顺移 Repeat/Norm 腾出 1
+REGISTER_TILING_TEMPLATE("RepeatInterleave", RepeatInterleaveTilingKernelNc, 0);
 } // namespace optiling
