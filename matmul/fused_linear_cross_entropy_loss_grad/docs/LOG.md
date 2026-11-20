@@ -196,3 +196,9 @@
 - **关键结论**: UB 预算 97KB≤248KB、需求承接无缺项、spec 一致性逐字段一致、16 项关键 API 独立演练成立；U 物化 FP16/BF16 舍入裁定为已申报设计偏离（容差承接）；Blaze 豁免 N-1 成立；4 条范式差距闭合复核通过。
 - **design-fix**: MED-1（报错计数 5→10）、MED-2（boundary 14→15 两处）、MED-3（BF16 舍入量级 2^-8 + spec 注释，校验器复跑 PASS）、MED-5（删 Run 后缀 3 处）已修复；MED-4（非连续 Tensor ST 用例）转 1.4 承接；LOW ⑥⑦ 随 POC 闭合。
 - **新增文件**: tmp/checks/DESIGN_REVIEW.md
+
+### 2026-11-20 1.4 测试设计
+- **状态**: ✅完成
+- **关键结论**: TEST.md + 8 用例文件产出：L0/L1/L2 = 8/500/6 + spec 锚定（boundary 15 + extreme 7 + 补充 13），5 项必读上下文全部承接（两模式 golden/BT=0 wgrad 断言/非报错组合/非连续用例/错误码 10 条）。
+- **新增文件**: docs/TEST.md、tests/st/design/*（7 文件+2 脚本）、tests/st/testcases/*（8 用例文件）
+- **问题**: ① ascendc-st-design 技能 generate_test_cases.py 存在空 tensor 派生 TTK 列名兼容缺陷（--skip-empty 规避，BT=0 由 SPC-BND-001 强断言承接，建议后续向技能仓提修复）；② 技能脚本需 py≥3.9（统一用 python3.12）；③ checklist 文件名大小写（L0→l0）已适配改名。

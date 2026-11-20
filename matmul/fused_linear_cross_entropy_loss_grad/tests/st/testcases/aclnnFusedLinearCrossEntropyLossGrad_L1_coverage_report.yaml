@@ -1,0 +1,246 @@
+summary:
+  level: L1
+  strategy: pairwise_coverage
+  total_factors: 51
+  total_factor_values: 80
+  total_pairwise_combinations: 60
+  covered_pairwise_combinations: 48
+  uncovered_pairwise_combinations: 12
+  coverage_rate: 80.00%
+  selected_case_count: 4
+  target_case_count: 500
+  padded_case_count: 496
+factor_statistics:
+  weight.dtype:
+    value_count: 2
+    values:
+    - bfloat16
+    - float16
+  maskedTarget.dtype:
+    value_count: 2
+    values:
+    - int32
+    - int64
+  softmaxOptional.dtype:
+    value_count: 1
+    values:
+    - float32
+  labelSmoothing.exist:
+    value_count: 1
+    values:
+    - 'True'
+  targetMask.dimensions:
+    value_count: 1
+    values:
+    - '1'
+  sumExpLogitsOptional.dimensions:
+    value_count: 1
+    values:
+    - '1'
+  sumExpLogitsOptional.dtype:
+    value_count: 1
+    values:
+    - float32
+  inputGradOut.dimensions:
+    value_count: 1
+    values:
+    - '2'
+  input.dimensions:
+    value_count: 1
+    values:
+    - '2'
+  softmaxOptional.format:
+    value_count: 1
+    values:
+    - ND
+  logitsMaxOptional.format:
+    value_count: 1
+    values:
+    - ND
+  weight.exist:
+    value_count: 1
+    values:
+    - 'True'
+  logitsMaxOptional.dtype:
+    value_count: 1
+    values:
+    - float32
+  sumExpLogitsOptional.format:
+    value_count: 1
+    values:
+    - ND
+  maskedTarget.format:
+    value_count: 1
+    values:
+    - ND
+  weightGradOut.format:
+    value_count: 1
+    values:
+    - ND
+  sumExpLogitsOptional.value_range:
+    value_count: 3
+    values:
+    - '[0.1, 100]'
+    - '[1, 1000]'
+    - '[1, 1]'
+  maskedTarget.dimensions:
+    value_count: 1
+    values:
+    - '1'
+  input.format:
+    value_count: 1
+    values:
+    - ND
+  grad.exist:
+    value_count: 1
+    values:
+    - 'True'
+  logitsMaxOptional.value_range:
+    value_count: 4
+    values:
+    - '[-10, 10]'
+    - '[-100, 100]'
+    - '[-1000, 1000]'
+    - '[0, 0]'
+  targetMask.exist:
+    value_count: 1
+    values:
+    - 'True'
+  weightGradOut.dtype:
+    value_count: 2
+    values:
+    - bfloat16
+    - float16
+  labelSmoothing.value_range:
+    value_count: 1
+    values:
+    - '[0, 0]'
+  targetMask.dtype:
+    value_count: 1
+    values:
+    - uint8
+  maskedTarget.value_range:
+    value_count: 5
+    values:
+    - '[0, 0]'
+    - '[0, 1000]'
+    - '[0, 127]'
+    - '[0, 1]'
+    - '[1, 2]'
+  grad.format:
+    value_count: 1
+    values:
+    - ND
+  input.exist:
+    value_count: 1
+    values:
+    - 'True'
+  weight.dimensions:
+    value_count: 1
+    values:
+    - '2'
+  weight.format:
+    value_count: 1
+    values:
+    - ND
+  softmaxOptional.value_range:
+    value_count: 3
+    values:
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.1, 0.9]'
+  softmaxOptional.dimensions:
+    value_count: 1
+    values:
+    - '2'
+  inputGradOut.exist:
+    value_count: 1
+    values:
+    - 'True'
+  grad.dimensions:
+    value_count: 1
+    values:
+    - '1'
+  logitsMaxOptional.exist:
+    value_count: 1
+    values:
+    - 'True'
+  logitsMaxOptional.dimensions:
+    value_count: 1
+    values:
+    - '1'
+  input.dtype:
+    value_count: 2
+    values:
+    - bfloat16
+    - float16
+  inputGradOut.format:
+    value_count: 1
+    values:
+    - ND
+  weightGradOut.dimensions:
+    value_count: 1
+    values:
+    - '2'
+  weightGradOut.exist:
+    value_count: 1
+    values:
+    - 'True'
+  sumExpLogitsOptional.exist:
+    value_count: 1
+    values:
+    - 'True'
+  input.value_range:
+    value_count: 5
+    values:
+    - '[-0.1, 0.1]'
+    - '[-1, 1]'
+    - '[-2, 2]'
+    - '[0, 0]'
+    - '[0, 1]'
+  inputGradOut.dtype:
+    value_count: 2
+    values:
+    - bfloat16
+    - float16
+  targetMask.format:
+    value_count: 1
+    values:
+    - ND
+  softmaxOptional.exist:
+    value_count: 2
+    values:
+    - 'False'
+    - 'True'
+  weight.value_range:
+    value_count: 3
+    values:
+    - '[-1, 1]'
+    - '[0, 0]'
+    - '[0.5, 1.5]'
+  labelSmoothing.dtype:
+    value_count: 1
+    values:
+    - float32
+  grad.value_range:
+    value_count: 5
+    values:
+    - '[-0.01, 0.01]'
+    - '[-1, -1]'
+    - '[-1, 1]'
+    - '[-2, -1]'
+    - '[1, 1]'
+  grad.dtype:
+    value_count: 1
+    values:
+    - float32
+  maskedTarget.exist:
+    value_count: 1
+    values:
+    - 'True'
+  targetMask.value_range:
+    value_count: 3
+    values:
+    - '[0, 0]'
+    - '[0, 255]'
+    - '[255, 255]'

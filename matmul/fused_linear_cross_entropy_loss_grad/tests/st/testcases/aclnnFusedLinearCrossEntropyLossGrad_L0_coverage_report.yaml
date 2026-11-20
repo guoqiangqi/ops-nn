@@ -1,0 +1,425 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage
+  total_factors: 51
+  total_factor_values: 80
+  covered_factor_values: 80
+  uncovered_factor_values: 0
+  coverage_rate: 100.00%
+  minimal_case_count: 80
+details:
+  targetMask.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  logitsMaxOptional.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  inputGradOut.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    covered_values:
+    - bfloat16
+    - float16
+    uncovered_values: []
+    coverage_rate: 100.00%
+  logitsMaxOptional.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  input.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  logitsMaxOptional.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  inputGradOut.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  inputGradOut.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  softmaxOptional.exist:
+    target_values:
+    - 'False'
+    - 'True'
+    covered_values:
+    - 'False'
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  targetMask.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[0, 255]'
+    - '[255, 255]'
+    covered_values:
+    - '[0, 0]'
+    - '[0, 255]'
+    - '[255, 255]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  maskedTarget.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  sumExpLogitsOptional.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weight.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    covered_values:
+    - bfloat16
+    - float16
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weightGradOut.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    covered_values:
+    - bfloat16
+    - float16
+    uncovered_values: []
+    coverage_rate: 100.00%
+  softmaxOptional.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  labelSmoothing.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  maskedTarget.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[0, 1000]'
+    - '[0, 127]'
+    - '[0, 1]'
+    - '[1, 2]'
+    covered_values:
+    - '[0, 0]'
+    - '[0, 1000]'
+    - '[0, 127]'
+    - '[0, 1]'
+    - '[1, 2]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  softmaxOptional.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  maskedTarget.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  input.value_range:
+    target_values:
+    - '[-0.1, 0.1]'
+    - '[-1, 1]'
+    - '[-2, 2]'
+    - '[0, 0]'
+    - '[0, 1]'
+    covered_values:
+    - '[-0.1, 0.1]'
+    - '[-1, 1]'
+    - '[-2, 2]'
+    - '[0, 0]'
+    - '[0, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weight.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  targetMask.dtype:
+    target_values:
+    - uint8
+    covered_values:
+    - uint8
+    uncovered_values: []
+    coverage_rate: 100.00%
+  sumExpLogitsOptional.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  targetMask.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  inputGradOut.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  sumExpLogitsOptional.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weight.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weightGradOut.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weightGradOut.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  input.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.value_range:
+    target_values:
+    - '[-0.01, 0.01]'
+    - '[-1, -1]'
+    - '[-1, 1]'
+    - '[-2, -1]'
+    - '[1, 1]'
+    covered_values:
+    - '[-0.01, 0.01]'
+    - '[-1, -1]'
+    - '[-1, 1]'
+    - '[-2, -1]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  logitsMaxOptional.value_range:
+    target_values:
+    - '[-10, 10]'
+    - '[-100, 100]'
+    - '[-1000, 1000]'
+    - '[0, 0]'
+    covered_values:
+    - '[-10, 10]'
+    - '[-100, 100]'
+    - '[-1000, 1000]'
+    - '[0, 0]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weight.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  maskedTarget.dtype:
+    target_values:
+    - int32
+    - int64
+    covered_values:
+    - int32
+    - int64
+    uncovered_values: []
+    coverage_rate: 100.00%
+  labelSmoothing.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  sumExpLogitsOptional.value_range:
+    target_values:
+    - '[0.1, 100]'
+    - '[1, 1000]'
+    - '[1, 1]'
+    covered_values:
+    - '[0.1, 100]'
+    - '[1, 1000]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weight.value_range:
+    target_values:
+    - '[-1, 1]'
+    - '[0, 0]'
+    - '[0.5, 1.5]'
+    covered_values:
+    - '[-1, 1]'
+    - '[0, 0]'
+    - '[0.5, 1.5]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  softmaxOptional.format:
+    target_values:
+    - ND
+    covered_values:
+    - ND
+    uncovered_values: []
+    coverage_rate: 100.00%
+  input.dimensions:
+    target_values:
+    - '2'
+    covered_values:
+    - '2'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  sumExpLogitsOptional.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  softmaxOptional.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.1, 0.9]'
+    covered_values:
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.1, 0.9]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  input.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    covered_values:
+    - bfloat16
+    - float16
+    uncovered_values: []
+    coverage_rate: 100.00%
+  logitsMaxOptional.dtype:
+    target_values:
+    - float32
+    covered_values:
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  maskedTarget.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  labelSmoothing.value_range:
+    target_values:
+    - '[0, 0]'
+    covered_values:
+    - '[0, 0]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  weightGradOut.exist:
+    target_values:
+    - 'True'
+    covered_values:
+    - 'True'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  targetMask.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%

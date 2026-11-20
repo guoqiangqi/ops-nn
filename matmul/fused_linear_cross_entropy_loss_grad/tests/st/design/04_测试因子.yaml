@@ -1,0 +1,254 @@
+grad:
+  type: aclTensor
+  factors:
+    grad.exist:
+    - true
+    grad.format:
+    - ND
+    grad.dimensions:
+    - 1
+    grad.dtype:
+    - float32
+    grad.value_range_float32:
+    - - -1
+      - 1
+    - - -0.01
+      - 0.01
+    - - 0
+      - 0
+    - - 1
+      - 1
+    - - -1
+      - -1
+    - - 1
+      - 2
+    - - -2
+      - -1
+input:
+  type: aclTensor
+  factors:
+    input.exist:
+    - true
+    input.format:
+    - ND
+    input.dimensions:
+    - 2
+    input.dtype:
+    - float16
+    - bfloat16
+    input.value_range_float16:
+    - - -1
+      - 1
+    - - -0.1
+      - 0.1
+    - - 0
+      - 1
+    - - -2
+      - 2
+    - - 0
+      - 0
+    - - 0.5
+      - 1.5
+    input.value_range_bfloat16:
+    - - -1
+      - 1
+    - - -0.1
+      - 0.1
+    - - 0
+      - 1
+    - - -2
+      - 2
+    - - 0
+      - 0
+    - - 0.5
+      - 1.5
+weight:
+  type: aclTensor
+  factors:
+    weight.exist:
+    - true
+    weight.format:
+    - ND
+    weight.dimensions:
+    - 2
+    weight.dtype:
+    - float16
+    - bfloat16
+    weight.value_range_float16:
+    - - -1
+      - 1
+    - - -0.1
+      - 0.1
+    - - 0
+      - 1
+    - - -2
+      - 2
+    - - 0
+      - 0
+    - - 0.5
+      - 1.5
+    weight.value_range_bfloat16:
+    - - -1
+      - 1
+    - - -0.1
+      - 0.1
+    - - 0
+      - 1
+    - - -2
+      - 2
+    - - 0
+      - 0
+    - - 0.5
+      - 1.5
+targetMask:
+  type: aclTensor
+  factors:
+    targetMask.exist:
+    - true
+    targetMask.format:
+    - ND
+    targetMask.dimensions:
+    - 1
+    targetMask.dtype:
+    - uint8
+    targetMask.value_range_uint8:
+    - - 0
+      - 255
+    - - 0
+      - 0
+    - - 255
+      - 255
+maskedTarget:
+  type: aclTensor
+  factors:
+    maskedTarget.exist:
+    - true
+    maskedTarget.format:
+    - ND
+    maskedTarget.dimensions:
+    - 1
+    maskedTarget.dtype:
+    - int64
+    - int32
+    maskedTarget.value_range_int64:
+    - - 0
+      - 127
+    - - 0
+      - 1
+    - - 0
+      - 1000
+    - - 0
+      - 0
+    - - 1
+      - 2
+    maskedTarget.value_range_int32:
+    - - 0
+      - 127
+    - - 0
+      - 1
+    - - 0
+      - 1000
+    - - 0
+      - 0
+    - - 1
+      - 2
+labelSmoothing:
+  type: float
+  factors:
+    labelSmoothing.exist:
+    - true
+    labelSmoothing.dtype:
+    - float32
+    labelSmoothing.value_range_float32:
+    - - 0
+      - 0
+logitsMaxOptional:
+  type: aclTensor
+  factors:
+    # [模式规则后处理] exist 固定为 true：
+    #   softmaxOptional 非空（高性能模式）时 logitsMax/sumExp 被忽略、允许同时存在（对拍验证其被忽略不报错）；
+    #   softmaxOptional 为空（省显存模式）时必须存在，否则报 161001 —— 该报错场景
+    #   由 L2 spec 锚定用例（SPC-ERR-007/008）覆盖，正常用例不生成非法组合。
+    logitsMaxOptional.exist:
+    - true
+    logitsMaxOptional.format:
+    - ND
+    logitsMaxOptional.dimensions:
+    - 1
+    logitsMaxOptional.dtype:
+    - float32
+    logitsMaxOptional.value_range_float32:
+    - - -100
+      - 100
+    - - -1000
+      - 1000
+    - - -10
+      - 10
+    - - 0
+      - 0
+sumExpLogitsOptional:
+  type: aclTensor
+  factors:
+    # [模式规则后处理] 同 logitsMaxOptional：exist 固定为 true，正常用例恒提供
+    sumExpLogitsOptional.exist:
+    - true
+    sumExpLogitsOptional.format:
+    - ND
+    sumExpLogitsOptional.dimensions:
+    - 1
+    sumExpLogitsOptional.dtype:
+    - float32
+    sumExpLogitsOptional.value_range_float32:
+    - - 0.1
+      - 100
+    - - 1
+      - 1
+    - - 0.001
+      - 1
+    - - 1
+      - 1000
+softmaxOptional:
+  type: aclTensor
+  factors:
+    softmaxOptional.exist:
+    - true
+    - false
+    softmaxOptional.format:
+    - ND
+    softmaxOptional.dimensions:
+    - 2
+    softmaxOptional.dtype:
+    - float32
+    softmaxOptional.value_range_float32:
+    - - 0
+      - 1
+    - - 0.001
+      - 0.01
+    - - 0
+      - 0
+    - - 0.1
+      - 0.9
+inputGradOut:
+  type: aclTensor
+  factors:
+    inputGradOut.exist:
+    - true
+    inputGradOut.format:
+    - ND
+    inputGradOut.dimensions:
+    - 2
+    inputGradOut.dtype:
+    - float16
+    - bfloat16
+weightGradOut:
+  type: aclTensor
+  factors:
+    weightGradOut.exist:
+    - true
+    weightGradOut.format:
+    - ND
+    weightGradOut.dimensions:
+    - 2
+    weightGradOut.dtype:
+    - float16
+    - bfloat16
