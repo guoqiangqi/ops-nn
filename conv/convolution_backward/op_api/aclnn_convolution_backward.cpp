@@ -901,7 +901,13 @@ static aclnnStatus OutputPostProcessWithoutTransdata(const aclTensor*& outputTen
     auto storageFormat = const_cast<aclTensor*>(l0ResultTensor)->GetStorageFormat();
     auto viewFormat = const_cast<aclTensor*>(l0ResultTensor)->GetViewFormat();
     // enable N2H optimize
-    if (storageFormat == op::Format::FORMAT_NDHWC && viewFormat == op::Format::FORMAT_NCDHW) {
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 N2H transpose 优化(会调度未适配的 Transpose 算子)
+    if (false)
+#else
+    if (storageFormat == op::Format::FORMAT_NDHWC && viewFormat == op::Format::FORMAT_NCDHW)
+#endif
+    {
         // HDNWC -> NCDHW
         FVector<int64_t> n2hDims = {2, 4, 1, 0, 3};
         auto permN2H = executor->AllocIntArray(n2hDims.data(), n2hDims.size());
@@ -2224,6 +2230,10 @@ static Conv3DBp2MmMode GetConv3DBp2MmMode(ConvolutionBackwardInputTensor& inputT
         auto dtype = tensor->GetDataType();
         return dtype == DataType::DT_HIFLOAT8 || dtype == DataType::DT_FLOAT8_E4M3FN;
     };
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 conv3d反向转 MatMul 优化(会调度未适配的 MatMul/Transpose 算子)
+    return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
+#endif
     if (Ops::NN::AclnnUtil::IsRegbase() &&
         (is8bit(inputTensor.input) || is8bit(inputTensor.weight) || is8bit(inputTensor.gradOutput))) {
         return Conv3DBp2MmMode::CONV3D_BP_NO_MM;
@@ -2755,6 +2765,10 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
                                const ConvolutionBackwardParams& params)
 {
     OP_LOGD("Enter IsW1FmNDxTransToMm");
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 w1 fm ND dx 转 MatMul 优化(会调度未适配的 MatMul/Transpose 算子)
+    return false;
+#endif
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         return false;
     }
@@ -2872,6 +2886,10 @@ static Dw1x1TransToMmMode GetDw1x1TransToMmMode(const ConvolutionBackwardInputTe
                                                 const ConvolutionBackwardParams& params)
 {
     // only support ASCEND950
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 dw 1x1 转 MatMul 优化(会调度未适配的 MatMul/Transpose 算子)
+    return Dw1x1TransToMmMode::NONE;
+#endif
     if (!(Ops::NN::AclnnUtil::IsRegbase())) {
         OP_LOGD("Dw1x1TransToMm return NONE: current platform is not ASCEND950");
         return Dw1x1TransToMmMode::NONE;

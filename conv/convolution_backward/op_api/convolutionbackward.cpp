@@ -897,6 +897,10 @@ static bool CheckPreNHTransposeEnable(const aclTensor* input, const aclTensor* o
                                       const aclIntArray* pad6, const aclIntArray* dilation5, int groups)
 {
     OP_LOGD("enter CheckPreNHTransposeEnable");
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 NH 前置 transpose 优化(会调度未适配的 Transpose 算子)
+    return false;
+#endif
     if (!CheckPreNHTransposePreconditions(input, stride5, pad6, dilation5, groups)) {
         return false;
     }
@@ -1256,6 +1260,10 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
                                    int groups)
 {
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // 兼容模式禁用 weight 前置 transpose 优化(会调度未适配的 Transpose 算子)
+    return false;
+#endif
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
