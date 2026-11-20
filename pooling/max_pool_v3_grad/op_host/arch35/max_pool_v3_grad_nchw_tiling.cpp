@@ -28,11 +28,7 @@ bool IsIdentityTiling(const MaxPoolGradWithArgmaxInputInfoCommon& input, int64_t
 {
     return input.hKernel == 1 && input.wKernel == 1 && input.hStride == 1 && input.wStride == 1 && isPad == 0;
 }
-// 大核分块加载的前向双缓冲常量(tiling_base不再持有, 大核分支专用)
-constexpr int64_t BIG_DOUBLE_BUFFER = 2;
 constexpr int64_t BIG_MERGE_BUF_ALIGN = 32;
-// 大核 kernel Init 始终额外申请 help buffer
-constexpr int64_t BIG_HELP_BUFFER_SIZE = 4096;
 // inputBytes <= 2 时走 uint16 gather 索引路径
 constexpr int64_t UINT16_GATHER_DTYPE_MAX_BYTES = 2;
 constexpr int64_t UINT16_GATHER_MAX_ELEMS = 65536;
@@ -67,11 +63,12 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
 
         const int64_t fullKernelBytes = inputData->hKernel * inputData->wKernel * baseData.inputBytes;
         const int64_t forwardInputAvailableBytes = std::max<int64_t>(
-            0, baseData.availableUb - splitData.argmaxBufferSize - BIG_HELP_BUFFER_SIZE - BIG_MERGE_BUF_ALIGN);
+            0, baseData.availableUb - splitData.argmaxBufferSize -
+                   MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER - BIG_MERGE_BUF_ALIGN);
         // 前向 stage 按 inputBufferSize 双缓冲 + merge buffer 计; 单窗整载只有在
         // 双缓冲后仍能放进可用 UB 时才可用, 否则必须分块加载, 避免直接回退 SIMT。
         const int64_t stageAvailBytes = std::max<int64_t>(
-            0, (forwardInputAvailableBytes - BIG_MERGE_BUF_ALIGN) / BIG_DOUBLE_BUFFER);
+            0, (forwardInputAvailableBytes - BIG_MERGE_BUF_ALIGN) / DOUBLE_BUFFER);
         const int64_t maxLoadCount = std::max<int64_t>(1, stageAvailBytes / baseData.inputBytes);
 
         if (fullKernelBytes <= stageAvailBytes) {
@@ -80,12 +77,13 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
             splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
         }
 
-        const int64_t forwardStageBufferSize = splitData.inputBufferSize * BIG_DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
-        const int64_t backwardStageBufferSize = splitData.gradBufferSize * BIG_DOUBLE_BUFFER +
-                                                splitData.outputBufferSize * BIG_DOUBLE_BUFFER;
+        const int64_t forwardStageBufferSize = splitData.inputBufferSize * DOUBLE_BUFFER + BIG_MERGE_BUF_ALIGN;
+        const int64_t backwardStageBufferSize = splitData.gradBufferSize * DOUBLE_BUFFER +
+                                                splitData.outputBufferSize * DOUBLE_BUFFER;
 
         // 大核 Init 始终额外申请 help buffer，tiling 的 UB 账必须计入，否则可能超出实际 UB。
-        splitData.totalBufferSize = splitData.argmaxBufferSize + BIG_HELP_BUFFER_SIZE +
+        splitData.totalBufferSize = splitData.argmaxBufferSize +
+                                    MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER +
                                     std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
         // Narrow integer scatter packs tile offsets into uint16_t. UB capacity
         // alone permits byte tiles whose offsets would wrap during that pack.
@@ -138,10 +136,9 @@ void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
     int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.gradBufferSize +
                                  splitData.outputBufferSize * DOUBLE_BUFFER;
     // 浮点路径的 base BackwardCompute 需要 help buffer，kernel 侧按
-    // MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER(4096) 分配，必须计入 UB 账。
-    constexpr int64_t HELP_BUFFER_SIZE = 4096;
+    // MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER 分配，必须计入 UB 账。
     if (isFpCompute) {
-        tmpTotalBufferSize += HELP_BUFFER_SIZE;
+        tmpTotalBufferSize += MaxPoolGradNCHWBackwardBaseNameSpace::HELP_BUFFER;
     }
     splitData.totalBufferSize = tmpTotalBufferSize + splitData.argmaxBufferSize;
     if (baseData.isPad == 1) {
@@ -196,62 +193,7 @@ ge::graphStatus MaxPoolV3GradNCHWTiling::DoOpTiling()
     hwInfo.coreNum = coreNum_;
     hwInfo.ubSize = ubSize_;
     commonTiling.InitializationVars(context_, &hwInfo);
-    auto status = commonTiling.DoOpTiling(context_, GetTilingKey());
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
-
-    const int64_t inputBytes = ge::GetSizeByDataType(inputData.inputDtype);
-    const auto baseData = commonTiling.GetBaseData();
-    const auto splitData = commonTiling.GetSplitData();
-
-    // 大核走独立缓冲布局(整窗/分块加载), 以下小核专属的写入范围与u16索引校验不适用
-    if (inputData.hKernel * inputData.wKernel >= KSIZE_THRESHOLD) {
-        return ge::GRAPH_SUCCESS;
-    }
-
-    if (!IsIdentityTiling(inputData, baseData.isPad)) {
-        // 兜底校验：inputBufferSize 必须覆盖 kernel 按输入行/列窗口可能写入的最大范围。
-        const int64_t hArgmaxInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData.hKernel - KERNEL_OFFSET,
-                                                        inputData.hStride);
-        const int64_t wArgmaxInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData.wKernel - KERNEL_OFFSET,
-                                                        inputData.wStride);
-        const int64_t maxInputRows = (hArgmaxInner - KERNEL_OFFSET) * inputData.hStride +
-                                     (inputData.hKernel - KERNEL_OFFSET) * inputData.hDilation + 1;
-        const int64_t maxInputCols = Ops::Base::CeilAlign(
-            (wArgmaxInner - KERNEL_OFFSET) * inputData.wStride +
-                (inputData.wKernel - KERNEL_OFFSET) * inputData.wDilation + 1,
-            baseData.maxDataNumInOneBlock);
-        const int64_t maxInputBytes = splitData.highAxisInner * maxInputRows * maxInputCols * inputBytes;
-        if (splitData.inputBufferSize < maxInputBytes) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                context_->GetNodeName(), "inputBufferSize, maxInputBytes",
-                (std::to_string(splitData.inputBufferSize) + ", " + std::to_string(maxInputBytes) +
-                 ", tilingKey=" + std::to_string(GetTilingKey()))
-                    .c_str(),
-                "NCHW small-kernel input buffer is smaller than kernel write range");
-            // 属于模板能力不足而非非法输入，返回 PARAM_INVALID 让 registry 继续尝试其他模板
-            return ge::GRAPH_PARAM_INVALID;
-        }
-
-        // 最终分块也不允许超过 b8/b16 gather 的 uint16 索引范围。
-        if (inputBytes <= UINT16_GATHER_DTYPE_MAX_BYTES) {
-            const bool isInteger = inputData.inputDtype != ge::DT_FLOAT16 && inputData.inputDtype != ge::DT_BF16;
-            const int64_t gatherBufferSize = isInteger ? std::max({splitData.inputBufferSize, splitData.gradBufferSize,
-                                                                   splitData.outputBufferSize}) :
-                                                         splitData.inputBufferSize;
-            const int64_t gatherElems = gatherBufferSize / inputBytes;
-            if (gatherElems > UINT16_GATHER_MAX_ELEMS) {
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    context_->GetNodeName(), "gatherBufferSize/inputBytes",
-                    (std::to_string(gatherElems) + ", tilingKey=" + std::to_string(GetTilingKey())).c_str(),
-                    "NCHW small-kernel tile exceeds uint16 gather index range (limit " +
-                        std::to_string(UINT16_GATHER_MAX_ELEMS) + ")");
-                return ge::GRAPH_PARAM_INVALID;
-            }
-        }
-    }
-    return ge::GRAPH_SUCCESS;
+    return commonTiling.DoOpTiling(context_, GetTilingKey());
 }
 
 uint64_t MaxPoolV3GradNCHWTiling::GetTilingKey() const

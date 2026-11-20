@@ -36,7 +36,6 @@ using MaxPoolGradNCHWNameSpace::GenInitial3DIndicesNchw;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int64_t RATIO = 2;
-constexpr int32_t HELP_BUFFER = 4096;
 constexpr uint32_t DOUBLE = 2;
 constexpr uint32_t NCHW_INT_INDEX_LANES = 64;
 

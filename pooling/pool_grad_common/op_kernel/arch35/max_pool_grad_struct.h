@@ -71,6 +71,11 @@ ASCENDC_TPL_SEL(
 
 } // namespace PoolGradNameSpace
 
+namespace MaxPoolGradNCHWBackwardBaseNameSpace {
+// NCHW 反向 help buffer 的单一来源，host tiling 与 kernel InitBuffer 共用。
+constexpr int32_t HELP_BUFFER = 4096;
+} // namespace MaxPoolGradNCHWBackwardBaseNameSpace
+
 // MaxPoolV3Grad NHWC 快速通道 tiling data 结构
 // (参考 max_pool3d_grad 的 Pool3DGradNDHWCTilingData, 去除 D 维; 需与本文件 TPL 声明同处,
 //  生成代码会对 TPL_SEL 结构体取 sizeof)
