@@ -243,9 +243,11 @@ public:
         int64_t dyRank = (int64_t)rawInputShapes_[0].size();
         int64_t num = ComputeNumElements(dyRank);
         if (num == 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "dy",
-                                                  Ops::Base::ToString(ctx_->GetInputShape(0)->GetStorageShape()),
-                                                  "empty tensor (H*W = 0) is not supported");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "dy", Ops::Base::ToString(ctx_->GetInputShape(0)->GetStorageShape()),
+                "empty tensor (H*W = 0) is not supported");
             return ge::GRAPH_FAILED;
         }
 
@@ -298,8 +300,10 @@ private:
         ge::Format dyFmt = dyDesc->GetFormat().GetStorageFormat();
 
         if (dyFmt != ge::FORMAT_NCHW && dyFmt != ge::FORMAT_NHWC) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx_->GetNodeName(), "dy", Ops::Base::ToString(dyFmt),
-                                                   "only NCHW and NHWC are supported");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "dy", Ops::Base::ToString(dyFmt), "only NCHW and NHWC are supported");
             return ge::GRAPH_FAILED;
         }
 
@@ -309,7 +313,9 @@ private:
             ge::Format iFmt = desc->GetFormat().GetStorageFormat();
             if (iFmt != dyFmt) {
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                    ctx_->GetNodeName(), "input,dy", Ops::Base::ToString(iFmt) + "," + Ops::Base::ToString(dyFmt),
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "input,dy", Ops::Base::ToString(iFmt) + "," + Ops::Base::ToString(dyFmt),
                     std::string("input index ") + std::to_string(i) + " must share the same format as dy");
                 return ge::GRAPH_FAILED;
             }
@@ -319,8 +325,10 @@ private:
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
         ge::Format pdxFmt = pdxDesc->GetFormat().GetStorageFormat();
         if (pdxFmt != dyFmt) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx_->GetNodeName(), "pd_x", Ops::Base::ToString(pdxFmt),
-                                                   "format of pd_x must be the same as dy");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "pd_x", Ops::Base::ToString(pdxFmt), "format of pd_x must be the same as dy");
             return ge::GRAPH_FAILED;
         }
 
@@ -336,15 +344,19 @@ private:
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, dyDesc);
         ge::DataType dyDtype = dyDesc->GetDataType();
         if (dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "dy", Ops::Base::ToString(dyDtype),
-                                                  "supported dtypes are DT_FLOAT16 and DT_FLOAT");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "dy", Ops::Base::ToString(dyDtype), "supported dtypes are DT_FLOAT16 and DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
         auto xDesc = ctx_->GetInputDesc(1);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, xDesc);
         if (xDesc->GetDataType() != dyDtype) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "x", Ops::Base::ToString(xDesc->GetDataType()),
-                                                  "dtype of x must be the same as dy");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "x", Ops::Base::ToString(xDesc->GetDataType()), "dtype of x must be the same as dy");
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
@@ -352,7 +364,9 @@ private:
             OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
             if (desc->GetDataType() != ge::DT_FLOAT) {
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    ctx_->GetNodeName(), "channel tensor", Ops::Base::ToString(desc->GetDataType()),
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "channel tensor", Ops::Base::ToString(desc->GetDataType()),
                     std::string("input index ") + std::to_string(i) + " must be DT_FLOAT");
                 return ge::GRAPH_FAILED;
             }
@@ -360,9 +374,10 @@ private:
         auto pdxDesc = ctx_->GetOutputDesc(0);
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, pdxDesc);
         if (pdxDesc->GetDataType() != dyDtype) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "pd_x",
-                                                  Ops::Base::ToString(pdxDesc->GetDataType()),
-                                                  "dtype of pd_x must be the same as dy");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "pd_x", Ops::Base::ToString(pdxDesc->GetDataType()), "dtype of pd_x must be the same as dy");
             return ge::GRAPH_FAILED;
         }
         dyDtype_ = dyDtype;
@@ -376,39 +391,47 @@ private:
         int64_t dyRank = (int64_t)dy.size();
 
         if (dyRank != RANK_4) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "dy", std::to_string(dyRank) + "D",
-                                                     "only rank 4 (NCHW/NHWC) is supported");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "dy", std::to_string(dyRank) + "D", "only rank 4 (NCHW/NHWC) is supported");
             return ge::GRAPH_FAILED;
         }
 
         for (int64_t d = 0; d < dyRank; d++) {
             if (dy[d] == 0) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "dy",
-                                                      Ops::Base::ToString(ctx_->GetInputShape(0)->GetStorageShape()),
-                                                      "empty tensor (dim value 0) is not supported");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "dy", Ops::Base::ToString(ctx_->GetInputShape(0)->GetStorageShape()),
+                    "empty tensor (dim value 0) is not supported");
                 return ge::GRAPH_FAILED;
             }
         }
 
         if (dy != x) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "x",
-                                                  Ops::Base::ToString(ctx_->GetInputShape(1)->GetStorageShape()),
-                                                  "shape of x must be the same as dy");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "x", Ops::Base::ToString(ctx_->GetInputShape(1)->GetStorageShape()),
+                "shape of x must be the same as dy");
             return ge::GRAPH_FAILED;
         }
 
         auto& varShape = rawInputShapes_[2];
         if ((int64_t)varShape.size() != dyRank) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "variance",
-                                                     std::to_string(varShape.size()) + "D",
-                                                     "rank of variance must be the same as dy");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "variance", std::to_string(varShape.size()) + "D", "rank of variance must be the same as dy");
             return ge::GRAPH_FAILED;
         }
         for (int i = 2; i < MAX_INPUT_SLOTS; i++) {
             if (rawInputShapes_[i] != varShape) {
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    ctx_->GetNodeName(), "channel tensor",
-                    Ops::Base::ToString(ctx_->GetInputShape(i)->GetStorageShape()),
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "channel tensor", Ops::Base::ToString(ctx_->GetInputShape(i)->GetStorageShape()),
                     std::string("input index ") + std::to_string(i) + " must be the same shape as variance");
                 return ge::GRAPH_FAILED;
             }
@@ -416,43 +439,55 @@ private:
 
         if (format_ == FORMAT_NCHW_VAL) {
             if (varShape[2] != 1 || varShape[3] != 1) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "variance",
-                                                      Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
-                                                      "in NCHW the spatial dims H and W of variance must be 1");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "variance", Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
+                    "in NCHW the spatial dims H and W of variance must be 1");
                 return ge::GRAPH_FAILED;
             }
             if (varShape[0] != dy[0] || varShape[1] != dy[1]) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "variance",
-                                                      Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
-                                                      "in NCHW the N and C dims of variance must match dy");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "variance", Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
+                    "in NCHW the N and C dims of variance must match dy");
                 return ge::GRAPH_FAILED;
             }
         } else {
             if (varShape[1] != 1 || varShape[2] != 1) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "variance",
-                                                      Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
-                                                      "in NHWC the spatial dims H and W of variance must be 1");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "variance", Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
+                    "in NHWC the spatial dims H and W of variance must be 1");
                 return ge::GRAPH_FAILED;
             }
             if (varShape[0] != dy[0] || varShape[3] != dy[3]) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "variance",
-                                                      Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
-                                                      "in NHWC the N and C dims of variance must match dy");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "variance", Ops::Base::ToString(ctx_->GetInputShape(2)->GetStorageShape()),
+                    "in NHWC the N and C dims of variance must match dy");
                 return ge::GRAPH_FAILED;
             }
         }
 
         auto& pdxShape = rawOutputShapes_[0];
         if ((int64_t)pdxShape.size() != dyRank) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "pd_x", std::to_string(pdxShape.size()) + "D",
-                                                     "rank of pd_x must be the same as dy");
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                         "INTrainingReduceGrad"),
+                "pd_x", std::to_string(pdxShape.size()) + "D", "rank of pd_x must be the same as dy");
             return ge::GRAPH_FAILED;
         }
         for (int64_t d = 0; d < dyRank; d++) {
             if (pdxShape[d] >= 0 && dy[d] >= 0 && pdxShape[d] != dy[d]) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(ctx_->GetNodeName(), "pd_x",
-                                                      Ops::Base::ToString(ctx_->GetOutputShape(0)->GetStorageShape()),
-                                                      "shape of pd_x must be the same as dy");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    ((ctx_) != nullptr && (ctx_)->GetNodeName() != nullptr ? (ctx_)->GetNodeName() :
+                                                                             "INTrainingReduceGrad"),
+                    "pd_x", Ops::Base::ToString(ctx_->GetOutputShape(0)->GetStorageShape()),
+                    "shape of pd_x must be the same as dy");
                 return ge::GRAPH_FAILED;
             }
         }

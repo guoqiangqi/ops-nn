@@ -113,7 +113,9 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
 
     if (dyShape->GetDimNum() != RANK_4D || (!IsUnknownRank(xShape) && xShape->GetDimNum() != RANK_4D)) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), (dyShape->GetDimNum() != RANK_4D) ? "dy" : "x",
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            (dyShape->GetDimNum() != RANK_4D) ? "dy" : "x",
             std::to_string((dyShape->GetDimNum() != RANK_4D) ? dyShape->GetDimNum() : xShape->GetDimNum()) + "D",
             "only 4D (NCHW/NHWC) inputs are supported");
         return ge::GRAPH_FAILED;
@@ -121,15 +123,19 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
 
     if (HasZeroDim(dyShape) || (!IsUnknownRank(xShape) && HasZeroDim(xShape))) {
         const bool dyHasZero = HasZeroDim(dyShape);
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), dyHasZero ? "dy" : "x",
-                                              Ops::Base::ToString(dyHasZero ? *dyShape : *xShape),
-                                              "empty tensor (dim value 0) is not supported");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            dyHasZero ? "dy" : "x", Ops::Base::ToString(dyHasZero ? *dyShape : *xShape),
+            "empty tensor (dim value 0) is not supported");
         return ge::GRAPH_FAILED;
     }
 
     if (!IsUnknownRank(xShape) && !KnownDimsEqual(xShape, dyShape)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*xShape),
-                                              "shape of x must be the same as dy");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            "x", Ops::Base::ToString(*xShape), "shape of x must be the same as dy");
         return ge::GRAPH_FAILED;
     }
 
@@ -143,7 +149,9 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
         if (paramShape->GetDimNum() != RANK_4D || !MatchesChannelPattern(paramShape, dyShape) ||
             HasZeroDim(paramShape)) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeName(), "channel tensor", Ops::Base::ToString(*paramShape),
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "INTrainingReduceGrad"),
+                "channel tensor", Ops::Base::ToString(*paramShape),
                 std::string("input index ") + std::to_string(PARAM_INDEX_BEGIN + i) +
                     " must be a 4D channel tensor of [N,C,1,1] (NCHW) or [N,1,1,C] (NHWC) matching dy");
             return ge::GRAPH_FAILED;
@@ -155,7 +163,9 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
             channelRefShape = paramShape;
         } else if (!KnownDimsEqual(paramShape, channelRefShape)) {
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                context->GetNodeName(), "channel tensor,variance",
+                ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                               "INTrainingReduceGrad"),
+                "channel tensor,variance",
                 Ops::Base::ToString(*paramShape) + "," + Ops::Base::ToString(*channelRefShape),
                 std::string("input index ") + std::to_string(PARAM_INDEX_BEGIN + i) +
                     " must share the same shape as variance");
@@ -169,8 +179,10 @@ static ge::graphStatus InferShape4INTrainingReduceGrad(gert::InferShapeContext* 
     // KnownDimsEqual 对未知维（-1）按通配放行。
     const bool pdRankDeclared = pdXShape->GetDimNum() != 0 && !IsUnknownRank(pdXShape);
     if (!IsUnknownRank(xShape) && pdRankDeclared && !KnownDimsEqual(pdXShape, xShape)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "pd_x", Ops::Base::ToString(*pdXShape),
-                                              "declared shape of pd_x must be the same as x");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() :
+                                                                           "INTrainingReduceGrad"),
+            "pd_x", Ops::Base::ToString(*pdXShape), "declared shape of pd_x must be the same as x");
         return ge::GRAPH_FAILED;
     }
 
