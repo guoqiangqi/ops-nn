@@ -266,6 +266,8 @@ aclnnStatus aclnnBatchMatMul(
 
   <!-- npu="910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
+
+- 当self、mat2或out的维度超过8维，或out的维度不等于max(self维度, mat2维度)时，返回ACLNN_ERR_PARAM_INVALID（161002）。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchMatMul默认确定性实现。
