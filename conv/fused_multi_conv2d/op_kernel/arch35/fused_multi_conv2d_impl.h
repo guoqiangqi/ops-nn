@@ -1311,11 +1311,11 @@ protected:
 #endif
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
-                         fixPositions, tiling.cout1, intermediatePositions, fixPositions, tiling.relu1 != 0,
+                         fixPositions, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
                          UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         } else if constexpr (MID_IS_FP16) {
             L0C2L1_DEQF16(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, fixPositions,
-                          tiling.cout1, intermediatePositions, fixPositions, fixShiftOut1, tiling.relu1 != 0,
+                          tiling.cout1, intermediatePositions, tile.positionCount, fixShiftOut1, tiling.relu1 != 0,
                           UNIT_FLAG_ENABLE_WITH_FLIP, intermediatePositions);
         }
     }
@@ -1731,15 +1731,15 @@ protected:
 #endif
         if constexpr (C::NEEDS_DEQ_TABLE) {
             L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, fixPositions,
-                                 tiling.cout2, tiling.yPlaneM, fixPositions, tiling.relu2 != 0,
+                                 tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
                                  UNIT_FLAG_ENABLE_WITH_FLIP);
         } else if constexpr (MID_IS_FP16) {
             L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, fixPositions, tiling.cout2,
-                                tiling.yPlaneM, fixPositions, fixShiftOut2, tiling.relu2 != 0,
+                                tiling.yPlaneM, tile.positionCount, fixShiftOut2, tiling.relu2 != 0,
                                 UNIT_FLAG_ENABLE_WITH_FLIP);
         } else {
             L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, fixPositions,
-                               tiling.cout2, tiling.yPlaneM, fixPositions, tiling.relu2 != 0,
+                               tiling.cout2, tiling.yPlaneM, tile.positionCount, tiling.relu2 != 0,
                                UNIT_FLAG_ENABLE_WITH_FLIP);
         }
     }
