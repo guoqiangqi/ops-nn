@@ -153,7 +153,7 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_0)
     EXPECT_EQ(tilingData.indicesNum, 4);
     EXPECT_EQ(tilingData.innerNum, 2);
     EXPECT_EQ(tilingData.rowNum, 4);
-    EXPECT_EQ(tilingData.perCoreRows, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 1);
 }
 
 // x: [8, 4] float32, indices: [16] int32, updates: [16, 4] float32
@@ -168,7 +168,25 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_1)
     EXPECT_EQ(tilingData.indicesNum, 16);
     EXPECT_EQ(tilingData.innerNum, 4);
     EXPECT_EQ(tilingData.rowNum, 8);
-    EXPECT_EQ(tilingData.perCoreRows, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 1);
+}
+
+// round3 simt_for_p_outer_tilingkey_split: host threshold branch coverage.
+// x: [100, 1] float32, indices: [100] int32, updates: [100, 1] float32
+// M = 100 >= 96, E = N*D = 100, perCoreElements = ceil(100/coreNum) <= 4096
+// -> useForP = true -> TilingKey = SCH_MODE_FOR_P_OUTER(1).
+TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_key_for_p_outer)
+{
+    uint64_t key = 0xFFFF;
+    ScatterMaxWithArgmaxTilingData tilingData = {};
+    auto st = RunScatterMaxWithArgmaxTiling({{100, 1}, {100, 1}}, {{100}, {100}}, {{100, 1}, {100, 1}}, ge::DT_FLOAT,
+                                            ge::DT_INT32, ge::DT_FLOAT, key, &tilingData);
+    EXPECT_EQ(st, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1);
+    EXPECT_EQ(tilingData.indicesNum, 100);
+    EXPECT_EQ(tilingData.innerNum, 1);
+    EXPECT_EQ(tilingData.rowNum, 100);
+    EXPECT_EQ(tilingData.perCoreElements, 2);
 }
 
 TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_x_float16)
@@ -223,7 +241,7 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_m_int32_max)
     EXPECT_EQ(tilingData.indicesNum, kInt32Max);
     EXPECT_EQ(tilingData.innerNum, 1);
     EXPECT_EQ(tilingData.rowNum, 1);
-    EXPECT_EQ(tilingData.perCoreRows, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 1);
 }
 
 // M = INT32_MAX + 1 cannot be represented by the int32 argmax output.
@@ -249,5 +267,5 @@ TEST_F(ScatterMaxWithArgmaxTiling, scatter_max_with_argmax_empty_indices)
     EXPECT_EQ(tilingData.indicesNum, 0);
     EXPECT_EQ(tilingData.innerNum, 2);
     EXPECT_EQ(tilingData.rowNum, 4);
-    EXPECT_EQ(tilingData.perCoreRows, 1);
+    EXPECT_EQ(tilingData.perCoreElements, 1);
 }
