@@ -84,6 +84,7 @@ REG_OP(BatchMatMulV3)
 - Empty tensors are supported, but bias is not supported in the empty tensor scenario.
 - Contiguous tensors are supported, and [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensor.md) support only the transpose scenario.
 - The batch dimensions of x1 and x2 must satisfy the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md), and the reduce dimension K must be of the same size.
+- The batch dimensions of bias must be strictly equal to the batch dimensions of output y axis by axis; batch broadcasting of bias is not supported. The M dimension of bias must be 1 (or bias is 1-D (N,)).
 
 ## Invocation Sample
 
