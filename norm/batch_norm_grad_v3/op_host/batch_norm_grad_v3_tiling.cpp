@@ -631,32 +631,26 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
     auto dyShape = context_->GetInputShape(INDEX_0);
     auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
 
-    const bool isEmpty = dyStorageShape.GetShapeSize() == 0;
     if (dyFormat == ge::FORMAT_NCHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
-        r0Dim = isEmpty ? 0 : dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
+        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
     } else if (dyFormat == ge::FORMAT_NCDHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
-        r0Dim = isEmpty ?
-                    0 :
-                    dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3) * dyStorageShape.GetDim(INDEX_4);
+        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3) * dyStorageShape.GetDim(INDEX_4);
     } else if (dyFormat == ge::FORMAT_NHWC) {
-        r1Dim = isEmpty ?
-                    0 :
-                    dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2);
+        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2);
         aDim = dyStorageShape.GetDim(INDEX_3);
         r0Dim = 1;
     } else if (dyFormat == ge::FORMAT_NDHWC) {
-        r1Dim = isEmpty ? 0 :
-                          dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) *
-                              dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
+        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2) *
+                dyStorageShape.GetDim(INDEX_3);
         aDim = dyStorageShape.GetDim(INDEX_4);
         r0Dim = 1;
     }
 
-    if (isEmpty && aDim == 0) {
+    if (aDim == 0 && dyStorageShape.GetShapeSize() == 0) {
         return ge::GRAPH_PARAM_INVALID;
     }
 
