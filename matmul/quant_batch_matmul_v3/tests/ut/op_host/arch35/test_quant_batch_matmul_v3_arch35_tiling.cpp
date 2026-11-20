@@ -157,6 +157,11 @@ public:
         inputParams_.scaleDtype = inputParams_.perTokenScaleDtype = ge::DT_FLOAT8_E8M0;
         inputParams_.isMxPerGroup = true;
         compileInfo_.npuArch = Ops::Base::DAV_3510;
+        // 9201 的 l0cDB 走入用 socSpec 动态判定 cube bound，probe 预填平台规格供动态版消费。
+        compileInfo_.socSpec.freq = 1.65;
+        compileInfo_.socSpec.hbmBw = 4.0;
+        compileInfo_.socSpec.l2Bw = 5.2;
+        compileInfo_.aicNum = 40U;
     }
     using AdaptiveSlidingWindowMXBasicAPITiling::GetKernelType;
     using AdaptiveSlidingWindowMXBasicAPITiling::tilingData_;
@@ -362,16 +367,18 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
     tiling.inputParams_.kSize = 8192;
     uint32_t factorA = 64;
     uint32_t factorB = 32;
-    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
-                                                                             tiling.compileInfo_.npuArch, true);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             true);
     ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
     EXPECT_EQ(factorA, 16U);
     EXPECT_EQ(factorB, 8U);
+    // 9201 走入 ping-pong 模板，但 DeriveScaleKL1 直接返回 L1 切分得到的 scaleKL1，
+    // 不做 3510 模板配套的 scale 窗口收敛。
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
-    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
-                                                                             tiling.compileInfo_.npuArch, true);
-    EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.explicitPlan);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             true);
+    ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     factorA = 64;
     factorB = 32;
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
@@ -392,8 +399,8 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
     tiling.inputParams_.cDtype = ge::DT_FLOAT;
-    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
-                                                                             tiling.compileInfo_.npuArch, true);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             true);
     ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.explicitPlan);
     ASSERT_FALSE(tiling.mxL0CPingpongEligibility_.legacyTail);
     const auto pingpong = static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG);
@@ -408,17 +415,29 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
     EXPECT_EQ(tiling.GetKernelType(), basic);
     EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
     tiling.inputParams_.cDtype = ge::DT_BF16;
-    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
-                                                                             tiling.compileInfo_.npuArch, true);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             true);
     ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     tiling.ApplyMxL0CPingpongPlan();
     EXPECT_EQ(tiling.GetKernelType(), pingpong);
     EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.mL0, 0U);
 
-    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_,
-                                                                             tiling.compileInfo_.npuArch, false);
+    tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
+                                                                             false);
     tiling.ApplyMxL0CPingpongPlan();
     EXPECT_EQ(tiling.GetKernelType(), basic);
+}
+
+TEST(QuantBatchMatmulMxState, PingpongMxfp4KeepsShapeLevelGateOnDav3510)
+{
+    // 3510 上 mxfp4（A/B 均 4bit）不受 9201 的前置排除影响，仍按 shape 级判定
+    // （内轴 256B 对齐 + cube bound）走入 ping-pong；9201 的排除用例见 arch92 UT。
+    MxStateProbe tiling;
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
+    tiling.inputParams_.kSize = 8192;
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
+    const auto eligibility = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true);
+    EXPECT_TRUE(eligibility.legacyTail);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
