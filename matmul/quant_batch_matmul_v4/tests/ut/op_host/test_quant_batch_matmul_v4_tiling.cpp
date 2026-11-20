@@ -16,6 +16,7 @@
 #include <thread>
 #include <vector>
 
+#include "base/err_mgr.h"
 #include "log/log.h"
 
 #include "op_host/tiling_templates_registry.h"
@@ -38,6 +39,7 @@ using namespace std;
 
 struct QuantBatchMatmulV4TilingTestParam {
     string caseName;
+    string expectedErrorCode;
     // output
     uint32_t numBlocks;
     ge::graphStatus tilingResult;
@@ -91,6 +93,9 @@ static std::vector<QuantBatchMatmulV4TilingTestParam> GetParams()
         param.numBlocks = static_cast<uint32_t>(std::stoul(Trim(testParam[idx++])));
         param.tilingResult = ParseGraphStatus(Trim(testParam[idx++]));
         param.tilingKey = std::stoull(Trim(testParam[idx++]));
+        if (idx < testParam.size()) {
+            param.expectedErrorCode = Trim(testParam[idx]);
+        }
         params.push_back(param);
     }
     return params;
@@ -359,7 +364,15 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
 
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     ASSERT_NE(tilingFunc, nullptr);
+    if (!param.expectedErrorCode.empty()) {
+        (void)error_message::GetErrMgrRawErrorMessages();
+    }
     ge::graphStatus ret = tilingFunc(tilingContext);
+    if (!param.expectedErrorCode.empty()) {
+        const auto errors = error_message::GetErrMgrRawErrorMessages();
+        ASSERT_FALSE(errors.empty()) << param.caseName;
+        EXPECT_STREQ(errors.front().error_id.get(), param.expectedErrorCode.c_str()) << param.caseName;
+    }
     ASSERT_EQ(ret, param.tilingResult) << "caseName: " << param.caseName;
     if (ret == ge::GRAPH_SUCCESS) {
         ASSERT_EQ(tilingContext->GetTilingKey(), param.tilingKey)
