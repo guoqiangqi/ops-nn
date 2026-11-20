@@ -166,6 +166,11 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
         return {};
     }
 
+    // mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，暂回退常规 blaze 模板。
+    if (inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1) {
+        return {};
+    }
+
     // The legacy tail path has additional gates and also controls the original scale window adjustment.
     if (inputParams.scaleDtype != ge::DT_FLOAT8_E8M0 ||
         (inputParams.cDtype != ge::DT_FLOAT16 && inputParams.cDtype != ge::DT_BF16)) {

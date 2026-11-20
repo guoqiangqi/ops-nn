@@ -425,16 +425,42 @@ TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
 TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsHif4PerGroupCases)
 {
     // ops-tensor 的 ping-pong 模板 scale 布局按 MXFP 硬编码，hif4 scale 布局未适配，
-    // 即使 shape 级判定可走 ping-pong 也必须回退常规模板。
+    // hif4 逐组量化场景不进入该模板（Eligibility 完全关闭）。
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
     tiling.inputParams_.kSize = 8192;
-    tiling.adaptiveWin_.totalWinCnt = 2U; // Multi-round keeps the round gate open.
-    const bool pingpongCapable = optiling::IsMxL0CPingpong(tiling.inputParams_, tiling.compileInfo_);
+    tiling.inputParams_.isMxPerGroup = false;
     tiling.inputParams_.isHif4PerGroup = true;
-    EXPECT_FALSE(tiling.IsMxL0CPingpongTemplateEnabled());
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_HIFLOAT8;
+    tiling.inputParams_.perTokenScaleDtype = tiling.inputParams_.scaleDtype = Ops::NN::DT_HIFLOAT4_SCALE;
+    const auto hif4Eligibility =
+        optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_.npuArch, true);
+    EXPECT_FALSE(hif4Eligibility.explicitPlan);
+    EXPECT_FALSE(hif4Eligibility.legacyTail);
+    // 恢复 MX mxfp8 后回到 shape 级判定。
+    tiling.inputParams_.isMxPerGroup = true;
     tiling.inputParams_.isHif4PerGroup = false;
-    EXPECT_EQ(tiling.IsMxL0CPingpongTemplateEnabled(), pingpongCapable);
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT8_E4M3FN;
+    tiling.inputParams_.perTokenScaleDtype = tiling.inputParams_.scaleDtype = ge::DT_FLOAT8_E8M0;
+    EXPECT_TRUE(
+        optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_.npuArch, true).legacyTail);
+}
+
+TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsMxfp4InputCases)
+{
+    // mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，必须回退常规 blaze 模板。
+    MxStateProbe tiling;
+    tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
+    tiling.inputParams_.kSize = 8192;
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT4_E2M1;
+    const auto mxfp4Eligibility =
+        optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_.npuArch, true);
+    EXPECT_FALSE(mxfp4Eligibility.explicitPlan);
+    EXPECT_FALSE(mxfp4Eligibility.legacyTail);
+    // 恢复 mxfp8（E4M3FN）后回到 shape 级判定。
+    tiling.inputParams_.aDtype = tiling.inputParams_.bDtype = ge::DT_FLOAT8_E4M3FN;
+    EXPECT_TRUE(
+        optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_.npuArch, true).legacyTail);
 }
 
 TEST(QuantBatchMatmulMxState, RepeatLoadRatioAccountsForBothOperandWindows)
