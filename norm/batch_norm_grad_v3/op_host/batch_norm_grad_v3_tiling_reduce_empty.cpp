@@ -16,9 +16,12 @@
 #include <string>
 #include <vector>
 #include "batch_norm_grad_v3_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
 namespace {
+constexpr uint64_t REDUCE_EMPTY_KEY = 60000000;
+
 void ReportTilingStageError(const char* opName, const std::string& reason)
 {
     const std::vector<const char*> msgKey = {"opName", "reason"};
@@ -29,19 +32,28 @@ void ReportTilingStageError(const char* opName, const std::string& reason)
 
 class BatchNormGradV3ReduceEmptyTiling : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3ReduceEmptyTiling(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3ReduceEmptyTiling(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData_.baseTilingData)
+    {}
 
 protected:
-    bool IsCapable() override { return isRegbase_ && aDim > 0; }
+    ge::graphStatus GetShapeAttrsInfo() override { return GetTrainingShapeAttrsInfo(true); }
+    bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
-    uint64_t GetTilingKey() const override { return 60000000; }
+    uint64_t GetTilingKey() const override { return REDUCE_EMPTY_KEY; }
     ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 
 private:
-    uint32_t blocks_{0};
     BatchNormGradV3ReduceEmptyTilingData tilingData_;
 };
+
+bool BatchNormGradV3ReduceEmptyTiling::IsCapable()
+{
+    auto* platform = context_->GetPlatformInfo();
+    return aDim > 0 && platform != nullptr &&
+           Ops::NN::OpTiling::IsRegbaseNpuArch(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch());
+}
 
 ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
 {
@@ -50,8 +62,8 @@ ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
     const int64_t tileCount = (aDim - 1) / TILE_CHANNELS + 1;
     OP_CHECK_IF(coreNum == 0, ReportTilingStageError(context_->GetNodeName(), "Invalid AIV core count"),
                 return ge::GRAPH_FAILED);
-    blocks_ = static_cast<uint32_t>(std::min<int64_t>(tileCount, coreNum));
-    tilingData_.set_channels(aDim);
+    baseTilingData.set_aDim(aDim);
+    baseTilingData.set_blockNum(std::min<int64_t>(tileCount, coreNum));
     tilingData_.set_tileChannels(TILE_CHANNELS);
     tilingData_.set_outputMask(outputMask_);
     return ge::GRAPH_SUCCESS;
@@ -74,7 +86,7 @@ ge::graphStatus BatchNormGradV3ReduceEmptyTiling::PostTiling()
                 return ge::GRAPH_FAILED);
     tilingData_.SaveToBuffer(rawData->GetData(), rawData->GetCapacity());
     rawData->SetDataSize(tilingData_.GetDataSize());
-    context_->SetBlockDim(blocks_);
+    context_->SetBlockDim(baseTilingData.get_blockNum());
     return ge::GRAPH_SUCCESS;
 }
 

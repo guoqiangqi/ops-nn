@@ -2739,11 +2739,15 @@ TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
     EXPECT_EQ(context->GetWorkspaceSizes(1)[0], 0);
 
     const auto* tilingData = context->GetRawTilingData();
-    int64_t tilingFields[3]{};
-    ASSERT_EQ(tilingData->GetDataSize(), sizeof(tilingFields));
-    ASSERT_EQ(memcpy_s(tilingFields, sizeof(tilingFields), tilingData->GetData(), sizeof(tilingFields)), EOK);
-    EXPECT_EQ(tilingFields[0], channels);
-    EXPECT_EQ(tilingFields[2], 4); // Only dbias is requested.
+    optiling::BatchNormGradV3ReduceEmptyTilingData expected;
+    expected.baseTilingData.set_aDim(channels);
+    expected.baseTilingData.set_blockNum(2);
+    expected.set_tileChannels(4096);
+    expected.set_outputMask(4); // Only dbias is requested.
+    std::vector<uint8_t> expectedBytes(expected.GetDataSize());
+    expected.SaveToBuffer(expectedBytes.data(), expectedBytes.size());
+    ASSERT_EQ(tilingData->GetDataSize(), expectedBytes.size());
+    EXPECT_EQ(std::memcmp(tilingData->GetData(), expectedBytes.data(), expectedBytes.size()), 0);
 }
 
 // ra_split_r fused 路径 tilingKey 派发与合计 UB 兜底用例(NCHW (N,C,1,1) HW=1×1)

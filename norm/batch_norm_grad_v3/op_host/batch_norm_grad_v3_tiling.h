@@ -346,7 +346,7 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_1000, BatchNormGradV3RARSplitCoreR1TilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3ReduceEmptyTilingData)
-TILING_DATA_FIELD_DEF(int64_t, channels);
+TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradV3BaseTilingData, baseTilingData);
 TILING_DATA_FIELD_DEF(int64_t, tileChannels);
 TILING_DATA_FIELD_DEF(int64_t, outputMask);
 END_TILING_DATA_DEF;
@@ -363,19 +363,15 @@ struct BatchNormGradV3CompileInfo {
 class BatchNormGradV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit BatchNormGradV3TilingBase(gert::TilingContext* context, BatchNormGradV3BaseTilingData& baseTiling)
-        : Ops::NN::Optiling::TilingBaseClass(context), baseTilingData_(&baseTiling)
+        : Ops::NN::Optiling::TilingBaseClass(context), baseTilingData(baseTiling)
     {}
 
 protected:
-    // The empty reduction template serializes its own tiling data.
-    explicit BatchNormGradV3TilingBase(gert::TilingContext* context)
-        : Ops::NN::Optiling::TilingBaseClass(context), reduceEmptyOnly_(true)
-    {}
-
     // 获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
     // 获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus GetTrainingShapeAttrsInfo(bool reduceEmptyOnly);
     // 计算数据切分TilingData
     ge::graphStatus DoOpTiling() override;
     // 计算高阶API的TilingData
@@ -384,8 +380,8 @@ protected:
     void DoBinaryAddTiling(BatchNormGradV3BinaryAddTilingData& tilingData, int64_t quotient);
     ge::graphStatus CheckInputDtypeValid();
     ge::graphStatus CheckSmallShapesValid();
-    ge::graphStatus CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat);
-    ge::graphStatus GetShapesAndCheckValid(const gert::StorageShape* dyShape);
+    ge::graphStatus CheckBigShapesValid(const gert::Shape& dyStorageShape, ge::Format dyFormat, bool reduceEmptyOnly);
+    ge::graphStatus GetShapesAndCheckValid(const gert::StorageShape* dyShape, bool reduceEmptyOnly);
     ge::graphStatus GetDtypesAndCheckValid();
     // Shared admission: Split-R yields when a packed FullLoad tile fits.
     bool CanUsePackedRAFullLoad(int64_t& groups) const;
@@ -406,11 +402,7 @@ protected:
     int64_t r0Dim{0};          // R1AR0 R0内轴
     int64_t rAlign{0};         // 用于随路转置为AR，R轴对齐
     int64_t onceProcUbNeed{0}; // A轴上执行一次，需要占用的ub大小
-    bool isRegbase_{false};
-
-private:
-    const bool reduceEmptyOnly_{false};
-    BatchNormGradV3BaseTilingData* const baseTilingData_{nullptr};
+    BatchNormGradV3BaseTilingData& baseTilingData;
 };
 
 class BatchNormGradV3RARFullLoadTilingBase : public BatchNormGradV3TilingBase {
