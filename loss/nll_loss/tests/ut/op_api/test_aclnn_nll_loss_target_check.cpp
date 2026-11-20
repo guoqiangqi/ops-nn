@@ -143,7 +143,8 @@ TEST_F(nll_loss_target_entry_test, null_storage_data_skips_check)
 
 TEST_F(nll_loss_target_entry_test, non_contiguous_skips_check)
 {
-    auto target = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND, {2, 1}, 0, {3, 2}).ToAclType();
+    // 列主序 strides {1,3} 对 shape {3,2} 非连续（row-major 连续 strides 应为 {2,1}）
+    auto target = TensorDesc({3, 2}, ACL_INT64, ACL_FORMAT_ND, {1, 3}, 0, {3, 2}).ToAclType();
     EXPECT_TRUE(CheckTargetValueRange(target.get(), 5, -100));
 }
 
