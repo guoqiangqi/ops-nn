@@ -62,7 +62,7 @@ TEST_F(foreach_expm1_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./expm1_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./expm1_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_expm1_test, test_case_int16_5)
@@ -95,7 +95,7 @@ TEST_F(foreach_expm1_test, test_case_int16_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./expm1_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./expm1_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_expm1_test, test_case_int8_7)
@@ -128,7 +128,7 @@ TEST_F(foreach_expm1_test, test_case_int8_7)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./expm1_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./expm1_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_expm1_test, test_case_uint8_8)
@@ -161,5 +161,5 @@ TEST_F(foreach_expm1_test, test_case_uint8_8)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./expm1_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./expm1_data/ && python3 compare_data.py 'float32'"), 0);
 }
