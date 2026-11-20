@@ -389,6 +389,9 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.b1KeepActive_ = 0;
     self->ctx.b1KeepHeadValid_ = 0;
     self->ctx.b1KeepG2Valid_ = 0;
+    // 跨块武装推迟的 pending 初值清零: featuresActive_==0 的块头部不写此字段,
+    // 裸字段垃圾值会使 K 循环触发点误发武装(垃圾参数 -> 疯狂循环边界 -> 挂死)
+    self->ctx.xblkArmPending_ = 0;
     self->ctx.isLastIter_ = 0;
     // 跨块预取/b1Keep 资格一次判定(准入条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
     // 块循环与触发点以一次位测试替代每块的完整准入检查, 不满足时整段落入冷路径
@@ -1350,10 +1353,34 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 }
 
 template <class Intf>
+static __aicore__ inline void ArmCrossBlockPreloadImpl(Intf* self, uint64_t nextMStart, uint64_t nextDin,
+                                                       int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
+                                                       uint32_t nextSingleCin, uint8_t nextSameWeightB,
+                                                       uint32_t nextBatchCoreIdx);
+template <class Intf>
 static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMStart, uint64_t nextDin,
                                                    int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
                                                    uint32_t nextSingleCin, uint8_t nextSameWeightB,
                                                    uint32_t nextBatchCoreIdx)
+{
+    ArmCrossBlockPreloadImpl<Intf>(self, nextMStart, nextDin, nextHoStart, nextMIter, nextTailM, nextSingleCin,
+                                   nextSameWeightB, nextBatchCoreIdx);
+}
+// 武装推迟形态: 参数由块头打包进 ctx(xblkArm*), K循环首迭代触发
+template <class Intf>
+static __aicore__ inline void ArmCrossBlockPreloadFromCtx(Intf* self)
+{
+    ArmCrossBlockPreloadImpl<Intf>(self, self->ctx.xblkArmNextMStart_, self->ctx.xblkArmNextDin_,
+                                   self->ctx.xblkArmNextHoStart_, self->ctx.xblkArmNextMIter_,
+                                   self->ctx.xblkArmNextTailM_, self->ctx.xblkArmNextSingleCin_,
+                                   self->ctx.xblkArmNextSameWeightB_, self->ctx.xblkArmNextBatchCoreIdx_);
+}
+
+template <class Intf>
+static __aicore__ inline void ArmCrossBlockPreloadImpl(Intf* self, uint64_t nextMStart, uint64_t nextDin,
+                                                       int32_t nextHoStart, uint32_t nextMIter, uint32_t nextTailM,
+                                                       uint32_t nextSingleCin, uint8_t nextSameWeightB,
+                                                       uint32_t nextBatchCoreIdx)
 {
     // 允许 KS-HW: 块边界的 split 状态自同步(见IsCrossBlockPreloadEligible注释),
     // 武装点所见 splitIndex_/filterW/H/kIter_/stepK 即下一块首子kernel的正确值;
@@ -1387,10 +1414,17 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             auto savedTailM = self->ctx.tailM_;
             auto savedSingleCin = self->ctx.singleShapeCin_;
             auto savedBatchCoreIdx = self->ctx.curBatchCoreIdx_;
-            // Calc会以"下一块"参数覆写load3d_/realWoSize_: 先保存当前块值,
-            // Calc后把下一块值存入快照(供skip分支直接拷贝), 再恢复当前块值
             auto savedLoad3d = self->ctx.load3d_;
             auto savedRealWoSize = self->ctx.realWoSize_;
+            // 武装推迟后触发点位于当前块 K 循环内: 以下字段被换入期间的重算覆写,
+            // 且当前循环/块尾仍要消费, 一并保存恢复(原头上武装由当前块入口重算自然覆盖)
+            auto savedBaseUseM = self->ctx.baseUseM_;
+            auto savedBaseUseN = self->ctx.baseUseN_;
+            auto savedNeedCompute = self->ctx.needComputeFlag_;
+            auto savedCurHoIdx = self->ctx.curHoIdx_;
+            auto savedCurHoSize = self->ctx.curHoSize_;
+            auto savedIsFreeA1 = self->ctx.isFreeA1_;
+            auto savedIsFreeB1 = self->ctx.isFreeB1_;
             // 切换到下一块(其首个iterate的状态)
             self->ctx.curMStartIdx_ = nextMStart;
             self->ctx.curHoStartIdx_ = nextHoStart;
@@ -1485,6 +1519,13 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.curBatchCoreIdx_ = savedBatchCoreIdx;
             self->ctx.load3d_ = savedLoad3d;
             self->ctx.realWoSize_ = savedRealWoSize;
+            self->ctx.baseUseM_ = savedBaseUseM;
+            self->ctx.baseUseN_ = savedBaseUseN;
+            self->ctx.needComputeFlag_ = savedNeedCompute;
+            self->ctx.curHoIdx_ = savedCurHoIdx;
+            self->ctx.curHoSize_ = savedCurHoSize;
+            self->ctx.isFreeA1_ = savedIsFreeA1;
+            self->ctx.isFreeB1_ = savedIsFreeB1;
             // 除数快照随现场恢复(switch-in 期间 UpdateL1ComputeInfo 已按下一块刷新):
             // splitIndex_ 未被 Arm 换动, 按当前块状态重取
             RefreshHkWkDivisor<Intf>(self);

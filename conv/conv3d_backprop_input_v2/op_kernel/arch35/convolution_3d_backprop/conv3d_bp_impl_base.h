@@ -184,6 +184,17 @@ public:
         DEFINE_STUCT_FIELD(uint8_t, xblkPreloadValid_);
         DEFINE_STUCT_FIELD(uint8_t, xblkAZeroInit_);
         DEFINE_STUCT_FIELD(uint8_t, xblkB1Ok_);
+        // 跨块武装推迟: 块头仅打包参数置 pending, 昂贵的 ctx 换入换出 +
+        // UpdateL1ComputeInfo + Calc 由当前块 K 循环首迭代(管线已排满)触发执行
+        DEFINE_STUCT_FIELD(uint8_t, xblkArmPending_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkArmNextMStart_);
+        DEFINE_STUCT_FIELD(uint64_t, xblkArmNextDin_);
+        DEFINE_STUCT_FIELD(int32_t, xblkArmNextHoStart_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkArmNextMIter_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkArmNextTailM_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkArmNextSingleCin_);
+        DEFINE_STUCT_FIELD(uint8_t, xblkArmNextSameWeightB_);
+        DEFINE_STUCT_FIELD(uint32_t, xblkArmNextBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint64_t, xblkASrcOff_);
         DEFINE_STUCT_FIELD(uint64_t, xblkADstOff_);
         DEFINE_STUCT_FIELD(uint32_t, xblkCinSize_);

@@ -394,6 +394,12 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         }
 
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+        // 跨块武装触发(原路径回退分支同款): 首迭代 MMAD 已发射后执行, 详见解
+        // 释见 conv3d_dx_rowc_block_fast.h 同位置; 块头仅打包参数(xblkArmPending_)
+        if (unlikely(kIdx == 0 && self->ctx.xblkArmPending_ != 0)) {
+            self->ctx.xblkArmPending_ = 0;
+            Convolution3DBackpropFunc::ArmCrossBlockPreloadFromCtx<Intf>(self);
+        }
     }
 }
 

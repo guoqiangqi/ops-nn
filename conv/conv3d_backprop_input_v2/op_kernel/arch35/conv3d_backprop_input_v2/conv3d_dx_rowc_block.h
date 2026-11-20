@@ -416,9 +416,17 @@ protected:
         // B1块间复用判定: 权重偏移仅依赖nCoreIdx/group(CalcBlockOffsetB), 同核连续块
         // 在LOOP_DMN(batch内层)布局下offsetB_相等 → B1内容块间相同, 可驻留复用
         uint8_t nextSameWeightB = (nextOffsetB == savedOffsetB) ? 1 : 0;
-        this->dedx_.ArmCrossBlockPreload(nextMStart, nextDin, nextHoStart, static_cast<uint32_t>(nextMIter),
-                                         static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM),
-                                         static_cast<uint32_t>(nextNCoreUse), nextSameWeightB, nextBatchCoreIdx);
+        // 武装推迟: 块头仅打包参数(廉价), 昂贵的 ctx 换入换出 + UpdateL1ComputeInfo +
+        // Calc 由当前块 K 循环首迭代 MMAD 发射后的触发点执行(标量重叠进管线执行窗)
+        this->dedx_.ctx.xblkArmNextMStart_ = nextMStart;
+        this->dedx_.ctx.xblkArmNextDin_ = nextDin;
+        this->dedx_.ctx.xblkArmNextHoStart_ = nextHoStart;
+        this->dedx_.ctx.xblkArmNextMIter_ = static_cast<uint32_t>(nextMIter);
+        this->dedx_.ctx.xblkArmNextTailM_ = static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM);
+        this->dedx_.ctx.xblkArmNextSingleCin_ = static_cast<uint32_t>(nextNCoreUse);
+        this->dedx_.ctx.xblkArmNextSameWeightB_ = nextSameWeightB;
+        this->dedx_.ctx.xblkArmNextBatchCoreIdx_ = nextBatchCoreIdx;
+        this->dedx_.ctx.xblkArmPending_ = 1;
     }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
@@ -491,6 +499,7 @@ protected:
                     this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
                 } else {
                     this->dedx_.ctx.xblkPreloadValid_ = 0;
+                    this->dedx_.ctx.xblkArmPending_ = 0;
                 }
             }
 
