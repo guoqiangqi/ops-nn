@@ -58,6 +58,41 @@ bool IsKAxisTailMte2Aligned(uint64_t kL1, const optiling::QuantBatchMatmulInfo& 
     }
     return true;
 }
+
+// K 为搬运内轴（非转置 A / 转置 B）时，stepK/scaleFactor 需满足内轴 128B 对齐的最小倍数基数；
+// 内轴单行字节数不小于 128B 时天然对齐，基数为 1。
+uint64_t GetInnerAxisAlignBase(bool isKInnerAxis, uint64_t innerAxisBytes)
+{
+    if (!isKInnerAxis || innerAxisBytes == 0UL || innerAxisBytes >= optiling::qmmv3_tiling_const::L2_ALIGN_SIZE) {
+        return 1UL;
+    }
+    return ops::CeilDiv(optiling::qmmv3_tiling_const::L2_ALIGN_SIZE, innerAxisBytes);
+}
+
+// A6 stepK：单次搬运量凑够打满 MTE2 带宽的最小数据量（32KB），向上取整到内轴 128B 对齐基数，
+// 不超过 K 覆盖与 L1 容量折算出的 stepK 上限。
+uint64_t GetA6StepKByLoad(uint64_t baseSize, uint64_t innerAxisAlignBase, uint64_t stepKLimit)
+{
+    uint64_t stepKByLoad = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, baseSize);
+    uint64_t stepKAligned = ops::CeilDiv(stepKByLoad, innerAxisAlignBase) * innerAxisAlignBase;
+    // 对齐值超出上限（K 覆盖不足或 L1 不够）时退化为上限值，放弃内轴对齐。
+    return std::min(stepKAligned, stepKLimit);
+}
+
+// A6 scaleFactor：scale 单次搬运量凑够 32KB，向上取整到内轴 128B 对齐基数，
+// 不超过 K 覆盖（scaleKL1 覆盖全 K）与 SCALER_FACTOR_MAX。
+uint64_t GetA6ScaleFactorByLoad(uint64_t baseScaleSize, uint64_t innerAxisAlignBase, uint64_t factorMaxFromK)
+{
+    factorMaxFromK = std::min(factorMaxFromK, static_cast<uint64_t>(optiling::qmmv3_tiling_const::SCALER_FACTOR_MAX));
+    factorMaxFromK = std::max(factorMaxFromK, static_cast<uint64_t>(optiling::qmmv3_tiling_const::SCALER_FACTOR_MIN));
+    if (innerAxisAlignBase > factorMaxFromK) {
+        // 覆盖全 K 也无法满足内轴 128B 对齐时，退化为按 K 覆盖取值。
+        return factorMaxFromK;
+    }
+    uint64_t factorByLoad = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, baseScaleSize);
+    uint64_t factorAligned = ops::CeilDiv(factorByLoad, innerAxisAlignBase) * innerAxisAlignBase;
+    return std::min(factorAligned, factorMaxFromK);
+}
 } // namespace
 
 namespace optiling {
@@ -118,6 +153,9 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
             break;
         case L1TilingMode::STREAMK:
             computeResult = ComputeL1TilingStreamK();
+            break;
+        case L1TilingMode::A6_MX_HIF4:
+            computeResult = ComputeL1TilingA6MxHif4();
             break;
         case L1TilingMode::DEFAULT:
         default:
@@ -219,6 +257,73 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
             return false;
         }
     }
+    return true;
+}
+
+bool L1TilingDataCalculator::ComputeL1TilingA6MxHif4()
+{
+    OP_TILING_CHECK(
+        !HasPerGroupScale(inputParams_),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "A6 MX/hif4 L1 tiling requires MX/hif4 per-group scale inputs."),
+        return false);
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    uint64_t baseBSize = GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+    uint64_t scaleABaseK = GetScaleBaseK(inputParams_.perTokenScaleDtype, baseK_);
+    uint64_t scaleBBaseK = GetScaleBaseK(inputParams_.scaleDtype, baseK_);
+    uint64_t baseScaleASize = GetSizeWithDataType(scaleABaseK * baseM_, inputParams_.perTokenScaleDtype);
+    uint64_t baseScaleBSize = GetSizeWithDataType(scaleBBaseK * baseN_, inputParams_.scaleDtype);
+    OP_TILING_CHECK(baseASize == 0UL || baseBSize == 0UL || baseScaleASize == 0UL || baseScaleBSize == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "Invalid A6 MX/hif4 L1 base size: baseASize(%lu), baseBSize(%lu), "
+                                          "baseScaleASize(%lu), baseScaleBSize(%lu).",
+                                          baseASize, baseBSize, baseScaleASize, baseScaleBSize),
+                    return false);
+
+    // A6 场景不追求占满 L1：A/B 单次搬运量只需凑够打满 MTE2 带宽的最小数据量（32KB）。
+    // A/B 双缓冲共享 L1，两侧 stepK 均不超过按 (A+B) 一组折算的上限即可保证不超 L1。
+    uint64_t maxStepK = ops::CeilDiv(inputParams_.kSize, baseK_);
+    uint64_t maxStepKByL1 = std::max(leftL1Size_ / (qmmv3_tiling_const::DOUBLE_BUFFER_NUM * (baseASize + baseBSize)),
+                                     1UL);
+    uint64_t stepKLimit = std::min(maxStepK, maxStepKByL1);
+    // 非转置 A / 转置 B 时 K 是搬运内轴，kL1 内轴需满足 128B 对齐。
+    uint64_t stepKaAlignBase = GetInnerAxisAlignBase(!inputParams_.transA,
+                                                     GetSizeWithDataType(baseK_, inputParams_.aDtype));
+    uint64_t stepKbAlignBase = GetInnerAxisAlignBase(inputParams_.transB,
+                                                     GetSizeWithDataType(baseK_, inputParams_.bDtype));
+    l1TilingData_.stepKa_ = GetA6StepKByLoad(baseASize, stepKaAlignBase, stepKLimit);
+    l1TilingData_.stepKb_ = GetA6StepKByLoad(baseBSize, stepKbAlignBase, stepKLimit);
+    l1TilingData_.depthKa_ = l1TilingData_.stepKa_ * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    l1TilingData_.depthKb_ = l1TilingData_.stepKb_ * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+
+    // scaleKL1 同样只需凑够 32KB 单次搬运量，受 K 覆盖与 scaleFactor 上限约束。
+    uint64_t factorAMaxFromK = ops::CeilDiv(inputParams_.kSize, l1TilingData_.stepKa_ * baseK_);
+    uint64_t factorBMaxFromK = ops::CeilDiv(inputParams_.kSize, l1TilingData_.stepKb_ * baseK_);
+    uint64_t factorAAlignBase = GetInnerAxisAlignBase(
+        !inputParams_.transA, GetSizeWithDataType(scaleABaseK, inputParams_.perTokenScaleDtype));
+    uint64_t factorBAlignBase = GetInnerAxisAlignBase(inputParams_.transB,
+                                                      GetSizeWithDataType(scaleBBaseK, inputParams_.scaleDtype));
+    l1TilingData_.scaleFactorA_ = GetA6ScaleFactorByLoad(baseScaleASize, factorAAlignBase, factorAMaxFromK);
+    l1TilingData_.scaleFactorB_ = GetA6ScaleFactorByLoad(baseScaleBSize, factorBAlignBase, factorBMaxFromK);
+
+    // 剩余 L1 容纳不下 scale 双缓冲时，复用 StreamK 的限幅逻辑收敛 scaleFactor。
+    uint64_t usedABL1Size = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
+    OP_TILING_CHECK(
+        leftL1Size_ < usedABL1Size,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - usedABL1Size(%lu).",
+                              leftL1Size_, usedABL1Size),
+        return false);
+    uint64_t leftL1SizeAfterAB = leftL1Size_ - usedABL1Size;
+    uint64_t scaleADivisor = l1TilingData_.depthKa_ * baseScaleASize;
+    uint64_t scaleBDivisor = l1TilingData_.depthKb_ * baseScaleBSize;
+    if (!ApplyStreamKScaleFactorL1Limit(leftL1SizeAfterAB, scaleADivisor, scaleBDivisor)) {
+        return false;
+    }
+    OP_TILING_CHECK(
+        l1TilingData_.scaleFactorA_ < qmmv3_tiling_const::SCALER_FACTOR_MIN ||
+            l1TilingData_.scaleFactorB_ < qmmv3_tiling_const::SCALER_FACTOR_MIN,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Insufficient L1 for A6 MX/hif4 scale buffer. leftL1Size(%lu).",
+                              leftL1SizeAfterAB),
+        return false);
     return true;
 }
 
