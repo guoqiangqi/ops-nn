@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "aclnn_common.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 namespace cann_ops_nn {
 namespace matmul {
@@ -63,6 +64,12 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     TORCH_CHECK(getWorkspaceSizeAddr != nullptr && opApiAddr != nullptr,
                 "aclnnGemmSymm is not installed. Build and install ops-nn first.");
 
+    auto npuStream = c10_npu::getCurrentNPUStream();
+    auto aclStream = npuStream.stream(false);
+    if (c10_npu::check_enqueue_need_use(aclStream)) {
+        aclrtUseStreamResInCurrentThread(aclStream);
+    }
+
     aclTensor* aclA = CreateAclTensorND(a);
     aclTensor* aclB = CreateAclTensorND(b);
     aclTensor* aclC = nullptr;
@@ -75,10 +82,26 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     aclScalar* aclAlpha = CreateFloatScalar(static_cast<float>(alpha));
     aclScalar* aclBeta = CreateFloatScalar(static_cast<float>(beta));
 
+    auto releaseHost = [&]() {
+        Release(aclA);
+        Release(aclB);
+        Release(aclC);
+        Release(aclY);
+        Release(aclAlpha);
+        Release(aclBeta);
+    };
+    auto unInitMem = []() {
+        auto unInit = reinterpret_cast<UnInitHugeMemThreadLocal>(unInitMemAddr);
+        if (unInit != nullptr) {
+            unInit(nullptr, false);
+        }
+    };
+
     auto initMem = reinterpret_cast<InitHugeMemThreadLocal>(initMemAddr);
     if (initMem != nullptr) {
         initMem(nullptr, false);
     }
+    ApplyDeterministicConfig();
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     using GetWs = int (*)(aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclScalar*, aclScalar*, bool, bool,
@@ -86,7 +109,11 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
     auto getWs = reinterpret_cast<GetWs>(getWorkspaceSizeAddr);
     int status = getWs(aclA, aclB, aclC, aclY, aclAlpha, aclBeta, transposeA, transposeB, symmType.c_str(),
                        static_cast<int8_t>(cubeMathType), &workspaceSize, &executor);
-    TORCH_CHECK(status == 0, "aclnnGemmSymmGetWorkspaceSize failed, detail:", aclGetRecentErrMsg());
+    if (status != 0) {
+        releaseHost();
+        unInitMem();
+        TORCH_CHECK(false, "aclnnGemmSymmGetWorkspaceSize failed, detail:", aclGetRecentErrMsg());
+    }
 
     void* workspaceAddr = nullptr;
     at::Tensor workspaceTensor;
@@ -95,24 +122,45 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
                                     at::TensorOptions(torch_npu::utils::get_npu_device_type()).dtype(at::kByte));
         workspaceAddr = const_cast<void*>(workspaceTensor.storage().data());
     }
-    auto stream = c10_npu::getCurrentNPUStream().stream(false);
-    using RunFn = int (*)(void*, uint64_t, aclOpExecutor*, aclrtStream);
-    status = reinterpret_cast<RunFn>(opApiAddr)(workspaceAddr, workspaceSize, executor, stream);
-    Release(aclA);
-    Release(aclB);
-    Release(aclC);
-    Release(aclY);
-    Release(aclAlpha);
-    Release(aclBeta);
-    auto unInit = reinterpret_cast<UnInitHugeMemThreadLocal>(unInitMemAddr);
-    if (unInit != nullptr) {
-        unInit(nullptr, false);
+    // Queue the launch on the current NPU stream. A raw aclnn call does not wait for the
+    // copies that produced a and b, so a later same-shape call can read the previous X
+    // while C has already been replaced.
+    auto aclCall = [aclA, aclB, aclC, aclY, aclAlpha, aclBeta, workspaceTensor, workspaceAddr, workspaceSize,
+                    executor, aclStream]() -> int {
+        (void)workspaceTensor;
+        if (c10_npu::check_enqueue_need_use(aclStream)) {
+            aclrtUseStreamResInCurrentThread(aclStream);
+        }
+        using RunFn = int (*)(void*, uint64_t, aclOpExecutor*, aclrtStream);
+        auto run = reinterpret_cast<RunFn>(opApiAddr);
+        int apiStatus = run(workspaceAddr, workspaceSize, executor, aclStream);
+        Release(aclA);
+        Release(aclB);
+        Release(aclC);
+        Release(aclY);
+        Release(aclAlpha);
+        Release(aclBeta);
+        auto releaseMem = reinterpret_cast<ReleaseHugeMem>(releaseMemAddr);
+        if (releaseMem != nullptr) {
+            releaseMem(nullptr, false);
+        }
+        TORCH_CHECK(apiStatus == 0, "aclnnGemmSymm failed, detail:", aclGetRecentErrMsg());
+        return apiStatus;
+    };
+    at_npu::native::OpCommand cmd;
+    cmd.Name("aclnnGemmSymm");
+    cmd.SetCustomHandler(aclCall);
+    cmd.Run();
+    c10_npu::NPUCachingAllocator::recordStream(a.storage().data_ptr(), npuStream);
+    c10_npu::NPUCachingAllocator::recordStream(b.storage().data_ptr(), npuStream);
+    if (c.has_value() && c->defined()) {
+        c10_npu::NPUCachingAllocator::recordStream(c->storage().data_ptr(), npuStream);
     }
-    auto releaseMem = reinterpret_cast<ReleaseHugeMem>(releaseMemAddr);
-    if (releaseMem != nullptr) {
-        releaseMem(nullptr, false);
+    c10_npu::NPUCachingAllocator::recordStream(y.storage().data_ptr(), npuStream);
+    if (workspaceTensor.defined()) {
+        c10_npu::NPUCachingAllocator::recordStream(workspaceTensor.storage().data_ptr(), npuStream);
     }
-    TORCH_CHECK(status == 0, "aclnnGemmSymm failed, detail:", aclGetRecentErrMsg());
+    unInitMem();
     return y;
 }
 

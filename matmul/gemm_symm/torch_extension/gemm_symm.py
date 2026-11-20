@@ -8,6 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import os
+
 import torch
 from torch.library import impl
 
@@ -19,7 +21,9 @@ class GemmSymmOpBuilder(OpBuilder):
         super().__init__("gemm_symm")
 
     def sources(self) -> list:
-        return [self.resolve_source("gemm_symm.cpp")]
+        # Compile this package's adapter. resolve_source() points at cann_ops_nn/csrc,
+        # which launches aclnn on the raw stream and drops the dependency on the tensors.
+        return [os.path.join(os.path.dirname(os.path.abspath(__file__)), "csrc", "gemm_symm.cpp")]
 
     def schema(self) -> str:
         return (
