@@ -583,57 +583,30 @@ static inline bool IsNearlyOne(const aclScalar* value)
 // 命中静态图 bias 形态：bias 为 (N,)、(1,N)、(1,1,N) 或 (B,1,N)，且 batch 轴严格对齐。
 static bool CheckBaddbmmBiasShape(const aclTensor* self, int64_t outBatch, int64_t n)
 {
-    const auto& selfShape = self->GetViewShape();
-    const size_t selfDimNum = selfShape.GetDimNum();
-    if (selfDimNum == 1) {
-        return selfShape.GetDim(0) == n;
-    }
-    if (selfDimNum == 2) {
-        return outBatch == 1 && selfShape.GetDim(0) == 1 && selfShape.GetDim(1) == n;
-    }
-    if (selfDimNum == BADD_BMM_BIAS_DIM) {
-        if (selfShape.GetDim(BADD_BMM_N_DIM) != n || selfShape.GetDim(BADD_BMM_M_DIM) != 1) {
-            return false;
-        }
-        // 输出 batch 为 1 时允许 (1,1,N)；输出 batch > 1 时必须是 (B,1,N)，不做 batch 广播。
-        return selfShape.GetDim(0) == outBatch;
-    }
-    return false;
+    const auto& shape = self->GetViewShape();
+    const size_t dimNum = shape.GetDimNum();
+    return (dimNum == 1 && shape.GetDim(0) == n) ||
+           (dimNum == 2 && outBatch == 1 && shape.GetDim(0) == 1 && shape.GetDim(1) == n) ||
+           (dimNum == BADD_BMM_BIAS_DIM && shape.GetDim(0) == outBatch && shape.GetDim(BADD_BMM_M_DIM) == 1 &&
+            shape.GetDim(BADD_BMM_N_DIM) == n);
 }
 
 static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
                                           const aclTensor* out, const aclScalar* alpha, const aclScalar* beta,
                                           int8_t cubeMathType)
 {
-    // 当前只在 3510 系列（Ascend 950）交付；A2/A3 保持既有拼接路径。
-    // cubeMathType=4 在 baddbmm 合同下要求 FP32 加法语义，与 V3 bias 的精度模式不一致，回退。
-    if (!IsNpuArch3510Series() || !IsNearlyOne(alpha) || !IsNearlyOne(beta) || cubeMathType == USE_FP32_ADD) {
-        return false;
-    }
     const auto& b1Shape = batch1->GetViewShape();
     const auto& b2Shape = batch2->GetViewShape();
     const auto& outShape = out->GetViewShape();
-    const int64_t k = b1Shape.GetDim(BADD_BMM_N_DIM);
-    const int64_t n = b2Shape.GetDim(BADD_BMM_N_DIM);
     const int64_t outBatch = outShape.GetDim(0);
-    if (k <= 0) {
-        return false;
-    }
-    // batch2 的 batch 轴为 1 时会退化为 BMM->MM，bias 的 batch 形态无法复用，直接回退。
-    if (outBatch > 1 && b2Shape.GetDim(0) <= 1) {
-        return false;
-    }
-    // bias 走 BatchMatMulV3 的 ND bias 输入，NZ 场景保持原路径。
-    if (self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-        batch1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
-        batch2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
-        return false;
-    }
-    // InplaceBaddbmm 的 self/out 可能同地址，bias 融合会读写同一块内存，回退拼接路径。
-    if (self->GetData() == out->GetData()) {
-        return false;
-    }
-    return CheckBaddbmmBiasShape(self, outBatch, n);
+    const bool isBiasShape = CheckBaddbmmBiasShape(self, outBatch, b2Shape.GetDim(BADD_BMM_N_DIM));
+    // 平台/缩放/精度模式/非空/非 batch2 单批退化/NZ/别名任一不满足时回退，保持既有拼接路径。
+    return IsNpuArch3510Series() && IsNearlyOne(alpha) && IsNearlyOne(beta) && cubeMathType != USE_FP32_ADD &&
+           b1Shape.GetDim(BADD_BMM_N_DIM) > 0 && !(outBatch > 1 && b2Shape.GetDim(0) <= 1) &&
+           self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+           batch1->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
+           batch2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && self->GetData() != out->GetData() &&
+           isBiasShape;
 }
 
 static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const aclTensor* matA, const aclTensor* matB,
@@ -642,8 +615,7 @@ static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const acl
     const aclTensor* bias = self;
     // batch=1 时统一规范化为 1D (N,)，兼容 BMM->MM 退化路径的 bias rank 约束。
     if (self->GetViewShape().GetDimNum() != 1 && out->GetViewShape().GetDim(0) == 1) {
-        const int64_t n = out->GetViewShape().GetDim(BADD_BMM_N_DIM);
-        bias = l0op::Reshape(self, {n}, executor);
+        bias = l0op::Reshape(self, {out->GetViewShape().GetDim(BADD_BMM_N_DIM)}, executor);
         CHECK_RET(bias != nullptr, nullptr);
     }
     return ExecBmmOpWithBiasV2(matA, matB, bias, out, cubeMathType, executor, true);
