@@ -288,6 +288,12 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::InitTilingData(
     }
     uint32_t maxSfLen = (calUbSize_ - RESERVED_UB) / SOFTMAX_UB_NUM / FLOAT_BYTES;
     softmaxLength = maxSfLen < vocabSize_ ? maxSfLen : vocabSize_;
+    // Keep the tile a whole number of 32B blocks so that every prefix-sum chunk and every softmax
+    // write is block aligned instead of relying on the UB size happening to be a multiple of 32B.
+    constexpr uint32_t sfBlockElems = BLOCK_BYTES / FLOAT_BYTES;
+    if (softmaxLength >= sfBlockElems) {
+        softmaxLength = softmaxLength / sfBlockElems * sfBlockElems;
+    }
     lineSfLoopTimes = CeilDiv(vocabSize_, softmaxLength);
     softmaxLengthTail = vocabSize_ - (lineSfLoopTimes - 1) * softmaxLength;
 
