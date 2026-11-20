@@ -21,9 +21,19 @@ class GemmSymmOpBuilder(OpBuilder):
         super().__init__("gemm_symm")
 
     def sources(self) -> list:
-        # Compile this package's adapter. resolve_source() points at cann_ops_nn/csrc,
-        # which launches aclnn on the raw stream and drops the dependency on the tensors.
-        return [os.path.join(os.path.dirname(os.path.abspath(__file__)), "csrc", "gemm_symm.cpp")]
+        # A source checkout keeps the adapter beside this file. The installed wheel
+        # also copies it to the package csrc directory.
+        filename = "gemm_symm.cpp"
+        here = os.path.dirname(os.path.abspath(__file__))
+        candidates = [os.path.join(here, "csrc", filename)]
+        parent = here
+        for _ in range(6):
+            parent = os.path.dirname(parent)
+            candidates.append(os.path.join(parent, "csrc", filename))
+        for path in candidates:
+            if os.path.isfile(path):
+                return [path]
+        return [self.resolve_source(filename)]
 
     def schema(self) -> str:
         return (
