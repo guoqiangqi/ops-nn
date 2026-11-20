@@ -152,7 +152,9 @@ private:
     event_t pingEvent; // 单事件编号。
 };
 
-template <pipe_t sourcePipe, pipe_t destinationPipe, bool preset, int ID0, int ID1>
+// LEAN：该事件的所有使用都是显式槽位（set<SLOT>/wait<SLOT>），可跳过交替序列号
+// 记账（setSequence++/waitSequence++）——每次事件省掉一次成员内存读改写。
+template <pipe_t sourcePipe, pipe_t destinationPipe, bool preset, int ID0, int ID1, bool LEAN = false>
 class DEvent {
 public:
     // 分配2个事件并按 preset 预置许可；sourcePipe/destinationPipe 为模板流水方向，无运行参数。
@@ -195,10 +197,14 @@ public:
             wait();
         } else if constexpr (SLOT == 0) {
             wait_flag(sourcePipe, destinationPipe, pingEvent);
-            waitSequence++;
+            if constexpr (!LEAN) {
+                waitSequence++;
+            }
         } else {
             wait_flag(sourcePipe, destinationPipe, pongEvent);
-            waitSequence++;
+            if constexpr (!LEAN) {
+                waitSequence++;
+            }
         }
     }
     // 发布下一个就绪许可；无参数。
@@ -220,10 +226,14 @@ public:
             set();
         } else if constexpr (SLOT == 0) {
             set_flag(sourcePipe, destinationPipe, pingEvent);
-            setSequence++;
+            if constexpr (!LEAN) {
+                setSequence++;
+            }
         } else {
             set_flag(sourcePipe, destinationPipe, pongEvent);
-            setSequence++;
+            if constexpr (!LEAN) {
+                setSequence++;
+            }
         }
     }
     // 为所有事件预置许可；无参数。
@@ -235,8 +245,12 @@ public:
     // 消费尚未回收的事件许可；无参数。
     __aicore__ inline void release()
     {
-        for (int pendingSequence = waitSequence; pendingSequence < setSequence; ++pendingSequence) {
-            wait();
+        if constexpr (LEAN) {
+            return; // LEAN 不维护序列号，且不使用无参交替，无需回收。
+        } else {
+            for (int pendingSequence = waitSequence; pendingSequence < setSequence; ++pendingSequence) {
+                wait();
+            }
         }
     }
 

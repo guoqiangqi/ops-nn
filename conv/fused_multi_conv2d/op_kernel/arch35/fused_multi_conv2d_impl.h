@@ -986,9 +986,11 @@ protected:
                     inputL1Ready.template wait<1>();
                     inputChunkStage = 0;
                 }
-                if (inputChannelsPending && tile.tileIndex != 0) {
-                    inputL1Ready.template wait<0>();
-                    inputChannelsPending = false;
+                if constexpr (!SPECIALIZED) {
+                    if (inputChannelsPending && tile.tileIndex != 0) {
+                        inputL1Ready.template wait<0>();
+                        inputChannelsPending = false;
+                    }
                 }
                 LaunchDeferredTransfers(tile.tileIndex == 0);
             }
@@ -1226,9 +1228,12 @@ protected:
                 inputChunkStage = 0;
             }
         }
-        if (inputChannelsPending && (!FIRST_K || tile.tileIndex != 0)) {
-            inputL1Ready.template wait<0>();
-            inputChannelsPending = false;
+        if constexpr (!SPECIALIZED) {
+            // 通道分批只可能出现在切列路径（MakeFmLoadSpec 需 nwseg>1）；整宽路径编译期去掉。
+            if (inputChannelsPending && (!FIRST_K || tile.tileIndex != 0)) {
+                inputL1Ready.template wait<0>();
+                inputChannelsPending = false;
+            }
         }
 
         if constexpr (FIRST_K) {
@@ -1728,7 +1733,7 @@ protected:
     SEvent<PIPE_M, PIPE_MTE1, true, EVID_BAND_COMPUTE_DONE> bandComputeDone;      // 跨 band 的 Cube 完成许可。
     SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;               // 偏置 BT 数据就绪。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree; // L0A ping/pong 复用许可。
-    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> inputL0AReady; // L0A ping/pong 数据就绪。
+    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B, true> inputL0AReady; // L0A ping/pong 数据就绪（显式槽，LEAN）。
     DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> weightL0BFree;      // L0B ping/pong 复用许可。
     DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
     // 2.7：accumulatorFree/accumulatorReady 软件屏障移除，L0C 读写由硬件 unit flag 同步。
