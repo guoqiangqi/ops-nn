@@ -68,12 +68,40 @@ TEST(EinsumGraphInfer, InferDataTypeInt32OutInt32)
 
 TEST(EinsumGraphInfer, InferDataTypeFollowsFirstInput)
 {
-    // 输入dtype不一致时y必须跟随第一个输入,而非第二个
-    auto holder = BuildEinsumDtypeContext({ge::DT_FLOAT, ge::DT_FLOAT16});
+    // 输入dtype一致时y必须跟随第一个输入
+    auto holder = BuildEinsumDtypeContext({ge::DT_FLOAT, ge::DT_FLOAT});
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(ops::InferDataTypeEinsum(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST(EinsumGraphInfer, InferDataTypeMixedInputsRejected)
+{
+    // 输入间dtype不一致（fp16+fp32）必须被拒绝：einsum语义要求全部输入同dtype
+    auto holder = BuildEinsumDtypeContext({ge::DT_FLOAT16, ge::DT_FLOAT});
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeEinsum(context), ge::GRAPH_FAILED);
+}
+
+TEST(EinsumGraphInfer, InferDataTypeMixedInputsRejectedReverse)
+{
+    // 反向混合（fp32+fp16）同样拒绝
+    auto holder = BuildEinsumDtypeContext({ge::DT_FLOAT, ge::DT_FLOAT16});
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeEinsum(context), ge::GRAPH_FAILED);
+}
+
+TEST(EinsumGraphInfer, InferDataTypeOutputOverriddenToInput)
+{
+    // 输出dtype被强制覆写为输入dtype（即使builder残留DT_UNDEFINED）
+    auto holder = BuildEinsumDtypeContext({ge::DT_FLOAT16});
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(ops::InferDataTypeEinsum(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 TEST(EinsumGraphInfer, InferDataTypeNullContext) { ASSERT_EQ(ops::InferDataTypeEinsum(nullptr), ge::GRAPH_FAILED); }

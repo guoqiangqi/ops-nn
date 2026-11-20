@@ -147,6 +147,11 @@ TEST_F(EinsumInferShapeTest, ellipsis_dim_count_mismatch_rejected)
     RunEinsumCase({"...ab,...ab->...ab", {{7, 2, 3}, {5, 1, 2, 3}}, {}, false});
     // 省略号匹配0维（ellSize=0）合法，不视为不一致
     RunEinsumCase({"...ab,...ab->...ab", {{5, 1, 2, 3}, {2, 3}}, {5, 1, 2, 3}, true});
+    // 评审场景：字典序最小者为较长向量时（[1,2] < [5]），插入前检查必须拒绝（曾因插入后
+    // begin()指向新元素自身而漏判，后续按begin()->size()遍历对短向量越界读）
+    RunEinsumCase({"a...bc,...de->ad", {{2, 1, 5, 3, 4}, {1, 2, 6, 7}}, {}, false});
+    // 同场景反向插入序
+    RunEinsumCase({"...de,a...bc->ad", {{1, 2, 6, 7}, {2, 1, 5, 3, 4}}, {}, false});
 }
 
 TEST_F(EinsumInferShapeTest, ellipsis_dim_conflict_rejected)
@@ -168,8 +173,8 @@ TEST_F(EinsumInferShapeTest, unknown_dim_all_unknown)
 
 TEST_F(EinsumInferShapeTest, unknown_dim_ellipsis_broadcast)
 {
-    // 省略号维-1与已知维2广播：结果必为2（未知维只能为1或2）；与1广播则保持未知
-    RunEinsumCase({"...ab,...ab->...ab", {{5, -1, 2, 3}, {5, 2, 2, 3}}, {5, 2, 2, 3}, true});
+    // 省略号维-1与任何已知维（含1）广播：结果保持-1传播到输出，由运行时校验广播合法性
+    RunEinsumCase({"...ab,...ab->...ab", {{5, -1, 2, 3}, {5, 2, 2, 3}}, {5, -1, 2, 3}, true});
     RunEinsumCase({"...ab,...ab->...ab", {{5, -1, 2, 3}, {5, 1, 2, 3}}, {5, -1, 2, 3}, true});
 }
 

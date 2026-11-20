@@ -26,6 +26,8 @@ namespace ge {
 * @par Inputs:
 * @li x: A list of Tensors. Must be one of the following types: int32,
 * float16, float32. Tensors to be summed. It's a dynamic input. \n
+* @attention Constraints:
+* All input tensors must have the same dtype. \n
 
 * @par Attributes:
 * @li equation: The subscripts for the Einstein summation. \n
@@ -33,7 +35,7 @@ namespace ge {
 
 * @par Outputs:
 * @li y: The result Tensor. Must be one of the following types: int32,
-* float16, float32. \n
+* float16, float32. Same dtype as the input tensors. \n
 
 * @attention Constraints:
 * Input N must be Int. \n

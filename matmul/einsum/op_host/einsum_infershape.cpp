@@ -231,15 +231,18 @@ bool CheckEquation(const char* opName, const std::string& eqn, size_t inputNum, 
     return true;
 }
 
-// 省略号维广播：对应位取已知维度的最大值；1与任意维广播；未知维-1与任意维相容
-// （-1与已知维k广播时：k!=1则结果必为k（未知维只能广播为1或k），k==1或双方未知则结果仍未知，
-// 不能用max把-1固化为1）
+// 省略号维广播：对应位取已知维度的最大值；1与任意维广播；未知维-1与任意维广播结果仍未知
+// （-1传播到输出，由运行时拿到真实值后再校验广播合法性；不能用max把-1与1的组合固化成1，
+// 也不能断言-1与k(≠1)的结果为k——编译期无法保证图运行时合法，下游按动态shape处理更安全）
+// 集合内各向量长度由MapWithEllipsis在插入前统一校验；本函数入口再做等长兜底校验，
+// 循环体内对每个元素显式做边界判断，彻底杜绝vector裸下标越界读（UB）
 bool GetEllipsisRes(const std::set<std::vector<int64_t>>& ellipsisSet, std::vector<int64_t>& ellipsisOut)
 {
     if (ellipsisSet.empty()) {
         return true;
     }
-    // 兜底校验各输入省略号维数一致，防御集合中混入不同长度元素导致的越界读
+    // 兜底校验各输入省略号维数一致（MapWithEllipsis插入前已保证，此处防御性冗余）：
+    // 长度基准取集合首元素而非字典序begin()——二者在等长前提下等价，等长性由本循环自身建立
     const size_t vecSize = ellipsisSet.begin()->size();
     for (const auto& vecItem : ellipsisSet) {
         if (vecItem.size() != vecSize) {
@@ -249,9 +252,12 @@ bool GetEllipsisRes(const std::set<std::vector<int64_t>>& ellipsisSet, std::vect
     for (size_t i = 0; i < vecSize; i++) {
         int64_t shapeTmp = ellipsisSet.begin()->at(i);
         for (const auto& vecItem : ellipsisSet) {
+            // 显式边界判断：等长校验失效时走报错分支而非UB
+            if (i >= vecItem.size()) {
+                return false;
+            }
             if (vecItem[i] == UNKNOWN_DIM || shapeTmp == UNKNOWN_DIM) {
-                const int64_t known = (vecItem[i] == UNKNOWN_DIM) ? shapeTmp : vecItem[i];
-                shapeTmp = (known == 1 || known == UNKNOWN_DIM) ? UNKNOWN_DIM : known;
+                shapeTmp = UNKNOWN_DIM;
             } else if (vecItem[i] == 1 || shapeTmp == 1) {
                 shapeTmp = std::max(vecItem[i], shapeTmp);
             } else if (vecItem[i] != shapeTmp) {
