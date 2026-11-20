@@ -657,6 +657,62 @@ TEST_F(L2NormalizeGradTiling, independent_full_load_many_outer_and_wide_inner)
     }
 }
 
+TEST_F(L2NormalizeGradTiling, cooperative_strided_full_width_has_its_own_ub_tile)
+{
+    auto shape = MakeShape({2, 20003, 57});
+    const FakePlatform largeUb;
+    FakePlatform smallUb = largeUb;
+    smallUb.ubSize = 192 * 1024;
+    uint64_t key = 0;
+    L2NormalizeGradTilingData largeTile;
+    L2NormalizeGradTilingData smallTile;
+    auto tile = [&](const FakePlatform& platform, L2NormalizeGradTilingData& actual) {
+        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT,
+                         ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, platform, &actual);
+    };
+    ASSERT_EQ(tile(largeUb, largeTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7060U);
+    ASSERT_EQ(tile(smallUb, smallTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7060U);
+    EXPECT_EQ(largeTile.colFactor, 57);
+    EXPECT_EQ(smallTile.colFactor, 57);
+    EXPECT_EQ(smallTile.slotStride, 64);
+    EXPECT_EQ(smallTile.coresPerGroup, 32);
+    EXPECT_EQ(smallTile.usedCoreNum, 64);
+    EXPECT_EQ(smallTile.coreDimLen % 8, 0);
+    EXPECT_LT((smallTile.coresPerGroup - 1) * smallTile.coreDimLen, smallTile.dimLen);
+    EXPECT_GE(smallTile.coresPerGroup * smallTile.coreDimLen, smallTile.dimLen);
+    EXPECT_LT(smallTile.dFactor, largeTile.dFactor);
+    EXPECT_LE(8 * smallTile.qBufBytes + 2 * smallTile.midBufBytes + 4 * smallTile.sumBufBytes +
+                  2 * smallTile.slotBufBytes + 8192,
+              smallUb.ubSize);
+    smallUb.coreNum = 32;
+    ASSERT_EQ(tile(smallUb, smallTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7060U);
+    EXPECT_EQ(smallTile.usedCoreNum, 32);
+    EXPECT_EQ(smallTile.coresPerGroup, 16);
+    smallUb.coreNum = 1;
+    ASSERT_EQ(tile(smallUb, smallTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7030U);
+    smallUb.coreNum = largeUb.coreNum;
+    smallUb.ubSize = 14 * 1024;
+    ASSERT_EQ(tile(smallUb, smallTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7030U);
+    EXPECT_LT(smallTile.colFactor, smallTile.inner);
+}
+
+TEST_F(L2NormalizeGradTiling, cooperative_strided_full_width_keeps_independent_fallbacks)
+{
+    for (const auto& dims : {std::vector<int64_t>{1, 20003, 65}, {32, 2048, 61}}) {
+        uint64_t key = 0;
+        ASSERT_EQ(RunTilingSameShape(dims, {1}, key), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(key, 7030U);
+    }
+    uint64_t key = 0;
+    ASSERT_EQ(RunTilingSameShape({1, 20003, 63}, {1}, key, ge::DT_FLOAT16), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7030U);
+}
+
 TEST_F(L2NormalizeGradTiling, aligned_shards_reduce_actual_group_size)
 {
     // Small fake UB yields RA dFactor=1 with 64 merge slots. qCap=64,

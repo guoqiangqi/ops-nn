@@ -52,6 +52,7 @@ constexpr int64_t MAX_BLOCK_COUNT = 65535; // DataCopyExtParams::blockCount 为 
 // 行宽对齐倍数(1VL);VL 的实际字节数由平台 GetVecRegLen 决定,不写死
 constexpr int64_t BUFFER_NUM = 2;      // double buffer
 constexpr int64_t STRIDED_BUF_NUM = 4; // x + y + dy + dx
+constexpr int64_t STRIDED_QUEUE_AND_MID_UNITS = STRIDED_BUF_NUM * BUFFER_NUM + 2;
 constexpr int64_t FLOAT_BYTE = 4;
 constexpr int64_t UB_RESERVED = 8 * 1024;
 constexpr int64_t FP32_BLOCK = 8;  // FLOAT_NUM_BLOCK(fp32 每 32B 块元素数)
@@ -324,6 +325,24 @@ static void SelectInner1Template(int64_t dimLen, uint64_t ubSize, int64_t vlElem
     ubFactorElems = (tilingKey == FULL_LOAD_KEY) ? fullFactor : DeriveUbFactor(ubSize, true, vlElems);
 }
 
+// Given a column width, solve for the D tile and its tree reduction slots.
+static bool SolveStridedSplitTile(int64_t dimLen, int64_t colFactor, int64_t uElems, int64_t block,
+                                 int64_t vlElems, int64_t& dFactor, int64_t& chunkSlots)
+{
+    const int64_t colAlign = CeilDiv(colFactor, block) * block;
+    // Keep the tree reduction slots whenever possible. Reduce the slot count if no D row fits.
+    for (chunkSlots = K_MAX_CHUNK_SLOTS; chunkSlots >= 1; chunkSlots /= 2) {
+        const int64_t numer = uElems - 14 * vlElems - 4 * colAlign - 2 * chunkSlots * colAlign;
+        dFactor = (numer > 0) ? (numer / (STRIDED_QUEUE_AND_MID_UNITS * colAlign)) : 0;
+        if (dFactor >= 1) {
+            dFactor = std::min({dFactor, dimLen, MAX_BLOCK_COUNT}); // DataCopyPad blockCount is uint16.
+            return true;
+        }
+    }
+    chunkSlots = 1;
+    return false;
+}
+
 // inner > 1:跨步归约。整段 D 可常驻走 strided(7020),否则沿归约轴分块走 strided_split(7030)。
 static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize, int64_t block, int64_t vlElems,
                                   uint32_t& tilingKey, int64_t& colFactor, int64_t& dFactor, int64_t& chunkSlots)
@@ -340,12 +359,12 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     //   7020: 8*(rows*colAlign + vl) + 2*(rows*colAlign + vl) + 2*(colAlign + vl) <= U
     //         => colAlign <= (U - 12*vl) / (10*rows + 2)
     //   7030: 同上但小缓冲有 4 块(每列和 x2 + 分块规约结果 x2)
-    //         => dFactor  <= (U - 14*vl - 4*colAlign) / (10*colAlign)
+    //         => dFactor <= (U - 14*vl - 4*colAlign - 2*chunkSlots*colAlign) / (10*colAlign)
     // 其中 U = (ubSize - UB_RESERVED)/4 以 fp32 元素计;10 = 4队列x双缓冲 + 2块 fp32 中间量 tile。
-    constexpr int64_t QUEUE_AND_MID_UNITS = STRIDED_BUF_NUM * BUFFER_NUM + 2;
     const int64_t uElems = (static_cast<int64_t>(ubSize) - UB_RESERVED) / FLOAT_BYTE;
     // ① 先试整段 D 常驻(7020)
-    const int64_t colAlignCap = (dimLen > 0) ? ((uElems - 12 * vlElems) / (QUEUE_AND_MID_UNITS * dimLen + 2)) : inner;
+    const int64_t colAlignCap =
+        (dimLen > 0) ? ((uElems - 12 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * dimLen + 2)) : inner;
     const int64_t maxCol = (colAlignCap / block) * block;
     if (maxCol >= block && dimLen <= MAX_BLOCK_COUNT) {
         tilingKey = STRIDED_KEY;
@@ -355,35 +374,22 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     }
     // ② 否则沿 D 切块(7030);列宽先给 D 留 MIN_D_TILE 行余量,解不出就退到最细列宽 block。
     tilingKey = STRIDED_SPLIT_KEY;
-    const int64_t colByDTile = (((uElems - 14 * vlElems) / (QUEUE_AND_MID_UNITS * MIN_D_TILE + 4)) / block) * block;
+    const int64_t colByDTile =
+        (((uElems - 14 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * MIN_D_TILE + 4)) / block) * block;
     colFactor = std::min(inner, (colByDTile < block) ? block : colByDTile);
     // 跨分块结果先进**槽位数组**再做一次树形 ReduceSum,而不是逐块顺序累加:
     // s = Σ(y·dy) 会对消(实测对消 ~400x),顺序链越长残差越大。D=70000 实测相对误差
     // 4.6e-7(顺序) vs 3.8e-8(树形),后者比竞品 GPU 还好一个量级。
-    // 槽位额只占 2*slots*colAlign,相对 QUEUE_AND_MID_UNITS*dFactor*colAlign 极小(实测 ~1.7%);
-    // 解不出时逐级减半直至 slots=1(退化为原顺序累加,严格不劣于改动前)。
     for (int32_t retry = 0; retry < 2; retry++) {
-        const int64_t colAlign = CeilDiv(colFactor, block) * block;
-        for (chunkSlots = K_MAX_CHUNK_SLOTS; chunkSlots >= 1; chunkSlots /= 2) {
-            const int64_t numer = uElems - 14 * vlElems - 4 * colAlign - 2 * chunkSlots * colAlign;
-            dFactor = (numer > 0) ? (numer / (QUEUE_AND_MID_UNITS * colAlign)) : 0;
-            if (dFactor >= 1) {
-                break;
-            }
+        if (SolveStridedSplitTile(dimLen, colFactor, uElems, block, vlElems, dFactor, chunkSlots)) {
+            return;
         }
-        if (chunkSlots < 1) {
-            chunkSlots = 1;
-        }
-        if (dFactor >= 1 || colFactor <= block) {
+        if (colFactor <= block) {
             break;
         }
         colFactor = std::min(inner, block);
     }
-    if (dFactor < 1) {
-        dFactor = 1; // 保底:一次一行,恒可行
-    }
-    dFactor = std::min(dFactor, dimLen);
-    dFactor = std::min(dFactor, MAX_BLOCK_COUNT); // DataCopyPad blockCount 为 uint16,不可截断
+    dFactor = 1; // 保底:一次一行。
 }
 
 // A plan separates legacy element counts from independent tasks and cooperative shards.
@@ -460,7 +466,7 @@ static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t in
     return plan;
 }
 
-// Input buffers already use the legal independent backend's budget. Cooperation
+// Input buffers use the split kernel's budget. Cooperation
 // only changes ownership and partial workspace; local arithmetic/layout is reused.
 static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElems, uint32_t sysWorkspace,
                                    L2NormalizeGradTilingData* t, TilingPlan& plan, size_t& userWorkspace)
@@ -525,6 +531,11 @@ static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElem
     return true;
 }
 
+static int64_t StridedSlotBufferBytes(int64_t chunkSlots, int64_t slotStride)
+{
+    return chunkSlots * slotStride * FLOAT_BYTE;
+}
+
 // 计算各模板的 UB 缓冲字节数。**内核不得自行推算**:host 预算与内核分配必须同源,
 // 否则少算一个通道即越界(G2-kernel-initbuffer-selfsized;本算子历史 UB 越界即源于此)。
 static void ComputeBufBytes(uint32_t tilingKey, int64_t dimLen, int64_t colFactor, int64_t dFactor, int64_t block,
@@ -566,7 +577,7 @@ static void ComputeBufBytes(uint32_t tilingKey, int64_t dimLen, int64_t colFacto
         // 7030 另需两块"每分块规约结果",与每列和同尺寸,记进 accumBufBytes(校验按 2*accum + 2*sum 计)
         accumBufBytes = (tilingKey == STRIDED_SPLIT_KEY) ? sumBufBytes : 0;
         // 7030 槽位数组:chunkSlots 行 x colAlignF32(= ReduceSum<RA> 的 srcShape),两份(sq/s)
-        slotBufBytes = (tilingKey == STRIDED_SPLIT_KEY) ? (chunkSlots * colAlignF32 * FLOAT_BYTE) : 0;
+        slotBufBytes = (tilingKey == STRIDED_SPLIT_KEY) ? StridedSlotBufferBytes(chunkSlots, colAlignF32) : 0;
     }
 }
 
@@ -606,6 +617,58 @@ static void ComputeAlignedDims(uint32_t tilingKey, int64_t dimLen, int64_t inner
             t->accVLs = CeilDiv(t->accElems, vlElems);
             t->slotStride = t->colFactorAlignF32; // ReduceSum<RA> 的 srcShape[1],须 32B 对齐
         }
+    }
+}
+
+static void TryFullWidthStridedCooperation(int64_t outer, int64_t dimLen, int64_t inner, int64_t coreNum,
+                                           uint64_t ubSize, int64_t block, int64_t vlElems, uint32_t sysWorkspace,
+                                           TilingPlan& plan)
+{
+    // Extend 7060 eligibility only for FP32; keep existing full-width and FP16 routes.
+    if (plan.key != STRIDED_SPLIT_KEY || block != FP32_BLOCK || plan.colFactor == inner || inner > vlElems ||
+        plan.usedCoreNum >= coreNum || outer >= coreNum) {
+        return;
+    }
+
+    TilingPlan fullWidth = plan;
+    fullWidth.colFactor = inner;
+    const int64_t uElems = (static_cast<int64_t>(ubSize) - UB_RESERVED) / FLOAT_BYTE;
+    if (!SolveStridedSplitTile(dimLen, inner, uElems, block, vlElems, fullWidth.dFactor, fullWidth.chunkSlots)) {
+        return;
+    }
+
+    L2NormalizeGradTilingData candidate{};
+    candidate.outer = outer;
+    candidate.dimLen = dimLen;
+    candidate.inner = inner;
+    candidate.dFactor = fullWidth.dFactor;
+    candidate.chunkSlots = fullWidth.chunkSlots;
+    ComputeAlignedDims(STRIDED_SPLIT_KEY, dimLen, inner, inner, 0, block, vlElems, &candidate);
+    candidate.slotBufBytes = StridedSlotBufferBytes(candidate.chunkSlots, candidate.slotStride);
+    TilingPlan cooperative = fullWidth;
+    size_t userWorkspace = 0;
+    if (!SelectCooperativePlan(coreNum, block, vlElems, sysWorkspace, &candidate, cooperative, userWorkspace) ||
+        cooperative.usedCoreNum <= plan.usedCoreNum) {
+        return;
+    }
+
+    const int64_t independentTiles = plan.tasksPerCore * CeilDiv(dimLen, plan.dFactor);
+    if (CeilDiv(candidate.coreDimLen, fullWidth.dFactor) >= independentTiles) {
+        return;
+    }
+
+    // The first independent core has the most columns: its run starts before any tail tile.
+    const int64_t colTiles = CeilDiv(inner, plan.colFactor);
+    const int64_t independentCols = (plan.tasksPerCore / colTiles) * inner +
+                                    (plan.tasksPerCore % colTiles) * plan.colFactor;
+    constexpr int64_t bytesPerElement = 6 * FLOAT_BYTE; // Read x/y/dy, then reread y/dy and write dx.
+    const long double independentBytes = static_cast<long double>(dimLen) * independentCols * bytesPerElement;
+    const long double cooperativeBytes = static_cast<long double>(candidate.coreDimLen) * inner * bytesPerElement;
+    // Charge every partial write and read to the estimate, including the other cores' reads.
+    const long double partialBytes = static_cast<long double>(userWorkspace) * (candidate.coresPerGroup + 1);
+    if (cooperativeBytes + partialBytes < independentBytes) {
+        // Fill the chosen tile's buffers before applying the normal cooperative launch setup.
+        plan = fullWidth;
     }
 }
 
@@ -717,6 +780,7 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     auto xDesc = context->GetInputDesc(INPUT_X_IDX);
     const int64_t block = xDesc->GetDataType() == ge::DT_FLOAT ? FP32_BLOCK : FP16_BLOCK;
     TilingPlan plan = BuildIndependentPlan(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems);
+    TryFullWidthStridedCooperation(outer, dimLen, inner, coreNum, ubSize, block, vlElems, sysWorkspace, plan);
     const uint32_t bufferKey = plan.key == ELEMENTWISE_KEY ? SPLIT_D_KEY : plan.key;
     OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner,
                                plan.blockFactor, plan.usedCoreNum, plan.colFactor, plan.dFactor,
