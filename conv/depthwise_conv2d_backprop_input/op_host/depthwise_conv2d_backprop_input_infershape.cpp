@@ -44,11 +44,10 @@ static ge::graphStatus CheckShapeForDepthwiseConv2DBackpropInput(gert::InferShap
     for (size_t idx = 0; idx < filterShape->GetDimNum(); ++idx) {
         const int64_t filterDim = filterShape->GetDim(idx);
         if (filterDim < 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeName(), "filter", Ops::Base::ToString(*filterShape),
-                ("dim[" + std::to_string(idx) + "] = " + std::to_string(filterDim) +
-                 " should be positive, -1 is not supported.")
-                    .c_str());
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "filter", Ops::Base::ToString(*filterShape),
+                                                  ("dim[" + std::to_string(idx) + "] = " + std::to_string(filterDim) +
+                                                   " should be positive, -1 is not supported.")
+                                                      .c_str());
             return ge::GRAPH_FAILED;
         }
     }
