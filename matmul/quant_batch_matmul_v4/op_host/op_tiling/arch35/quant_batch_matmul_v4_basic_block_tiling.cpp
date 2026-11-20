@@ -716,7 +716,9 @@ bool QuantBatchMatmulV4BasicBlockTiling::GetFinalResult()
 */
 bool QuantBatchMatmulV4BasicBlockTiling::GetBasicBlockTiling()
 {
-    OP_TILING_CHECK(!ValidateInputParam(), OP_LOGE(opName_, "Invalid input param"), return false);
+    OP_TILING_CHECK(!ValidateInputParam(),
+                    OP_LOGE_WITHOUT_REPORT(opName_, "the input parameters of basic block tiling must be valid"),
+                    return false);
 
     Reset();
     int64_t mDimMax = min(CeilDiv(basicBlockParam_.mSize, BLOCK_CUBE), platformParam_.blockNum);

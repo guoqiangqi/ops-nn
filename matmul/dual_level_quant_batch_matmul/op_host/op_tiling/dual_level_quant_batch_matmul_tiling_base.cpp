@@ -167,11 +167,11 @@ ge::graphStatus DualLevelQuantBatchMatmulBaseTiling::GetShapeAttrsInfo()
 
     OP_TILING_CHECK(!GetAttrs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetAttrs"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!Ops::NN::DLQBMMChecker::CheckAttrs(context_, compileInfo_.npuArch, matmulInfo_),
-                    OP_LOGE(context_, "Failed to check attrs."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to check attrs"), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!GetDtype(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetDtype"), return ge::GRAPH_FAILED);
     OP_TILING_CHECK(!Ops::NN::DLQBMMChecker::CheckDtypes(context_, compileInfo_.npuArch, matmulInfo_),
-                    OP_LOGE(context_, "Failed to check dtypes."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to check dtypes"), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!GetInputs(matmulInfo_, context_), OP_LOGE(context_, "Failed to GetInputs"),
                     return ge::GRAPH_FAILED);
