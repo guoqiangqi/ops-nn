@@ -1337,10 +1337,7 @@ bool CheckTransposeN2HEnable(const aclTensor* input, const aclTensor* weight, ac
                              aclIntArray* dilation5, aclIntArray* pad5, aclIntArray* outputPadding5, int groups)
 {
     OP_LOGD("Conv3d Transpose Check N2H attribute.");
-#ifdef ASCEND_OP_COMPATIBILITY_MODE
-    // 兼容模式禁用 N2H 优化(会调度未适配的 Transpose 算子)
-    return false;
-#endif
+    return false; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (groups != 1) {
         return false;
     }
@@ -1381,10 +1378,7 @@ static bool CheckPreTransposeGainOn960(uint64_t cout, uint64_t cin, uint64_t dk,
 bool CheckPreTransposeEnable(const aclTensor* weight, int groups)
 {
     OP_LOGD("enter CheckPreTransposeEnable.");
-#ifdef ASCEND_OP_COMPATIBILITY_MODE
-    // 兼容模式禁用 weight 前置 transpose 优化(会调度未适配的 Transpose 算子)
-    return false;
-#endif
+    return false; // 兼容性测试分支: 暴力禁用，不走未适配算子
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
