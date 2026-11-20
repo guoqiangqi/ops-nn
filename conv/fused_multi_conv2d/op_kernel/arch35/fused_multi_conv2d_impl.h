@@ -1253,9 +1253,10 @@ protected:
 #if FC2D_ABL_SCALAR_OPS > 0
         {
             // 消融：纯标量依赖链，插在"发 Load3D/MMAD"之前，直接推迟流水发射。
+            // 非线性、自依赖：v*v 与移位使其无法被折成闭式/常量，保证 N 次真的执行。
             int v = ablScalarSink + globalKOffset;
             for (int i = 0; i < FC2D_ABL_SCALAR_OPS; ++i) {
-                v = v * 3 + i;
+                v = (v * (v | 1) + i) ^ (v >> 3);
             }
             ablScalarSink = v;
         }
@@ -1666,9 +1667,10 @@ protected:
     {
 #if FC2D_ABL_SCALAR_OPS > 0
         {
+            // 非线性、自依赖：v*v 与移位使其无法被折成闭式/常量，保证 N 次真的执行。
             int v = ablScalarSink + globalKOffset;
             for (int i = 0; i < FC2D_ABL_SCALAR_OPS; ++i) {
-                v = v * 3 + i;
+                v = (v * (v | 1) + i) ^ (v >> 3);
             }
             ablScalarSink = v;
         }
