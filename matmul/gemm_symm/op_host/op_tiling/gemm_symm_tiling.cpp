@@ -141,8 +141,7 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     }
 
     const auto* implMode = attrs->GetAttrPointer<int64_t>(kAttrImplMode);
-    // cubeMathType=4 keeps the fp32 product only when beta * C is applied.
-    // With no residual the cast matches the low-precision Fixpipe, so the tile stays 256.
+    // High precision only when beta * C is applied. Otherwise the tile stays 256.
     const bool highPrec = implMode != nullptr && *implMode == kCubeMathFp32Add && hasC && beta != 0.0F;
     const uint32_t tile = highPrec ? kTileHigh : kTileLow;
     const uint32_t tasks = TriangleTasks(static_cast<uint32_t>(m), tile);

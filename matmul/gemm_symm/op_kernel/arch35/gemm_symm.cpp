@@ -28,13 +28,10 @@
 using namespace Catlass;
 using namespace tla;
 
-// The binary compiler sets DTYPE_A to half or bfloat16_t for the selected dtype.
 #ifndef DTYPE_A
 #define DTYPE_A bfloat16_t
 #endif
 
-// cubeMathType=4 keeps the fp32 accumulator through Fixpipe. 192 leaves room in UB
-// for that image and the 16-bit residual. Other values keep the 256 bf16/fp16 path.
 template <bool HighPrec>
 using GemmSymmL1Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, Int<192>, Int<256>>,
                                                     Shape<Int<256>, Int<256>, Int<128>>>;
@@ -61,7 +58,6 @@ __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y
     using MatmulKernel = Gemm::Kernel::BasicSyrkWorkspaceTla<BlockMmad, BlockEpilogue, BlockScheduler, 2, !HighPrec,
                                                             HighPrec>;
 
-    // k == 0 makes A @ B a zero matrix. Skip the cube and keep beta * C.
     const float alpha = td.k == 0 ? 0.0F : td.alpha;
     const float beta = td.hasC == 0 ? 0.0F : td.beta;
     const uint32_t m = td.m;

@@ -87,23 +87,6 @@ struct GemmSymmFixpipeUb {
 
 namespace Catlass::Gemm::Kernel {
 
-/**
- * @brief MIX SYRK with GM workspace: D = alpha * X @ Xt + beta * Y (Ascend950).
- *
- * Xt defaults to the transpose view of X. Pass Arguments::ptrXt to use a second
- * buffer; the caller then guarantees that X @ Xt is symmetric. Instantiate
- * BlockMmad with MIRROR_DIAGONAL so an off-diagonal tile is dual-written.
- * A diagonal tile instead Fixpipes both orientations of that one L0C tile into
- * UB, selects the bit-exact triangle, then applies alpha and beta once.
- *
- * AIC computes lower-triangle P into L0C, dual-writes float P / P^T into a
- * per-core ping-pong workspace, then AIV applies AXPBY and stores D.
- * Schedule with SyrkBlockScheduler so only the lower triangle is visited.
- *
- * Workspace layout (bytes), per AIC core:
- *   [stage0.P | stage0.PT | stage1.P | stage1.PT]
- * where each P/PT slot is L1_TILE_M * L1_TILE_N * sizeof(float).
- */
 template <
     class BlockMmad_, class BlockEpilogue_, class BlockScheduler_, uint32_t WS_STAGES_ = 2,
     bool kFixpipeBf16_ = false, bool kFixpipeFp32Ub_ = false>
@@ -121,7 +104,6 @@ public:
     using ElementXt = typename BlockMmad::ElementXt;
     using LayoutTagXt = typename BlockMmad::LayoutTagXt;
     using LayoutXt = typename BlockMmad::LayoutXt;
-    // BlockMmad stores float workspace tiles (ElementY alias of BlockMmad == float).
     using ElementP = typename BlockMmad::ElementY;
     using LayoutTagP = typename BlockMmad::LayoutTagY;
     using LayoutP = typename BlockMmad::LayoutY;
@@ -138,15 +120,10 @@ public:
     static constexpr uint32_t L1_TILE_N = tla::get<1>(L1TileShape{});
     static constexpr uint32_t L1_TILE_K = tla::get<2>(L1TileShape{});
     static constexpr uint32_t WS_STAGES = WS_STAGES_;
-    // Fixpipe the fp32 L0C straight to fp16 or bf16 in the AIV UB (one 256x256 tile, 128KB)
-    // and add the matching x3 tile in the other 128KB. No UB double buffer.
     static constexpr bool kFixpipeBf16 = kFixpipeBf16_;
-    // Fixpipe the fp32 L0C into UB without a 16-bit cast. The vector add runs in
-    // fp32 and casts to the output type once, matching the syrk high-precision epilogue.
     static constexpr bool kFixpipeFp32Ub = kFixpipeFp32Ub_;
     static constexpr uint32_t SLOT_ELEMS = L1_TILE_M * L1_TILE_N;
     static constexpr uint32_t SLOT_BYTES = SLOT_ELEMS * sizeof(ElementP);
-    // P + PT per stage
     static constexpr uint32_t STAGE_BYTES = SLOT_BYTES * 2;
     static constexpr uint32_t CORE_BYTES = STAGE_BYTES * WS_STAGES;
 
@@ -170,7 +147,7 @@ public:
 
     struct Params {
         uint32_t batchCount;
-        GemmCoord problemShape; // (M, M, K)
+        GemmCoord problemShape;
         GM_ADDR ptrX;
         GM_ADDR ptrY;
         GM_ADDR ptrD;
@@ -219,15 +196,13 @@ public:
 
     struct Arguments {
         uint32_t batchCount;
-        GemmCoord problemShape; // (M, M, K)
+        GemmCoord problemShape;
         uint8_t* ptrX;
         uint8_t* ptrY;
         uint8_t* ptrD;
         float alpha;
         float beta;
-        /// Cores this launch uses; each writes its own CORE_BYTES workspace slice.
         uint32_t aicCoreNum;
-        /// Second operand. Null keeps the transpose view of ptrX.
         uint8_t* ptrXt{nullptr};
     };
 
@@ -358,11 +333,8 @@ public:
             }
 
             if constexpr (kFixpipeBf16 || kFixpipeFp32Ub) {
-                // alpha = 0 drops the matmul. The vector side writes beta * x3, or zeros.
                 if (params.alpha != 0.0f) {
                     if constexpr (kFixpipeFp32Ub && BlockMmad::L0C_STAGES > 1) {
-                        // Mmad into one L0C slot before waiting for the vector unit. Fixpipe of
-                        // this slot then overlaps the next tile's mmad in the other slot.
                         blockMmad.Compute(tileX, tileXt, actualBlockShape);
                         AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
                         auto ubP = resource.ubBuf.template GetBufferByByte<ElementP>(0);
@@ -442,8 +414,6 @@ public:
             uint32_t mStart = origin.row();
             uint32_t nStart = origin.column();
             bool dualWrite = blockCoord.m() > blockCoord.n();
-            // Distinct operands make a diagonal tile non-symmetric. Write its two
-            // triangles from the same L0C values: lower from P, upper from P^T.
             bool diagonalMirror = false;
             if constexpr (BlockMmad::MIRROR_DIAGONAL) {
                 diagonalMirror = blockCoord.m() == blockCoord.n();
@@ -465,7 +435,6 @@ public:
                     auto tensorP = tla::MakeTensor(gmP, layoutP, Arch::PositionGM{});
                     blockEpilogue(tensorP, mStart, nStart, mActual, nActual, batchOffsetY, StoreMode::FULL);
                 } else if (dualWrite) {
-                    // ColumnMajor(L1_M, L1_N) store ≡ RowMajor(nActual, mActual) with row stride L1_M.
                     AscendC::GlobalTensor<ElementP> gmPT;
                     gmPT.SetGlobalBuffer((__gm__ ElementP*)(stageBase + SLOT_BYTES));
                     auto layoutPT = tla::MakeLayout(
@@ -483,7 +452,6 @@ public:
     }
 
 private:
-    // Mode 2 synchronizes one AIC with both AIV subblocks using one flag ID.
     static constexpr uint16_t CROSS_CORE_SYNC_MODE_2 = 2;
     static constexpr uint16_t AIV_SYNC_AIC_FLAG = 6;
     static constexpr uint16_t AIC_SYNC_AIV_FLAG = 8;
@@ -494,7 +462,6 @@ private:
     static constexpr uint16_t DIAG_SECOND_AIV = 16;
     static constexpr uint32_t DIAG_BAND_ROWS = 64;
 
-    // Fixpipe into UB requires the copied edge to be a multiple of 32 bytes.
     static constexpr uint32_t kUbAlign = 32 / sizeof(ElementD);
 
     CATLASS_DEVICE static uint32_t AlignUb(uint32_t n)
@@ -502,9 +469,6 @@ private:
         return (n + kUbAlign - 1) / kUbAlign * kUbAlign;
     }
 
-    // One L0C tile, cast to bf16 in the destination AIV's UB. Subblock 0 receives the
-    // (m, n) tile. Subblock 1 receives the transposed tile when this block is off-diagonal.
-    // The UB row stride is the 32-byte-aligned edge; consumers ignore the padding columns.
     struct Bf16UbFixpipe {
         AscendC::LocalTensor<ElementD> ub;
         uint32_t m;
@@ -654,10 +618,7 @@ private:
         return tile;
     }
 
-    // x3 occupies the upper half of UB and is loaded for the tile that is about to run.
-    // stride is the UB row length. A padded stride (fixpipe's 32-byte alignment) is copied
-    // one row at a time: the 2D DMA stride is measured in 32-byte blocks and cannot express
-    // a gap that is not a whole block, which is exactly the 255-wide case.
+    // A 2D DMA stride is in 32-byte blocks, so a padded row that is not a whole block is copied one row at a time.
     CATLASS_DEVICE void LoadResidualTile(
         Params const& params, AscendC::LocalTensor<ElementD> const& ubC, uint32_t batchIdx, uint32_t gmRow,
         uint32_t gmCol, uint32_t rows, uint32_t cols, uint32_t stride)
@@ -722,7 +683,6 @@ private:
         return (n + 15u) / 16u * 16u;
     }
 
-    // Same dual-write as the 16-bit path, but the UB image stays fp32.
     struct Fp32UbFixpipe {
         AscendC::LocalTensor<ElementP> ub;
         uint32_t m;
@@ -852,6 +812,7 @@ private:
         const bool scaleC = params.beta != 1.0f;
         const bool useProduct = params.alpha != 0.0f;
         const bool useC = params.beta != 0.0f;
+        // alpha == 0 has no cross-core flag, so this drains the previous tile's MTE3 before the UB is reused.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
 
@@ -942,18 +903,14 @@ private:
         const bool scaleC = params.beta != 1.0f;
         const bool useProduct = params.alpha != 0.0f;
         const bool useC = params.beta != 0.0f;
-        // The next tile reuses these UB buffers. Without a product there is no cross-core
-        // flag to drain the previous MTE3 store, so a core that owns two tiles overwrites
-        // the first tile's buffer while that store is still reading it.
+        // alpha == 0 has no cross-core flag, so this drains the previous tile's MTE3 before the UB is reused.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
 
         for (uint32_t loopIdx = aicBlockIdx; loopIdx < coreLoops; loopIdx += aicBlockNum) {
             ResidualTile tile = DescribeResidualTile(blockScheduler, loopIdx, subBlockIdx);
             if (useProduct) {
-                // The pipe that consumes the fixpipe flag has to be the pipe that reads it next.
-                // A direct UB-to-GM copy waits on MTE3. Scaling the product in registers waits on V.
-                // Loading x3 waits on MTE2, so that DataCopy is the first MTE2 instruction after the flag.
+                // Wait on the pipe that reads the UB next.
                 if (!useC && !scaleP) {
                     AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_MTE3>(AIC_SYNC_AIV_FLAG);
                 } else if (!useC) {
@@ -1086,7 +1043,6 @@ private:
         AscendC::CrossCoreWaitFlag<DIAG_SYNC_MODE, PIPE_FIX>(DIAG_RELEASE + DIAG_SECOND_AIV);
     }
 
-    // Fixpipe both orientations of one L0C tile into UB, one band at a time.
     struct DiagonalFixpipe {
         AscendC::LocalTensor<ElementP> normal;
         AscendC::LocalTensor<ElementP> transposed;
@@ -1095,8 +1051,7 @@ private:
         template <class TensorL0C>
         CATLASS_DEVICE void operator()(TensorL0C const& source) const
         {
-            // A preceding off-diagonal store latches channel-split / ND stride for the
-            // float zN fixpipe. Clear both before this tile's UB copies.
+            // A previous zN fixpipe latches channel-split and the ND stride.
             set_channel_para(static_cast<uint64_t>(1) << 48);
             AscendC::SetFixpipeNz2ndFlag(1, 0, 0);
             uint32_t half = RoundUp(extent, 32u) / 2;
@@ -1153,7 +1108,6 @@ private:
         }
     }
 
-    // Select the triangle, then apply alpha and beta once and store full rows.
     CATLASS_DEVICE void ApplyDiagonalTile(
         Params const& params, Arch::Resource<ArchTag>& resource, uint32_t mStart, uint32_t nStart, uint32_t extent,
         int64_t batchOffsetY)
@@ -1161,8 +1115,7 @@ private:
         uint32_t sub = AscendC::GetSubBlockIdx();
         uint16_t release = DIAG_RELEASE + (sub == 0 ? 0 : DIAG_SECOND_AIV);
         uint16_t ready = DIAG_READY + (sub == 0 ? 0 : DIAG_SECOND_AIV);
-        // The previous tile's DataCopy is still in MTE3 when a pipe-scoped flag is set.
-        // Drain it before telling the cube this UB is free.
+        // Drain the previous MTE3 store before releasing this UB to the cube.
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::CrossCoreSetFlag<DIAG_SYNC_MODE, PIPE_MTE3>(DIAG_ENTER + (sub == 0 ? 0 : DIAG_SECOND_AIV));
         AscendC::CrossCoreSetFlag<DIAG_SYNC_MODE, PIPE_MTE3>(release);
@@ -1188,8 +1141,7 @@ private:
             uint32_t first = sub * half + band * DIAG_BAND_ROWS;
             if (first < extent) {
                 uint32_t rows = min(DIAG_BAND_ROWS, min(half - band * DIAG_BAND_ROWS, extent - first));
-                // Epilogue Muls leaves the vector unit in counter mode. The bit select reads
-                // the wrong lanes until the mask is back in normal mode.
+                // Muls leaves the mask in counter mode, and the select then reads the wrong lanes.
                 AscendC::SetMaskNorm();
                 AscendC::ResetMask();
                 SelectDiagonalVf(

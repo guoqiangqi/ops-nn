@@ -122,9 +122,7 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
                                     at::TensorOptions(torch_npu::utils::get_npu_device_type()).dtype(at::kByte));
         workspaceAddr = const_cast<void*>(workspaceTensor.storage().data());
     }
-    // Queue the launch on the current NPU stream. A raw aclnn call does not wait for the
-    // copies that produced a and b, so a later same-shape call can read the previous X
-    // while C has already been replaced.
+    // Bind the launch to the current stream so a later same-shape call cannot read the previous X.
     auto aclCall = [aclA, aclB, aclC, aclY, aclAlpha, aclBeta, workspaceTensor, workspaceAddr, workspaceSize,
                     executor, aclStream]() -> int {
         (void)workspaceTensor;

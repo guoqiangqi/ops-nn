@@ -30,8 +30,6 @@
 
 namespace Catlass::Epilogue::Block {
 
-// One contiguous pass: D = alpha * P + beta * C. C is widened in-register. Two vector
-// groups stay in flight so load, cast and the arithmetic overlap.
 template <class ElementY, class ElementD>
 CATLASS_DEVICE_SIMD_VF void SyrkAxpbyFusedVf(
     __ubuf__ float* p, __ubuf__ ElementY* c, __ubuf__ ElementD* d, uint32_t count, float alpha, float beta)
@@ -138,13 +136,6 @@ CATLASS_DEVICE_SIMD_VF void SyrkAxpbyNoCVf(__ubuf__ float* p, __ubuf__ ElementD*
     }
 }
 
-/**
- * @brief AIV epilogue for SYRK workspace path: D = alpha * P + beta * Y.
- *
- * P is float in GM workspace (RowMajor tile). Y is ElementY, D is ElementD in GM;
- * a float operand on either side skips its conversion buffer.
- * Processes the tile in UB-sized row chunks.
- */
 template <class ArchTag_, class ElementY_, class ElementD_ = ElementY_>
 class BlockEpilogueSyrkAxpby {
 public:
@@ -157,8 +148,6 @@ public:
     static constexpr bool D_NEEDS_CAST = !std::is_same_v<ElementD, ElementCompute>;
 
     static constexpr uint32_t MAX_COLS = 256;
-    // D is written over C: both are bf16, and the VF reads C into registers before storing.
-    // A 64-row stage is then 64KB of P plus 32KB of C/D. Two stages are 192KB.
     static constexpr uint32_t COMPUTE_ROWS = 64;
     static constexpr uint32_t STAGES = 2;
     // A UB row always starts on a 32-byte boundary, so rows are padded in units of the
@@ -176,10 +165,6 @@ public:
     using LayoutD = detail::TagToLayout_t<ElementD, layout::RowMajor>;
     using LayoutP = detail::TagToLayout_t<ElementCompute, layout::RowMajor>;
 
-    // Store mode for the symmetric output:
-    //   FULL  - write the whole tile (mirrored off-diagonal blocks)
-    //   LOWER - write only the lower triangle of the tile (diagonal block, P)
-    //   UPPER - write only the upper triangle of the tile (diagonal block, P^T)
     enum class SymmStoreMode : uint8_t
     {
         FULL = 0,
@@ -187,8 +172,6 @@ public:
         UPPER = 2,
     };
 
-    // One stage holds float P and one bf16 buffer. That buffer is loaded with C and then
-    // overwritten with D. Chunks 0,2,4,... share stage 0; chunks 1,3,5,... share stage 1.
     static constexpr uint32_t STAGE_BYTES =
         CHUNK_ELEMS * sizeof(ElementCompute) + CHUNK_ELEMS * sizeof(ElementD);
     static constexpr uint32_t UB_BYTES_USED = STAGES * STAGE_BYTES;
@@ -225,7 +208,6 @@ public:
         for (uint32_t stage = 0; stage < STAGES; ++stage) {
             ubPStage_[stage] = resource.ubBuf.template GetBufferByByte<ElementCompute>(offset);
             offset += CHUNK_ELEMS * sizeof(ElementCompute);
-            // C and D share this allocation. The VF consumes C before it writes D back.
             ubYStage_[stage] = resource.ubBuf.template GetBufferByByte<ElementY>(offset);
             ubDStage_[stage] = resource.ubBuf.template GetBufferByByte<ElementD>(offset);
             offset += CHUNK_ELEMS * sizeof(ElementD);
@@ -237,7 +219,6 @@ public:
             ubSaved_ = ubDStage_[1];
         }
 
-        // Both stages start free for a GM load. A stage is occupied until its store finishes.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
     }
@@ -249,11 +230,6 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
     }
 
-    /**
-     * @param tensorP  RowMajor float tile covering the block to fuse (may use padded stride).
-     * @param gmRow/gmCol  Destination window origin in Y/D.
-     * @param rows/cols    Actual tile shape.
-     */
     template <class TensorP>
     CATLASS_DEVICE void operator()(
         TensorP const& tensorP, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
@@ -265,11 +241,6 @@ public:
         (*this)(tensorP, tensorY, gmRow, gmCol, rows, cols, batchOffsetElems, mode);
     }
 
-    /**
-     * @brief Same as above but with an explicit residual tile (already positioned at the
-     *        right batch offset). For SYRK, pass the C tile for the lower/mirrored side and
-     *        the C^T view for the transposed write so that both sides read the same bits.
-     */
     template <class TensorP, class TensorC>
     CATLASS_DEVICE void operator()(
         TensorP const& tensorP, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
@@ -283,11 +254,9 @@ public:
         gmD.SetGlobalBuffer(reinterpret_cast<__gm__ ElementD*>(params_.ptrD) + batchOffsetElems);
         auto tensorD = tla::MakeTensor(gmD, params_.layoutD, Arch::PositionGM{});
 
-        // Diagonal tiles use StoreDiagonal. This entry writes an entire chunk.
         if (mode != SymmStoreMode::FULL) {
             return;
         }
-        // A preceding diagonal bit-select may leave the vector mask in counter mode.
         AscendC::SetMaskNorm();
         AscendC::ResetMask();
 
@@ -298,7 +267,6 @@ public:
                 maxRowsPerChunk = 1;
             }
             uint32_t chunkCount = (rows + maxRowsPerChunk - 1) / maxRowsPerChunk;
-            // Prime stage 0, then keep the other stage loading while this one is consumed.
             IssueLoad(tensorP, tensorC, gmRow, gmCol, cols, alignCols, maxRowsPerChunk, rows, 0);
             for (uint32_t index = 0; index < chunkCount; ++index) {
                 if (index + 1 < chunkCount) {
@@ -370,12 +338,6 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(event);
     }
 
-    /**
-     * @brief Diagonal tile. Both orientations are fused in the same 64-row chunks as FULL,
-     *        then the lower triangle keeps P and the strict upper triangle keeps P^T.
-     *        The two values are bit-identical across the diagonal, and the store is one
-     *        wide copy per chunk.
-     */
     template <class TensorP, class TensorPT>
     CATLASS_DEVICE void StoreDiagonal(
         TensorP const& tensorP, TensorPT const& tensorPT, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
@@ -409,7 +371,6 @@ public:
                 AscendC::DataCopy(ubSaved_, ubP_, chunkElems);
             }
             AscendC::PipeBarrier<PIPE_V>();
-            // ComputeChunk consumed these so it could run; the saved copy is already done.
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID0);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID1);
 
@@ -444,8 +405,6 @@ public:
     using Bits = std::conditional_t<sizeof(ElementD) == 2, uint16_t, uint32_t>;
     using Index = std::conditional_t<sizeof(ElementD) == 2, int16_t, int32_t>;
 
-    // Columns above the tile diagonal take the transposed buffer. Both buffers already
-    // hold alpha * source + beta * C, so the select only moves bits.
     CATLASS_DEVICE_SIMD_VF void SelectUpperVf(
         __ubuf__ Bits* direct, __ubuf__ Bits* transposed, uint16_t diagCol0, uint16_t rows, uint16_t cols,
         uint16_t stride)
@@ -477,17 +436,12 @@ public:
         SelectUpperVf(direct, transposed, diagCol0, rows, cols, stride);
     }
 
-    // One FULL-style chunk of alpha * src + beta * C. On return the converted result is in
-    // ubD_ when D needs a cast, otherwise it remains in ubP_. MTE3_V and MTE3_MTE2 are
-    // consumed and not restored.
     template <class TensorSrc, class TensorC>
     CATLASS_DEVICE void ComputeChunk(
         TensorSrc const& tensorSrc, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol, uint32_t rowOffset,
         uint32_t chunkRows, uint32_t cols, uint32_t alignCols)
     {
         IssueLoad(tensorSrc, tensorC, gmRow, gmCol, cols, alignCols, chunkRows, rowOffset + chunkRows, 0);
-        // IssueLoad treats the chunk origin as index * maxRows. Callers of this helper pass a
-        // single already-sliced window, so consume it as chunk 0 of a one-chunk range.
         Consume(
             tla::MakeTensor(
                 tensorC.data(), tensorC.layout(), Arch::PositionGM{}),
@@ -498,7 +452,6 @@ public:
     AscendC::LocalTensor<ElementCompute> ubPStage_[STAGES];
     AscendC::LocalTensor<ElementY> ubYStage_[STAGES];
     AscendC::LocalTensor<ElementD> ubDStage_[STAGES];
-    // Stage 0 aliases used by the diagonal select path.
     AscendC::LocalTensor<ElementCompute> ubP_;
     AscendC::LocalTensor<ElementY> ubY_;
     AscendC::LocalTensor<ElementD> ubD_;

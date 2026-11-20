@@ -16,15 +16,6 @@
 
 namespace Catlass::Gemm::Block {
 
-/// Visit lower-triangle tiles column by column. Even columns run from the
-/// diagonal downward; odd columns run from the bottom upward, so the next
-/// column still hits the X1 row panels left in L2. A whole column reuses one
-/// X2 panel. The tail round still cuts only rows.
-///
-/// When coreNum is the number of launched AIC cores and the triangle does not
-/// divide evenly, the last round's whole tiles are cut into equal row bands
-/// and handed to cores that would otherwise sit out that round. If the
-/// remainder cannot be split evenly, those tiles stay whole.
 struct SyrkBlockScheduler {
     static constexpr uint32_t kRowAlign = 16;
 
@@ -101,7 +92,6 @@ struct SyrkBlockScheduler {
         return GemmCoord{TileRows(blockCoord.m()), TileCols(blockCoord.n()), problemShape.k()};
     }
 
-    /// Shape of one scheduled piece. A tail piece is a row band of its parent tile.
     CATLASS_HOST_DEVICE
     GemmCoord GetTaskShape(uint32_t taskIdx) const
     {
