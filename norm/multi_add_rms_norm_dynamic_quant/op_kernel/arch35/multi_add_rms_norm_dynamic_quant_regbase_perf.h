@@ -1230,14 +1230,27 @@ private:
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                         DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
                         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
-                        Max(scaleReg, scaleReg, yRegFp32, maskReg);     // N-lane: 消除尾部残留读
+                        // 累加必须用全掩码: Reg 掩码运算是 ZEROING 合并模式, 掩码外的目的 lane
+                        // 会被【清零】而非保留。尾轮掩码只剩 N%64 条时, 用 maskReg 会把累加器
+                        // lane[tail,64) 全清掉, row_max 退化成"只看下标 ≡0 (mod 64) 的元素"
+                        // (_027 dump 实证 250/250 行命中点都是 64 的倍数, scale 偏小至 0.29 倍,
+                        //  |y1|=127 饱和点 263→15484)。Abs 已把掩码外 lane 置 0, 而 |inp|>=0,
+                        // 故全掩码取 max 不会引入伪最大值 —— 与 common.h ComputeReduceMax 同形。
+                        Max(scaleReg, scaleReg, yRegFp32, maskRegFull);
                     } else {
                         DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, xRegFp32, maskReg);
                         Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
-                        Max(scaleReg, scaleReg, yRegFp32, maskReg);     // N-lane: 消除尾部残留读
+                        Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // 同上: 全掩码累加
                     }
                 }
-                ReduceMax(scaleReg, scaleReg, maskReg); // N-lane, 与上面对齐
+                // 规约前必须用 UpdateMask 把元素计数器重新装满 64: vcmax 在 counter 模式下
+                // 按硬件元素计数器决定规约宽度, 传入的 MaskReg 不起作用(实测: 把这里的
+                // maskReg 换成 CreateMask<ALL> 产出逐字节不变)。内层循环最后一轮已把计数器
+                // 耗到 N%64, N=705 时只剩 1 → 规约只覆盖 lane0, row_max 退化成"只看下标
+                // ≡0 (mod 64) 的 12 个元素"(_027 dump 实证: 250/250 行的 row_max 命中点
+                // 都是 64 的整数倍), scale 偏小至 0.29 倍 → |y1|=127 饱和点 263→15484。
+                // 仅 N≤64 或 N%64==0 时计数器余量恰好等于有效 lane 数, 故此前未暴露。
+                ReduceMax(scaleReg, scaleReg, maskRegFull);
                 // 存入 UB 的是 row_max(正规数)而非 row_max/127(可能次正规)。
                 // 矢量单元对次正规做 DAZ, 次正规值一旦落 UB, 重新加载时即被刷成 0,
                 // 导致后续 Div 退化为除零、量化输出饱和。量化真实除数 scale=max/127
