@@ -1206,10 +1206,13 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
             created = CreateDevTensor(d.softmax.data(), smBytes, {d.BT, d.V}, ACL_FLOAT, &bSm);
         }
         if (created) {
-            created = CreateDevTensor(nullptr, 0, {d.BT, d.H}, inAclDt, &bIg);   // 输出
+            // 输出缓冲须按实际 shape 字节数分配（BT>0）；bytes=0（BT=0 空 tensor）由
+            // CreateDevTensor 的 32B 哑元路径兜底。曾因传 0 导致输出仅 32B、kernel 越界
+            // 写破坏 SVM 段 → 回读 memcpy seg break（P2-6 修复）
+            created = CreateDevTensor(nullptr, igBytes, {d.BT, d.H}, inAclDt, &bIg);   // 输出
         }
         if (created) {
-            created = CreateDevTensor(nullptr, 0, {d.V, d.H}, inAclDt, &bWg);    // 输出
+            created = CreateDevTensor(nullptr, wgBytes, {d.V, d.H}, inAclDt, &bWg);    // 输出
         }
     } while (false);
 

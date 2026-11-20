@@ -100,16 +100,31 @@ if [ -z "$USE_MOCK" ]; then
         exit 1
     fi
     echo "ASCEND_HOME_PATH: ${ASCEND_HOME_PATH}"
-    # 算子包检查（警告不阻断：错误信息由 CMake/运行时给出）
-    if ! ls "${ASCEND_HOME_PATH}"/opp/vendors/*/op_api/include/aclnn_fused_linear_cross_entropy_loss_grad.h &> /dev/null; then
-        echo "警告: 未在 opp/vendors/*/op_api/include 下找到算子头文件"
+    # 算子包检查（警告不阻断：错误信息由 CMake/运行时给出）；兼容新布局 ${ASCEND_HOME_PATH}/vendors/*
+    # 与旧布局 ${ASCEND_HOME_PATH}/opp/vendors/*（P2-4 实测 CANN 9.0.x opp 独立于 toolkit root）
+    op_hdr_found=""
+    for hdr in "${ASCEND_HOME_PATH}"/vendors/*/op_api/include/aclnn_fused_linear_cross_entropy_loss_grad.h \
+               "${ASCEND_HOME_PATH}"/opp/vendors/*/op_api/include/aclnn_fused_linear_cross_entropy_loss_grad.h; do
+        if [ -f "$hdr" ]; then op_hdr_found="$hdr"; break; fi
+    done
+    if [ -z "$op_hdr_found" ]; then
+        echo "警告: 未在 vendors/*/op_api/include 或 opp/vendors/*/op_api/include 下找到算子头文件"
         echo "      Real 模式需先构建并安装本算子 run 包（ops-nn-a5 仓 build.sh --soc=ascend950）"
         echo "      如仅需验证测试框架，请使用: $0 --mock"
     fi
-    # vendor 库目录加入 LD_LIBRARY_PATH（libcust_opapi.so 运行时加载）
-    for lib_dir in "${ASCEND_HOME_PATH}"/opp/vendors/*/op_api/lib; do
+    # vendor 库目录加入 LD_LIBRARY_PATH（libcust_opapi.so 运行时加载；新旧布局兼容）
+    for lib_dir in "${ASCEND_HOME_PATH}"/vendors/*/op_api/lib "${ASCEND_HOME_PATH}"/opp/vendors/*/op_api/lib; do
         if [ -d "$lib_dir" ]; then
             export LD_LIBRARY_PATH="${lib_dir}:${LD_LIBRARY_PATH}"
+        fi
+    done
+    # vendor set_env.bash（P2-6 实测踩坑：缺失 ASCEND_CUSTOM_OPP_PATH 时 op_host/tiling 库
+    # 加载失败 → aclnn 两段式第二段 ret=561103；官方安装器 requirement 要求 source）
+    for vendor_env in "${ASCEND_HOME_PATH}"/vendors/*/bin/set_env.bash \
+                      "${ASCEND_HOME_PATH}"/opp/vendors/*/bin/set_env.bash; do
+        if [ -f "$vendor_env" ]; then
+            echo "source vendor env: ${vendor_env}"
+            source "$vendor_env"
         fi
     done
 fi

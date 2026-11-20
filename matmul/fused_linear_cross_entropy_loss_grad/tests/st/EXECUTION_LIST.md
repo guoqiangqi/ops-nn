@@ -9,12 +9,12 @@
 
 | # | case_id | 用例来源（CSV#行） | mode | dtype | BT | V | H | maskBytes | check_kind | Mock 管线自检 | NPU 执行 |
 |---|---------|-------------------|------|-------|----|----|----|-----------|------------|:---:|:---:|
-| 1 | `ITER1-HP-NORMAL-001` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001` | highPerf | fp16+int64 | 8 | 512 | 512 | 2 | matches_oracle | PASS | 待算子包（汇合验证） |
-| 2 | `ITER1-HP-BT1-002` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004` | highPerf | fp16+int64 | 1 | 512 | 4096 | 1 | matches_oracle | PASS | 待算子包 |
-| 3 | `SPC-BND-001-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001` | highPerf | fp16+int64 | 0 | 128 | 4 | 0 | returns_empty_with_zero_wgrad | PASS（断言① 空 + 断言② 全 0） | 待算子包 |
-| 4 | `SPC-BND-002-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002` | highPerf | fp16+int64 | 1 | 128 | 4 | 1 | matches_oracle | PASS | 待算子包 |
-| 5 | `SPC-BND-003-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003` | highPerf | fp16+int64（迭代 1 子集变体） | 8 | 128 | 4 | 1 | matches_oracle | PASS | 待算子包 |
-| 6 | `SPC-BND-004-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004` | highPerf | fp16+int64 | 13 | 128 | 4 | 2 | matches_oracle（bitmap_mixed_padding） | PASS | 待算子包 |
+| 1 | `ITER1-HP-NORMAL-001` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001` | highPerf | fp16+int64 | 8 | 512 | 512 | 2 | matches_oracle | PASS | ✅ PASS（ratio=1.0，max_abs=9.77e-4） |
+| 2 | `ITER1-HP-BT1-002` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004` | highPerf | fp16+int64 | 1 | 512 | 4096 | 1 | matches_oracle | PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
+| 3 | `SPC-BND-001-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001` | highPerf | fp16+int64 | 0 | 128 | 4 | 0 | returns_empty_with_zero_wgrad | PASS（断言① 空 + 断言② 全 0） | ✅ PASS（断言① + 断言②） |
+| 4 | `SPC-BND-002-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002` | highPerf | fp16+int64 | 1 | 128 | 4 | 1 | matches_oracle | PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
+| 5 | `SPC-BND-003-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003` | highPerf | fp16+int64（迭代 1 子集变体） | 8 | 128 | 4 | 1 | matches_oracle | PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
+| 6 | `SPC-BND-004-HP` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004` | highPerf | fp16+int64 | 13 | 128 | 4 | 2 | matches_oracle（bitmap_mixed_padding） | PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
 
 **迭代 1 验收覆盖对账**（任务验收标准：高性能 fp16×int64 正常 shape + BT=0/BT=1/V=128/BT=13 边界）：
 
@@ -66,4 +66,4 @@
 | 本地 Mock 编译 + CPU golden 自测（g++ 10.5, x86_64） | `logs/iter1_cpu_golden_selftest.log` | Golden 自测 T1~T7 全通过；6 用例管线自检全通过 |
 | 目标环境容器 Mock 编译 + 运行（w30038782，CANN 9.0.1，g++ 11，x86_64） | 开发期记录（响应日志） | 同上全通过 |
 | Real 模式编译链接验证（stub 头 + 本地 CANN 9.1.0） | 开发期记录（响应日志） | 编译链接通过（libascendcl + libnnopbase + libopapi） |
-| NPU 执行（aclnn 两段式） | 汇合验证阶段 | 待算子包就绪（A1-Main 任务并行开发中） |
+| **NPU 执行（aclnn 两段式 + golden 对拍，汇合验证 2026-11-21）** | `logs/iter1_st_real_npu.log` + `../reports/iter1-integration-report.md` | **✅ 6/6 全 PASS，5 轮复验逐位一致**（容器 w30038782，部署纪律：重编 .run → 官方安装器 → vendors md5 417/417 MATCH + taskRation=1:2；测试侧修复 4 项见报告） |

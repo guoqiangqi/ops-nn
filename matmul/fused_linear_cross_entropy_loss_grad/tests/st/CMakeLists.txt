@@ -58,8 +58,15 @@ if(NOT USE_MOCK)
         if(EXISTS "${_inc_dir}/${ACLNN_HEADER_NAME}")
             list(APPEND CUSTOM_OP_INCLUDE_DIRS "${_inc_dir}")
             get_filename_component(_lib_dir "${_inc_dir}" DIRECTORY)
-            get_filename_component(_lib_dir "${_lib_dir}" DIRECTORY)
             list(APPEND CUSTOM_OP_LIB_DIRS "${_lib_dir}/lib")
+        endif()
+    endforeach()
+    # CANN 架构相关头文件目录（P2-5 实测）：vendor 头文件 #include "aclnn_util.h"（无前缀）与
+    # "aclnn/aclnn_base.h" 分别位于 ${CANN_ROOT}/x86_64-linux/include/aclnnop 与 .../include/aclnn。
+    file(GLOB CANN_ARCH_INC_GLOB "${CANN_ROOT}/*-linux/include")
+    foreach(_arch_inc ${CANN_ARCH_INC_GLOB})
+        if(EXISTS "${_arch_inc}/aclnn")
+            list(APPEND CUSTOM_OP_INCLUDE_DIRS "${_arch_inc}" "${_arch_inc}/aclnnop")
         endif()
     endforeach()
     # 兜底：仓库源码目录头文件（汇合验证阶段算子包未安装时，指向本仓 op_api）
@@ -91,24 +98,27 @@ if(NOT USE_MOCK)
         NO_DEFAULT_PATH
     )
     # 说明：aclCreateTensor/aclDestroyTensor 符号在 libnnopbase.so（已本地实测验证链接依赖）
+    # 【符号劫持防护（P2-6 实测踩坑）】官方 libopapi.so 内置同名算子 aclnnFusedLinearCrossEntropyLossGrad*
+    # （旧平台白名单 910B/910_93，950 调用被 361001 拦截）。
+    # 若仅链 libopapi.so（或 libcust_opapi.so 因 --as-needed 被 linker 丢弃），测试将静默调用
+    # 官方内置版本而非 vendors 自定义算子——结果无效。处置：vendor 库置于链接序列最前 +
+    # --no-as-needed 强制保留，保证 aclnn 符号优先解析到 vendors 实现并 FATAL 兜底。
     if(NOT CUST_OPAPI_LIB)
-        message(WARNING "libcust_opapi.so not found in vendor dirs; linking libopapi only")
-        target_link_libraries(test_aclnn_fused_linear_cross_entropy_loss_grad
-            ${CANN_ROOT}/lib64/libascendcl.so
-            ${CANN_ROOT}/lib64/libopapi.so
-            ${CANN_ROOT}/lib64/libnnopbase.so
-            dl pthread
-        )
-    else()
-        message(STATUS "Custom operator library: ${CUST_OPAPI_LIB}")
-        target_link_libraries(test_aclnn_fused_linear_cross_entropy_loss_grad
-            ${CANN_ROOT}/lib64/libascendcl.so
-            ${CANN_ROOT}/lib64/libopapi.so
-            ${CANN_ROOT}/lib64/libnnopbase.so
-            ${CUST_OPAPI_LIB}
-            dl pthread
-        )
+        message(FATAL_ERROR
+            "libcust_opapi.so not found in vendor dirs. Real mode MUST link the vendor "
+            "library: official libopapi.so ships a builtin same-name operator whose "
+            "platform whitelist rejects Ascend950 (ret=361001).")
     endif()
+    message(STATUS "Custom operator library: ${CUST_OPAPI_LIB}")
+    target_link_options(test_aclnn_fused_linear_cross_entropy_loss_grad PRIVATE
+        "-Wl,--no-as-needed")
+    target_link_libraries(test_aclnn_fused_linear_cross_entropy_loss_grad
+        ${CUST_OPAPI_LIB}
+        ${CANN_ROOT}/lib64/libascendcl.so
+        ${CANN_ROOT}/lib64/libopapi.so
+        ${CANN_ROOT}/lib64/libnnopbase.so
+        dl pthread
+    )
 endif()
 
 install(TARGETS test_aclnn_fused_linear_cross_entropy_loss_grad DESTINATION bin)
