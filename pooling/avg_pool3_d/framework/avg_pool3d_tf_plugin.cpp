@@ -12,12 +12,34 @@
  * \file avg_pool3d_tf_plugin.cpp
  * \brief
  */
+#include <string>
+#include <vector>
+
 #include "register/register.h"
 #include "framework/plugin_util.h"
 #include "error_util.h"
 #include "log/log.h"
 
+extern "C" {
+typedef int32_t rtError_t;
+static const int32_t RT_ERROR_NONE = 0;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
+
 namespace domi {
+static bool IsRegBasePlatform()
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != RT_ERROR_NONE) {
+        OP_LOGE("AvgPool3D", "Get soc version failed, fallback to all-zero pads.");
+        return false;
+    }
+    const std::string socStr(socVersion);
+    return socStr.find("Ascend950") != std::string::npos || socStr.find("Ascend350") != std::string::npos ||
+           socStr.find("Ascend960DT") != std::string::npos || socStr.find("Ascend960PR") != std::string::npos ||
+           socStr.find("Ascend5162") != std::string::npos || socStr.find("MC62") != std::string::npos;
+}
+
 // Replace ge ParseParams fuction to process graph conv2d node attrs
 static Status ParseParamsAvgPool3D(const ge::Operator& op_src, ge::Operator& op)
 {
@@ -32,6 +54,10 @@ static Status ParseParamsAvgPool3D(const ge::Operator& op_src, ge::Operator& op)
 
     // Escape GE require attr [pads] check here
     std::vector<int32_t> padList = {0, 0, 0, 0, 0, 0};
+    std::string padding;
+    if (op.GetAttr("padding", padding) == ge::GRAPH_SUCCESS && padding == "SAME" && IsRegBasePlatform()) {
+        padList.assign(padList.size(), -1);
+    }
     (void)op.SetAttr("pads", padList);
     (void)op.SetAttr("count_include_pad", false);
     return SUCCESS;
