@@ -382,8 +382,6 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0PingPongID_);
         MmadBase(kb);
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPongID_ + QBMM_CUBE_SYNC_MTE1_FLAG);
-        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
-        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams(
             mmParams_.fixpipeN, mmParams_.fixpipeM, mmParams_.srcStride, UB_TWO_BANK_ELEMS_B32); // dstStride is 128
         fixpipeParams.dualDstCtl = mmParams_.fixpipeSplitN ? 2 : 1; // 2 means splitting N with ratio 1:2
@@ -395,6 +393,8 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
             fixpipeParams.dstStride = CeilDiv(UB_FOUR_BANK_STRIDE, sizeof(CType));
             fixpipeParams.params.dstNdStride = mmParams_.fixpipeM * fixpipeParams.dstStride;
         }
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
         if (needAicWait_) {
             WaitForVector(crossPingPongID_);
         }
