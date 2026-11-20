@@ -32,10 +32,10 @@ static constexpr size_t IDX_DOUT = 2;
 static constexpr size_t WORKSPACE_NUM = 1;
 static constexpr size_t MAX_DIM_NUM = 8;
 
-static constexpr int64_t kMinBitsPerCore = 32768;
-static constexpr int64_t kElemAlign = 512;
-static constexpr int64_t kUbAlignBytes = 256;
-static constexpr int64_t kBufferNum = 2;
+static constexpr int64_t MIN_BITS_PER_CORE = 32768;
+static constexpr int64_t ELEM_ALIGN = 512;
+static constexpr int64_t UB_ALIGN_BYTES = 256;
+static constexpr int64_t BUFFER_NUM = 2;
 
 static bool ReadPlatformResources(gert::TilingContext* context, int64_t& availableCoreNum, int64_t& platformUbBytes)
 {
@@ -63,23 +63,23 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t avai
         return false;
     }
 
-    // Multi-core split: keep at least kMinBitsPerCore bits of work per core to amortize launch overhead.
-    int64_t minElemsPerCore = std::max<int64_t>(1, kMinBitsPerCore / (dtypeBytes * 8));
+    // Multi-core split: keep at least MIN_BITS_PER_CORE bits of work per core to amortize launch overhead.
+    int64_t minElemsPerCore = std::max<int64_t>(1, MIN_BITS_PER_CORE / (dtypeBytes * 8));
     int64_t requestedCoreNum = Ops::Base::CeilDiv(totalElements, minElemsPerCore);
     int64_t coreNum = std::max<int64_t>(1, std::min(requestedCoreNum, availableCoreNum));
 
-    int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, coreNum), kElemAlign);
+    int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, coreNum), ELEM_ALIGN);
     int64_t blockNum = Ops::Base::CeilDiv(totalElements, blockFormer);
 
-    // UB split: 4 queues x kBufferNum(2) x sizeof(T) + 5 float temp buffers, per element.
+    // UB split: 4 queues x BUFFER_NUM(2) x sizeof(T) + 5 float temp buffers, per element.
     // Reserve a fixed margin for the per-buffer alignment overhead added by TPipe's InitBuffer.
-    constexpr int64_t kUbReserveBytes = 16 * 1024;
-    int64_t perElemUbBytes = 4 * kBufferNum * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
-    int64_t ubAvailableBytes = Ops::Base::FloorAlign(platformUbBytes, kUbAlignBytes) - kUbReserveBytes;
+    constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
+    int64_t perElemUbBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
+    int64_t ubAvailableBytes = Ops::Base::FloorAlign(platformUbBytes, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
     }
-    int64_t alignElems = kUbAlignBytes / dtypeBytes;
+    int64_t alignElems = UB_ALIGN_BYTES / dtypeBytes;
     int64_t maxTileElems = ubAvailableBytes / perElemUbBytes;
     int64_t ubFormer = std::min(blockFormer, Ops::Base::FloorAlign(maxTileElems, alignElems));
     if (ubFormer < alignElems || ubFormer * perElemUbBytes > ubAvailableBytes) {
