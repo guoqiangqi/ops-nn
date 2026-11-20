@@ -45,9 +45,9 @@ static void ExecuteTestCase(std::vector<ge::DataType> dtypes, gert::StorageShape
 {
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                           "Intrinsic_fix_pipe_l0c2out": false, 
-                           "Intrinsic_data_move_l12ub": true, 
-                           "Intrinsic_data_move_l0c2ub": true, 
+                           "Intrinsic_fix_pipe_l0c2out": false,
+                           "Intrinsic_data_move_l12ub": true,
+                           "Intrinsic_data_move_l0c2ub": true,
                            "Intrinsic_data_move_out2l1_nd2nz": false,
                            "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
@@ -672,4 +672,24 @@ TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2)
     ExecuteTestCase({ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8},
                     varShape, indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis,
                     quant_axis, reciprocal_scale, round_mode, ge::GRAPH_SUCCESS);
+}
+
+// 验证正常输入描述场景完整覆盖 PrepareTilingParams 的四处输入描述符判空路径
+TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_prepare_tiling_params_valid_descs)
+{
+    gert::StorageShape varShape = {{24, 4096, 128}, {24, 4096, 128}};
+    gert::StorageShape indicesShape = {{24}, {24}};
+    gert::StorageShape updatesShape = {{24, 1, 128}, {24, 1, 128}};
+    gert::StorageShape scalesShape = {{128}, {128}};
+    gert::StorageShape zeroPointsShape = {{128}, {128}};
+    gert::StorageShape outShape = {{24, 4096, 128}, {24, 4096, 128}};
+    int64_t axis = -2;
+    string reduce = "update";
+    int64_t quant_axis = -1;
+    bool reciprocal_scale = false;
+    string round_mode = "rint";
+
+    ExecuteTestCase({ge::DT_INT8, ge::DT_INT32, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_INT8}, varShape,
+                    indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis, quant_axis,
+                    reciprocal_scale, round_mode, ge::GRAPH_SUCCESS);
 }

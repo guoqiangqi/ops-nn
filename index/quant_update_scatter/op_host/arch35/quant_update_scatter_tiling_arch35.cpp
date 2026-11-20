@@ -358,18 +358,22 @@ ge::graphStatus QuantUpdateScatterRegbaseTiling::PrepareTilingParams()
 
     // get varDtypeSize and indexDtypeSize
     auto dataDesc = context_->GetInputDesc(INDEX_DATA);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dataDesc);
     varDtype_ = dataDesc->GetDataType();
     varDtypeSize_ = ge::GetSizeByDataType(varDtype_);
 
     auto indicesDesc = context_->GetInputDesc(INDEX_INDICES);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
     indexDtype_ = indicesDesc->GetDataType();
     indexDtypeSize_ = ge::GetSizeByDataType(indexDtype_);
 
     auto updateDesc = context_->GetInputDesc(INDEX_UPDATES);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updateDesc);
     updateDtype_ = updateDesc->GetDataType();
     updateDtypeSize_ = ge::GetSizeByDataType(updateDtype_);
 
     auto quantScalesDesc = context_->GetInputDesc(INDEX_QUANT_SCALES);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, quantScalesDesc);
     quantScalesDtype_ = quantScalesDesc->GetDataType();
     quantScalesDtypeSize_ = ge::GetSizeByDataType(quantScalesDtype_);
 
