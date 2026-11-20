@@ -83,7 +83,7 @@ TEST_F(flat_quant_test, test_case_float16_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
 
 TEST_F(flat_quant_test, test_case_float16_2)
@@ -133,7 +133,7 @@ TEST_F(flat_quant_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
 
 TEST_F(flat_quant_test, test_case_float16_3)
@@ -184,7 +184,7 @@ TEST_F(flat_quant_test, test_case_float16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
 
 TEST_F(flat_quant_test, test_case_float16_4)
@@ -283,7 +283,7 @@ TEST_F(flat_quant_test, test_case_float16_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
 
 TEST_F(flat_quant_test, test_case_float16_5)
@@ -333,7 +333,7 @@ TEST_F(flat_quant_test, test_case_float16_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
 
 TEST_F(flat_quant_test, test_case_float16_6)
@@ -388,5 +388,5 @@ TEST_F(flat_quant_test, test_case_float16_6)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    kernel_ut::RunCompareData("./flat_quant_data", {});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./flat_quant_data", {}));
 }
