@@ -132,7 +132,11 @@ def _ref(x, weight, dim, beta, linear_beta, activate_left, target):
         # 空输入（任一轴为 0，含最后一维为 0）：infershape 仍给出 last=cut//2 的空输出，
         # 这里必须显式返回该形状，不能依赖 np.split/reshape 的边界行为。
         return _empty_like_shape(x_np, d, target)
-    xf = x_np.astype(np.float32)
+    # 参考计算统一用 float64：cross_check/mix_tolerance 会把 golden 走 Promote
+    # （fp16/bf16→fp32、fp32→fp64），这里若降回 float32 就等于把框架抬上去的精度
+    # 又砍回来（kernel/golden.py:793-799 明确点名的反模式）；最终由 _cast_out 降到
+    # 目标 dtype。
+    xf = x_np.astype(np.float64)
     h = xf.shape[d] // 2
     first, second = np.split(xf, [h], axis=d)
     gate, up = (first, second) if activate_left else (second, first)
@@ -146,7 +150,7 @@ def _ref(x, weight, dim, beta, linear_beta, activate_left, target):
     w = _to_np(weight)
     if w is not None:
         wshape = tuple(xf.shape[:d]) + (1,) * (nd - d)
-        y = y * w.astype(np.float32).reshape(wshape)
+        y = y * w.astype(np.float64).reshape(wshape)
 
     return [_cast_out(y, target)]
 
@@ -201,17 +205,13 @@ def _real_bs(group_index_np, group_list_type, rows):
 # 三方标杆（GPU 小算子拼接 + torch.compile）的验收档。tanh/sigmoid 在不同实现里
 # 的末位舍入不同，且 weight/group 截断只比前缀，取 L1（elementwise 有超越函数，
 # 比 L0 更贴近真实跨平台差异）。
-# 不覆盖 small_value/small_value_atol，直接用 TTK 默认档：本算子近零点由小因子
-# 乘积得到，绝对误差随 |y| 同比缩小，实测最大 ~7.6e-10，低于 fp32 默认
-# small_value_atol=2^-30；放宽反而会让小值桶失去区分度。若后续真出现近零点
-# 计数失败，再只针对 fp32 配 small_value_atol=1e-6（≈1 fp32 ULP 量级）即可。
+# 不覆盖 small_value/small_value_atol，直接用 TTK 默认档（fp32 small_value=2^-14、
+# small_value_atol=2^-30）：本算子近零点由小因子乘积得到，绝对误差随 |y| 同比
+# 缩小，实测最大 ~7.6e-10，低于 fp32 默认 small_value_atol=2^-30。small_value 同时
+# 是三比值的安全分母下限，放宽它会让小值桶与比值判据一起失去区分度。若后续真
+# 出现近零点计数失败，再只针对 fp32 配 small_value_atol=1e-6（≈1 fp32 ULP 量级）。
 _TOL_CROSS_CHECK = {
-    "float32": {
-        "standard": "cross_check",
-        "level": "L1",
-        "small_value": 1e-3,
-        "small_value_atol": 1e-6,
-    },
+    "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
 }
