@@ -92,7 +92,6 @@
 
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - `lr`须为单元素Tensor；`epsilon`须为非负有限值
-- `update_slots`为可选属性，默认`true`
 
 ## 调用说明
 

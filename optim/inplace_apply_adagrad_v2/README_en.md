@@ -93,7 +93,6 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Input tensors var, accum, and grad must have the same shape and data type.
-- `update_slots` is an optional attribute with a default value of `true`.
 - `lr` must be a single-element tensor, and `epsilon` must be a non-negative finite value.
 
 ## Invocation Description
