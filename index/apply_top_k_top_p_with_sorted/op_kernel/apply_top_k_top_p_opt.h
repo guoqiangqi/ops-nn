@@ -70,6 +70,11 @@ private:
     template <typename T>
     __aicore__ inline void SafeCopyIn(LocalTensor<T> dst, const GlobalTensor<T>& src, uint32_t count)
     {
+#if __CCE_AICORE__ != 200
+        // Other architectures have a working DataCopyPad, which handles arbitrary lengths and
+        // offsets without the alignment workarounds below.
+        DataCopyPad(dst, src, {1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
+#else
         constexpr uint32_t elemsPerBlock = BLOCK_BYTES / sizeof(T);
         constexpr uint32_t maxElems = COPY_CHUNK_BYTES / sizeof(T);
         uint32_t aligned = AscendC::AlignUp(count, elemsPerBlock);
@@ -85,6 +90,7 @@ private:
             dst.SetValue(i, src.GetValue(i));
         }
         PipeBarrier<PIPE_ALL>();
+#endif
     }
 
     // Partial 32B block write: read the whole block, overlay `len` elements, write it back. Both
@@ -117,27 +123,40 @@ private:
     template <typename T>
     __aicore__ inline void SafeCopyOut(GlobalTensor<T> dst, LocalTensor<T> src, uint32_t count)
     {
+#if __CCE_AICORE__ != 200
+        // Other architectures have a working DataCopyPad, which handles arbitrary lengths and
+        // offsets without the alignment workarounds below.
+        DataCopyPad(dst, src, {1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0});
+#else
         constexpr uint32_t elemsPerBlock = BLOCK_BYTES / sizeof(T);
         constexpr uint32_t maxElems = COPY_CHUNK_BYTES / sizeof(T);
-        uint32_t done = 0;
         // MisalignElems returns the offset inside the current block, so the distance to the next
         // boundary is elemsPerBlock - head, not head itself.
         uint32_t head = MisalignElems(dst);
         if (head != 0) {
-            uint32_t room = elemsPerBlock - head;
-            uint32_t len = room < count ? room : count;
-            RmwBlock(dst, head, src, 0, head, len);
-            done = len;
+            // After the leading partial block the body would have to read from src[elemsPerBlock -
+            // head], which is not a multiple of the block size, so the UB operand would be
+            // misaligned. Tiling keeps vocabSize block aligned, so this path is not reached in
+            // practice; write block by block to stay correct anyway.
+            uint32_t done = 0;
+            while (done < count) {
+                uint32_t dstOff = (done == 0) ? head : 0;
+                uint32_t room = elemsPerBlock - dstOff;
+                uint32_t len = room < (count - done) ? room : (count - done);
+                RmwBlock(dst[done], dstOff, src, done, dstOff, len);
+                done += len;
+            }
+            return;
         }
-        uint32_t body = ((count - done) / elemsPerBlock) * elemsPerBlock;
+        uint32_t body = count / elemsPerBlock * elemsPerBlock;
         for (uint32_t off = 0; off < body; off += maxElems) {
             uint32_t len = (body - off) < maxElems ? (body - off) : maxElems;
-            DataCopy(dst[done + off], src[done + off], len);
+            DataCopy(dst[off], src[off], len);
         }
-        done += body;
-        if (done < count) {
-            RmwBlock(dst[done], 0, src, done, 0, count - done);
+        if (body < count) {
+            RmwBlock(dst[body], 0, src, body, 0, count - body);
         }
+#endif
     }
 
     __aicore__ inline void SToMTE3Sync()
@@ -457,7 +476,11 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleStone(int64_t sfGmBase, uint32_t dataLen)
 {
     constexpr uint32_t elemsPerBlock = BLOCK_BYTES / sizeof(float);
-    uint32_t chunkLen = softmaxLength / elemsPerBlock * elemsPerBlock;
+    // The chunk must not exceed dataLen, otherwise the vector loop below never runs and the whole
+    // prefix sum degrades to a serial scalar chain. That is the common case for fp16/bf16 on medium
+    // vocabularies, where dataLen is halfLen and can be far below softmaxLength.
+    uint32_t maxChunk = softmaxLength < dataLen ? softmaxLength : dataLen;
+    uint32_t chunkLen = maxChunk / elemsPerBlock * elemsPerBlock;
     if (chunkLen == 0) {
         chunkLen = elemsPerBlock;
     }
@@ -471,10 +494,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleSton
         LocalTensor<float> src = sfLocalFp32;
         LocalTensor<float> dst = sfResLocal;
         for (uint32_t offset = 1; offset < chunkLen; offset <<= 1) {
-            if (offset > 0) {
-                Adds(dst, src, 0.0f, offset);
-                PipeBarrier<PIPE_V>();
-            }
+            Adds(dst, src, 0.0f, offset);
+            PipeBarrier<PIPE_V>();
             Add(dst[offset], src[offset], src, chunkLen - offset);
             PipeBarrier<PIPE_V>();
             LocalTensor<float> tmp = src;
