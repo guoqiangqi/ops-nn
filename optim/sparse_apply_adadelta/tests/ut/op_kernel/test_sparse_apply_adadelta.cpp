@@ -141,5 +141,5 @@ TEST_F(SparseApplyAdadeltaTest, test_case_int32)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 
-    system("cd ./sparse_apply_adadelta_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./sparse_apply_adadelta_data/ && python3 compare_data.py 'float32'"), 0);
 }
