@@ -582,8 +582,7 @@ static inline bool IsNearlyOne(const aclScalar* value)
 
 static inline bool IsBiasFusionDtypeValid(op::DataType dtype)
 {
-    return dtype == op::DataType::DT_FLOAT16 || dtype == op::DataType::DT_BF16 ||
-           dtype == op::DataType::DT_FLOAT;
+    return dtype == op::DataType::DT_FLOAT16 || dtype == op::DataType::DT_BF16 || dtype == op::DataType::DT_FLOAT;
 }
 
 // 命中静态图 bias 形态：bias 为 (N,)、(1,N)、(1,1,N) 或 (B,1,N)，且 batch 轴严格对齐。
