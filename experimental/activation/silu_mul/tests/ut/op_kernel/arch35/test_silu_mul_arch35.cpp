@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file test_silu_mul_apt.cpp
+ * \file test_silu_mul_arch35.cpp
  * \brief Kernel UT for SiluMul Arch35 (Ascend 950)
  *
  * CPU simulation (tikicpulib) of the ascend950 RegBase kernel entry.
- * Uses SiluMulArch35TilingData (the arch35 plain POD struct) and the apt
- * kernel symbol. dtype is selected by -DDTYPE_X via CMakeLists (one test
+ * Uses SiluMulArch35TilingData (the arch35 plain POD struct) and the
+ * SiluMul kernel symbol. dtype is selected by -DDTYPE_X via CMakeLists (one test
  * function compiled per dtype: fp32 / fp16).
  */
 
@@ -46,12 +46,12 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void silu_mul(GM_ADDR x, GM_ADDR y, GM_ADDR z, GM_ADDR workspace, GM_ADDR tiling);
 
-class silu_mul_apt_test : public testing::Test {
+class silu_mul_arch35_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "silu_mul_apt_test SetUp\n" << endl; }
+    static void SetUpTestCase() { cout << "silu_mul_arch35_test SetUp\n" << endl; }
     static void TearDownTestCase()
     {
-        cout << "silu_mul_apt_test TearDown\n" << endl;
+        cout << "silu_mul_arch35_test TearDown\n" << endl;
         kernel_ut::CleanGeneratedBinFiles("./silu_mul_data");
     }
 };
@@ -74,7 +74,7 @@ struct DataTypeName<bfloat16_t> {
 };
 
 // silu_mul: z = silu(x) * y = x * sigmoid(x) * y
-TEST_F(silu_mul_apt_test, test_silu_mul_dynamic)
+TEST_F(silu_mul_arch35_test, test_silu_mul_dynamic)
 {
     const char* dtypeStr = DataTypeName<DTYPE_X>::val;
     std::cout << ">>> Current Test Type: " << dtypeStr << std::endl;
