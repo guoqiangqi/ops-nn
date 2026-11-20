@@ -142,7 +142,7 @@ const static uint8_t CV_SYNC_ID_FIXP_V = 1;
 const static uint16_t REG_SIZE = 256;
 const static uint16_t CO0_LOOP_TIMES = 512 / REG_SIZE;
 const static uint16_t B8_CO0_LOOP_TIMES = 4;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202)
 const static uint8_t VEC_NUM = 1;
 const static uint8_t VEC_ID_MAX = 2;
 const static uint8_t VEC_ID_BUFFER_OFFSET = 2;

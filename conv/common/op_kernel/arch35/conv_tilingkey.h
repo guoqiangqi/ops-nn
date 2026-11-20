@@ -18,11 +18,12 @@
 
 namespace ConvKey {
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && defined(ASCENDC_TPL_MIX_AIC_1_1)
-#define ASCENDC_TPL_MIX_AIC_AUTO ASCENDC_TPL_MIX_AIC_1_1
-#elif defined(ASCENDC_TPL_MIX_AIC_1_2)
 #define ASCENDC_TPL_MIX_AIC_AUTO ASCENDC_TPL_MIX_AIC_1_2
-#endif
+// #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202) && defined(ASCENDC_TPL_MIX_AIC_1_1)
+// #define ASCENDC_TPL_MIX_AIC_AUTO ASCENDC_TPL_MIX_AIC_1_1
+// #elif defined(ASCENDC_TPL_MIX_AIC_1_2)
+// #define ASCENDC_TPL_MIX_AIC_AUTO ASCENDC_TPL_MIX_AIC_1_2
+// #endif
 
 #define CONV_FMAP_TILING_FULLLOAD_AL1 0
 #define CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 1
@@ -78,7 +79,7 @@ namespace ConvKey {
 #define CONV_ASWT_TAIL_REGION_1_2 6
 
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) || \
-    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9203 || __NPU_ARCH__ == 9202))
 #define CONV_ASWT_SEL() ASCENDC_TPL_UINT_SEL(IsASWT, ASCENDC_TPL_UI_LIST, CONV_ASWT_DISABLE, CONV_ASWT_ENABLE)
 #else
 #define CONV_ASWT_SEL() ASCENDC_TPL_UINT_SEL(IsASWT, ASCENDC_TPL_UI_LIST, CONV_ASWT_DISABLE)

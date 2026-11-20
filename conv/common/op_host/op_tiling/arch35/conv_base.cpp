@@ -379,7 +379,7 @@ void ConvBase::GetSupportedFormats(bool is2dFlag, std::stringstream& ss,
     std::string archKey;
     if (npuArch == Ops::Base::DAV_3510) {
         archKey = NPU_ARCH_KEY_3510;
-    } else if (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
+    } else if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9202) {
         archKey = NPU_ARCH_KEY_9201;
     } else if (npuArch == Ops::Base::DAV_5162) {
         archKey = NPU_ARCH_KEY_5162;

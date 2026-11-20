@@ -324,7 +324,7 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
     }
 
     uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
-    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+    if (platformInfo.npuArch == NpuArch::DAV_3510 || platformInfo.npuArch == NpuArch::DAV_9202) {
         bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
                            kernelHxkernelW > 1 && shapeInfo.orgCi > WEIGHT_5HD_C_LIMIT &&
                            shapeInfo.orgCo > WEIGHT_5HD_C_LIMIT && kernelHxkernelW * cubeInfo.k0 < WEIGHT_5HD_K_LIMIT &&
@@ -359,7 +359,7 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
                         !(descInfo.weightType.dtype == ConvDtype::FLOAT32 && !this->hf32Enable) &&
                         !(kernelHxkernelW == 1) && !(kernelHxkernelW % VGATHER_PERF_LIMIT == 0) &&
                         l1TilingInfo.kBL1 != weightKSize && dbValue.pbBL1 == DOUBLE_BUFFER_NUM && weightUbSizeLimit;
-    if (weightUbFlag && platformInfo.npuArch != NpuArch::DAV_9201 && platformInfo.npuArch != NpuArch::DAV_9202 &&
+    if (weightUbFlag && platformInfo.npuArch != NpuArch::DAV_3510 && platformInfo.npuArch != NpuArch::DAV_9202 &&
         platformInfo.npuArch != Ops::Base::DAV_5162) {
         ConvWeightUbTransParams params = {l1TilingInfo.nBL1,
                                           l1TilingInfo.kBL1,
@@ -678,7 +678,7 @@ void Conv2dTiling::CalcOptGroupParams(const ConvOriGroupInfo& oriGroupInfo, Conv
     uint32_t n0 = CUBE_MKN_TAB.GetMKN(oriGroupInfo.weightDtype, MKN_N_INDEX);
     uint32_t k0 = CUBE_MKN_TAB.GetMKN(oriGroupInfo.weightDtype, MKN_K_INDEX);
 
-    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+    if (platformInfo.npuArch == NpuArch::DAV_3510 || platformInfo.npuArch == NpuArch::DAV_9202) {
         optGroupInfo.enlarge = std::min(
             Lcm(Lcm(oriGroupInfo.ciPerGroup, k0 * OPT_GROUP_ENLARGE_COEFF) / oriGroupInfo.ciPerGroup,
                 Lcm(oriGroupInfo.coPerGroup, n0) / oriGroupInfo.coPerGroup),
@@ -917,10 +917,8 @@ bool Conv2dTiling::CheckShape()
 bool Conv2dTiling::CheckFormat()
 {
     std::set<std::pair<ConvFormat, ConvFormat>> conv2dSupportFormatSet;
-    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
-        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW},
-                                  {ConvFormat::NCHW, ConvFormat::NHWC},
-                                  {ConvFormat::NHWC, ConvFormat::HWCN}};
+    if (platformInfo.npuArch == NpuArch::DAV_3510 || platformInfo.npuArch == NpuArch::DAV_9202) {
+        conv2dSupportFormatSet = {{ConvFormat::NCHW, ConvFormat::NCHW}, {ConvFormat::NHWC, ConvFormat::HWCN}};
     } else {
         conv2dSupportFormatSet = {
             {ConvFormat::NCHW, ConvFormat::NCHW},      {ConvFormat::NHWC, ConvFormat::HWCN},

@@ -38,7 +38,7 @@ public:
     bool ShouldSkipBasicBlock(const BBCommonParams& params) const override
     {
         auto npuArch = params.platformInfo.npuArch;
-        if (npuArch != NpuArch::DAV_9201) {
+        if (npuArch != NpuArch::DAV_3510) {
             return true;
         }
         return ConvBasicBlockStrategy::ShouldSkipBasicBlock(params);
