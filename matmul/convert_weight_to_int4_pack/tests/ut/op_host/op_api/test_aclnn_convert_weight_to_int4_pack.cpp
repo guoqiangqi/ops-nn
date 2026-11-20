@@ -380,10 +380,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_invalid_nz_storage)
 }
 
 // Include the host implementation to exercise its internal ND-to-NZ conversion directly.
-static aclError WhiteboxMemcpy(void*, size_t, const void*, size_t, aclrtMemcpyKind)
-{
-    return ACL_ERROR_FAILURE;
-}
+static aclError WhiteboxMemcpy(void*, size_t, const void*, size_t, aclrtMemcpyKind) { return ACL_ERROR_FAILURE; }
 #define aclrtMemcpy WhiteboxMemcpy
 #define aclnnConvertWeightToINT4PackGetWorkspaceSize ConvertWeightWhiteboxGetWorkspaceSize
 #define aclnnConvertWeightToINT4Pack ConvertWeightWhiteboxRun
