@@ -1,5 +1,4 @@
 #!/usr/bin/python3
-# -*- coding: utf-8 -*-
 #
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -9,15 +8,23 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ======================================================================================================================
-import sys
-import numpy as np
 import glob
 import os
+import sys
+
+import numpy as np
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
+    if not golden_file_lists or len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden/output file count mismatch: "
+            f"golden={len(golden_file_lists)}, output={len(output_file_lists)}"
+        )
+        return False
+
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
@@ -27,13 +34,36 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "int32":
         np_dtype = np.int32
         precision = 1 / 10000
+    elif d_type == "bfloat16_t":
+        np_dtype = np.uint16
+        precision = 1 / 10
     else:
         precision = 1 / 10
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
+        expected_output = os.path.basename(gold).replace("_golden_", "_output_")
+        if expected_output == os.path.basename(
+            gold
+        ) or expected_output != os.path.basename(out):
+            print(f"FAILED! output file does not match golden file: {gold} / {out}")
+            data_same = False
+            continue
+
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if d_type == "bfloat16_t":
+            tmp_out = (tmp_out.astype(np.uint32) << 16).view(np.float32)
+            tmp_gold = (tmp_gold.astype(np.uint32) << 16).view(np.float32)
+
+        if tmp_out.size == 0 or tmp_gold.size == 0 or tmp_out.size != tmp_gold.size:
+            print(
+                f"FAILED! file: {out}, element count mismatch: "
+                f"golden={tmp_gold.size}, output={tmp_out.size}"
+            )
+            data_same = False
+            continue
+
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
