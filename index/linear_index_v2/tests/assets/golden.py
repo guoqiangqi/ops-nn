@@ -28,18 +28,12 @@ def linear_index_v2_golden(indices_list, stride, value_size, **kwargs):
     Returns:
         Output tensor
     """
-    stride_val = int(stride[0])
-    size_val = int(value_size[0])
+    output = np.zeros_like(indices_list[0])
 
-    indices_dtype = indices_list[0].dtype
-    output = np.zeros_like(indices_list[0], dtype=np.int32)
+    for tensor_index, indices in enumerate(indices_list):
+        stride_val = int(stride[tensor_index])
+        size_val = int(value_size[tensor_index])
+        remain = indices if size_val == 0 else np.remainder(indices, size_val)
+        output += remain * stride_val
 
-    for indices in indices_list:
-        indices_float = indices.astype(np.float32)
-        if size_val == 0:
-            remain = indices_float
-        else:
-            remain = indices_float - np.floor(indices_float / size_val) * size_val
-        output = output + remain.astype(np.int32) * stride_val
-
-    return output.astype(indices_dtype, copy=False)
+    return output
