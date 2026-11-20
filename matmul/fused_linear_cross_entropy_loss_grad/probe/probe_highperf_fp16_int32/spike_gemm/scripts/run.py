@@ -1,0 +1,16 @@
+import os, sys
+import numpy as np
+m, n, k = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+os.makedirs("input", exist_ok=True); os.makedirs("output", exist_ok=True)
+rng = np.random.default_rng(42)
+a = (rng.standard_normal((m, k)) * 0.5).astype(np.float16)
+b = (rng.standard_normal((k, n)) * 0.5).astype(np.float16)
+a.tofile("input/a_f16.bin"); b.tofile("input/b_f16.bin")
+golden = (a.astype(np.float64) @ b.astype(np.float64)).astype(np.float16)
+golden.tofile("output/golden_c_f16.bin")
+c = np.fromfile("output/c_f16.bin", dtype=np.float16).reshape(m, n)
+diff = np.abs(c.astype(np.float64) - golden.astype(np.float64))
+tol = 1.953125e-3 + 1.953125e-3 * np.abs(golden.astype(np.float64))
+ratio = (diff <= tol).mean()
+print(f"spike_gemm verify: matched_ratio={ratio:.6f} max_abs={diff.max():.4e} zero_ratio={(c==0).mean():.4f}")
+sys.exit(0 if ratio >= 0.999 and diff.max() <= 0.1 else 1)

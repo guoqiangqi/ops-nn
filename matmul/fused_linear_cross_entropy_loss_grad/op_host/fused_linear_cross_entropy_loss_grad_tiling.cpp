@@ -576,9 +576,24 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// A5（DAV_3510）arch35 tiling 入口【运行期 soc 分发桩，D-1 方案，非 #ifdef】：
+// 实现位于 op_host/arch35/，仅 ascend950 构建（TILING_DIR=arch35）时编入本 tiling 目标库；
+// 910b/910_93 构建中该翻译单元缺席 → 弱符号解析为空指针，且运行期架构判据不成立，A2/3 路径零改动。
+ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext *context)
+    __attribute__((weak));
+
 static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
+    // A5 运行期 soc 分发（P-2 诊断日志：弱符号解析状态 + 平台 NpuArch 实测值）
+    const bool arch35EntryResolved = FusedLinearCrossEntropyLossGradTilingArch35 != nullptr;
+    const auto curNpuArch = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetCurNpuArch();
+    OP_LOGI(context->GetNodeName(), "[flceg-a5-dispatch] weakResolved=%d, npuArch=%u.",
+        static_cast<int32_t>(arch35EntryResolved), static_cast<uint32_t>(curNpuArch));
+    if (arch35EntryResolved && curNpuArch == NpuArch::DAV_3510) {
+        OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingArch35.");
+        return FusedLinearCrossEntropyLossGradTilingArch35(context);
+    }
     auto softmax = context->GetOptionalInputTensor(INDEX_7);
     if (softmax == nullptr) {
         OP_LOGD(context->GetNodeName(), "Entering MemFriendlyTilingFunc.");

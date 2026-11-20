@@ -214,8 +214,14 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
+    // 【A5 接入·最小共享层修改（门控类，非计算逻辑）】POC P-2 实测发现：本函数原为 910B/910_93
+    // 硬编码白名单，950 调用被 361001 拦截——DESIGN.md"op_api 零改动自动覆盖 950"的前提对该门控
+    // 不成立。处置：仅追加 ASCEND950 枚举到放行列表（沿用原代码 or-chain 风格，一行最小修改）；
+    // 161001/161002 参数校验等其余逻辑零改动继承。该偏离已记录于 probe/POC_CONCLUSIONS.md（P-2）
+    // 并提请 DESIGN.md §2.1/§6 评审修订。
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B or \
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 or \
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         return true;
     }
     OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");

@@ -1,0 +1,59 @@
+=== upload + run (mode=all) ===
+=== [0] CANN 环境 ===
+ASCEND_HOME_PATH=/usr/local/Ascend/cann-9.0.1
+=== [1] 编译（dav-3510） ===
+-- Ascend toolkit path: /usr/local/Ascend/cann-9.0.1
+-- System processer: x86_64
+-- CMAKE_ASC_COMPILER: /usr/local/Ascend/cann-9.0.1/bin/bisheng
+-- ASCEND_CANN_PACKAGE_LINUX_PATH: /usr/local/Ascend/cann-9.0.1/x86_64-linux
+-- CMAKE_ASC_LLD_LINKER: /usr/local/Ascend/cann-9.0.1/x86_64-linux/ccec_compiler/bin/ld.lld
+-- The CXX compiler identification is GNU 11.4.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/w30038782/probe_memsave_fp16_int64/build
+[ 20%] Building ASC object CMakeFiles/flceg_memsave_probe.dir/op_kernel/flceg_fwd_gemm_kernel.asc.o
+[ 40%] Building ASC object CMakeFiles/flceg_memsave_probe.dir/op_kernel/flceg_vector_kernel.asc.o
+[ 60%] Building CXX object CMakeFiles/flceg_memsave_probe.dir/op_host/flceg_memsave_probe_host.cpp.o
+[ 80%] Building ASC object CMakeFiles/flceg_memsave_probe.dir/op_kernel/flceg_bwd_gemm_kernel.asc.o
+[100%] Linking CXX executable flceg_memsave_probe
+[100%] Built target flceg_memsave_probe
+=== [2] case1 数据（正常 shape：BT=128 V=256 H=128） ===
+[gen] case=../case1 BT=128 V=256 H=128 btPad=128 maskBytes=16 outOfRange=46/128 logitsRange=[-4.30,3.97] pRowSum≈1.0 | golden_ig range=[-0.631,0.728] | golden_wg range=[-1.147,1.425]
+=== [3] case1 运行（NPU） ===
+=== probe_memsave_fp16_int64: BT=128 V=256 H=128 (btPad=128) ===
+core num: AIC=32 AIV=64
+[tiling:fwd] M=128 N=256 Ka=128 Kb=128 scm=128 scn=256 sck=128 baseM=128 baseN=256 baseK=64 stepM=1 stepN=1 depthA1=2 depthB1=2 dbL0C=1
+[tiling:dgrad] M=128 N=128 Ka=256 Kb=256 scm=128 scn=128 sck=256 baseM=128 baseN=128 baseK=128 stepM=1 stepN=1 depthA1=2 depthB1=2 dbL0C=1
+[tiling:wgrad] M=256 N=128 Ka=128 Kb=128 scm=256 scn=128 sck=128 baseM=128 baseN=128 baseK=128 stepM=2 stepN=1 depthA1=2 depthB1=1 dbL0C=1
+blocks: fwdMCnt=1 vecTiles=8(vecGrid=8) dgradMCnt=1(+1 wgrad)
+[stage1 fwdGemm] 0.583 ms
+[stage2 vector] 0.426 ms
+[stage3 bwdGemm] 0.389 ms
+outputs written: ../case1/output/{input_grad,weight_grad}.bin
+=== probe done ===
+=== [4] case2 数据（BT=13 位图尾块：V=128 H=64） ===
+[gen] case=../case2 BT=13 V=128 H=64 btPad=16 maskBytes=2 outOfRange=9/13 logitsRange=[-2.22,1.94] pRowSum≈1.0 | golden_ig range=[-0.505,0.580] | golden_wg range=[-0.505,0.520]
+=== [5] case2 运行（NPU） ===
+=== probe_memsave_fp16_int64: BT=13 V=128 H=64 (btPad=16) ===
+core num: AIC=32 AIV=64
+[tiling:fwd] M=16 N=128 Ka=64 Kb=64 scm=16 scn=128 sck=64 baseM=16 baseN=128 baseK=64 stepM=1 stepN=1 depthA1=1 depthB1=1 dbL0C=1
+[tiling:dgrad] M=16 N=64 Ka=128 Kb=128 scm=16 scn=64 sck=128 baseM=16 baseN=64 baseK=128 stepM=1 stepN=1 depthA1=1 depthB1=1 dbL0C=1
+[tiling:wgrad] M=128 N=64 Ka=16 Kb=16 scm=128 scn=64 sck=16 baseM=128 baseN=64 baseK=16 stepM=1 stepN=1 depthA1=1 depthB1=1 dbL0C=1
+blocks: fwdMCnt=1 vecTiles=1(vecGrid=1) dgradMCnt=1(+1 wgrad)
+[stage1 fwdGemm] 0.641 ms
+[stage2 vector] 0.417 ms
+[stage3 bwdGemm] 0.392 ms
+outputs written: ../case2/output/{input_grad,weight_grad}.bin
+=== probe done ===
+=== [6] 精度验证 ===
+[PASS] ../case1 input_grad.bin: matched_ratio=1.000000(16384/16384) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] ../case1 weight_grad.bin: matched_ratio=1.000000(32768/32768) max_abs_err=9.765625e-04 (limit=0.1)
+[PASS] ../case2 input_grad.bin: matched_ratio=1.000000(832/832) max_abs_err=4.882812e-04 (limit=0.1)
+[PASS] ../case2 weight_grad.bin: matched_ratio=1.000000(8192/8192) max_abs_err=2.441406e-04 (limit=0.1)
+verify_result: PASS
+=== run_container.sh done ===
