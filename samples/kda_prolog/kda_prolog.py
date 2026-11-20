@@ -947,13 +947,13 @@ def kda_prolog(
     conv1d_weight: torch.Tensor,
     conv_state: torch.Tensor,
     *,
+    a_log: torch.Tensor,
+    dt_bias: torch.Tensor,
+    metadata: torch.Tensor | None = None,
     cache_indices: torch.Tensor | None = None,
     pad_slot_id: int | None = None,
     null_block_id: torch.Tensor | None = None,
     initial_state_mode: torch.Tensor | None = None,
-    A_log: torch.Tensor,
-    dt_bias: torch.Tensor,
-    metadata: torch.Tensor | None = None,
     cu_seqlens: torch.Tensor | None = None,
     conv_prefix_hidden: torch.Tensor | None = None,
     qkv_projection_weight_mxscale: torch.Tensor | None = None,
@@ -961,12 +961,12 @@ def kda_prolog(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Run the TND Prefill Prolog using the documented prepared-input contract.
 
-    Required inputs follow the interface table order: ``hidden_states``,
-    ``qkv_projection_weight``, ``decay_projection_a_weight``,
-    ``decay_projection_b_weight``, ``beta_projection_weight``, ``conv1d_weight``,
-    ``conv_state``, then the required keyword-only ``A_log``/``dt_bias`` and the
-    optional keyword-only ``cache_indices``/``pad_slot_id``/``null_block_id``/
-    ``initial_state_mode``/``metadata``/``cu_seqlens``/``conv_prefix_hidden``/
+    Required inputs follow the interface table order: the positional
+    ``hidden_states``/``qkv_projection_weight``/``decay_projection_a_weight``/
+    ``decay_projection_b_weight``/``beta_projection_weight``/``conv1d_weight``/
+    ``conv_state``, then the required keyword-only ``a_log``/``dt_bias`` and the
+    optional keyword-only ``metadata``/``cache_indices``/``pad_slot_id``/
+    ``null_block_id``/``initial_state_mode``/``cu_seqlens``/``conv_prefix_hidden``/
     ``qkv_projection_weight_mxscale``/``lower_bound``.
 
     H=7168, D=128. The four projection weights are complete BF16 NZ allocations
@@ -981,7 +981,7 @@ def kda_prolog(
     Reserved ports (``conv_prefix_hidden``, ``pad_slot_id``, ``null_block_id``,
     ``qkv_projection_weight_mxscale``) and raw [3*P,1,4] Conv weights currently
     raise NotImplementedError.  Optional ``metadata`` may be generated separately
-    and reused while its scheduling inputs hold.
+    (``kda_prolog_metadata``) and reused while its scheduling inputs hold.
     """
     if hidden_states.dim() != 2 or hidden_states.shape[-1] != HIDDEN_SIZE:
         raise ValueError("kda_prolog requires TND hidden_states [T,7168]")
@@ -1000,7 +1000,7 @@ def kda_prolog(
         metadata = kda_prolog_metadata(hidden_states, qkv_projection_weight, conv_state, cache_indices,
             cu_seqlens, initial_state_mode)
     return _run_kda_prolog(hidden_states, qkv_projection_weight, decay_projection_a_weight,
-        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, A_log, dt_bias,
+        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, a_log, dt_bias,
         lower_bound, metadata, cu_seqlens, chunk_size=PREFILL_CHUNK_SIZE)
 
 
@@ -1028,21 +1028,22 @@ _GRAPH_LIBRARY.define(
     "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, "
     "Tensor decay_projection_a_weight, Tensor decay_projection_b_weight, "
     "Tensor beta_projection_weight, Tensor conv1d_weight, Tensor(a!) conv_state, "
-    "*, Tensor? cache_indices=None, int? pad_slot_id=None, Tensor? null_block_id=None, "
-    "Tensor? initial_state_mode=None, Tensor A_log, Tensor dt_bias, Tensor? metadata=None, "
-    "Tensor? cu_seqlens=None, Tensor? conv_prefix_hidden=None, "
-    "Tensor? qkv_projection_weight_mxscale=None, float lower_bound=-5.0) "
+    "*, Tensor a_log, Tensor dt_bias, Tensor? metadata=None, "
+    "Tensor? cache_indices=None, int? pad_slot_id=None, Tensor? null_block_id=None, "
+    "Tensor? initial_state_mode=None, Tensor? cu_seqlens=None, "
+    "Tensor? conv_prefix_hidden=None, Tensor? qkv_projection_weight_mxscale=None, "
+    "float lower_bound=-5.0) "
     "-> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
 def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
                  decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, *,
+                 a_log, dt_bias, metadata=None,
                  cache_indices=None, pad_slot_id=None, null_block_id=None,
-                 initial_state_mode=None, A_log=None, dt_bias=None, metadata=None,
-                 cu_seqlens=None, conv_prefix_hidden=None, qkv_projection_weight_mxscale=None,
-                 lower_bound=-5.0):
-    shape = (hidden_states.shape[0], A_log.numel(), HEAD_DIM)
+                 initial_state_mode=None, cu_seqlens=None, conv_prefix_hidden=None,
+                 qkv_projection_weight_mxscale=None, lower_bound=-5.0):
+    shape = (hidden_states.shape[0], a_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))
     return q, k, v, torch.empty(shape, dtype=torch.float32, device="meta"), \
         torch.empty(shape[:-1], dtype=torch.float32, device="meta"), conv_state
