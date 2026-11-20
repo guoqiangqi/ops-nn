@@ -640,7 +640,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     // The full-load dry run and final L1 calculation use the same legacy scale-window gate.
-    mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_.npuArch, IsTensorApiEnabled());
+    mxL0CPingpongEligibility_ = GetMxL0CPingpongEligibility(inputParams_, compileInfo_, IsTensorApiEnabled());
     // totalWinCnt 已在 CalcBlockWindowInfo 定型，此处收敛后续全部消费点（bias 检查/规划/scaleKL1）。
     ApplyA6PingpongRoundGate();
     isABFullLoad_ = false;
