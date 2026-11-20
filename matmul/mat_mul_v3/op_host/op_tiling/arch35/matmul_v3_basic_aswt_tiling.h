@@ -29,6 +29,7 @@ protected:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+    bool SetDisableCL2Cache() const override;
     void DoBL1FullLoad();
     void DoAL1FullLoad();
     MatMulV3FullLoad fullLoad_{MatMulV3FullLoad::NONE_FULL_LOAD};
