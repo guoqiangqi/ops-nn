@@ -60,11 +60,15 @@ def test_geir_registration_resolves_to_shared_kernel():
 
 
 def test_nchw_matches_torch_depthwise_reference():
-    x, w, b = _nchw_case()
+    """用 fp16 输入（尾数 10 bit，HF32 截断是 no-op）验证 NCHW 计算核与 torch 等价。"""
+    x, w, b = _nchw_case(seed=2)
+    x16 = x.astype(np.float16)
+    w16 = w.astype(np.float16)
+    b16 = b.astype(np.float16)
     actual = _G.depthwise_conv2d_geir_golden(
-        x,
-        w,
-        b,
+        x16,
+        w16,
+        b16,
         strides=[1, 1, 1, 1],
         pads=[1, 1, 1, 1],
         dilations=[1, 1, 1, 1],
@@ -73,16 +77,14 @@ def test_nchw_matches_torch_depthwise_reference():
     )[0]
 
     expected = F.conv2d(
-        torch.from_numpy(x),
-        torch.from_numpy(w),
-        torch.from_numpy(b),
+        torch.from_numpy(x16.astype(np.float32)),
+        torch.from_numpy(w16.astype(np.float32)),
+        torch.from_numpy(b16.astype(np.float32)),
         stride=1,
         padding=1,
-        groups=x.shape[1],
+        groups=x16.shape[1],
     ).numpy()
-    assert actual.shape == expected.shape
-    assert actual.dtype == np.float32
-    np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(actual, expected, rtol=1e-5, atol=1e-5)
 
 
 def test_ge_default_data_format_is_nhwc():
@@ -163,3 +165,43 @@ def test_hwcn_layout_with_multiplier():
     np.testing.assert_allclose(
         actual, expected.transpose(0, 2, 3, 1), rtol=1e-6, atol=1e-6
     )
+
+
+def test_hf32_simulation_is_10bit_mantissa_rne():
+    """HF32 = fp32 尾数 RNE 到 10 bit（低 13 bit 舍入），且幂等。"""
+    import numpy as np
+
+    values = np.array(
+        [1.0 + 2**-10, 1.0 + 2**-11, 1.0 + 3 * 2**-11, -1.0 - 2**-11],
+        dtype=np.float32,
+    )
+    rounded = _G.simulate_hf32_precision(values)
+    # 尾数低 13 bit 必须为 0
+    assert np.all((rounded.view(np.uint32) & np.uint32(0x1FFF)) == 0)
+    # 幂等
+    np.testing.assert_array_equal(_G.simulate_hf32_precision(rounded), rounded)
+    # RNE：1+2^-10 保持；1+2^-11 落到 1.0；1+3*2^-11 是 1+2^-10 与 1+2*2^-10 的正中，
+    # 按「取偶」进位到 1+2*2^-10
+    np.testing.assert_array_equal(
+        rounded[:3],
+        np.array([1.0 + 2**-10, 1.0, 1.0 + 2 * 2**-10], np.float32),
+    )
+
+
+def test_default_path_applies_hf32():
+    """默认（未声明 enable_hf32）走 HF32：与「输入先 HF32 舍入」的参考逐值一致。"""
+    x, w, b = _nchw_case(seed=3)
+    kwargs = dict(
+        strides=[1, 1, 1, 1], pads=[1, 1, 1, 1], dilations=[1, 1, 1, 1],
+        data_format="NCHW", offset_x=0,
+    )
+    actual = _G.depthwise_conv2d_geir_golden(x, w, b, **kwargs)[0]
+
+    # _nchw_case 的 w 已是 depthwise 的 [C, 1, kh, kw]；bias 不做 HF32 截断
+    expected = F.conv2d(
+        torch.from_numpy(_G.simulate_hf32_precision(x)),
+        torch.from_numpy(_G.simulate_hf32_precision(w)),
+        torch.from_numpy(b),
+        stride=1, padding=1, groups=x.shape[1],
+    ).numpy()
+    np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-6)

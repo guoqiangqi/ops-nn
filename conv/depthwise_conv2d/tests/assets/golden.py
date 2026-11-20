@@ -34,6 +34,37 @@ import torch
 import torch.nn.functional as F
 
 
+HF32_SHIFT = 13
+
+
+def simulate_hf32_precision(data):
+    """HF32 精度模拟：fp32 尾数 RNE 到 10 bit（低 13 bit 舍入，指数保持 8 bit）。
+
+    来源：fp32 depthwise 在图上会被改写成 Conv2D(groups=C) → Conv2DV2，
+    conv_fusion_utils_pass 里 enable_hf32 = (fmap 为 FLOAT) 且
+    _op_impl_mode_enum ∈ {0x1, 0x2, 0x40}（默认 1），并带 fixed_shift_value = 13；
+    Conv2DV2 的 HF32 通路据此把输入尾数压到 10 bit（等价于 fp16 的尾数宽度，
+    但保留 fp32 指数范围），因此 fp32 真值必须做同样的截断才能对上设备。
+    """
+    arr = np.ascontiguousarray(data)
+    # Promote 模式下 TTK 会把 fp32 输入抬成 float64，先落回 fp32 再做 HF32 截断；
+    # fp16/bf16（尾数 <= 10 bit）本身已是 HF32 网格上的点，截断是幂等 no-op。
+    if arr.dtype == np.float64:
+        arr = arr.astype(np.float32)
+    if arr.dtype != np.float32:
+        return data
+    bits = arr.view(np.uint32)
+    shift = HF32_SHIFT
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    return rounded.view(np.float32)
+
+
 class DepthwiseConv2DTestSpec:
     @staticmethod
     def golden(x, w, *args, **kwargs):
@@ -64,11 +95,23 @@ class DepthwiseConv2DTestSpec:
         ):
             return [np.zeros((0,), dtype=out_dtype)]
         # bf16（ml_dtypes）不能进 torch.from_numpy，先升 float32；fp16/fp32 语义不变
+        # fp32 在设备侧走 HF32（融合后 Conv2DV2 的 enable_hf32=true、
+        # fixed_shift_value=13），输入尾数先 RNE 到 10 bit 才能与设备对齐；
+        # bf16/fp16 输入不受影响。
+        # fp32 输入在图上固定走 HF32：融合链里
+        # enable_hf32 = (fmap 为 FLOAT) 且 _op_impl_mode_enum ∈ {0x1,0x2,0x40}（默认 1），
+        # 并不读 CSV 的 enable_hf32 属性；Promote 模式下输入还可能被抬成 float64。
+        # fp16/bf16 输入截断后不变，因此这里对所有浮点输入统一做 HF32 截断即可。
+        x = simulate_hf32_precision(x)
+        w = simulate_hf32_precision(w)
+        # 注意：bias 不参与 HF32 截断——设备侧 bias 由 fixpipe 在 fp32 上相加
+        # （实测只对 x/filter 做 HF32 才能与设备逐 bit 对齐）
+        bt = bias
         xt = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
         wt = torch.from_numpy(np.ascontiguousarray(w, dtype=np.float32))
         bt = (
-            torch.from_numpy(np.ascontiguousarray(bias, dtype=np.float32))
-            if bias is not None
+            torch.from_numpy(np.ascontiguousarray(bt, dtype=np.float32))
+            if bt is not None
             else None
         )
 
