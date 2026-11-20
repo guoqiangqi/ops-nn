@@ -74,7 +74,7 @@ pip install build_out/cann_ops_nn_custom-*.whl
 ```python
 import torch
 import torch_npu
-import cann_ops_nn_custom
+import cann_ops_nn
 
 x = torch.randn(4, 544, device="npu", dtype=torch.bfloat16)
 rotation = torch.eye(32, device="npu", dtype=torch.bfloat16)
