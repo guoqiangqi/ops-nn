@@ -29,9 +29,7 @@ void ReportTilingStageError(const char* opName, const std::string& reason)
 
 class BatchNormGradV3ReduceEmptyTiling : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3ReduceEmptyTiling(gert::TilingContext* context)
-        : BatchNormGradV3TilingBase(context, /*reduceEmptyOnly=*/true)
-    {}
+    explicit BatchNormGradV3ReduceEmptyTiling(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
 
 protected:
     bool IsCapable() override { return isRegbase_ && aDim > 0; }

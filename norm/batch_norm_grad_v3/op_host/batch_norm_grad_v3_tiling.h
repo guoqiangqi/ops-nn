@@ -362,17 +362,22 @@ struct BatchNormGradV3CompileInfo {
 
 class BatchNormGradV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit BatchNormGradV3TilingBase(gert::TilingContext* context, bool reduceEmptyOnly = false)
-        : Ops::NN::Optiling::TilingBaseClass(context), reduceEmptyOnly_(reduceEmptyOnly)
+    explicit BatchNormGradV3TilingBase(gert::TilingContext* context, BatchNormGradV3BaseTilingData& baseTiling)
+        : Ops::NN::Optiling::TilingBaseClass(context), baseTilingData_(&baseTiling)
     {}
 
 protected:
+    // The empty reduction template serializes its own tiling data.
+    explicit BatchNormGradV3TilingBase(gert::TilingContext* context)
+        : Ops::NN::Optiling::TilingBaseClass(context), reduceEmptyOnly_(true)
+    {}
+
     // 获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
     // 获取INPUT/OUTPUT/ATTR信息
     ge::graphStatus GetShapeAttrsInfo() override;
     // 计算数据切分TilingData
-    ge::graphStatus CalcBaseTilingData(BatchNormGradV3BaseTilingData& baseTilingData);
+    ge::graphStatus DoOpTiling() override;
     // 计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
     // UB内二分累加参数计算
@@ -404,12 +409,15 @@ protected:
     bool isRegbase_{false};
 
 private:
-    const bool reduceEmptyOnly_;
+    const bool reduceEmptyOnly_{false};
+    BatchNormGradV3BaseTilingData* const baseTilingData_{nullptr};
 };
 
 class BatchNormGradV3RARFullLoadTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RARFullLoadTilingBase(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3RARFullLoadTilingBase(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -431,7 +439,9 @@ private:
 
 class BatchNormGradV3RARRecomputeTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RARRecomputeTilingBase(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3RARRecomputeTilingBase(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -469,7 +479,9 @@ private:
 
 class BatchNormGradV3RAFullLoadTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3RAFullLoadTilingBase(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -500,7 +512,9 @@ private:
 
 class BatchNormGradV3RARecomputeTilingBase : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RARecomputeTilingBase(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3RARecomputeTilingBase(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, tilingData.baseTilingData)
+    {}
 
 protected:
     bool IsCapable() override;

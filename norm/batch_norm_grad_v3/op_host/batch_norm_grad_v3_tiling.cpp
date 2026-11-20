@@ -703,8 +703,10 @@ void BatchNormGradV3TilingBase::DoBinaryAddTiling(BatchNormGradV3BinaryAddTiling
     }
 }
 
-ge::graphStatus BatchNormGradV3TilingBase::CalcBaseTilingData(BatchNormGradV3BaseTilingData& baseTilingData)
+ge::graphStatus BatchNormGradV3TilingBase::DoOpTiling()
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context_, baseTilingData_);
+    auto& baseTilingData = *baseTilingData_;
     int64_t minADimPerCore = std::max(1L, Ops::Base::CeilDiv(BNG_PER_CORE_PROCESS_MIN_UB_SIZE, onceProcUbNeed));
     int64_t blockNum = coreNum;
     if (minADimPerCore * coreNum > aDim) {
@@ -789,7 +791,7 @@ ge::graphStatus BatchNormGradV3RARFullLoadTilingBase::DoOpTiling()
             context_->GetNodeName(),
             "DoOpTiling: onceProcUbNeed is 0 after the capability computation; internal tiling strategy error"),
         return ge::GRAPH_FAILED);
-    auto ret = CalcBaseTilingData(tilingData.baseTilingData);
+    auto ret = BatchNormGradV3TilingBase::DoOpTiling();
     OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to do base tiling."),
                     return ge::GRAPH_FAILED);
@@ -975,7 +977,7 @@ void BatchNormGradV3RARRecomputeTilingBase::SetUbRDimTilingData()
 ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::DoOpTiling()
 {
     onceProcUbNeed = INT64_MAX;
-    auto ret = CalcBaseTilingData(tilingData.baseTilingData);
+    auto ret = BatchNormGradV3TilingBase::DoOpTiling();
     OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to do base tiling."),
                     return ge::GRAPH_FAILED);
@@ -1144,7 +1146,7 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
 ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
 {
     onceProcUbNeed = INT64_MAX;
-    auto ret = CalcBaseTilingData(tilingData.baseTilingData);
+    auto ret = BatchNormGradV3TilingBase::DoOpTiling();
     OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to do base tiling."),
                     return ge::GRAPH_FAILED);
@@ -1329,7 +1331,7 @@ bool BatchNormGradV3RARecomputeTilingBase::IsCapable()
 ge::graphStatus BatchNormGradV3RARecomputeTilingBase::DoOpTiling()
 {
     onceProcUbNeed = INT64_MAX;
-    auto ret = CalcBaseTilingData(tilingData.baseTilingData);
+    auto ret = BatchNormGradV3TilingBase::DoOpTiling();
     OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
                     OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "failed to do base tiling."),
                     return ge::GRAPH_FAILED);

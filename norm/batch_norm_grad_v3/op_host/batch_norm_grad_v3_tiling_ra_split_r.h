@@ -22,7 +22,9 @@ namespace optiling {
 
 class BatchNormGradV3TilingRASplitR : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3TilingRASplitR(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
+    explicit BatchNormGradV3TilingRASplitR(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, baseTilingData_)
+    {}
 
 protected:
     bool IsCapable() override;
@@ -69,6 +71,7 @@ private:
     int64_t dxLastCoreTimes_{0};
     int64_t cacheBuffCnt_{0};
     int64_t dyTypeSize_{0};
+    BatchNormGradV3BaseTilingData baseTilingData_;
     BatchNormGradV3RASplitRTilingData tilingData_;
 };
 
