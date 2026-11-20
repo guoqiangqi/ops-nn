@@ -36,6 +36,7 @@ static constexpr int64_t MIN_BITS_PER_CORE = 32768;
 static constexpr int64_t ELEM_ALIGN = 512;
 static constexpr int64_t UB_ALIGN_BYTES = 256;
 static constexpr int64_t BUFFER_NUM = 2;
+static constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
 
 static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
@@ -71,18 +72,17 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
     int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
     int64_t blockNum = Ops::Base::CeilDiv(totalElements, blockFormer);
 
-    // UB split: 4 queues x BUFFER_NUM(2) x sizeof(T) + 5 float temp buffers, per element.
+    // UB split: 4 queues x BUFFER_NUM x sizeof(T) + 5 float temp buffers, per element.
     // Reserve a fixed margin for the per-buffer alignment overhead added by TPipe's InitBuffer.
-    constexpr int64_t UB_RESERVE_BYTES = 16 * 1024;
-    int64_t perElemUbBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
+    int64_t perElemBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
     int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
     }
     int64_t alignElems = UB_ALIGN_BYTES / dtypeBytes;
-    int64_t maxTileElems = ubAvailableBytes / perElemUbBytes;
+    int64_t maxTileElems = ubAvailableBytes / perElemBytes;
     int64_t ubFormer = std::min(blockFormer, Ops::Base::FloorAlign(maxTileElems, alignElems));
-    if (ubFormer < alignElems || ubFormer * perElemUbBytes > ubAvailableBytes) {
+    if (ubFormer < alignElems || ubFormer * perElemBytes > ubAvailableBytes) {
         return false;
     }
 
