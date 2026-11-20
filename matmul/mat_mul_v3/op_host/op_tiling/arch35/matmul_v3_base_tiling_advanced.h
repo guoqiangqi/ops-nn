@@ -579,19 +579,7 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
-    virtual ge::graphStatus GetTilingDataProcess(MatMulToVectorBasicTilingData& matmulToVectorBasicData) const
-    {
-        matmulToVectorBasicData.usedCoreNum = runInfo_.usedCoreNum;
-        matmulToVectorBasicData.m = args_.mValue;
-        matmulToVectorBasicData.n = args_.nValue;
-        matmulToVectorBasicData.k = args_.kValue;
-        matmulToVectorBasicData.baseM = runInfo_.baseM;
-        matmulToVectorBasicData.baseN = runInfo_.baseN;
-        matmulToVectorBasicData.baseK = runInfo_.baseK;
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // FMA模板: 前7字段与MatMulToVectorBasicTilingData同构, MR/NS由FmaTiling覆写追加
+    // FMA模板: 基础切分字段 + MR/NS等计算体参数由FmaTiling覆写追加
     virtual ge::graphStatus GetTilingDataProcess(MatMulFmaTilingData& matmulFmaData) const
     {
         matmulFmaData.usedCoreNum = runInfo_.usedCoreNum;

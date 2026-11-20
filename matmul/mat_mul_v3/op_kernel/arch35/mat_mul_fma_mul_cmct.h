@@ -18,7 +18,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_fma_mul.h"
-#include "block_scheduler_multi_mul.h"
+#include "block_scheduler_fma.h"
 
 namespace MatmulV3Advanced {
 using namespace Cmct;
@@ -42,7 +42,7 @@ __aicore__ inline void MatMulFmaMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR b
     using LayoutC = C_LAYOUT;
 
     // 定义scheduler类型 来自block_scheduler_policy.h
-    using BlockScheduler = BuiltInVectorFmaScheduler;
+    using BlockScheduler = BuiltInFmaScheduler;
 
     // 定义MMAD类型
     using BlockMmad = Block::BlockMmadBuilder<AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,

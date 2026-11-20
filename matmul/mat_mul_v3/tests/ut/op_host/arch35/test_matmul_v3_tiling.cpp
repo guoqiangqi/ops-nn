@@ -1649,7 +1649,7 @@ static TilingTestParam dav3510_cases_params[] = {
      0,
      0,
      10,
-     32833UL,
+     16449UL,
      "10 10 192 4096 72 192 64 4 3 0 1 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
@@ -2909,7 +2909,7 @@ static TilingTestParam dav9201_cases_params[] = {
      0,
      0,
      10,
-     32833UL,
+     16449UL,
      "10 10 192 4096 72 192 64 4 3 0 1 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
@@ -4109,7 +4109,7 @@ static TilingTestParam dav9202_cases_params[] = {
      0,
      0,
      10,
-     32833UL,
+     16449UL,
      "10 10 192 4096 72 192 64 4 3 0 1 64 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
@@ -7415,7 +7415,7 @@ TEST_F(MatMulV3FmaTilingDirectTest, IsCapable_NonFp32Input_ReturnFalse)
     EXPECT_FALSE(tiling->IsCapablePublic());
 }
 
-// 转置税判断已移至TO_MULTI_MUL，FMA自身对NT/TT税场景仍capable（含bias）
+// MULTI模板删除后，FMA对NT/TT转置税场景仍capable（含bias），由优先级直接承接
 TEST_F(MatMulV3FmaTilingDirectTest, IsCapable_TransposedTax_ReturnTrue)
 {
     args_.isATrans = true;
@@ -7491,9 +7491,8 @@ TEST_F(MatMulV3FmaTilingDirectTest, GetTilingData_FillsFmaTilingData)
 
 // =================================================================================================
 // MatMulV3模板优先级路由用例（append-only 新增段）
-// 覆盖策略表顺序（K_EQUAL_ZERO→TO_MUL→TO_MULTI_MUL→TO_FMA_MUL→BASIC_STREAM_K→BASIC_ASWT）：
-//   带bias + NT/TT + 转置税(N>256且非64整倍)：TO_MULTI_MUL因bias/ATrans拒绝，落到FMA而非cube模板
-//   无bias + NT：转置税场景由TO_MULTI_MUL前置承接；N为64整倍无税时让位FMA
+// 覆盖策略表顺序（K_EQUAL_ZERO→TO_MUL→TO_FMA_MUL→BASIC_STREAM_K→BASIC_ASWT）：
+//   fp32高精度vector路径：m/n=1由TO_MUL承接，其余(含NT/TT转置税、bias)均由FMA承接
 // =================================================================================================
 class MatMulV3FmaRoutingTest : public testing::Test {
 protected:
@@ -7563,7 +7562,15 @@ protected:
     optiling::MatmulV3CompileInfo compileInfo_;
 };
 
-// 带bias + NT + 转置税：TO_MULTI_MUL拒bias，FMA承接（修复前回落cube）
+// m=1：TO_MUL排在FMA前，m/n=1场景由TO_MUL承接
+TEST_F(MatMulV3FmaRoutingTest, MEqual1_SelectsToMul)
+{
+    uint64_t tilingKey = 0UL;
+    ASSERT_EQ(RunTiling(false, false, false, 1UL, 300UL, 128UL, tilingKey), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::TO_MUL);
+}
+
+// 带bias + NT + 转置税：MULTI模板已删除，FMA直接承接
 TEST_F(MatMulV3FmaRoutingTest, BiasNtTransTax_SelectsFmaMul)
 {
     uint64_t tilingKey = 0UL;
@@ -7571,7 +7578,7 @@ TEST_F(MatMulV3FmaRoutingTest, BiasNtTransTax_SelectsFmaMul)
     EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::FMA_MUL);
 }
 
-// 带bias + TT + 转置税：TO_MULTI_MUL拒ATrans，FMA承接
+// 带bias + TT + 转置税：FMA承接
 TEST_F(MatMulV3FmaRoutingTest, BiasTtTransTax_SelectsFmaMul)
 {
     uint64_t tilingKey = 0UL;
@@ -7579,19 +7586,19 @@ TEST_F(MatMulV3FmaRoutingTest, BiasTtTransTax_SelectsFmaMul)
     EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::FMA_MUL);
 }
 
-// 无bias + NT + 转置税：TO_MULTI_MUL仍承接税场景（避免被FMA抢走）
-TEST_F(MatMulV3FmaRoutingTest, NoBiasNtTransTax_SelectsMultiMul)
+// 无bias + NT + 转置税：MULTI模板已删除，FMA承接
+TEST_F(MatMulV3FmaRoutingTest, NoBiasNtTransTax_SelectsFmaMul)
 {
     uint64_t tilingKey = 0UL;
     ASSERT_EQ(RunTiling(false, true, false, 128UL, 300UL, 128UL, tilingKey), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::TO_MULTI_MUL);
+    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::FMA_MUL);
 }
 
-// 无bias + NT + N>256且为64整倍：无尾块转置税，TO_MULTI_MUL让位FMA
-TEST_F(MatMulV3FmaRoutingTest, NoBiasNtN64Aligned_SelectsFmaMul)
+// 无bias + NN：非m/n=1，FMA承接
+TEST_F(MatMulV3FmaRoutingTest, NoBiasNn_SelectsFmaMul)
 {
     uint64_t tilingKey = 0UL;
-    ASSERT_EQ(RunTiling(false, true, false, 128UL, 320UL, 128UL, tilingKey), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunTiling(false, false, false, 128UL, 320UL, 128UL, tilingKey), ge::GRAPH_SUCCESS);
     EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey), MatMulV3Model::FMA_MUL);
 }
 } // namespace

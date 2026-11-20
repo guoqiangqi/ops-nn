@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file block_scheduler_multi_mul.h
+ * \file block_scheduler_fma.h
  * \brief
  */
 
@@ -22,8 +22,7 @@
 namespace Cmct {
 namespace Gemm {
 namespace Block {
-// TilingDataT_: tilingdata类型(TO_MULTI_MUL为MatMulToVectorBasicTilingData, FMA为MatMulFmaTilingData,
-// 两者前7字段布局一致, 调度器只读usedCoreNum/baseM/baseN/baseK)
+// TilingDataT_: tilingdata类型(FMA为MatMulFmaTilingData, 调度器只读usedCoreNum/baseM/baseN/baseK)
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, class TilingDataT_>
 class BlockSchedulerVectorBuiltIn {
 public:
@@ -49,7 +48,7 @@ public:
 
     struct Params {
         const TilingDataT_* tilingData;
-        // 尾波均摊(FMA专用, TO_MULTI_MUL不传保持默认即uniform行为)
+        // 尾波均摊(FMA专用, 非FMA调用方不传保持默认即uniform行为)
         uint32_t mTileFull = 0;
         uint32_t baseMTail = 0;
     };
@@ -112,14 +111,7 @@ public:
 };
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInVectorScheduler, TransA_,
-                              TransB_> {
-    using SchedulerOp = BlockSchedulerVectorBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_,
-                                                    MatMulToVectorBasicTilingData>;
-};
-
-template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
-struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInVectorFmaScheduler, TransA_,
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, Cmct::Gemm::BuiltInFmaScheduler, TransA_,
                               TransB_> {
     using SchedulerOp = BlockSchedulerVectorBuiltIn<ProblemShape_, L1TileShape_, L0TileShape_, MatMulFmaTilingData>;
 };
