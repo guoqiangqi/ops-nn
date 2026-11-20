@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file turbo_quant.h
+ * \file turbo_quant_regbase.h
  * \brief ascend950 (arch35/regbase) kernel for TurboQuant.
  *
  * Byte-for-byte compatible with the ascend910b implementation in ../turbo_quant.h: same outputs
@@ -353,6 +353,9 @@ private:
         LocalTensor<uint8_t> out = outQ_.DeQue<uint8_t>();
         DataCopy(yGm_[static_cast<uint64_t>(t) * packedBytes_], out, count * packedBytes_);
         // The fp16 scales sit 64B-strided behind the y rows; each token copies its own 2 bytes out.
+        // On this arch DataCopyPad takes blockLen in BYTES (CopyUbufToGmAlignV2: unitOfBytes is 1 for
+        // the Pad variant, 32 for DataCopy), so one burst moves exactly one half -- it neither
+        // reaches the next slot nor the neighbouring GM scales.
         LocalTensor<half> scale = out[yBytes_].ReinterpretCast<half>();
         for (uint32_t i = 0; i < count; ++i) {
             DataCopyParams copyParams{1, static_cast<uint16_t>(sizeof(half)), 0, 0};
