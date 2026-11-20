@@ -15,6 +15,7 @@
 #include <limits>
 #include <vector>
 #include "graph/types.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "../op_kernel/arch35/index_put_v2_tiling_data.h"
 
 namespace IndexPutV2 {
@@ -39,10 +40,9 @@ inline Status Failure(Status status, const char* message, const char** reason)
     return status;
 }
 
-template <typename SocVersion>
-inline bool IsSupportedPlatform(SocVersion soc)
+inline bool IsSupportedPlatform(NpuArch arch)
 {
-    return soc == SocVersion::ASCEND950 || soc == SocVersion::ASCEND960DT || soc == SocVersion::ASCEND960PR;
+    return arch == Ops::Base::DAV_3510 || arch == Ops::Base::DAV_9201 || arch == Ops::Base::DAV_9202;
 }
 inline uint32_t ValueBytes(ge::DataType dtype)
 {

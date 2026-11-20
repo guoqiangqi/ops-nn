@@ -1096,7 +1096,7 @@ static bool UseGlobalSortIndexPut(const aclTensor* self, const aclTensorList* in
                                   int64_t deterministicValue)
 {
     using namespace IndexPutV2::GlobalSortPlan;
-    if (deterministicValue == 0 || !IsSupportedPlatform(GetCurrentPlatformInfo().GetSocVersion()) ||
+    if (deterministicValue == 0 || !IsSupportedPlatform(GetCurrentPlatformInfo().GetCurNpuArch()) ||
         !IsSupportedDtype(self->GetDataType(), accumulate)) {
         return false;
     }

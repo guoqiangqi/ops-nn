@@ -443,7 +443,7 @@ bool IsIndexPutV2GlobalSort(gert::TilingContext* context)
         return false;
     }
     auto platform = context->GetPlatformInfo();
-    if (platform && !IsSupportedPlatform(platform_ascendc::PlatformAscendC(platform).GetSocVersion())) {
+    if (platform && !IsSupportedPlatform(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch())) {
         return false;
     }
     auto attrs = context->GetAttrs();
