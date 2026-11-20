@@ -82,6 +82,7 @@ TEST_F(celu_test, test_case_fp32_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 }
 
 TEST_F(celu_test, test_case_fp32_2)
@@ -122,6 +123,7 @@ TEST_F(celu_test, test_case_fp32_2)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 }
 
 TEST_F(celu_test, test_case_fp16_1)
@@ -162,6 +164,7 @@ TEST_F(celu_test, test_case_fp16_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float16"}));
 }
 
 TEST_F(celu_test, test_case_fp32_alpha2)
@@ -202,6 +205,7 @@ TEST_F(celu_test, test_case_fp32_alpha2)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float32"}));
 }
 
 TEST_F(celu_test, test_case_fp16_alpha1_half)
@@ -242,4 +246,5 @@ TEST_F(celu_test, test_case_fp16_alpha1_half)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./celu_data", {"float16"}));
 }
