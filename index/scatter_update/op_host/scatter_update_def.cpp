@@ -48,6 +48,15 @@ static const std::vector<ge::Format> SUPPORT_FORMAT_960DT = {
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+static const std::vector<ge::DataType> SUPPORT_DTYPE_310B = {
+    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32,
+    ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32};
+static const std::vector<ge::DataType> INDICES_SUPPORT_DTYPE_310B = {
+    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
+static const std::vector<ge::Format> SUPPORT_FORMAT_310B = {
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 class ScatterUpdate : public OpDef {
 public:
     explicit ScatterUpdate(const char* name) : OpDef(name)
@@ -116,6 +125,19 @@ public:
             .PrecisionReduceFlag(true);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aiCoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aiCoreConfig);
+        OpAICoreConfig config310b;
+        config310b.Input("var").ParamType(REQUIRED).AutoContiguous()
+            .DataType(SUPPORT_DTYPE_310B).Format(SUPPORT_FORMAT_310B).UnknownShapeFormat(SUPPORT_FORMAT_310B);
+        config310b.Input("indices").ParamType(REQUIRED).AutoContiguous()
+            .DataType(INDICES_SUPPORT_DTYPE_310B).Format(SUPPORT_FORMAT_310B).UnknownShapeFormat(SUPPORT_FORMAT_310B);
+        config310b.Input("updates").ParamType(REQUIRED).AutoContiguous()
+            .DataType(SUPPORT_DTYPE_310B).Format(SUPPORT_FORMAT_310B).UnknownShapeFormat(SUPPORT_FORMAT_310B);
+        config310b.Output("var").ParamType(REQUIRED)
+            .DataType(SUPPORT_DTYPE_310B).Format(SUPPORT_FORMAT_310B).UnknownShapeFormat(SUPPORT_FORMAT_310B);
+        config310b.DynamicCompileStaticFlag(true).DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false).PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend310b", config310b);
     }
 };
 
