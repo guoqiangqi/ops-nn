@@ -36,18 +36,18 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
 
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using Layout = asc::te::nd_ext_layout_ptn;
-    using Schedule = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::KernelGroupedMmadNoQuant,
-                                                 Blaze::Gemm::KernelMmadMultiBlockTBMM>;
+    using SchedulerShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t, int64_t>;
+    using BlockScheduler = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::Block::BlockSchedulerGmmNoQuant,
+                                                       Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape>>;
     // The common Block produces K-wide Split-M results and owns the Fixpipe slots.
     // The dual-level kernel collects each slice before returning its input credit.
-    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0, Schedule, 0>;
+    using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0,
+                                                            Blaze::Gemm::KernelMmadRotateDualLevelQuant, 0>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<Policy, XType, Layout, XType, Layout, bfloat16_t, Layout, XType,
                                                     Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<
         bfloat16_t, YType, Level1ScaleType, Blaze::Epilogue::Fusion::DefaultFusion<YType, bfloat16_t>, true>;
-    // The final template argument selects ordinary or grouped task scheduling.
-    using MatmulKernel = Blaze::Gemm::Kernel::RotateDualLevelQuantKernel<ProblemShape, BlockMmad, BlockEpilogue,
-                                                                         EnableGrouped>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     static_assert(MX_WORKSPACE_BYTES >= BlockEpilogue::NORMALIZED_WORKSPACE_BYTES,
                   "NN must reserve the complete normalized MX workspace");
     static_assert(MAX_ROWS_PER_AIV <= BlockEpilogue::MAX_NORMALIZED_ROWS,
