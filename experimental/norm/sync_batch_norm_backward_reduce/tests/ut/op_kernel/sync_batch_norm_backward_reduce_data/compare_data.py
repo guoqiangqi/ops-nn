@@ -45,7 +45,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
             continue
         if tmp_out.size != tmp_gold.size:
-            print(f"FAILED! size mismatch: output={tmp_out.size}, golden={tmp_gold.size}")
+            print(
+                f"FAILED! size mismatch: output={tmp_out.size}, golden={tmp_gold.size}"
+            )
             data_same = False
             continue
         diff_res = np.isclose(tmp_out, tmp_gold, rtol=1e-2, atol=1e-2, equal_nan=True)
