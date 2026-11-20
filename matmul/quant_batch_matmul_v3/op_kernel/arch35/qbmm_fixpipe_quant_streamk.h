@@ -108,4 +108,4 @@ __aicore__ inline void QBMMStreamKFixpipeQuantKernel(GM_ADDR aGM, GM_ADDR bGM, G
     mm(params);
 }
 
-#endif // QBMM_CUBE_FIXP_QUANT_STREAMK_CMCT_H
+#endif // QBMM_FIXP_QUANT_STREAMK_H
