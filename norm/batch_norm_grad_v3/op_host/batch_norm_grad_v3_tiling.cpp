@@ -563,6 +563,16 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
                                    "NCHW, NHWC, NCDHW or NDHWC");
     }
 
+    if (dyStorageShape.GetShapeSize() == 0) {
+        auto* platform = context_->GetPlatformInfo();
+        OP_TILING_CHECK(platform == nullptr || !Ops::NN::OpTiling::IsRegbaseNpuArch(
+                                                   platform_ascendc::PlatformAscendC(platform).GetCurNpuArch()),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "dy", Ops::Base::ToString(dyStorageShape).c_str(),
+                            "Non-Regbase tiling requires all axes of dy to be positive"),
+                        return ge::GRAPH_FAILED);
+    }
+
     // 校验shape的dims相同
     for (int64_t i = 0; i < dyDimNum; i++) {
         OP_TILING_CHECK(
@@ -623,38 +633,33 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
     auto dyShape = context_->GetInputShape(INDEX_0);
     auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
 
-    if (dyStorageShape.GetShapeSize() == 0) {
-        const bool channelFirst = dyFormat == ge::FORMAT_NCHW || dyFormat == ge::FORMAT_NCDHW;
-        const bool channelLast = dyFormat == ge::FORMAT_NHWC || dyFormat == ge::FORMAT_NDHWC;
-        aDim = 0;
-        if (channelFirst || channelLast) {
-            aDim = dyStorageShape.GetDim(channelLast ? dyStorageShape.GetDimNum() - 1 : INDEX_1);
-        }
-        auto* platform = context_->GetPlatformInfo();
-        if (aDim == 0 || platform == nullptr ||
-            !Ops::NN::OpTiling::IsRegbaseNpuArch(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch())) {
-            return ge::GRAPH_PARAM_INVALID;
-        }
-        // Represent an empty reduction with zero extents without multiplying the input axes.
-        r1Dim = 0;
-        r0Dim = 0;
-    } else if (dyFormat == ge::FORMAT_NCHW) {
+    const bool isEmpty = dyStorageShape.GetShapeSize() == 0;
+    if (dyFormat == ge::FORMAT_NCHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
-        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
+        r0Dim = isEmpty ? 0 : dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
     } else if (dyFormat == ge::FORMAT_NCDHW) {
         r1Dim = dyStorageShape.GetDim(INDEX_0);
         aDim = dyStorageShape.GetDim(INDEX_1);
-        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3) * dyStorageShape.GetDim(INDEX_4);
+        r0Dim = isEmpty ?
+                    0 :
+                    dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3) * dyStorageShape.GetDim(INDEX_4);
     } else if (dyFormat == ge::FORMAT_NHWC) {
-        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2);
+        r1Dim = isEmpty ?
+                    0 :
+                    dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2);
         aDim = dyStorageShape.GetDim(INDEX_3);
         r0Dim = 1;
     } else if (dyFormat == ge::FORMAT_NDHWC) {
-        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2) *
-                dyStorageShape.GetDim(INDEX_3);
+        r1Dim = isEmpty ? 0 :
+                          dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) *
+                              dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
         aDim = dyStorageShape.GetDim(INDEX_4);
         r0Dim = 1;
+    }
+
+    if (isEmpty && aDim == 0) {
+        return ge::GRAPH_PARAM_INVALID;
     }
 
     // 小shape 校验

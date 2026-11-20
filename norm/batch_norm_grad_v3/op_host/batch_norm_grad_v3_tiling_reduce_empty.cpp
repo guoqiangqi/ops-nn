@@ -46,7 +46,7 @@ private:
     BatchNormGradV3ReduceEmptyTilingData tilingData_;
 };
 
-bool BatchNormGradV3ReduceEmptyTiling::IsCapable() { return aDim > 0 && r1Dim == 0 && r0Dim == 0; }
+bool BatchNormGradV3ReduceEmptyTiling::IsCapable() { return aDim > 0 && (r1Dim == 0 || r0Dim == 0); }
 
 ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
 {
