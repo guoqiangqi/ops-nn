@@ -24,18 +24,17 @@ namespace L2NormalizeGrad {
 template <typename T_X>
 class RegbaseDxSplitD : public RegbaseDxSplitDBase<T_X> {
     using Base = RegbaseDxSplitDBase<T_X>;
-    using Base::tasksPerCore_;
     using Base::cols_;
     using Base::FormerProcess;
     using Base::InitCommon;
     using Base::InitSplitDBuffers;
     using Base::LatterProcess;
+    using Base::tasksPerCore_;
     using Base::tiling_;
     using Base::usedCoreNum_;
 
 public:
-    __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const L2NormalizeGradTilingData* tilingData)
-        : Base(pipe, tilingData)
+    __aicore__ inline RegbaseDxSplitD(TPipe* pipe, const L2NormalizeGradTilingData* tilingData) : Base(pipe, tilingData)
     {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR dy, GM_ADDR dx)

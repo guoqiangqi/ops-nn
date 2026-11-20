@@ -234,9 +234,8 @@ TEST_F(L2NormalizeGradTiling, tilingkey_large_all_axes_cross_core_7040)
     uint64_t key = 0;
     auto shape = MakeShape({622960, 3, 3});
     L2NormalizeGradTilingData actual;
-    EXPECT_EQ(RunTiling(shape, shape, shape, shape, {2, 2, 1, 2, 2, 0, -1, -2, 1, -3}, key,
-                        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_ND, FakePlatform{}, &actual),
+    EXPECT_EQ(RunTiling(shape, shape, shape, shape, {2, 2, 1, 2, 2, 0, -1, -2, 1, -3}, key, ge::DT_FLOAT, ge::DT_FLOAT,
+                        ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, FakePlatform{}, &actual),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7040U);
     EXPECT_EQ(actual.usedCoreNum, 64);
@@ -286,8 +285,8 @@ TEST_F(L2NormalizeGradTiling, strided_batched_tile_scales_with_platform_ub)
     L2NormalizeGradTilingData smallTile;
     uint64_t key = 0;
     auto tile = [&](const FakePlatform& platform, L2NormalizeGradTilingData& actual) {
-        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_ND, platform, &actual);
+        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                         ge::DT_FLOAT16, ge::FORMAT_ND, platform, &actual);
     };
     ASSERT_EQ(tile(largeUb, largeTile), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7020U);
@@ -360,8 +359,9 @@ TEST_F(L2NormalizeGradTiling, strided_wide_inner_uses_column_tasks)
     uint64_t key = 0;
     auto s = MakeShape({5, 3, 4, 7, 35785});
     L2NormalizeGradTilingData actual;
-    ASSERT_EQ(RunTiling(s, s, s, s, {0, 1, 2, 3}, key, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, FakePlatform{}, &actual), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunTiling(s, s, s, s, {0, 1, 2, 3}, key, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                        ge::FORMAT_ND, FakePlatform{}, &actual),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7020U);
     EXPECT_EQ(actual.usedCoreNum, 64);
     const int64_t tasks = (actual.inner + actual.colFactor - 1) / actual.colFactor;
@@ -375,8 +375,9 @@ TEST_F(L2NormalizeGradTiling, narrow_inner_long_d_uses_cross_core_shards)
         uint64_t key = 0;
         auto s = MakeShape({22536544, inner});
         L2NormalizeGradTilingData actual;
-        ASSERT_EQ(RunTiling(s, s, s, s, {0}, key, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                            ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_ND, FakePlatform{}, &actual), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(RunTiling(s, s, s, s, {0}, key, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                            ge::FORMAT_ND, FakePlatform{}, &actual),
+                  ge::GRAPH_SUCCESS);
         EXPECT_EQ(key, 7060U);
         EXPECT_EQ(actual.usedCoreNum, 64);
         EXPECT_EQ(actual.colFactor, inner);
@@ -392,8 +393,9 @@ TEST_F(L2NormalizeGradTiling, length_one_axis_is_contiguous_elementwise)
     uint64_t key = 0;
     auto s = MakeShape({7, 1, 19});
     L2NormalizeGradTilingData actual;
-    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                        ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_ND, FakePlatform{}, &actual), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                        ge::FORMAT_ND, FakePlatform{}, &actual),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7050U);
     EXPECT_EQ(actual.outer, 133);
     EXPECT_EQ(actual.inner, 1);
@@ -576,7 +578,6 @@ TEST_F(L2NormalizeGradTiling, accept_nchw_same_layout_as_nd)
               ge::GRAPH_SUCCESS);
 }
 
-
 TEST_F(L2NormalizeGradTiling, cooperative_outer_groups_cover_and_isolate)
 {
     for (auto dt : {ge::DT_FLOAT, ge::DT_FLOAT16}) {
@@ -585,8 +586,8 @@ TEST_F(L2NormalizeGradTiling, cooperative_outer_groups_cover_and_isolate)
                 auto s = MakeShape({outer, 10000000, inner});
                 uint64_t key = 0;
                 L2NormalizeGradTilingData t;
-                ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, dt, dt, dt, dt,
-                                    ge::FORMAT_ND, FakePlatform{}, &t), ge::GRAPH_SUCCESS);
+                ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, dt, dt, dt, dt, ge::FORMAT_ND, FakePlatform{}, &t),
+                          ge::GRAPH_SUCCESS);
                 EXPECT_EQ(key, inner == 1 ? 7040U : 7060U);
                 EXPECT_EQ(t.coresPerGroup, 64 / outer);
                 EXPECT_EQ(t.usedCoreNum, outer * t.coresPerGroup);
@@ -597,8 +598,7 @@ TEST_F(L2NormalizeGradTiling, cooperative_outer_groups_cover_and_isolate)
                 for (int64_t group = 0; group < outer; ++group) {
                     for (int64_t shard = 0; shard < t.coresPerGroup; ++shard) {
                         const int64_t begin = group * t.dimLen + shard * t.coreDimLen;
-                        const int64_t end = group * t.dimLen +
-                            std::min(t.dimLen, (shard + 1) * t.coreDimLen);
+                        const int64_t end = group * t.dimLen + std::min(t.dimLen, (shard + 1) * t.coreDimLen);
                         EXPECT_EQ(begin, previousEnd);
                         EXPECT_GT(end, begin);
                         previousEnd = end;
@@ -616,8 +616,9 @@ TEST_F(L2NormalizeGradTiling, cooperative_work_and_platform_clipping)
     auto s = MakeShape({3, 400003, 1});
     uint64_t key = 0;
     L2NormalizeGradTilingData t;
-    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, FakePlatform{}, &t), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND,
+                        FakePlatform{}, &t),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7040U);
     EXPECT_LT(t.coresPerGroup, 64 / 3); // clipped by four-chunk average work, not core budget
     EXPECT_EQ(t.coresPerGroup, (t.dimLen + t.coreDimLen - 1) / t.coreDimLen);
@@ -625,8 +626,9 @@ TEST_F(L2NormalizeGradTiling, cooperative_work_and_platform_clipping)
     for (const int64_t cores : {1, 2, 3, 8}) {
         FakePlatform platform;
         platform.coreNum = cores;
-        ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, platform, &t), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND,
+                            platform, &t),
+                  ge::GRAPH_SUCCESS);
         EXPECT_LE(t.usedCoreNum, cores);
         if (cores <= 3) {
             EXPECT_EQ(key, 7010U);
@@ -642,8 +644,9 @@ TEST_F(L2NormalizeGradTiling, independent_full_load_many_outer_and_wide_inner)
         auto s = MakeShape(dims);
         uint64_t key = 0;
         L2NormalizeGradTilingData t;
-        ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, FakePlatform{}, &t), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND,
+                            FakePlatform{}, &t),
+                  ge::GRAPH_SUCCESS);
         EXPECT_NE(key, 7040U);
         EXPECT_NE(key, 7060U);
         EXPECT_EQ(t.coresPerGroup, 0);
@@ -667,8 +670,8 @@ TEST_F(L2NormalizeGradTiling, cooperative_strided_full_width_has_its_own_ub_tile
     L2NormalizeGradTilingData largeTile;
     L2NormalizeGradTilingData smallTile;
     auto tile = [&](const FakePlatform& platform, L2NormalizeGradTilingData& actual) {
-        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT,
-                         ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, platform, &actual);
+        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                         ge::FORMAT_ND, platform, &actual);
     };
     ASSERT_EQ(tile(largeUb, largeTile), ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7060U);
@@ -722,8 +725,9 @@ TEST_F(L2NormalizeGradTiling, aligned_shards_reduce_actual_group_size)
     auto s = MakeShape({1, 257, 2});
     uint64_t key = 0;
     L2NormalizeGradTilingData t;
-    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16,
-                        ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_ND, platform, &t), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunTiling(s, s, s, s, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                        ge::FORMAT_ND, platform, &t),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 7060U);
     EXPECT_EQ(t.dFactor, 1);
     EXPECT_EQ(t.coresPerGroup, 17);

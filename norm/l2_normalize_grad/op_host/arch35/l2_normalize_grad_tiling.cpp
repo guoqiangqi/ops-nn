@@ -12,10 +12,10 @@
  * \file l2_normalize_grad_tiling.cpp
  * \brief L2NormalizeGrad arch35 (Ascend950) tiling.
  *
- * Splits outer groups / strided column tiles across AI cores, or splits large D (7040/7060). Selects the DX template by the
- * [outer, D, inner] decomposition: inner==1 -> full-load (7000) or split-D (7010) by D vs UB;
- * inner>1 -> strided (7020), or strided-split (7030) when the whole D cannot stay resident in UB.
- * D==1 -> contiguous elementwise (7050). Empty tensor -> 8000.
+ * Splits outer groups / strided column tiles across AI cores, or splits large D (7040/7060). Selects the DX template by
+ * the [outer, D, inner] decomposition: inner==1 -> full-load (7000) or split-D (7010) by D vs UB; inner>1 -> strided
+ * (7020), or strided-split (7030) when the whole D cannot stay resident in UB. D==1 -> contiguous elementwise (7050).
+ * Empty tensor -> 8000.
  */
 
 #include <string>
@@ -69,8 +69,8 @@ constexpr uint32_t ELEMENTWISE_KEY = 7050;
 constexpr uint32_t STRIDED_CROSS_CORE_KEY = 7060;
 constexpr int64_t PARTIAL_SLOT_FLOATS = 8; // one 32B slot per core: sq, sHi, sLo, padding
 constexpr int64_t MIN_CHUNKS_PER_CORE = 4; // amortize synchronization on large reductions
-constexpr int64_t K_MAX_CHUNK_SLOTS = 64; // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
-constexpr int64_t MIN_D_TILE = 128;       // 2VL:strided-split 每趟至少铺满这么多行,避免列切太碎
+constexpr int64_t K_MAX_CHUNK_SLOTS = 64;  // 7030 跨分块树形规约的最大组大小(仅占 ~1.7% tile)
+constexpr int64_t MIN_D_TILE = 128;        // 2VL:strided-split 每趟至少铺满这么多行,避免列切太碎
 // 与内核常量一一对应(l2_normalize_grad_regbase_common.h / _split_d.h);host 是 UB 尺寸的唯一权威
 
 constexpr int64_t K_SPLIT_D_MAX_CHUNKS = 256; // 与内核累加槽数一致(定长槽,非平台量)
@@ -271,8 +271,8 @@ static ge::graphStatus ResolveDimAndShape(gert::TilingContext* context, int64_t&
         const int64_t maxElements = std::numeric_limits<int64_t>::max() / elementBytes;
         for (int64_t i = 0; i < rank; ++i) {
             const int64_t size = xShape.GetDim(i);
-            OP_CHECK_IF(totalNum > maxElements / size,
-                        OP_LOGE(context, "Tensor byte offsets exceed int64 range."), return ge::GRAPH_FAILED);
+            OP_CHECK_IF(totalNum > maxElements / size, OP_LOGE(context, "Tensor byte offsets exceed int64 range."),
+                        return ge::GRAPH_FAILED);
             totalNum *= size;
         }
     }
@@ -326,8 +326,8 @@ static void SelectInner1Template(int64_t dimLen, uint64_t ubSize, int64_t vlElem
 }
 
 // Given a column width, solve for the D tile and its tree reduction slots.
-static bool SolveStridedSplitTile(int64_t dimLen, int64_t colFactor, int64_t uElems, int64_t block,
-                                 int64_t vlElems, int64_t& dFactor, int64_t& chunkSlots)
+static bool SolveStridedSplitTile(int64_t dimLen, int64_t colFactor, int64_t uElems, int64_t block, int64_t vlElems,
+                                  int64_t& dFactor, int64_t& chunkSlots)
 {
     const int64_t colAlign = CeilDiv(colFactor, block) * block;
     // Keep the tree reduction slots whenever possible. Reduce the slot count if no D row fits.
@@ -363,8 +363,8 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     // 其中 U = (ubSize - UB_RESERVED)/4 以 fp32 元素计;10 = 4队列x双缓冲 + 2块 fp32 中间量 tile。
     const int64_t uElems = (static_cast<int64_t>(ubSize) - UB_RESERVED) / FLOAT_BYTE;
     // ① 先试整段 D 常驻(7020)
-    const int64_t colAlignCap =
-        (dimLen > 0) ? ((uElems - 12 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * dimLen + 2)) : inner;
+    const int64_t colAlignCap = (dimLen > 0) ? ((uElems - 12 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * dimLen + 2)) :
+                                               inner;
     const int64_t maxCol = (colAlignCap / block) * block;
     if (maxCol >= block && dimLen <= MAX_BLOCK_COUNT) {
         tilingKey = STRIDED_KEY;
@@ -374,8 +374,8 @@ static void SelectStridedTemplate(int64_t dimLen, int64_t inner, uint64_t ubSize
     }
     // ② 否则沿 D 切块(7030);列宽先给 D 留 MIN_D_TILE 行余量,解不出就退到最细列宽 block。
     tilingKey = STRIDED_SPLIT_KEY;
-    const int64_t colByDTile =
-        (((uElems - 14 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * MIN_D_TILE + 4)) / block) * block;
+    const int64_t colByDTile = (((uElems - 14 * vlElems) / (STRIDED_QUEUE_AND_MID_UNITS * MIN_D_TILE + 4)) / block) *
+                               block;
     colFactor = std::min(inner, (colByDTile < block) ? block : colByDTile);
     // 跨分块结果先进**槽位数组**再做一次树形 ReduceSum,而不是逐块顺序累加:
     // s = Σ(y·dy) 会对消(实测对消 ~400x),顺序链越长残差越大。D=70000 实测相对误差
@@ -411,8 +411,7 @@ static int64_t BatchedStridedGuardBytes(int64_t vlElems)
 
 static void TryBatchStridedGroups(int64_t outer, uint64_t ubSize, int64_t vlElems, TilingPlan& plan)
 {
-    if (vlElems < BATCHED_STRIDED_GROUP_ELEMS || vlElems % BATCHED_STRIDED_GROUP_ELEMS != 0 ||
-        ubSize <= UB_RESERVED) {
+    if (vlElems < BATCHED_STRIDED_GROUP_ELEMS || vlElems % BATCHED_STRIDED_GROUP_ELEMS != 0 || ubSize <= UB_RESERVED) {
         return;
     }
     constexpr int64_t groupsPerBlock = FP16_BLOCK / BATCHED_STRIDED_GROUP_ELEMS;
@@ -436,8 +435,8 @@ static void TryBatchStridedGroups(int64_t outer, uint64_t ubSize, int64_t vlElem
     plan.usedCoreNum = CeilDiv(outer, groupsPerCore);
 }
 
-static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum,
-                                       int64_t coreNum, uint64_t ubSize, int64_t block, int64_t vlElems)
+static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum, int64_t coreNum,
+                                       uint64_t ubSize, int64_t block, int64_t vlElems)
 {
     TilingPlan plan;
     if (totalNum == 0) {
@@ -454,8 +453,8 @@ static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t in
     if (inner == 1) {
         SelectInner1Template(dimLen, ubSize, vlElems, plan.key, plan.ubFactorElems);
     } else {
-        SelectStridedTemplate(dimLen, inner, ubSize, block, vlElems, plan.key,
-                              plan.colFactor, plan.dFactor, plan.chunkSlots);
+        SelectStridedTemplate(dimLen, inner, ubSize, block, vlElems, plan.key, plan.colFactor, plan.dFactor,
+                              plan.chunkSlots);
         tasks = outer * CeilDiv(inner, plan.colFactor);
     }
     plan.tasksPerCore = CeilDiv(tasks, coreNum);
@@ -469,7 +468,7 @@ static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t in
 // Input buffers use the split kernel's budget. Cooperation
 // only changes ownership and partial workspace; local arithmetic/layout is reused.
 static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElems, uint32_t sysWorkspace,
-                                   L2NormalizeGradTilingData* t, TilingPlan& plan, size_t& userWorkspace)
+                                  L2NormalizeGradTilingData* t, TilingPlan& plan, size_t& userWorkspace)
 {
     if (plan.key != SPLIT_D_KEY && plan.key != STRIDED_SPLIT_KEY) {
         return false;
@@ -481,9 +480,9 @@ static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElem
     const int64_t unitRows = ar ? t->ubFactorElems : t->dFactor;
     const int64_t slotBytes = ar ? PARTIAL_SLOT_FLOATS * FLOAT_BYTE : 2 * t->slotStride * FLOAT_BYTE;
     const int64_t scratchRows = ar ? t->qBufBytes / (PARTIAL_SLOT_FLOATS * FLOAT_BYTE) :
-        std::min(t->chunkSlots, t->slotBufBytes / (t->slotStride * FLOAT_BYTE));
+                                     std::min(t->chunkSlots, t->slotBufBytes / (t->slotStride * FLOAT_BYTE));
     const uint64_t maxPerCore = ar ? PARTIAL_SLOT_FLOATS * FLOAT_BYTE :
-        2 * static_cast<uint64_t>(CeilDiv(vlElems, FP32_BLOCK) * FP32_BLOCK) * FLOAT_BYTE;
+                                     2 * static_cast<uint64_t>(CeilDiv(vlElems, FP32_BLOCK) * FP32_BLOCK) * FLOAT_BYTE;
     const uint64_t maxSize = std::numeric_limits<size_t>::max();
     if (maxPerCore > (maxSize - sysWorkspace) / static_cast<uint64_t>(coreNum)) {
         return false;
@@ -491,8 +490,8 @@ static bool SelectCooperativePlan(int64_t coreNum, int64_t block, int64_t vlElem
     const uint64_t workspaceCap = static_cast<uint64_t>(coreNum) * maxPerCore;
     const int64_t workspaceRows = static_cast<int64_t>(workspaceCap / t->outer / slotBytes);
     // Division order avoids overflowing MIN_CHUNKS_PER_CORE * unitRows.
-    const int64_t qCap = std::min({coreNum / t->outer, t->dimLen / unitRows / MIN_CHUNKS_PER_CORE,
-                                   scratchRows, workspaceRows});
+    const int64_t qCap = std::min(
+        {coreNum / t->outer, t->dimLen / unitRows / MIN_CHUNKS_PER_CORE, scratchRows, workspaceRows});
     if (qCap < 2) {
         return false;
     }
@@ -782,9 +781,9 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     TilingPlan plan = BuildIndependentPlan(outer, dimLen, inner, totalNum, coreNum, ubSize, block, vlElems);
     TryFullWidthStridedCooperation(outer, dimLen, inner, coreNum, ubSize, block, vlElems, sysWorkspace, plan);
     const uint32_t bufferKey = plan.key == ELEMENTWISE_KEY ? SPLIT_D_KEY : plan.key;
-    OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner,
-                               plan.blockFactor, plan.usedCoreNum, plan.colFactor, plan.dFactor,
-                               plan.ubFactorElems, plan.chunkSlots, eps) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(FillTilingData(context, bufferKey, ubSize, block, vlElems, outer, dimLen, inner, plan.blockFactor,
+                               plan.usedCoreNum, plan.colFactor, plan.dFactor, plan.ubFactorElems, plan.chunkSlots,
+                               eps) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to fill tiling data."), return ge::GRAPH_FAILED);
     auto* tiling = context->GetTilingData<L2NormalizeGradTilingData>();
     tiling->independentTasksPerCore = plan.tasksPerCore;

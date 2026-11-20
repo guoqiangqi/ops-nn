@@ -40,7 +40,6 @@ class RegbaseDxStridedSplit : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
     static constexpr uint16_t REDUCTION_GROUP_ROWS = 16;
     static constexpr uint16_t REDUCTION_TILE_ROWS = REDUCTION_GROUP_ROWS * REDUCTION_GROUP_ROWS;
-    using Base::tasksPerCore_;
     using Base::CalcOuterNum;
     using Base::CopyIn2D;
     using Base::CopyOut2D;
@@ -51,6 +50,7 @@ class RegbaseDxStridedSplit : public RegbaseDxBase<T_X> {
     using Base::InitCommon;
     using Base::InitQueues;
     using Base::Ppipe_;
+    using Base::tasksPerCore_;
     using Base::tiling_;
     using Base::usedCoreNum_;
     using Base::xGm_;
@@ -67,14 +67,15 @@ public:
         D_ = tiling_->dimLen;
         inner_ = tiling_->inner;
         if (tiling_->coreDimLen > 0) {
-            D_ = Min(tiling_->coreDimLen, D_ - static_cast<int64_t>(GetBlockIdx() % tiling_->coresPerGroup) * tiling_->coreDimLen);
+            D_ = Min(tiling_->coreDimLen,
+                     D_ - static_cast<int64_t>(GetBlockIdx() % tiling_->coresPerGroup) * tiling_->coreDimLen);
         }
         colFactor_ = tiling_->colFactor;
         dFactor_ = tiling_->dFactor;
         // Four contiguous FP16 columns use the FP32 reference's two-level FP32 sum.
         // Shrinking the row tile keeps the host's queue and scratch allocations valid.
-        useOrderedReduction_ = IsSameType<T_X, half>::value && tiling_->coresPerGroup == 0 &&
-                               inner_ == 4 && colFactor_ == inner_ && dFactor_ >= REDUCTION_TILE_ROWS &&
+        useOrderedReduction_ = IsSameType<T_X, half>::value && tiling_->coresPerGroup == 0 && inner_ == 4 &&
+                               colFactor_ == inner_ && dFactor_ >= REDUCTION_TILE_ROWS &&
                                D_ < REDUCTION_TILE_ROWS * REDUCTION_GROUP_ROWS;
         if (useOrderedReduction_) {
             dFactor_ = REDUCTION_TILE_ROWS;

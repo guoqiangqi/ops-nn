@@ -35,7 +35,6 @@ using namespace AscendC;
 template <typename T_X>
 class RegbaseDxStrided : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
-    using Base::tasksPerCore_;
     using Base::CalcOuterNum;
     using Base::CopyIn2D;
     using Base::CopyOut2D;
@@ -46,6 +45,7 @@ class RegbaseDxStrided : public RegbaseDxBase<T_X> {
     using Base::InitCommon;
     using Base::InitQueues;
     using Base::Ppipe_;
+    using Base::tasksPerCore_;
     using Base::tiling_;
     using Base::usedCoreNum_;
     using Base::xGm_;
@@ -155,9 +155,9 @@ public:
 
     // 三项 FP16 规约按行计算 (p0 + p1) + p2，避免点积重排的舍入误差在 dy - y*s 中放大。
     __aicore__ inline void ReduceThreeRows(__local_mem__ T_X* xAddr, __local_mem__ T_X* yAddr,
-                                          __local_mem__ T_X* dyAddr, __local_mem__ float* sumSqAddr,
-                                          __local_mem__ float* sumSAddr, int64_t colTile, uint16_t repeatCount,
-                                          int64_t rowStride)
+                                           __local_mem__ T_X* dyAddr, __local_mem__ float* sumSqAddr,
+                                           __local_mem__ float* sumSAddr, int64_t colTile, uint16_t repeatCount,
+                                           int64_t rowStride)
     {
         __VEC_SCOPE__
         {
@@ -297,8 +297,7 @@ private:
     }
 
     __aicore__ inline void ComputeBatchedTile(__local_mem__ T_X* xAddr, __local_mem__ T_X* yAddr,
-                                            __local_mem__ T_X* dyAddr, __local_mem__ T_X* dxAddr,
-                                            uint32_t elements)
+                                              __local_mem__ T_X* dyAddr, __local_mem__ T_X* dxAddr, uint32_t elements)
     {
         const float eps = eps_;
         const uint16_t repeatCount = static_cast<uint16_t>(DivCeil(elements, V_LENGTH));

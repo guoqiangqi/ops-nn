@@ -22,9 +22,11 @@ namespace L2NormalizeGrad {
 template <typename T_X>
 class RegbaseDxStridedCrossCore : public RegbaseDxStridedSplit<T_X> {
     using Base = RegbaseDxStridedSplit<T_X>;
+
 public:
     __aicore__ inline RegbaseDxStridedCrossCore(TPipe* pipe, const L2NormalizeGradTilingData* data)
-        : Base(pipe, data), data_(data) {}
+        : Base(pipe, data), data_(data)
+    {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR dy, GM_ADDR dx, GM_ADDR workspace)
     {
         Base::Init(x, y, dy, dx);
@@ -50,6 +52,7 @@ public:
             this->WriteChunk(0, d, Min(this->dFactor_, this->D_ - d), 0, this->inner_);
         }
     }
+
 private:
     __aicore__ inline void MergePartials()
     {
@@ -72,10 +75,10 @@ private:
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
         uint32_t shape[2] = {static_cast<uint32_t>(data_->coresPerGroup), stride};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-            this->sumSqBuf_.template Get<float>(), sq, shape, false);
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(
-            this->sumSBuf_.template Get<float>(), s, shape, false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(this->sumSqBuf_.template Get<float>(), sq, shape,
+                                                                      false);
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(this->sumSBuf_.template Get<float>(), s, shape,
+                                                                      false);
     }
     const L2NormalizeGradTilingData* data_;
     GlobalTensor<float> partial_;

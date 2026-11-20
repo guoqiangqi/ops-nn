@@ -24,6 +24,7 @@ constexpr float MIN_NORMAL_FP32 = 1.175494351e-38F;
 template <typename T_X>
 class RegbaseDxElementwise : public RegbaseDxBase<T_X> {
     using Base = RegbaseDxBase<T_X>;
+
 public:
     __aicore__ inline RegbaseDxElementwise(TPipe* pipe, const L2NormalizeGradTilingData* data) : Base(pipe, data) {}
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR dy, GM_ADDR dx)
@@ -38,8 +39,8 @@ public:
         if (this->coreIdx_ >= this->usedCoreNum_) {
             return;
         }
-        const int64_t count = Min(this->blockFactor_, this->tiling_->outer -
-            static_cast<int64_t>(this->coreIdx_) * this->blockFactor_);
+        const int64_t count = Min(this->blockFactor_,
+                                  this->tiling_->outer - static_cast<int64_t>(this->coreIdx_) * this->blockFactor_);
         for (int64_t start = 0; start < count; start += this->tiling_->ubFactorElems) {
             const int64_t n = Min(this->tiling_->ubFactorElems, count - start);
             this->CopyIn2D(qx_, this->xGm_, start, 1, n, 0);
@@ -101,6 +102,7 @@ public:
             this->CopyOut2D(qdx_, start, 1, n, 0);
         }
     }
+
 private:
     TQue<QuePosition::VECIN, DEPTH_TWO> qx_, qy_, qdy_;
     TQue<QuePosition::VECOUT, DEPTH_TWO> qdx_;

@@ -56,8 +56,8 @@ protected:
             const int64_t shard = coreIdx_ % tiling_->coresPerGroup;
             gmOffset = (group * tiling_->dimLen + shard * tiling_->coreDimLen) * tiling_->inner;
         } else if (tiling_->inner == 1) {
-            gmOffset = static_cast<int64_t>(coreIdx_) *
-                (tiling_->dimLen == 1 ? blockFactor_ : tasksPerCore_) * groupNum;
+            gmOffset = static_cast<int64_t>(coreIdx_) * (tiling_->dimLen == 1 ? blockFactor_ : tasksPerCore_) *
+                       groupNum;
         }
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset);
         yGm_.SetGlobalBuffer((__gm__ T_X*)y + gmOffset);

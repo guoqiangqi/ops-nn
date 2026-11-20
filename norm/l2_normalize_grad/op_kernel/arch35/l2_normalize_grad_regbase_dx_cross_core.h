@@ -33,14 +33,14 @@ class RegbaseDxCrossCore : public RegbaseDxSplitDBase<T_X> {
     using Base::eps_;
     using Base::FormerProcess;
     using Base::InitSplitDBuffers;
+    using Base::inQueueDy_;
     using Base::inQueueX_;
     using Base::inQueueY_;
-    using Base::inQueueDy_;
     using Base::LatterProcess;
     using Base::outQueueDx_;
     using Base::tiling_;
-    using Base::tmpSumSqBuf_;
     using Base::tmpSumSBuf_;
+    using Base::tmpSumSqBuf_;
     using Base::totalSHi_;
     using Base::totalSLo_;
     using Base::ubFactorD_;
@@ -100,8 +100,8 @@ private:
     static constexpr uint32_t PARTIAL_SLOT_FLOATS = 8;
 
     __aicore__ inline void AccumulateDotGroup(RegTensor<float>& product, RegTensor<float>& first,
-                                               RegTensor<float>& second, RegTensor<float>& third,
-                                               RegTensor<float>& fourth, uint32_t group, MaskReg& lanes)
+                                              RegTensor<float>& second, RegTensor<float>& third,
+                                              RegTensor<float>& fourth, uint32_t group, MaskReg& lanes)
     {
         Add(first, first, product, lanes);
         if (group % ORDERED_DOT_GROUP == 0) {

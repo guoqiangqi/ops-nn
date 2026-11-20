@@ -258,7 +258,8 @@ protected:
             chunkHi_ = 0.0f;
             chunkLo_ = 0.0f;
             for (uint16_t lane = 0; lane < DF_MIN_VEC_STRIDE; lane++) {
-                DfAccumScalar(chunkHi_, chunkLo_, accumSLocal.GetValue(lane), accumSLocal.GetValue(DF_LO_OFFSET + lane));
+                DfAccumScalar(chunkHi_, chunkLo_, accumSLocal.GetValue(lane),
+                              accumSLocal.GetValue(DF_LO_OFFSET + lane));
             }
             // 标量读完才允许下一块的向量写覆盖暂存槽(WAR)。
             SetFlag<HardEvent::S_V>(EVENT_ID1);

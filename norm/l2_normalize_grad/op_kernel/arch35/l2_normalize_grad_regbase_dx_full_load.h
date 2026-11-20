@@ -36,7 +36,6 @@ class RegbaseDxFullLoad : public RegbaseDxBase<T_X> {
     static constexpr uint16_t CASCADE_GROUP_LOADS = 8;
     static constexpr uint16_t CPU_SUM_LANES = 8;
     // 模板基类的成员不在非依赖名字查找里,逐个引入(比满篇 this-> 可读)
-    using Base::tasksPerCore_;
     using Base::CopyIn2D;
     using Base::CopyOut2D;
     using Base::coreIdx_;
@@ -46,6 +45,7 @@ class RegbaseDxFullLoad : public RegbaseDxBase<T_X> {
     using Base::InitCommon;
     using Base::InitQueues;
     using Base::Ppipe_;
+    using Base::tasksPerCore_;
     using Base::tiling_;
     using Base::usedCoreNum_;
     using Base::xGm_;
@@ -234,8 +234,8 @@ public:
         }
     }
 
-    __aicore__ inline void ReduceDotFp32Cascade(__local_mem__ float* products, __local_mem__ float* sums,
-                                               uint16_t rows, uint16_t repeatCount)
+    __aicore__ inline void ReduceDotFp32Cascade(__local_mem__ float* products, __local_mem__ float* sums, uint16_t rows,
+                                                uint16_t repeatCount)
     {
         static_assert(V_LENGTH == 8 * CPU_SUM_LANES);
         uint16_t chunks = repeatCount / CASCADE_GROUP_LOADS;
@@ -260,8 +260,8 @@ public:
                 RegTensor<float> cascade, partial;
                 Duplicate(cascade, 0.0F, halfVector);
                 for (uint16_t c = 0; c < chunks; ++c) {
-                    SumCascadeChunk(partial, row + c * CASCADE_GROUP_LOADS * V_LENGTH,
-                                    (RegTensor<uint32_t>&)upperIndex, halfVector, CASCADE_GROUP_LOADS);
+                    SumCascadeChunk(partial, row + c * CASCADE_GROUP_LOADS * V_LENGTH, (RegTensor<uint32_t>&)upperIndex,
+                                    halfVector, CASCADE_GROUP_LOADS);
                     Add(cascade, cascade, partial, halfVector);
                 }
                 SumCascadeChunk(partial, row + chunks * CASCADE_GROUP_LOADS * V_LENGTH,
