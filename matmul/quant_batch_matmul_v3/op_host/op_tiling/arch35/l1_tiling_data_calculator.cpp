@@ -64,13 +64,15 @@ namespace optiling {
 
 L1TilingDataCalculator::L1TilingDataCalculator(const QuantBatchMatmulInfo& inputParams,
                                                const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-                                               uint64_t baseN, uint64_t baseK, uint64_t singleCoreK)
+                                               uint64_t baseN, uint64_t baseK, uint64_t singleCoreK,
+                                               bool capStepKForPingpong)
     : inputParams_(inputParams),
       compileInfo_(compileInfo),
       baseM_(baseM),
       baseN_(baseN),
       baseK_(baseK),
-      singleCoreK_(singleCoreK)
+      singleCoreK_(singleCoreK),
+      capStepKForPingpong_(capStepKForPingpong)
 {}
 
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
@@ -390,8 +392,18 @@ bool L1TilingDataCalculator::CalStepKs()
     }
     if (HasPerGroupScale(inputParams_)) {
         // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
-        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
-        l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
+        // 9201 splitN 场景（走 MX L0C ping-pong，需切 N）下，kL1=4*baseK 会让
+        // mte1/mmad 流水指令过多、阻塞 mte2 指令发射导致性能劣化，故 stepK 上限收敛到 2；
+        // 3510 与 master 行为保持一致（上限 4，不做 ping-pong 相关收敛）。
+        // capStepKForPingpong 仅由 qbmm-v3 MX tiling（真正选 ping-pong 模板的链路）置 true：
+        // 仅复用本计算器、不选 ping-pong 模板的算子（如 transpose_quant_batch_mat_mul）不收敛。
+        const MxL0CPingpongEligibility eligibility = GetMxL0CPingpongEligibility(inputParams_, compileInfo_,
+                                                                                 IsTensorapiCapable());
+        const bool needSplitN = capStepKForPingpong_ && compileInfo_.npuArch == NpuArch::DAV_9201 &&
+                                (eligibility.explicitPlan || eligibility.legacyTail);
+        const uint64_t maxStepK = needSplitN ? 2UL : 4UL;
+        l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, maxStepK);
+        l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, maxStepK);
     }
     if (inputParams_.isPerBlock && inputParams_.hasBias) {
         // The current pertile/perblock tiling constraints keep the smaller stepK within L1 capacity.
