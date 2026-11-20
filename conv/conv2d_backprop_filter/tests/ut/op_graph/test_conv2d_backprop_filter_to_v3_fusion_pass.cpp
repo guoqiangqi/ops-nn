@@ -194,8 +194,6 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, patternTest)
     EXPECT_TRUE(CheckNodeExists(graph, "Squeeze"));
     EXPECT_TRUE(CheckNodeExists(graph, "Cast"));
     EXPECT_TRUE(CheckNodeOutputDesc(graph, "Cast", {64, 32, 1, 3, 3}, DT_FLOAT16));
-    // Cast输入desc必须继承Conv3DBackpropFilter输出(NCDHW fp32),
-    // 缺失时会退化为默认标量desc(shape=[] size=4), Cast只转换1个元素、其余输出全0
     EXPECT_TRUE(CheckNodeInputDesc(graph, "Cast", {64, 32, 1, 3, 3}, DT_FLOAT));
 }
 

@@ -316,7 +316,6 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, noTransposeCase)
     ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
-    // 无Transpose场景下Cast输入desc直接继承V2输出(NCDHW fp32)
     EXPECT_TRUE(CheckNodeInputDesc(graph, "Cast", {2, 32, 1, 4, 4}, DT_FLOAT));
 }
 
