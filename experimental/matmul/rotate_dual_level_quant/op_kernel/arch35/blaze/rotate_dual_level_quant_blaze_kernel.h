@@ -98,6 +98,8 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     level1.scaleAlg = data.scaleAlg;
     level1.dstTypeMax = data.dstTypeMax;
     level1.invDstTypeMax = data.invDstTypeMax;
+    level1.ubDB = data.ubDB;
+    level1.splitM = data.splitM != 0;
     MatmulKernel kernel;
     kernel(params);
 }
