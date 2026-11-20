@@ -76,6 +76,33 @@ public:
 
     __aicore__ inline void Process()
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // A5 fp16 状态区整区清零（一次）：后续每步只写有效段，尾段保持 0，
+        // 读侧整行（blockLen=ubRow*4）搬运时尾为无害 0
+        if constexpr (std::is_same_v<T, half>) {
+            if (GetBlockIdx() == 0) {
+                int64_t ubRowTotal0 =
+                    this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
+                int64_t total = this->tiling->batch * ubRowTotal0;
+                int64_t done = 0;
+                while (done < total) {
+                    int64_t n = this->ubLocal2.GetSize() < (total - done) ? this->ubLocal2.GetSize()
+                                                                            : (total - done);
+                    Duplicate(this->ubLocal2, 0.0f, n);
+                    this->SyncVtoS();
+                    DataCopyParams zp;
+                    zp.blockCount = 1;
+                    zp.blockLen = static_cast<uint16_t>(n * sizeof(float));
+                    zp.srcStride = 0;
+                    zp.dstStride = 0;
+                    DataCopyPad(this->outputGm.hStateFp32Gm[done], this->ubLocal2, zp);
+                    PipeBarrier<PIPE_ALL>();
+                    done += n;
+                }
+            }
+            SyncAll();
+        }
+#endif
         this->PrefillInitHGmOut();
 
         //  计算input的matmul
@@ -119,7 +146,7 @@ public:
                             SyncM2toV();
                             DataCopyParams ip;
                             ip.blockCount = 1;
-                            ip.blockLen = static_cast<uint16_t>(this->tiling->hiddenSize * sizeof(float));
+                            ip.blockLen = static_cast<uint16_t>(this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize * sizeof(float));
                             ip.srcStride = 0;
                             ip.dstStride = 0;
                             int64_t rt = this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
@@ -206,6 +233,9 @@ private:
     AscendC::LocalTensor<float> ubLocal4;
     AscendC::LocalTensor<float> ubLocal5;
     AscendC::LocalTensor<half> ubFp16;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    AscendC::LocalTensor<float> ubHPrevFp32;
+#endif
 
     TBuf<AscendC::TPosition::VECCALC> buf1;
     TBuf<AscendC::TPosition::VECCALC> buf2;
@@ -213,6 +243,9 @@ private:
     TBuf<AscendC::TPosition::VECCALC> buf4;
     TBuf<AscendC::TPosition::VECCALC> buf5;
     TBuf<AscendC::TPosition::VECCALC> buf6;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    TBuf<AscendC::TPosition::VECCALC> buf7;
+#endif
 
     OutputGm outputGm;
     InputGm inputGm;
@@ -413,6 +446,10 @@ private:
         if constexpr (std::is_same_v<T, half>) {
             this->pipe.InitBuffer(buf6, size / FLOAT_HALF_SIZE_RATIO);
             this->ubFp16 = buf6.Get<half>();
+        #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+            this->pipe.InitBuffer(buf7, size);
+            this->ubHPrevFp32 = buf7.Get<float>();
+#endif
         }
     }
 
@@ -855,43 +892,37 @@ private:
         }
 
         //  h_t
-        auto ubHPrev = this->ubLocal3;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // A5 fp16 高保真链：h_prev 读 fp32 状态。逐行拷贝，UB 目的行距按
-        // calBlockSize 对齐（与向量段 calcSizeAlign 的 flat 布局一致）。
+        // A5 fp16 高保真链：h_prev 读 fp32 状态至专用缓冲 ubHPrevFp32（与
+        // r 门 ubLocal3 隔离，消除同缓冲写读交错）。单次多行搬运（fp32
+        // CopyFormHGm 同构）：源行距 ubRowTotal（写侧预置 pad=0），
+        // blockLen=32B 对齐行宽，dst pad 补至消费行距 ubRow。
         if constexpr (std::is_same_v<T, half> && (GRU_HIPATH_READ != 0)) {
-            // 逐行按需读：每行 blockLen=calcN 自然字节（源=行起点，无行距假设），
-            // 尾部对齐差异交给 DataCopyPad 的 pad 语义（dst 行内补零）。
-            // 状态区行距 ubRowTotal 与写侧一致；UB 落位按消费端 flat 约定 i*ubRow。
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
-                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+                this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
             const int64_t rowSrc = allStartM * ubRowTotal + allStartN;
-            // 行宽 32B 对齐主段 + 逐元素尾段：主段 blockLen 恒 32B 倍数
-            // （满足 DAV 3510 GM→UB 读搬运粒度），尾部不足 32B 的余量
-            // （<8 元素）逐元素 LoadData 补齐——彻底规避非对齐跨界读。
-            // 行读宽 = 8 元素对齐（32B），尾元素随主段一次读入——源侧 pad
-            // 由写侧预置 0（见写侧 ubRowTotal 对齐布局），读到的 pad 为无害 0
-            const int64_t rdElems = this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES;
-            for (int64_t i = 0; i < calcM; i++) {
-                DataCopyParams hp;
-                hp.blockCount = 1;
-                hp.blockLen = static_cast<uint16_t>(rdElems * sizeof(float));
-                hp.srcStride = 0;
-                hp.dstStride = 0;
-                DataCopyPadParams hpPad;
-                hpPad.isPad = true;
-                hpPad.leftPadding = 0;
-                hpPad.rightPadding = static_cast<uint16_t>(ubRow - rdElems);
-                hpPad.paddingValue = 0;
-                DataCopyPad(ubHPrev[i * ubRow],
-                            this->outputGm.hStateFp32Gm[rowSrc + i * ubRowTotal], hp, hpPad);
-            }
+            DataCopyParams hp;
+            hp.blockCount = calcM;
+            hp.blockLen = static_cast<uint16_t>(ubRow * sizeof(float));
+            hp.srcStride = static_cast<uint16_t>((ubRowTotal - ubRow) * sizeof(float));
+            hp.dstStride = 0;
+            DataCopyPadParams hpPad0;
+            hpPad0.isPad = true;
+            hpPad0.leftPadding = 0;
+            hpPad0.rightPadding = 0;
+            hpPad0.paddingValue = 0;
+            DataCopyPad(this->ubHPrevFp32, this->outputGm.hStateFp32Gm[rowSrc], hp, hpPad0);
         } else
 #endif
         {
-            CopyFormHGm(ubHPrev, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
+            CopyFormHGm(this->ubLocal3, this->inputGm.initHGm, hPrevAddr, calcM, calcN, outputRowLen);
         }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        auto ubHPrev = (std::is_same_v<T, half> && (GRU_HIPATH_READ != 0)) ? this->ubHPrevFp32 : this->ubLocal3;
+#else
+        auto ubHPrev = this->ubLocal3;
+#endif
         SyncM2toV();
 
         auto ubHt = this->ubLocal1;
@@ -914,11 +945,8 @@ private:
         if constexpr (std::is_same_v<T, half>) {
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
-                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
-            // 写满整对齐行（含 pad 0）：Duplicate 清零整块后写有效段，
-            // 保证读侧按对齐宽一次读入时 pad 为无害 0
-            Duplicate(this->ubLocal2, 0.0f, calcM * ubRowTotal);
-            this->SyncVtoS();
+                this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
+            // 写有效段（blockLen=calcN*4）；GM 尾段由 Process() 首次整区清零维护
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
@@ -1116,7 +1144,7 @@ private:
             this->SyncVtoS();
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
-                this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+                this->Ceil(this->tiling->hiddenSize, this->calBlockSize) * this->calBlockSize;
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
