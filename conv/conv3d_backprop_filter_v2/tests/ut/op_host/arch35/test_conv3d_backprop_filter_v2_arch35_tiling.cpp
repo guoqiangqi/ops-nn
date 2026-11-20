@@ -27,6 +27,9 @@
 #include "test_cube_util.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "../../../../op_host/op_tiling/arch35/conv3d_backprop_filter_v2_stream_k_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/conv3d_backprop_filter_v2_small_shape_tiling.h"
+#include "../../../../op_host/op_tiling/common/conv_backprop_filter_tuning_tiling.h"
+#include "../../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_key.h"
 
 using namespace std;
 using namespace ge;
@@ -1537,6 +1540,121 @@ TEST(Conv3DBackpropFilterV2StreamKUnitTest, adjustStepKForL1FallbackWhenL1Always
     EXPECT_EQ(tiling.blockTiling_.blockBaseK, 64U);
     EXPECT_EQ(tiling.blockTiling_.stepKa, 3U);
     EXPECT_EQ(tiling.blockTiling_.stepKb, 4U);
+}
+
+// 小shape模板知识库支持：命中KB后tiling与kernel模板完全由KB条目决定，
+// GetTilingKey/GetWorkspaceSize须与stream_k模板口径一致（UT环境无bank，直接驱动知识库翻译与命中态）
+TEST(Conv3DBackpropFilterV2StreamKUnitTest, smallShapeTilingFollowKnowledgeBank)
+{
+    gert::StorageShape filter_sizes = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    gert::StorageShape out_backprop_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    gert::StorageShape fmap_shape = {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}};
+    std::vector<gert::StorageShape> output_shapes(1, {{1, 1, 1, 1, 1}, {1, 1, 1, 1, 1}});
+    std::vector<void*> output_shapes_ref(1, &output_shapes[0]);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    Ops::NN::Conv::Conv3DBackpropV2CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(COMPILE_INFO_STR_950.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(COMPILE_INFO_STR_950.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    map<string, string> soc_version_infos = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}};
+    map<string, string> npuarchs = {{"SoC_version", "3510"}, {"Short_SoC_version", "3510"}, {"NpuArch", "3510"}};
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("Conv3DBackpropFilterV2")
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
+                      .OutputShapes(output_shapes_ref)
+                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
+                      .DeterministicInfo(reinterpret_cast<int32_t*>(0))
+                      .CompileInfo(&compile_info)
+                      .Workspace(workspace)
+                      .TilingData(tiling_data.get())
+                      .Build();
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+
+    Ops::NN::Conv::Conv3DBackpropFilterV2SmallShapeTiling tiling(tiling_context);
+    tiling.runInfo_.batch = 4;
+    tiling.runInfo_.co = 384;
+    tiling.runInfo_.ci = 768;
+    tiling.runInfo_.wo = 6;
+    tiling.runInfo_.ho = 6;
+    tiling.runInfo_.kw = 3;
+    tiling.runInfo_.kh = 3;
+    tiling.runInfo_.kd = 3;
+    tiling.platformInfo_.npuArch = NpuArch::DAV_3510;
+    tiling.platformInfo_.core_num = 32;
+    tiling.platformInfo_.l0c_size = 262144;
+
+    auto tuningTiling = tuningtiling::TuningTilingClassFactory::CreateTilingDataInstance("Conv3DBackpropFilterV2");
+    ASSERT_NE(tuningTiling, nullptr);
+    auto tuner = std::static_pointer_cast<tuningtiling::Conv3DBackpropFilterTunerTiling>(tuningTiling);
+    ASSERT_NE(tuner, nullptr);
+    tuner->coreNum = 0;
+    tuner->baseM = 384;
+    tuner->baseK = 16;
+    tuner->baseN = 144;
+    tuner->singleCoreM = 384;
+    tuner->singleCoreN = 144;
+    tuner->singleCoreK = 36;
+    tuner->singleCoreBatchDout = 24;
+    tuner->streamkType = 1;
+
+    // 场景1：KB条目指向streamk kernel（coreBindDirection=TPL_STREAM_K且isSplitKernelHW=true）
+    tuner->coreBindDirection = TPL_STREAM_K;
+    tuner->isSplitKernelHW = true;
+    tuner->groupEnlarge = false;
+    ASSERT_TRUE(tiling.TranslateTunerTiling(tuningTiling));
+    EXPECT_EQ(tiling.tilingData_.dwTiling.baseM, 384U);
+    EXPECT_EQ(tiling.tilingData_.dwTiling.coreNum, 32U); // KB条目coreNum=0时回退平台核数
+    EXPECT_EQ(tiling.tilingData_.dwTiling.streamkType, 1U);
+    EXPECT_EQ(tiling.blockTiling_.coreBindDirection, static_cast<uint32_t>(TPL_STREAM_K));
+    EXPECT_EQ(tiling.blockTiling_.isSplitKernelHW, true);
+    tiling.blockTiling_.coreNum = 32; // DoOpTiling知识库命中分支的收尾状态
+    tiling.isGetTilingFromRepo = true;
+    EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(TPL_STREAM_K, 1, 0, TPL_WINOGRAD_DISABLE, 0));
+    ASSERT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.context_->GetWorkspaceSizes(1)[0], 2UL * 32 * 262144);
+
+    // 场景2：KB条目指向small_shape kernel（coreBindDirection=TPL_SMALL_SHAPE且streamkType=0）
+    tuner->coreBindDirection = TPL_SMALL_SHAPE;
+    tuner->isSplitKernelHW = false;
+    tuner->streamkType = 0;
+    ASSERT_TRUE(tiling.TranslateTunerTiling(tuningTiling));
+    EXPECT_EQ(tiling.blockTiling_.coreBindDirection, static_cast<uint32_t>(TPL_SMALL_SHAPE));
+    EXPECT_EQ(tiling.blockTiling_.isSplitKernelHW, false);
+    EXPECT_EQ(tiling.GetTilingKey(), GET_TPL_TILING_KEY(TPL_SMALL_SHAPE, 0, 0, TPL_WINOGRAD_DISABLE, 0));
+    // KB命中路径TranslateTuningData不回填blockTiling_.streamkType（保持成员默认值1），
+    // workspace与stream_k模板KB命中行为一致：恒按streamk尾轮分配
+    ASSERT_EQ(tiling.GetWorkspaceSize(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.context_->GetWorkspaceSizes(1)[0], 2UL * 32 * 262144);
 }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));

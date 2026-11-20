@@ -162,6 +162,16 @@ uint64_t Conv3DBackpropFilterV2SmallShapeTiling::CalTotalCnt() const
 
 ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 {
+    // 知识库优先（与stream_k模板一致）：命中后直接下发KB条目的tiling与kernel模板（coreBindDirection），
+    // 避免小shape准入抢占后丢失知识库调优结果
+    if (Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()) {
+        OP_LOGD(opName_, "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling success.");
+        PrintBasickBlockTilingData();
+        blockTiling_.coreNum = platformInfo_.core_num;
+        isGetTilingFromRepo = true;
+        return ge::GRAPH_SUCCESS;
+    }
+
     // 单轮W搬入：splitWo=wo，CalAL1Bound对splitWo==wo走不切分支
     // InitSingleWoSplit();
 
@@ -237,6 +247,11 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 
 uint64_t Conv3DBackpropFilterV2SmallShapeTiling::GetTilingKey() const
 {
+    // 知识库命中时tiling参数与kernel模板完全由KB条目决定，key编码与stream_k模板一致
+    //（isSplitKernelHW/groupEnlarge取KB条目实际值，不恒为0）
+    if (isGetTilingFromRepo) {
+        return Conv3DDWV2BasicBlockTilingArch35::GetTilingKey();
+    }
     // DoOpTiling已按DoStreamKTiling结果选模式（TPL_SMALL_SHAPE核间不切K /
     // TPL_SMALL_SHAPE_STREAMK核间切K），GetTilingKey晚于DoOpTiling执行，
     // 直接读coreBindDirection下发对应kernel模板
@@ -247,6 +262,10 @@ uint64_t Conv3DBackpropFilterV2SmallShapeTiling::GetTilingKey() const
 
 ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::GetWorkspaceSize()
 {
+    // 知识库命中时KB条目可能走streamk核间累加路径，workspace对齐stream_k模板
+    if (isGetTilingFromRepo) {
+        return Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize();
+    }
     // 无streamk尾轮/无确定性计算/无libapi预转置，workspace为0
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
