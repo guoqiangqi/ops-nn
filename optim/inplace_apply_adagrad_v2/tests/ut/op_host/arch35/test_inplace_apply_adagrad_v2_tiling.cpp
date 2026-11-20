@@ -174,26 +174,36 @@ TEST_F(InplaceApplyAdagradV2TilingTest, tiling_exact_shape_mismatch_rejected)
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, &accumShape);
 }
 
-TEST_F(InplaceApplyAdagradV2TilingTest, tiling_non_scalar_lr_rejected)
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_single_element_lr_1x1_accepted)
 {
+    // lr 为 (1,1) 单元素 tensor（元素总数为 1）：接受
     gert::StorageShape varShape = {{16}, {16}};
     gert::StorageShape scalarShape = {{1, 1}, {1, 1}};
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED);
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
 }
 
-TEST_F(InplaceApplyAdagradV2TilingTest, tiling_scalar_lr_rejected)
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_single_element_lr_scalar_accepted)
 {
-    // lr 为 rank-0 标量（StorageShape{{},{}}）: 非 [1] 形状，拒绝
+    // lr 为 rank-0 标量 tensor（StorageShape{{},{}}，元素总数为 1）：接受
     gert::StorageShape varShape = {{16}, {16}};
     gert::StorageShape scalarShape = {{}, {}};
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
+}
+
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_multi_element_lr_rejected)
+{
+    // lr 为 (1,2) 两元素 tensor（元素总数 != 1）：拒绝
+    gert::StorageShape varShape = {{16}, {16}};
+    gert::StorageShape scalarShape = {{1, 2}, {1, 2}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED);
 }
 
-TEST_F(InplaceApplyAdagradV2TilingTest, tiling_rank_9_rejected)
+TEST_F(InplaceApplyAdagradV2TilingTest, tiling_rank_9_accepted)
 {
+    // rank-9 var：elewise 展平计算，rank 不参与校验
     gert::StorageShape varShape = {{1, 1, 1, 1, 1, 1, 1, 1, 2}, {1, 1, 1, 1, 1, 1, 1, 1, 2}};
     gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED);
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
 }
 
 TEST_F(InplaceApplyAdagradV2TilingTest, tiling_each_input_unsupported_dtype_rejected)

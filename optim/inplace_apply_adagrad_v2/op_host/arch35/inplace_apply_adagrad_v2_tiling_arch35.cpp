@@ -18,7 +18,8 @@
  * \file inplace_apply_adagrad_v2_tiling_arch35.cpp
  * \brief InplaceApplyAdagradV2 Host 侧 Tiling 计算（arch35 / DAV_3510）
  *
- * lr is a scalar Tensor input, read by kernel from GM_ADDR at runtime
+ * lr is a single-element Tensor input (a scalar or any shape whose total
+ * element count is 1), read by kernel from GM_ADDR at runtime
  * (not stored in TilingData). epsilon is a REQUIRED_ATTR(Float), stored
  * in TilingData. update_slots is a bool attribute encoded in TilingKey
  * (no cache collision for discrete bool).
@@ -52,7 +53,6 @@ constexpr size_t WORKSPACE_NUM = 1;
 constexpr int64_t MIN_TILING_BITS_SIZE_PER_CORE = 32768; // 4KB in bits
 constexpr int64_t ELEM_ALIGN_FACTOR = 512;               // 多核切分元素对齐因子
 constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数
-constexpr size_t MAX_SUPPORTED_RANK = 8;                 // README 接口约束：支持 0-8 维
 constexpr uint32_t INPUT_COUNT = 4;
 
 // 输入索引（对齐 CANNDEV ApplyAdagradV2D：var, accum, lr, grad）
@@ -125,7 +125,7 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const g
     return ge::GRAPH_SUCCESS;
 }
 
-// 校验 dtype + 标量输入 lr
+// 校验 dtype + 单元素输入 lr
 static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::DataType* dataType)
 {
     // dtype 校验（对齐 OpDef：4 个输入均仅支持 FP32）
@@ -142,12 +142,13 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
     }
     *dataType = ge::DT_FLOAT;
 
-    // 校验标量输入 lr 为 1-element
+    // 校验输入 lr 为单元素 tensor（支持标量及元素总数为 1 的任意 shape）
     auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
     const auto& scalarShape = scalarInput->GetStorageShape();
-    if (scalarShape.GetDimNum() != 1 || scalarShape.GetDim(0) != 1) {
-        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "lr", Ops::Base::ToString(scalarShape).c_str(), "[1]");
+    if (scalarShape.GetShapeSize() != 1) {
+        OP_LOGE_FOR_INVALID_SHAPE(context->GetNodeName(), "lr", Ops::Base::ToString(scalarShape).c_str(),
+                                  "a single-element tensor");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -197,19 +198,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputVar = context->GetInputShape(VAR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
     const auto& varShape = inputVar->GetStorageShape();
-    if (varShape.GetDimNum() > MAX_SUPPORTED_RANK) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var",
-                                                 std::to_string(varShape.GetDimNum()).c_str(),
-                                                 "The dim num of var must be in [0, 8]");
-        return ge::GRAPH_FAILED;
-    }
 
     // shape 一致性校验（错误码已由内层语义宏上报，透传返回值）
     if (ValidateInputShapes(context, varShape, dim0) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    // dtype + 标量校验（错误码已由内层语义宏上报，透传返回值）
+    // dtype + 单元素 lr 校验（错误码已由内层语义宏上报，透传返回值）
     if (ValidateDtypeAndScalar(context, dataType) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
