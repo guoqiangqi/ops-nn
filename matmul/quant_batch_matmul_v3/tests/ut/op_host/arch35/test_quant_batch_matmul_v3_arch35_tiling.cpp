@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <array>
 #include <utility>
+#include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_cube_basic_api_tiling.h"
 #include "op_common/op_host/util/op_const_def.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mix_basic_api_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/adaptive_sliding_window_mix_tiling.h"
@@ -583,4 +584,97 @@ TEST(QbmmMixNdCapability, OnlyNewMixRoutesUseCommonBaseBlockForLongK)
             EXPECT_EQ(tiling.adaptiveWin_.useTailWinLogic, expected.useTailWinLogic);
         }
     }
+}
+
+TEST(QuantBatchMatmulOutputL2, ReusesExistingHintByteAndKeepsInputPolicy)
+{
+    optiling::QuantBatchMatmulInfo info;
+    info.Reset();
+    info.mSize = 16384;
+    info.nSize = 8192;
+    info.cDtype = ge::DT_FLOAT16;
+    info.aDtype = info.bDtype = ge::DT_INT8;
+    info.batchC = 1;
+    info.transB = true;
+    info.kSize = 4096;
+    optiling::QuantBatchMatmulV3CompileInfo platform{};
+    platform.npuArch = ::Ops::Base::DAV_3510;
+    platform.l2Size = 128UL * 1024 * 1024;
+    const auto cBit = static_cast<uint8_t>(DequantBmm::L2CacheMode::C_L2_CACHE_DISABLE);
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, true), 1U); // exactly 2*L2
+    ++info.mSize;
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, true), 1U | cBit);
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, info.mSize, true), cBit); // B stays streaming
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, false), 1U);
+    platform.npuArch = ::Ops::Base::DAV_9201;
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, true), 1U);
+    platform.npuArch = ::Ops::Base::DAV_3510;
+    --info.mSize;
+    info.batchC = 2;
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, true), 1U | cBit);
+    platform.l2Size = UINT64_MAX;
+    EXPECT_EQ(optiling::GetQbmmL2CacheFlags(info, platform, 128, true), 1U);
+}
+
+// Exercise the host producers, including both compact and batch tiling layouts.
+namespace {
+template <typename Base>
+class OutputL2FullLoadProbe : public Base {
+public:
+    OutputL2FullLoadProbe() : Base(nullptr) {}
+
+    uint8_t GetFlags(uint64_t batch, uint64_t baseM, uint32_t fullLoad)
+    {
+        this->inputParams_.Reset();
+        this->inputParams_.mSize = 16384;
+        this->inputParams_.nSize = 16384;
+        this->inputParams_.kSize = 4096;
+        this->inputParams_.batchC = batch;
+        this->inputParams_.cDtype = ge::DT_FLOAT16;
+        this->inputParams_.transB = true;
+        this->compileInfo_ = {};
+        this->compileInfo_.npuArch = ::Ops::Base::DAV_3510;
+        this->compileInfo_.l2Size = 128UL * 1024 * 1024;
+        this->aicoreParams_.aicNum = 36;
+        this->basicTiling_.baseM = baseM;
+        this->basicTiling_.baseN = 256;
+        this->basicTiling_.baseK = 128;
+        this->isAFullLoad_ = fullLoad == 1U;
+        this->isBFullLoad_ = fullLoad == 2U;
+        this->isABFullLoad_ = fullLoad == 3U;
+        this->SetTilingData();
+        return this->useWithoutBatchTilingData_ ? this->withoutBatchTilingData_.weightMustHitL2 :
+                                                this->tilingData_.matmulTiling.weightMustHitL2;
+    }
+
+protected:
+    bool IsTensorApiEnabled() const override { return true; }
+};
+
+template <typename Base>
+void CheckOutputL2FullLoadPolicy()
+{
+    OutputL2FullLoadProbe<Base> tiling;
+    const auto cBit = static_cast<uint8_t>(DequantBmm::L2CacheMode::C_L2_CACHE_DISABLE);
+    for (uint64_t batch : {1UL, 2UL}) {
+        for (uint64_t baseM : {128UL, 16384UL}) {
+            const uint8_t bFlag = baseM == 128UL ? 1U : 0U;
+            for (uint32_t fullLoad = 0; fullLoad < 4; ++fullLoad) {
+                SCOPED_TRACE(testing::Message() << "batch=" << batch << " baseM=" << baseM
+                                               << " fullLoad=" << fullLoad);
+                EXPECT_EQ(tiling.GetFlags(batch, baseM, fullLoad), fullLoad == 0U ? bFlag | cBit : bFlag);
+            }
+        }
+    }
+}
+} // namespace
+
+TEST(QuantBatchMatmulOutputL2, CubeFullLoadKeepsExistingInputAndOutputPolicy)
+{
+    CheckOutputL2FullLoadPolicy<optiling::AdaptiveSlidingWindowCubeBasicAPITiling>();
+}
+
+TEST(QuantBatchMatmulOutputL2, MxFullLoadKeepsExistingInputAndOutputPolicy)
+{
+    CheckOutputL2FullLoadPolicy<optiling::AdaptiveSlidingWindowMXBasicAPITiling>();
 }

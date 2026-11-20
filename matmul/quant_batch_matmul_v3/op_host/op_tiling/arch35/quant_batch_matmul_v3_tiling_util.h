@@ -241,6 +241,23 @@ inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t 
     return baseM < inputParams.mSize || IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
 }
 
+// Keep the existing B hint in bit 0 and carry the output policy in its spare
+// C_L2_CACHE_DISABLE bit. Both tiling layouts already forward this byte to Blaze.
+inline uint8_t GetQbmmL2CacheFlags(const QuantBatchMatmulInfo& inputParams,
+                                  const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+                                  bool enableOutputL2Control)
+{
+    uint8_t flags = static_cast<uint8_t>(IsWeightMustHitL2(inputParams, baseM));
+    const auto cBytes = ge::GetSizeByDataType(inputParams.cDtype);
+    if (enableOutputL2Control && compileInfo.npuArch == ::Ops::Base::DAV_3510 && compileInfo.l2Size > 0 &&
+        compileInfo.l2Size <= UINT64_MAX / 2UL && cBytes > 0 && inputParams.mSize > 0 && inputParams.nSize > 0 &&
+        inputParams.batchC > (2UL * compileInfo.l2Size) / static_cast<uint64_t>(cBytes) /
+                                inputParams.nSize / inputParams.mSize) {
+        flags |= static_cast<uint8_t>(DequantBmm::L2CacheMode::C_L2_CACHE_DISABLE);
+    }
+    return flags;
+}
+
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ? ge::DT_INT8 :

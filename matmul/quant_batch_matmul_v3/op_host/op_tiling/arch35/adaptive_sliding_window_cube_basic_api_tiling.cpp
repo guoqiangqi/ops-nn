@@ -597,8 +597,10 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
                           sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
-        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
+    const bool enableOutputL2Control =
+        IsTensorApiEnabled() && !isAFullLoad_ && !isBFullLoad_ && !isABFullLoad_;
+    tilingData_.matmulTiling.weightMustHitL2 =
+        GetQbmmL2CacheFlags(inputParams_, compileInfo_, basicTiling_.baseM, enableOutputL2Control);
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
