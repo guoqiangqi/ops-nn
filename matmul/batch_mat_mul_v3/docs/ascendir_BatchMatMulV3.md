@@ -84,6 +84,7 @@ REG_OP(BatchMatMulV3)
 - 支持空tensor，空tensor场景下不支持bias。
 - 支持连续tensor，[非连续tensor](../../../docs/zh/context/non_contiguous_tensor.md)仅支持转置场景。
 - x1与x2的batch维度需满足[broadcast关系](../../../docs/zh/context/broadcast_relationship.md)，Reduce维度K需大小相等。
+- bias的batch维度需与输出y的batch维度逐轴严格相等，不支持batch维broadcast；bias的M维必须为1（或bias为1维(N,)）。
 
 ## 调用示例
 
