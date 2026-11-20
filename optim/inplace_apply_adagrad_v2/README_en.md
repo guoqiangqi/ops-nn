@@ -63,7 +63,7 @@ English | [简体中文](./README.md)
   <tr>
     <td>lr</td>
     <td>Input</td>
-    <td>Learning rate, corresponding to lr in the formula. A single-element tensor (a scalar or any shape with a total of one element).</td>
+    <td>Learning rate, corresponding to lr in the formula. **A single-element tensor**.</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
@@ -101,7 +101,7 @@ English | [简体中文](./README.md)
 
 - Input tensors var, accum, and grad must have the same shape and data type.
 - `update_slots` and `use_locking` are optional attributes, with default values of `true` and `false` respectively. Only `use_locking=false` is supported.
-- `lr` must be a single-element tensor (scalar tensors are supported), and `epsilon` must be a non-negative finite value.
+- `lr` must be a single-element tensor, and `epsilon` must be a non-negative finite value.
 - Data format: ND only.
 
 ## Invocation Description

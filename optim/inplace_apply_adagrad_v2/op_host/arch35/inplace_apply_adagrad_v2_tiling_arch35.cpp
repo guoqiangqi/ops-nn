@@ -18,8 +18,7 @@
  * \file inplace_apply_adagrad_v2_tiling_arch35.cpp
  * \brief InplaceApplyAdagradV2 Host 侧 Tiling 计算（arch35 / DAV_3510）
  *
- * lr is a single-element Tensor input (a scalar or any shape whose total
- * element count is 1), read by kernel from GM_ADDR at runtime
+ * lr is a single-element Tensor input, read by kernel from GM_ADDR at runtime
  * (not stored in TilingData). epsilon is a REQUIRED_ATTR(Float), stored
  * in TilingData. update_slots is a bool attribute encoded in TilingKey
  * (no cache collision for discrete bool).
@@ -142,7 +141,7 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
     }
     *dataType = ge::DT_FLOAT;
 
-    // 校验输入 lr 为单元素 tensor（支持标量及元素总数为 1 的任意 shape）
+    // 校验输入 lr 为单元素 tensor
     auto scalarInput = context->GetInputShape(LR_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
     const auto& scalarShape = scalarInput->GetStorageShape();

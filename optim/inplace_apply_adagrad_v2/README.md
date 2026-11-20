@@ -61,7 +61,7 @@
   <tr>
     <td>lr</td>
     <td>输入</td>
-    <td>学习率，对应公式中的lr。单元素Tensor（标量或元素总数为1的任意shape）。</td>
+    <td>学习率，对应公式中的lr。**单元素Tensor**。</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
@@ -98,7 +98,7 @@
 ## 约束说明
 
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
-- `lr`须为单元素Tensor（含标量Tensor）；`epsilon`须为非负有限值
+- `lr`须为单元素Tensor；`epsilon`须为非负有限值
 - `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`；仅支持`use_locking=false`
 - 数据格式仅接受ND
 

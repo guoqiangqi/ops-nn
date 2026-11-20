@@ -22,7 +22,7 @@
  * lr 为单元素 Tensor 输入，kernel 从 GM_ADDR 运行时读取（CACHE-SAFE）。
  * epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
- * 输入：var, accum, lr, grad（lr 为单元素 Tensor, 元素总数为 1）
+ * 输入：var, accum, lr, grad（lr 为单元素 Tensor）
  * 输出：var, accum（shape/dtype 与输入一致）
  * 属性：epsilon(float), update_slots(bool), use_locking(bool)
  */
@@ -48,7 +48,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
-        // lr: 单元素 Tensor (元素总数为 1，支持标量及任意单元素 shape)，CACHE-SAFE 设计：kernel 从 GM_ADDR 读取
+        // lr: 单元素 Tensor，CACHE-SAFE 设计：kernel 从 GM_ADDR 读取
         this->Input("lr")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
