@@ -722,11 +722,12 @@ ge::graphStatus SituGluGroupArch35Tiling::DoTiling()
     // The mode axis is a compile-time template argument (no hardcoded TilingKey branch in the
     // kernel); the data type is not part of the key, the build registers DTYPE_X per binary.
     context_->SetTilingKey(GET_TPL_TILING_KEY(SITU_GLU_GROUP_TPL_SCH_MODE_0));
-    if (hasGroupIndex_) {
-        context_->SetBlockDim(coreNum_);
-    } else {
-        context_->SetBlockDim(usedCoreNums_);
-    }
+    // Row-only parallelism leaves most cores idle when bs is small (dim=0 or a 1-D input makes
+    // bs == 1, and group_index truncation can also cut realBs below coreNum). The kernel is the
+    // only layer that knows realBs, so it owns the row/column task split: launch the whole AIV
+    // budget here and let blockIdx map to (row block, column block). Blocks without work return
+    // immediately, so an over-provisioned launch only costs the block entry.
+    context_->SetBlockDim((bs_ == 0 || d_ == 0) ? 1 : coreNum_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
@@ -736,7 +737,7 @@ ge::graphStatus SituGluGroupArch35Tiling::DoTiling()
     rawTilingData->SetDataSize(tilingData_.GetDataSize());
 
     OP_LOGD(context_->GetNodeName(), "SituGluGroupArch35Tiling done: blockDim:%lu, workspaceSize:%ldB.",
-            hasGroupIndex_ ? coreNum_ : usedCoreNums_, workspaceSize_);
+            (bs_ == 0 || d_ == 0) ? 1UL : coreNum_, workspaceSize_);
     return ge::GRAPH_SUCCESS;
 }
 } // namespace

@@ -34,6 +34,11 @@ constexpr int32_t DOUBLE_BUFFER_NUM = 2;
 constexpr uint32_t REPEAT_SIZE = 256;
 constexpr uint16_t FOUR_UNFOLD = 4;
 constexpr uint32_t TBUF_POOL_DEPTH = 16;
+// Smallest column block (in bytes) handed to one core after the splitD axis is cut. A block
+// shorter than one cacheline would turn every row into a tiny MTE2 burst, so keep the column
+// granularity at 512B (Ascend 950/350 cacheline) or larger.
+constexpr int64_t MIN_COL_BYTES = 512;
+constexpr int64_t KERNEL_INT64_MAX = 9223372036854775807LL;
 
 // Element offset of the auxiliary negative-value probe. It is placed one 32B block after the sum
 // so the second StoreAlign keeps the 32B alignment requirement for every supported element type.
@@ -69,6 +74,23 @@ __aicore__ inline int64_t RoundUp(int64_t num)
 {
     int64_t elemNum = BLOCK_SIZE / static_cast<int64_t>(sizeof(T));
     return (num + elemNum - 1) / elemNum * elemNum;
+}
+
+// Up-align an element count to `align`. Implemented with a remainder so that num + align - 1 can
+// never overflow the signed int64 range; the guard keeps the addition safe for absurd inputs.
+__aicore__ inline int64_t AlignUpElems(int64_t num, int64_t align)
+{
+    if (align <= 1 || num <= 0) {
+        return num;
+    }
+    const int64_t remainder = num % align;
+    if (remainder == 0) {
+        return num;
+    }
+    if (num > KERNEL_INT64_MAX - align) {
+        return num;
+    }
+    return num - remainder + align;
 }
 
 // ---------------------------------------------------------------------------
@@ -515,11 +537,10 @@ __aicore__ inline void CopyIn(const GlobalTensor<T>& inputGm, const LocalTensor<
     DataCopyPad(inputTensor, inputGm, dataCopyExtParams, dataCopyPadExtParams);
 }
 
-// Row tiling derived from the real row count and the block count actually launched (GetBlockNum()),
-// not tilingData->coreNum: the runtime may enable fewer blocks than the host blockDim (core limiting /
-// fused scheduling), and rows assigned to blocks that do not exist would be silently skipped. Both the
-// no-group path (realBs = bs) and the group_index path (realBs = min(sum, bs)) go through here so the
-// two paths partition rows identically.
+// Row tiling derived from the real row count and the number of ROW blocks (blockNum), not from the
+// launched block count: the remaining blocks are handed to the column split in ComputeTaskTiling,
+// and the runtime may also enable fewer blocks than the host blockDim (core limiting / fused
+// scheduling), so rows assigned to blocks that do not exist would be silently skipped.
 __aicore__ inline void ComputeBlockTiling(const SituGluGroupTilingData* tilingData, int64_t realBs, int64_t blockNum,
                                           int64_t& usedCoreNums, int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
                                           int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
@@ -544,60 +565,103 @@ __aicore__ inline void ComputeBlockTiling(const SituGluGroupTilingData* tilingDa
                                                                              rowOfTailBlock % tilingData->rowFactor;
 }
 
-__aicore__ inline void SetDefaultBlockTiling(const SituGluGroupTilingData* tilingData, int64_t& usedCoreNums,
-                                             int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
-                                             int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
-                                             int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
+// Column split. Row-only parallelism leaves cores idle whenever realBs is smaller than the
+// launched block count (dim=0 / 1-D input makes bs == 1, and group_index truncation can push
+// realBs even lower). In that case the leftover parallelism is taken from the splitD axis:
+//   totalBlocks = rowBlockNum * colBlockNum, every core owns one (row block, column block) pair.
+// Column blocks are 32B aligned and at least MIN_COL_BYTES long so each core still issues
+// reasonably sized MTE2 bursts; the last column block absorbs the remainder.
+template <typename T>
+__aicore__ inline void ComputeColTiling(int64_t realBs, int64_t splitD, int64_t totalBlocks, int64_t& colBlockNum,
+                                        int64_t& colLenOfBlock, int64_t& tailColLen)
 {
-    // realBs == bs here; recompute against the launched block count instead of trusting the
-    // host-computed rowOfFormerBlock, which assumes blockDim == usedCoreNums.
-    ComputeBlockTiling(tilingData, tilingData->bs, static_cast<int64_t>(GetBlockNum()), usedCoreNums, rowOfFormerBlock,
-                       rowOfTailBlock, rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
-                       tailRowFactorOfTailBlock);
+    colBlockNum = 1;
+    colLenOfBlock = splitD;
+    tailColLen = splitD;
+    if (realBs <= 0 || splitD <= 0 || totalBlocks <= realBs) {
+        return;
+    }
+    const int64_t alignElems = static_cast<int64_t>(BLOCK_SIZE) / static_cast<int64_t>(sizeof(T));
+    const int64_t minColElems = MIN_COL_BYTES / static_cast<int64_t>(sizeof(T));
+    const int64_t wantColBlocks = totalBlocks / realBs;
+    const int64_t maxColBlocks = splitD / minColElems;
+    const int64_t target = wantColBlocks < maxColBlocks ? wantColBlocks : maxColBlocks;
+    if (target <= 1) {
+        return;
+    }
+    const int64_t colLen = AlignUpElems(CeilDiv(splitD, target), alignElems);
+    if (colLen < alignElems || colLen >= splitD) {
+        return;
+    }
+    const int64_t colBlocks = CeilDiv(splitD, colLen);
+    const int64_t tailLen = splitD - (colBlocks - 1) * colLen;
+    if (colBlocks < 1 || colBlocks > totalBlocks || tailLen <= 0) {
+        // The aligned block length did not tile splitD within the block budget: stay on one
+        // column block instead of leaving a column range unassigned.
+        return;
+    }
+    colBlockNum = colBlocks;
+    colLenOfBlock = colLen;
+    tailColLen = tailLen;
 }
 
-__aicore__ inline void SetGroupIndexBlockTiling(const SituGluGroupTilingData* tilingData, int64_t realBs,
-                                                int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
-                                                int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
-                                                int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
-                                                int64_t& tailRowFactorOfTailBlock)
+// Row tiling derived from the real row count and the number of ROW blocks; the column split above
+// consumes the remaining blocks. Both the no-group path (realBs = bs) and the group_index path
+// (realBs = min(sum, bs)) go through here so the two paths partition rows identically.
+template <typename T>
+__aicore__ inline void ComputeTaskTiling(const SituGluGroupTilingData* tilingData, int64_t realBs, int64_t totalBlocks,
+                                         int64_t& colBlockNum, int64_t& colLenOfBlock, int64_t& tailColLen,
+                                         int64_t& usedCoreNums, int64_t& rowOfFormerBlock, int64_t& rowOfTailBlock,
+                                         int64_t& rowLoopOfFormerBlock, int64_t& rowLoopOfTailBlock,
+                                         int64_t& tailRowFactorOfFormerBlock, int64_t& tailRowFactorOfTailBlock)
 {
-    ComputeBlockTiling(tilingData, realBs, static_cast<int64_t>(GetBlockNum()), usedCoreNums, rowOfFormerBlock,
-                       rowOfTailBlock, rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock,
-                       tailRowFactorOfTailBlock);
+    usedCoreNums = 0;
+    colBlockNum = 0;
+    colLenOfBlock = 0;
+    tailColLen = 0;
+    if (realBs <= 0 || totalBlocks <= 0) {
+        return;
+    }
+    ComputeColTiling<T>(realBs, tilingData->splitD, totalBlocks, colBlockNum, colLenOfBlock, tailColLen);
+    int64_t rowBlockNum = totalBlocks / colBlockNum;
+    if (rowBlockNum < 1) {
+        rowBlockNum = 1;
+    }
+    if (rowBlockNum > realBs) {
+        rowBlockNum = realBs;
+    }
+    ComputeBlockTiling(tilingData, realBs, rowBlockNum, usedCoreNums, rowOfFormerBlock, rowOfTailBlock,
+                       rowLoopOfFormerBlock, rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
 }
 
+// Resolve the real row count (realBs) from group_index when it is present. When group_index is
+// absent every row is produced, so realBs is just bs. The returned value only describes the row
+// extent; the row/column task split happens afterwards in ComputeTaskTiling.
 template <typename TBufPoolType>
 __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGluGroupTilingData* tilingData,
                                                TBufPoolType& tBufPool, TQue<QuePosition::VECIN, 1>& groupIndexQue,
                                                TBuf<QuePosition::VECCALC>& groupIndexSumBuf,
                                                GlobalTensor<int64_t>& groupIndexGm, LocalTensor<int64_t>& groupSumLocal,
-                                               int64_t& usedCoreNums, int64_t& rowOfFormerBlock,
-                                               int64_t& rowOfTailBlock, int64_t& rowLoopOfFormerBlock,
-                                               int64_t& rowLoopOfTailBlock, int64_t& tailRowFactorOfFormerBlock,
-                                               int64_t& tailRowFactorOfTailBlock)
+                                               int64_t& realBs)
 {
+    realBs = 0;
     // Empty output (zero row count or zero cut extent): no tile plan is consumed, and running the
     // plan math would evaluate CeilDiv(bs, blockNum) on a bs that d == 0 leaves unbounded.
     if (tilingData->bs <= 0 || tilingData->splitD <= 0) {
-        usedCoreNums = 0;
         return;
     }
     // Follow the host-side presence decision: a non-null pointer with a null shape is treated as
     // absent by Tiling (no groupIndexLoop/groupIndexFactor), so the kernel must take the default
     // path instead of reading an uninitialized group sum.
     if (tilingData->hasGroupIndex == 0) {
-        SetDefaultBlockTiling(tilingData, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
-                              rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
+        realBs = tilingData->bs;
         return;
     }
     if (groupIndex == nullptr) {
         // Tiling sets hasGroupIndex only when the group_index shape is present and non-empty, so a
         // null GM address is an inconsistent launch. bs > 0 is guaranteed by the empty-output guard
         // above, so the output would be left unwritten while the caller still sees success; fail
-        // loudly instead of returning a silent no-op. Falling back to GetBlockNum() is not an option
-        // either: with group_index the blockDim equals coreNum while the row tiling is based on
-        // usedCoreNums, so treating all blocks as active would read/write past bs.
+        // loudly instead of returning a silent no-op.
         KERNEL_LOG(KERNEL_ERROR,
                    "SituGluGroup: tiling reports group_index present but its GM address is null, bs is %ld",
                    static_cast<int64_t>(tilingData->bs));
@@ -658,7 +722,6 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
     // non-negative input and no int64 accumulated value can overflow.
     // Both modes must reject negative elements: a negative value would corrupt realBs and the
     // operator would silently leave rows untouched, so fail explicitly instead.
-    int64_t realBs = 0;
     if (tilingData->groupListType == 0) {
         // The VF reduce above only yields min in cumsum mode, so read the last cumulative offset
         // from GM with the scalar pipe to recover the total row count.
@@ -684,8 +747,6 @@ __aicore__ inline void ProcessGroupIndexTiling(GM_ADDR groupIndex, const SituGlu
         }
         realBs = groupSum > tilingData->bs ? tilingData->bs : groupSum;
     }
-    SetGroupIndexBlockTiling(tilingData, realBs, usedCoreNums, rowOfFormerBlock, rowOfTailBlock, rowLoopOfFormerBlock,
-                             rowLoopOfTailBlock, tailRowFactorOfFormerBlock, tailRowFactorOfTailBlock);
     tBufPool.Reset();
 }
 
@@ -719,9 +780,17 @@ public:
         // rowOfTailBlock is only consumed while deriving rowLoopOfTailBlock/tailRowFactorOfTailBlock
         // inside the tile computation, so it stays a local instead of a class member.
         int64_t rowOfTailBlock = 0;
+        // realBs is the row extent after group_index truncation (== bs when group_index is absent).
+        int64_t realBs = 0;
         ProcessGroupIndexTiling(groupIndex, tilingData_, tBufPool, groupIndexQue, groupIndexSumBuf, groupIndexGm,
-                                groupSumLocal, usedCoreNums_, rowOfFormerBlock_, rowOfTailBlock, rowLoopOfFormerBlock_,
-                                rowLoopOfTailBlock_, tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
+                                groupSumLocal, realBs);
+        // GetBlockNum() is the total task budget: rows first, then the splitD axis for whatever
+        // parallelism is left over (bs < blockDim). Using the launched block count instead of the
+        // host coreNum keeps core limiting / fused scheduling from assigning rows or columns to
+        // blocks that do not exist.
+        ComputeTaskTiling<T>(tilingData_, realBs, static_cast<int64_t>(GetBlockNum()), colBlockNum_, colLenOfBlock_,
+                             tailColLen_, usedCoreNums_, rowOfFormerBlock_, rowOfTailBlock, rowLoopOfFormerBlock_,
+                             rowLoopOfTailBlock_, tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
 
         // Follow the Tiling decision: Tiling sets hasWeight only when the weight shape is present
         // and included in the UB budget. The kernel still guards the pointer so an inconsistent
@@ -747,16 +816,16 @@ public:
             tBufPool.InitBuffer(weightQue, DOUBLE_BUFFER_NUM, RoundUp<float>(tilingData_->rowFactor) * sizeof(float));
         }
 
+        hasLinearBeta_ = (tilingData_->linearBeta > 0.0f);
+        // activateLeft == 1: gate is the front half [0, splitD); otherwise gate is the back half.
+        gateHalfOffset_ = (tilingData_->activateLeft == 1) ? 0 : tilingData_->splitD;
+        upHalfOffset_ = (tilingData_->activateLeft == 1) ? tilingData_->splitD : 0;
         tBufPool.InitBuffer(gateQue, DOUBLE_BUFFER_NUM,
                             tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
         tBufPool.InitBuffer(upQue, DOUBLE_BUFFER_NUM,
                             tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
         tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM,
                             tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
-        hasLinearBeta_ = (tilingData_->linearBeta > 0.0f);
-        // activateLeft == 1: gate is the front half [0, splitD); otherwise gate is the back half.
-        gateHalfOffset_ = (tilingData_->activateLeft == 1) ? 0 : tilingData_->splitD;
-        upHalfOffset_ = (tilingData_->activateLeft == 1) ? tilingData_->splitD : 0;
     }
 
     __aicore__ inline void Process()
@@ -765,17 +834,39 @@ public:
             // Empty input (zero row count or zero cut-dim extent): nothing to compute.
             return;
         }
-        if (GetBlockIdx() >= usedCoreNums_) {
+        if (usedCoreNums_ <= 0 || colBlockNum_ <= 0 || tilingData_->dFactor <= 0) {
             return;
         }
-        int64_t curBlockIdx = GetBlockIdx();
-        int64_t rowOuterLoop = (curBlockIdx == usedCoreNums_ - 1) ? rowLoopOfTailBlock_ : rowLoopOfFormerBlock_;
-        int64_t tailRowFactor = (curBlockIdx == usedCoreNums_ - 1) ? tailRowFactorOfTailBlock_ :
+        // Task grid: blockIdx = rowBlockIdx * colBlockNum + colBlockIdx. The column split exists so
+        // that cores stay busy when there are fewer row blocks than launched blocks (bs == 1 for
+        // dim=0 / 1-D inputs, or a small realBs after group_index truncation).
+        const int64_t taskIdx = GetBlockIdx();
+        const int64_t rowBlockIdx = taskIdx / colBlockNum_;
+        if (rowBlockIdx >= usedCoreNums_) {
+            // Over-provisioned launch: this block owns no rows.
+            return;
+        }
+        const int64_t colBlockIdx = taskIdx % colBlockNum_;
+        const int64_t colStart = colBlockIdx * colLenOfBlock_;
+        const int64_t colLen = (colBlockIdx == colBlockNum_ - 1) ? tailColLen_ : colLenOfBlock_;
+        if (colLen <= 0) {
+            return;
+        }
+        // Per-core d loop: the host dLoop/dFactor plan assumes every core walks the whole splitD,
+        // while a column block only owns [colStart, colStart + colLen). dFactor is never larger than
+        // the host value, so the queue buffers sized by rowFactor * RoundUp(dFactor) still fit.
+        const int64_t dFactor = tilingData_->dFactor;
+        const int64_t dLoopOfBlock = CeilDiv(colLen, dFactor);
+        const int64_t tailDOfBlock = colLen - (dLoopOfBlock - 1) * dFactor;
+
+        int64_t rowOuterLoop = (rowBlockIdx == usedCoreNums_ - 1) ? rowLoopOfTailBlock_ : rowLoopOfFormerBlock_;
+        int64_t tailRowFactor = (rowBlockIdx == usedCoreNums_ - 1) ? tailRowFactorOfTailBlock_ :
                                                                      tailRowFactorOfFormerBlock_;
-        int64_t rowGmBase = curBlockIdx * rowOfFormerBlock_;
-        int64_t gateGmBaseOffset = rowGmBase * tilingData_->d + gateHalfOffset_;
-        int64_t upGmBaseOffset = rowGmBase * tilingData_->d + upHalfOffset_;
-        int64_t yGmBaseOffset = rowGmBase * tilingData_->splitD;
+        int64_t rowGmBase = rowBlockIdx * rowOfFormerBlock_;
+        // Column blocks shift the gate/up window inside each row; the row base stays rowGmBase.
+        int64_t gateGmBaseOffset = rowGmBase * tilingData_->d + colStart + gateHalfOffset_;
+        int64_t upGmBaseOffset = rowGmBase * tilingData_->d + colStart + upHalfOffset_;
+        int64_t yGmBaseOffset = rowGmBase * tilingData_->splitD + colStart;
         int64_t weightGmBaseOffset = rowGmBase;
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData_->rowFactor;
@@ -787,11 +878,9 @@ public:
                 weightLocal = weightQue.template DeQue<float>();
             }
 
-            for (int64_t dLoopIdx = 0; dLoopIdx < tilingData_->dLoop; dLoopIdx++) {
-                int64_t curDFactor = (dLoopIdx == tilingData_->dLoop - 1) ? tilingData_->tailDFactor :
-                                                                            tilingData_->dFactor;
-                int64_t xBaseOffset = rowOuterIdx * tilingData_->rowFactor * tilingData_->d +
-                                      dLoopIdx * tilingData_->dFactor;
+            for (int64_t dLoopIdx = 0; dLoopIdx < dLoopOfBlock; dLoopIdx++) {
+                int64_t curDFactor = (dLoopIdx == dLoopOfBlock - 1) ? tailDOfBlock : dFactor;
+                int64_t xBaseOffset = rowOuterIdx * tilingData_->rowFactor * tilingData_->d + dLoopIdx * dFactor;
                 gateLocal = gateQue.template AllocTensor<T>();
                 CopyIn(xGm[gateGmBaseOffset + xBaseOffset], gateLocal, curRowFactor, curDFactor,
                        tilingData_->d - curDFactor);
@@ -815,7 +904,7 @@ public:
                 yLocal = yQue.template DeQue<T>();
                 CopyOut(yLocal,
                         yGm[yGmBaseOffset + rowOuterIdx * tilingData_->rowFactor * tilingData_->splitD +
-                            dLoopIdx * tilingData_->dFactor],
+                            dLoopIdx * dFactor],
                         curRowFactor, curDFactor, tilingData_->splitD - curDFactor);
                 yQue.template FreeTensor(yLocal);
             }
@@ -868,8 +957,12 @@ private:
     int64_t tailRowFactorOfFormerBlock_ = 0;
     int64_t rowLoopOfTailBlock_ = 0;
     int64_t rowLoopOfFormerBlock_ = 0;
+    // Row blocks and, when bs < blockDim, the additional column blocks along splitD.
     int64_t usedCoreNums_ = 0;
     int64_t rowOfFormerBlock_ = 0;
+    int64_t colBlockNum_ = 0;
+    int64_t colLenOfBlock_ = 0;
+    int64_t tailColLen_ = 0;
 };
 
 } // namespace NsSituGluGroup
