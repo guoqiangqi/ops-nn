@@ -173,6 +173,16 @@ bool IsSameNode(const GNode& lhs, const GNode& rhs)
 
 GNodePtr Producer(const GNode& node, const int32_t index) { return node.GetInDataNodesAndPortIndexs(index).first; }
 
+GNodePtr Producer(const GNode& node, const int32_t port, const char* inputName)
+{
+    auto queryNode = node;
+    int32_t index = -1;
+    if (queryNode.GetInputIndexByName(AscendString(inputName), index) != GRAPH_SUCCESS || index != port) {
+        return nullptr;
+    }
+    return Producer(node, port);
+}
+
 bool GetInputDesc(const GNode& node, const int32_t index, TensorDesc& desc)
 {
     return node.GetInputDesc(index, desc) == GRAPH_SUCCESS;
@@ -287,8 +297,8 @@ bool PrepareScaleInputs(Candidate& candidate, const bool allowMixPrecision)
 {
     const int32_t gammaPort = candidate.isV4 ? kGamma : 1;
     const int32_t betaPort = candidate.isV4 ? kBeta : 2;
-    const GNodePtr gammaProducer = Producer(candidate.layerNorm, gammaPort);
-    const GNodePtr betaProducer = Producer(candidate.layerNorm, betaPort);
+    const GNodePtr gammaProducer = Producer(candidate.layerNorm, gammaPort, "gamma");
+    const GNodePtr betaProducer = Producer(candidate.layerNorm, betaPort, "beta");
 
     candidate.fillGamma = candidate.isV4 && gammaProducer == nullptr;
     candidate.fillBeta = candidate.isV4 && betaProducer == nullptr;
