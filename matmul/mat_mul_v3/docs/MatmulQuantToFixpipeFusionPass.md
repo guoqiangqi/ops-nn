@@ -32,11 +32,13 @@
 
 ### 矩阵乘与AscendRequant融合
 
-矩阵乘结果直接输入`AscendRequant`时，将两个节点融合为表中对应的矩阵乘算子。`AscendRequant.req_scale`张量连接到融合后的缩放参数输入，输出为INT8。
+矩阵乘结果直接输入`AscendRequant`时，将两个节点融合为表中对应的矩阵乘算子。`AscendRequant.req_scale`张量连接到融合后的缩放参数输入。融合规则允许源`AscendRequant`输出为INT8、FLOAT16或FLOAT32，融合后的算子沿用该输出数据类型。
 
 `req_scale`可以由运行期节点生成，该生成节点及其输入在融合后保留。
 
-![矩阵乘与AscendRequant融合，输出为INT8](../../../docs/zh/figures/matmul_quant_to_fixpipe_fusion_pass_2.png)
+下图以INT8输出的典型场景为例，融合前后输出数据类型一致。
+
+![矩阵乘与AscendRequant融合，以INT8输出为例](../../../docs/zh/figures/matmul_quant_to_fixpipe_fusion_pass_2.png)
 
 ### 矩阵乘、AscendDequant与AscendQuant融合
 
@@ -70,7 +72,7 @@
 | `MatMul`、`MatMulV2` | `transpose_x1`、`transpose_x2` | `transpose_x1`、`transpose_x2` | `transpose_x`、`transpose_weight` |
 | `BatchMatMul`、`BatchMatMulV2` | `adj_x1`、`adj_x2` | `transpose_x1`、`transpose_x2` | `transpose_x`、`transpose_weight` |
 
-融合后的输出形状与融合前的矩阵乘结果形状一致，数据格式为ND。矩阵乘与`AscendDequant`的两节点融合固定输出FLOAT16；矩阵乘与`AscendRequant`的两节点融合、三节点融合均输出INT8。下游节点改为使用该输出张量。
+融合后的输出形状与融合前的矩阵乘结果形状一致，数据格式为ND。矩阵乘与`AscendDequant`的两节点融合固定输出FLOAT16；矩阵乘与`AscendRequant`的两节点融合沿用源`AscendRequant`的输出数据类型，取值为INT8、FLOAT16或FLOAT32；三节点融合输出INT8。下游节点改为使用该输出张量。
 
 ## 使用约束
 
@@ -82,7 +84,7 @@
 | INT8×INT8输入的数据格式 | 第一个输入为ND、NCHW、NHWC、HWCN、CHWN、NDHWC、NCDHW、DHWCN或DHWNC；第二个输入支持这些格式及FRACTAL_NZ |
 | 仅权重量化输入的数据格式 | 两个数据输入均为ND、NCHW、NHWC、HWCN、CHWN、NDHWC、NCDHW、DHWCN或DHWNC |
 | `AscendDequant`两节点融合的输出 | 融合后固定为FLOAT16；即使融合前`AscendDequant`输出为FLOAT32，融合后也不会保留该输出类型 |
-| `AscendRequant`的输出 | 按该算子的输入输出规格，输出类型为INT8 |
+| `AscendRequant`两节点融合的输出 | 融合规则允许INT8、FLOAT16或FLOAT32，融合后的算子沿用源`AscendRequant`的输出数据类型 |
 | 三节点融合 | `AscendQuant`输出为INT8；`deq_scale`使用UINT64编码张量；编译期能够取得该常量值和`AscendQuant.scale`、`AscendQuant.offset`属性值；生成的缩放参数须符合所用平台对`scale`或`antiquant_scale`的格式要求 |
 
 输出类型需要与下游节点的输入要求一致。尤其是`AscendDequant`的两节点融合，不能假定融合后仍提供FLOAT32结果。
