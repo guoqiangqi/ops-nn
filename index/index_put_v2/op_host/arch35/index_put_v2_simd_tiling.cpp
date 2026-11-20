@@ -93,19 +93,11 @@ bool IndexPutV2SimdTiling::CheckInputDtype()
     std::set<ge::DataType> atomicAddSupportType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32,
                                                    ge::DT_FLOAT};
     auto const attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "attrs", "attrs must not be nullptr");
-        return false;
-    }
-    auto* accumulateMode = attrs->GetAttrPointer<bool>(0);
-    if (accumulateMode == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "accumulate",
-                                                 "attr accumulate must not be nullptr");
-        return false;
-    }
+    auto* accumulateMode = (attrs == nullptr) ? nullptr : attrs->GetAttrPointer<bool>(0);
     auto inputDesc = context_->GetInputDesc(0);
-    if (inputDesc == nullptr) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x", "input desc of x must not be nullptr");
+    if (attrs == nullptr || accumulateMode == nullptr || inputDesc == nullptr) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "x",
+                                                 "context attrs, accumulate attr or input desc must not be nullptr");
         return false;
     }
     auto inputDtype = inputDesc->GetDataType();
