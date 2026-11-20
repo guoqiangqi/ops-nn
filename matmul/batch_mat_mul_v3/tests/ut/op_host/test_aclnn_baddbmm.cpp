@@ -1448,7 +1448,7 @@ TEST_F(l2_baddbmm_test, bias_fusion_inplace_alias_fallback)
     auto alpha = ScalarDesc(1.0f);
     int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
 
-    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(self), cubeMathType);
+    auto ut = OP_API_UT(aclnnInplaceBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(), cubeMathType);
     uint64_t workspace_size = 0;
     auto ret = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_TRUE(ret == ACL_SUCCESS || ret == ACLNN_ERR_PARAM_INVALID);
