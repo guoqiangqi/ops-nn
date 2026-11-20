@@ -228,3 +228,8 @@
 - **状态**: ✅通过（ST Real 6/6 NPU 真实执行全 PASS，5 轮复验逐位一致，ratio=1.0、max_abs≤9.77e-4）
 - **关键结论**: 部署纪律三项全过（重编 .run→官方安装器→vendors md5 417/417+ration 1:2）；修复 4 项 B 测试工程缺陷（官方 libopapi 符号劫持→vendor 前置+--no-as-needed、输出缓冲 32B 哑元越界、vendor 环境自动 source、CMake 推导），算子主线零改动。
 - **新增文件**: tests/reports/iter1-integration-report.md、issues/issue_20261121_st_official_libopapi_symbol_hijack_1.md
+
+### 2026-11-21 迭代一测试工程师验收
+- **状态**: ✅通过（UT 25/25、ST Real 6/6 通过率 100%，抽查复跑逐位一致，POC 证据链完整）
+- **LOW 建议**: L0_004（省显存形态行）被 highPerf 适配执行，迭代二补记 -MS 变体执行项
+- **Git**: iter1-passed tag
