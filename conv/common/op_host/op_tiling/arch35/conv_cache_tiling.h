@@ -381,9 +381,10 @@ public:
         convTilingParseInfo_ = std::move(convTilingParseInfo);
     }
 
-    ConvTilingParseInfo GetPlatFormInfo()
+    ConvTilingParseInfo GetPlatFormInfo(NpuArch& npuArch)
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        npuArch = npuArch_;
         return convTilingParseInfo_;
     }
 

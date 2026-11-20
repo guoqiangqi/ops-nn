@@ -43,6 +43,8 @@ public:
     }
 };
 class Conv2dBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
+    // The regression harness checks the platform snapshot before the rest of tiling needs tensor inputs.
+    friend class Conv2dPlatformInfoTestAccess;
 public:
     explicit Conv2dBaseTiling(gert::TilingContext* context) : Ops::NN::Optiling::TilingBaseClass(context) {};
     ~Conv2dBaseTiling() override {};
