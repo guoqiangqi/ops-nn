@@ -27,6 +27,7 @@ enum class L2CacheMode : uint32_t {
     A_L2_CACHE_DISABLE = 0x01,
     B_L2_CACHE_DISABLE = 0x02,
     ALL_L2_CACHE_DISABLE = 0x03,
+    C_L2_CACHE_DISABLE = 0x04,
 };
 
 // QuantBatchMatmulV3Tiling set QuantBatchMatmulV3Params tilingData mc2 calls QuantBatchMatmulV3Tiling DoLibApiTiling
@@ -149,7 +150,7 @@ struct BasicAPICubeTiling {
     uint8_t nBufferNum = 0;
     uint8_t isBias = 0;
     uint8_t dbL0C = 0;
-    uint8_t weightMustHitL2 = 1;
+    uint8_t weightMustHitL2 = 1; // Bit 0: existing B residency hint; bit 2: C L2 disable.
 };
 #pragma pack(pop)
 
@@ -212,7 +213,7 @@ struct alignas(TILING_DATA_ALIGNMENT) QuantBatchMatmulV3TensorAPIWithoutBatchTil
     uint8_t biasDtype = 0;
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
-    uint8_t weightMustHitL2 = 1U;
+    uint8_t weightMustHitL2 = 1U; // Same bit encoding as BasicAPICubeTiling; layout unchanged.
     uint32_t windowLen = 4U;
 };
 #pragma pack(pop)
