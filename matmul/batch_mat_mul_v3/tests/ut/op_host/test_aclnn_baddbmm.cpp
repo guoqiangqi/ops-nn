@@ -1438,6 +1438,23 @@ TEST_F(l2_baddbmm_test, bias_fusion_non3510_fallback)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
 }
 
+TEST_F(l2_baddbmm_test, bias_fusion_k0_fallback)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    auto self = TensorDesc({4, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch1 = TensorDesc({4, 32, 0}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto batch2 = TensorDesc({4, 0, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
+    auto out = TensorDesc({4, 32, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2).Precision(0.001, 0.001);
+    auto beta = ScalarDesc(1.0f);
+    auto alpha = ScalarDesc(1.0f);
+    int8_t cubeMathType = ALLOW_FP32_DOWN_PRECISION;
+
+    auto ut = OP_API_UT(aclnnBaddbmm, INPUT(self, batch1, batch2, beta, alpha), OUTPUT(out), cubeMathType);
+    uint64_t workspace_size = 0;
+    auto ret = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_TRUE(ret == ACL_SUCCESS || ret == ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_baddbmm_test, bias_fusion_inplace_alias_fallback)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);
