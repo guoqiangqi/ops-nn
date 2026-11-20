@@ -302,6 +302,61 @@ TEST(QuantBatchMatmulV3MxAFullLoad960, ComparesBPipelineWindowInsteadOfRawKL1)
     }
 }
 
+TEST(QuantBatchMatmulV3MxAFullLoad960, KeepsPreTuningBufferCountAndKL1)
+{
+    ScopedEnvVar env("QBMM_V3_9201_PERF_TUNING", "1");
+    struct Case {
+        const char* name;
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        bool expectFull;
+        uint32_t expectBufferNum;
+        uint64_t expectStepK;
+    };
+    // A-full plans must keep four buffers at the shorter stepK instead of growing stepK and dropping to three.
+    // Non-full plans must not trade stepK 4 for four buffers at stepK 2 (same B window, measured slower on 9201).
+    const Case cases[] = {
+        {"a1", 64, 32768, 512, true, 4U, 2UL},    {"a2", 128, 32768, 512, true, 4U, 2UL},
+        {"n1", 256, 3072, 6144, false, 2U, 4UL},  {"n2", 512, 2304, 7168, false, 2U, 4UL},
+        {"n3", 1024, 1048, 5120, false, 2U, 4UL},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
+        MxPlan9201Probe tiling;
+        tiling.inputParams_.mSize = c.m;
+        tiling.inputParams_.nSize = c.n;
+        tiling.inputParams_.kSize = c.k;
+        tiling.inputParams_.transA = true;
+        tiling.inputParams_.transB = false;
+        tiling.inputParams_.isPertoken = true;
+        tiling.compileInfo_.l0aSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0bSize = 64UL * 1024UL;
+        tiling.compileInfo_.l0cSize = 256UL * 1024UL;
+        tiling.compileInfo_.l1Size = 512UL * 1024UL;
+        tiling.compileInfo_.l2Size = 128UL * 1024UL * 1024UL;
+        tiling.compileInfo_.ubSize = 256UL * 1024UL;
+        tiling.compileInfo_.aicNum = 64;
+        tiling.compileInfo_.aivNum = 64;
+        tiling.aicoreParams_.l0cSize = tiling.compileInfo_.l0cSize;
+        ASSERT_TRUE(tiling.CalcBasicBlock());
+        tiling.CalcBlockWindowInfo();
+        tiling.adaptiveWin_.mTailTile = 1;
+        tiling.adaptiveWin_.nTailTile = 1;
+        if (tiling.adaptiveWin_.totalWinCnt <= 1UL) {
+            tiling.adaptiveWin_.tailWinBlockCnt = tiling.adaptiveWin_.totalBlockCnt;
+        }
+        tiling.adaptiveWin_.mBaseTailSplitCnt = 1UL;
+        tiling.adaptiveWin_.mTailMain = 0UL;
+        tiling.UpdateAFullLoadStatus();
+        ASSERT_EQ(tiling.isAFullLoad_, c.expectFull);
+        ASSERT_TRUE(tiling.CalL1Tiling());
+        ASSERT_EQ(tiling.DoLibApiTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, c.expectBufferNum);
+        EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, c.expectStepK * tiling.basicTiling_.baseK);
+    }
+}
+
 TEST(QuantBatchMatmulV3MxAFullLoad960, UnalignedMte2BoundStaysLegacyOn3510)
 {
     ScopedEnvVar env("QBMM_V3_9201_PERF_TUNING", "1");

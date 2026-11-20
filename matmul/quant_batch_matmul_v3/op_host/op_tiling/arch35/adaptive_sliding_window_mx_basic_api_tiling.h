@@ -54,11 +54,13 @@ private:
                             uint64_t baseK) const;
     MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1, uint64_t baseScaleKL1, uint64_t baseM, uint64_t baseN,
                                              bool isAFullLoad) const;
-    MxL1Plan SelectMxL1Plan(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const;
-    MxL1Plan SelectMxL1Plan9201(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const;
+    MxL1Plan SelectMxL1Plan(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1,
+                            bool allowAFullReducedStep = true) const;
+    MxL1Plan SelectMxL1Plan9201(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1,
+                                bool allowAFullReducedStep) const;
     MxL1Plan SelectMxL1PlanMultiBufferFirst(const MxL1EstimateParams& currentParams, uint64_t baseK,
-                                            uint64_t baseScaleKL1) const;
-    MxL1Plan EstimateL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+                                            uint64_t baseScaleKL1, bool allowAFullReducedStep) const;
+    MxL1Plan EstimateL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN, bool allowAFullReducedStep = true) const;
     MxL1Plan MakeMxL1Plan(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t GetHalfKFallbackScaleKL1(uint64_t scaleKL1, uint64_t kL1) const;
     uint64_t GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
