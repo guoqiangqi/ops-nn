@@ -561,9 +561,6 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "dy", ge::TypeUtils::FormatToSerialString(dyFormat).c_str(),
                                    "NCHW, NHWC, NCDHW or NDHWC");
-        if (dyStorageShape.GetShapeSize() == 0) {
-            return ge::GRAPH_FAILED;
-        }
     }
 
     // 校验shape的dims相同
@@ -627,8 +624,12 @@ ge::graphStatus BatchNormGradV3TilingBase::GetShapesAndCheckValid()
     auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
 
     if (dyStorageShape.GetShapeSize() == 0) {
+        const bool channelFirst = dyFormat == ge::FORMAT_NCHW || dyFormat == ge::FORMAT_NCDHW;
         const bool channelLast = dyFormat == ge::FORMAT_NHWC || dyFormat == ge::FORMAT_NDHWC;
-        aDim = dyStorageShape.GetDim(channelLast ? dyStorageShape.GetDimNum() - 1 : INDEX_1);
+        aDim = 0;
+        if (channelFirst || channelLast) {
+            aDim = dyStorageShape.GetDim(channelLast ? dyStorageShape.GetDimNum() - 1 : INDEX_1);
+        }
         auto* platform = context_->GetPlatformInfo();
         if (aDim == 0 || platform == nullptr ||
             !Ops::NN::OpTiling::IsRegbaseNpuArch(platform_ascendc::PlatformAscendC(platform).GetCurNpuArch())) {
