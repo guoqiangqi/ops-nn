@@ -52,6 +52,7 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32)
     uint64_t num_point = 2;
 
     // inputs
+    // The generated 6x4 level exactly fills the 24-key value buffer and exercises the valid upper boundary.
     size_t value_size = batch_size * spatial_size * num_heads * channels * sizeof(float);
     size_t value_spatial_shape_size = num_levels * 2 * sizeof(int32_t);
     size_t level_start_index_size = num_levels * sizeof(int32_t);
@@ -91,6 +92,12 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32)
              value_spatial_shape, value_spatial_shape_size);
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/level_start_index.bin", level_start_index_size,
              level_start_index, level_start_index_size);
+    auto* spatial_shapes = reinterpret_cast<int32_t*>(value_spatial_shape);
+    auto* level_start_indices = reinterpret_cast<int32_t*>(level_start_index);
+    ASSERT_EQ(level_start_indices[0], 0);
+    ASSERT_EQ(static_cast<uint64_t>(level_start_indices[0]) +
+                  static_cast<uint64_t>(spatial_shapes[0]) * static_cast<uint64_t>(spatial_shapes[1]),
+              spatial_size);
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/sample_loc.bin", sample_loc_size, sample_loc,
              sample_loc_size);
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/attention_weight.bin", attention_weight_size,
@@ -106,6 +113,23 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32)
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/tiling.bin", tiling_data_size, tiling,
              tiling_data_size + 16);
 
+    // Keep numKeys fixed and move the level start to the end of value so H*W extends one element past the buffer.
+    spatial_shapes[0] = 1;
+    spatial_shapes[1] = 1;
+    level_start_indices[0] = static_cast<int32_t>(spatial_size);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(1);
+    EXPECT_DEATH(
+        {
+            ICPU_RUN_KF(multi_scale_deformable_attention_grad, blockDim, value, value_spatial_shape,
+                        level_start_index, sample_loc, attention_weight, grad_output, grad_value, grad_sample_loc,
+                        grad_attn_weight, workspace, tiling);
+        },
+        ".*");
+
+    spatial_shapes[0] = 6;
+    spatial_shapes[1] = 4;
+    level_start_indices[0] = 0;
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(multi_scale_deformable_attention_grad, blockDim, value, value_spatial_shape, level_start_index,

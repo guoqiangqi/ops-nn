@@ -444,12 +444,14 @@ private:
         levelStartId = offsetLocal.GetValue(level);
         h = shapesLocal.GetValue(level * TWO);
         w = shapesLocal.GetValue(level * TWO + 1);
+        // Check the quotient instead of multiplying H and W so malformed metadata cannot overflow before
+        // the level range is compared with the value buffer.
         if (h <= 0 || w <= 0 || levelStartId > numKeys ||
-            levelStartId + static_cast<uint64_t>(h) * static_cast<uint64_t>(w) > numKeys) {
+            static_cast<uint64_t>(h) > (numKeys - levelStartId) / static_cast<uint64_t>(w)) {
             ascendc_assert(false,
                            "MSDA grad invalid spatial shape at level %u: H=%d, W=%d, levelStartId=%u, "
-                           "H*W=%d, numKeys=%u\n",
-                           level, h, w, levelStartId, h * w, numKeys);
+                           "numKeys=%u\n",
+                           level, h, w, levelStartId, numKeys);
             Trap();
             return;
         }
