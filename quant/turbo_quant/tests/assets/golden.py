@@ -14,11 +14,12 @@
 golden 与输入钩子用模块级 __golden__/__input__ 兼容约定;tolerance 与
 pre_compare 由 __spec__ 注册的 TestSpec 类承载(这两项没有兼容约定通道)。
 
-golden 按 kernel 运算序编写(reduce -> 1/norm(Div) -> mul -> 15 轮中点计数),
-y 逐字节、fp16 scale 逐位可复现。y 的单字节打包两个 4bit 码本索引,比对前经
-pre_compare 解包成索引序列,由 quant 判据按 |索引差| <= 1 判定:量化末步 round
-是阶跃函数,归约次序的末位 ulp 差异可能把恰在中点边界上的值推到相邻档,
-昇腾算子精度标准 2.1 量化类通过线即整型输出绝对误差 <= 1;差两档及以上仍失败。
+golden 按 kernel 运算序编写(reduce -> 1/norm(Div) -> mul -> 15 轮中点计数),L2 规约的
+分块累加序与 kernel 一致(64 lane 一块、按块序累加),跨 lane vcadd 为硬件内部树序,以
+对分树近似。y 的单字节打包两个 4bit 码本索引,比对前经 pre_compare 解包成索引序列,由
+quant 判据按 |索引差| <= 1 判定:量化末步 round 是阶跃函数,跨 lane 树序近似的末位 ulp
+差异可能把恰在中点边界上的值推到相邻档,昇腾算子精度标准 2.1 量化类通过线即整型输出
+绝对误差 <= 1;差两档及以上仍失败。
 """
 
 import numpy as np
@@ -34,12 +35,35 @@ __spec__ = {"aclnnTurboQuant": "TurboQuantAclnnTestSpec"}
 NORM_EPS = np.float32(1e-16)
 
 
+VL = 64  # fp32 lanes per vector chunk (one 256B register), the kernel's chunk granularity
+
+
+def _reduce_sum_sq(latent):
+    """L2 square-sum with the kernel's association (op_kernel/arch35/turbo_quant.h): the 64-lane
+    chunks are accumulated lane-wise in chunk order (acc += x_chunk * x_chunk), then the 64 partial
+    sums are cross-lane reduced by a single hardware vcadd. The chunk accumulation is mirrored
+    exactly; vcadd's lane tree is hardware-internal and approximated here with a halving binary
+    tree, so the golden stays deterministic across hosts (np.sum's association varies with the
+    numpy build) and any residual last-ulp difference is covered by the quant criterion."""
+    num_tok, head_dim = latent.shape
+    chunks = head_dim // VL
+    sq = (latent * latent).astype(np.float32).reshape(num_tok, chunks, VL)
+    acc = sq[:, 0, :].copy()
+    for c in range(1, chunks):
+        acc = np.add(acc, sq[:, c, :], dtype=np.float32)
+    while acc.shape[1] > 1:
+        half = acc.shape[1] // 2
+        acc = np.add(acc[:, :half], acc[:, half:], dtype=np.float32)
+    return acc[:, 0]
+
+
 def _turbo_quant_common(latent, centroids):
     """Reference implementation with the kernel's operation order (reduce -> reciprocal -> scale ->
-    midpoint counting), so y matches byte for byte and the fp16 scale matches bit for bit."""
+    midpoint counting); the L2 reduction follows the kernel's chunk-accumulation association (see
+    _reduce_sum_sq)."""
     latent = np.ascontiguousarray(latent, dtype=np.float32)
     centroids = np.ascontiguousarray(centroids, dtype=np.float32)
-    red = np.sum(latent * latent, axis=1, dtype=np.float32)
+    red = _reduce_sum_sq(latent)
     norm = np.sqrt(red + NORM_EPS).astype(np.float32)
     inv = (np.float32(1.0) / norm).astype(np.float32)
     unit = (latent * inv[:, None]).astype(np.float32)
