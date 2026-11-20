@@ -203,8 +203,9 @@ protected:
             this->usedCoreNum_ = blockNum;
         }
 
-        this->calRound_ = this->totalCnt_ / this->usedCoreNum_;
-        this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
+        this->calRound_ = this->usedCoreNum_ == 0 ? 0 : this->totalCnt_ / this->usedCoreNum_;
+        this->tailCnt_ =
+            this->usedCoreNum_ == 0 ? 0 : this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
     }
 
     __aicore__ inline void InitBasicBlockLoopDirect()
