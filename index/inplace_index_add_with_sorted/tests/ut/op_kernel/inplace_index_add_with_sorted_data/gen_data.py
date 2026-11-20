@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # coding: utf-8
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 import sys
@@ -29,6 +29,7 @@ def parse_str_to_shape_list(shape_str):
         shape_list.append(single_shape)
     return shape_list
 
+
 def gen_data(shape_str, attr_str, tiling_key="1"):
     if tiling_key in ["3", "103"]:
         d_type = tf.bfloat16.as_numpy_dtype
@@ -44,10 +45,10 @@ def gen_data(shape_str, attr_str, tiling_key="1"):
     shape_list = parse_str_to_shape_list(shape_str)
 
     data_var = np.random.uniform(10, 20, tuple(shape_list[0])).astype(d_type)
-    data_var.tofile(f"var.bin")
+    data_var.tofile("var.bin")
     data_value = np.random.uniform(10, 20, tuple(shape_list[1])).astype(d_type)
-    data_value.tofile(f"value.bin")
-    data_index = np.random.randint(50, tuple(shape_list[2])).astype(np.int32)
+    data_value.tofile("value.bin")
+    data_index = np.random.randint(0, 50, size=tuple(shape_list[2])).astype(np.int32)
 
     tensor_index = torch.from_numpy(data_index)
     index, pos = torch.sort(tensor_index)
@@ -57,7 +58,7 @@ def gen_data(shape_str, attr_str, tiling_key="1"):
     pos.tofile("./pos.bin")
     data_alpha = np.random.uniform(0, 10, 1).astype(d_type)
     if d_type == np.float16 or d_type == tf.bfloat16.as_numpy_dtype:
-        data_alpha.astype(np.float32)
+        data_alpha = data_alpha.astype(np.float32)
     data_alpha.tofile("./alpha.bin")
 
 
