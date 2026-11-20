@@ -146,7 +146,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - group_sizes传[0, 0, 0]。
 - **HIFP8量化模式**：
   - x1与x2的存储类型为torch.uint8，必须通过x1_dtype、x2_dtype指定为torch_npu.hifloat8。
-  - x2_scale的数据类型必须为torch.uint64或torch.int64，shape为(N,)；两者均按64位**位模式**解释，int64不是数值语义。其每个元素的**低32位存放torch.float32的位模式**（1.0编码为0x000000003F800000），高32位无意义。不要传入数值语义的整数（例如scale=2就传2），否则2会被按位重解释为float32的denormal位模式，导致结果错误且无告警。
+  - x2_scale的数据类型必须为torch.uint64或torch.int64，shape为(N,)；两者均按64位**位模式**解释，int64不是数值语义。x2_scale需由per-channel FLOAT32缩放因子经[trans_quant_param](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)转换接口编码得到：每个元素的**低32位存放torch.float32的位模式**（低13位清零，保留19位精度），bit46为编码标志位，bits 37~45为offset位域（不使用offset时保持为0），本算子计算时仅按低32位解释。不要传入数值语义的整数（例如scale=2就传2），否则2会被按位重解释为float32的denormal位模式，导致结果错误且无告警。
   - x1_scale传入None，该参数不参与计算。
   - K、N无特殊对齐约束（均为正数即可），perm_x2支持[0, 1, 2]和[0, 2, 1]。
   - x2支持FRACTAL_NZ格式（与MXFP8一致，x2的NZ转换为viewshape视角下shape不变，仅物理排布不同）。
@@ -248,7 +248,6 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - HIFP8场景示例：
 
     ```python
-    import numpy as np
     import torch
     import torch_npu
     import cann_ops_nn
@@ -257,12 +256,15 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     # HIFLOAT8按uint8存储，通过x1_dtype/x2_dtype指定逻辑类型
     x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
     x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    # x2_scale为64位 per-channel编码：每个元素的低32位存放float32位模式（1.0=0x000000003F800000）
+    # x2_scale需由per-channel FLOAT32缩放因子经trans_quant_param转换接口处理得到，
+    # 编码与aclnnTransQuantParamV2（round_mode=0）一致：低32位为float32位模式
+    # （低13位清零，保留19位精度），bit46置1（如1.0编码为0x000040003F800000）；
     # 可传torch.uint64或torch.int64，两者均按位解释，不是数值语义（不要直接传2这类整数当scale）
-    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
-    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
-    # int64构造方式（与上面uint64位模式等价）：
-    # x2_scale = torch.from_numpy(f32_bits.astype(np.uint64).view(np.int64)).npu()
+    scale = torch.rand(N, dtype=torch.float32)
+    scale_bits = scale.view(torch.int32).to(torch.int64)
+    x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).to(torch.uint64).npu()
+    # int64承载方式（与上面uint64位模式等价）：
+    # x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).npu()
 
     y = cann_ops_nn.transpose_quant_batch_mat_mul(
         x1,
@@ -310,7 +312,6 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - HIFP8场景示例：
 
     ```python
-    import numpy as np
     import torch
     import torch_npu
     import cann_ops_nn
@@ -330,8 +331,10 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
     M, B, K, N = 64, 16, 128, 96
     x1 = torch.randint(0, 128, (M, B, K), dtype=torch.uint8).npu()
     x2 = torch.randint(0, 128, (B, K, N), dtype=torch.uint8).npu()
-    f32_bits = np.full(N, np.float32(1.0).view(np.uint32), dtype=np.uint32)
-    x2_scale = torch.from_numpy(f32_bits.astype(np.uint64)).npu()
+    # x2_scale由per-channel FLOAT32缩放因子经trans_quant_param转换接口编码为UINT64（同单算子模式示例）
+    scale = torch.rand(N, dtype=torch.float32)
+    scale_bits = scale.view(torch.int32).to(torch.int64)
+    x2_scale = ((scale_bits & 0xFFFFE000) | (1 << 46)).to(torch.uint64).npu()
     y = func(x1, x2, x2_scale)
     print(y.shape, y.dtype)
     ```
