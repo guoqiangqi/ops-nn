@@ -297,4 +297,4 @@ __aicore__ inline void Gatherv2FullLoad<T, INDICES_T, U>::Process()
     }
 }
 } // namespace gatherv2
-#endif // GATHER_V2_H
+#endif // GATHER_V2_AFTER_GATHER_FULL_LOAD
