@@ -580,11 +580,6 @@ static inline bool IsNearlyOne(const aclScalar* value)
     return std::abs(value->ToFloat() - 1.0f) <= std::numeric_limits<float>::epsilon();
 }
 
-static inline bool IsBiasFusionDtypeValid(op::DataType dtype)
-{
-    return dtype == op::DataType::DT_FLOAT16 || dtype == op::DataType::DT_BF16 || dtype == op::DataType::DT_FLOAT;
-}
-
 // 命中静态图 bias 形态：bias 为 (N,)、(1,N)、(1,1,N) 或 (B,1,N)，且 batch 轴严格对齐。
 static bool CheckBaddbmmBiasShape(const aclTensor* self, int64_t outBatch, int64_t n)
 {
@@ -618,15 +613,10 @@ static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor
     const auto& b1Shape = batch1->GetViewShape();
     const auto& b2Shape = batch2->GetViewShape();
     const auto& outShape = out->GetViewShape();
-    if (b1Shape.GetDimNum() != BADD_BMM_BIAS_DIM || b2Shape.GetDimNum() != BADD_BMM_BIAS_DIM ||
-        outShape.GetDimNum() != BADD_BMM_BIAS_DIM) {
-        return false;
-    }
-    const int64_t m = b1Shape.GetDim(BADD_BMM_M_DIM);
     const int64_t k = b1Shape.GetDim(BADD_BMM_N_DIM);
     const int64_t n = b2Shape.GetDim(BADD_BMM_N_DIM);
     const int64_t outBatch = outShape.GetDim(0);
-    if (k <= 0 || outShape.GetDim(BADD_BMM_M_DIM) != m || outShape.GetDim(BADD_BMM_N_DIM) != n) {
+    if (k <= 0) {
         return false;
     }
     // batch2 的 batch 轴为 1 时会退化为 BMM->MM，bias 的 batch 形态无法复用，直接回退。
@@ -641,10 +631,6 @@ static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor
     }
     // InplaceBaddbmm 的 self/out 可能同地址，bias 融合会读写同一块内存，回退拼接路径。
     if (self->GetData() == out->GetData()) {
-        return false;
-    }
-    if (!IsBiasFusionDtypeValid(self->GetDataType()) || !IsBiasFusionDtypeValid(batch1->GetDataType()) ||
-        !IsBiasFusionDtypeValid(batch2->GetDataType()) || !IsBiasFusionDtypeValid(out->GetDataType())) {
         return false;
     }
     return CheckBaddbmmBiasShape(self, outBatch, n);
