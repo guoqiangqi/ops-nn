@@ -31,6 +31,7 @@ foreach_minimum_scalar 两方 Golden（无 GPU 版）
 """
 
 __spec__ = {
+    "torch._foreach_minimum.Scalar": "TorchForeachMinimumScalarSpec",
     "foreach_minimum_scalar": "ForeachMinimumScalarKernelSpec",
     "aclnnForeachMinimumScalar": "AclnnForeachMinimumScalarSpec",
     "aclnnForeachMinimumScalarV2": "AclnnForeachMinimumScalarSpec",
