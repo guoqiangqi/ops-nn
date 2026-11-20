@@ -36,8 +36,8 @@ constexpr int L0C_BYTES = 256 * 1024;
 constexpr int L0C_ELEMS = L0C_BYTES / 4;
 constexpr int L1_SEG_ALIGN = 512;
 // L1 bank/端口冲突实验：mid 区相对 input 区末尾的额外偏移（按 L1_SEG_ALIGN 对齐）。
-// 扫描 0/512/1024/2048/4096/8192 观察 aic_mte1_time；非 0 时同时跳过知识库，
-// 保证实验走在线 tiling（知识库条目会回填旧地址，屏蔽该偏移）。
+// 扫描 0/512/1024/2048/4096/8192，观察 aic_mte1_time 与总时间；知识库照常命中，
+// 仅在命中/在线两条路径上把 mid 及其后的区域地址整体平移，tiling key 与分块不变。
 constexpr int FC2D_MID_PAD_BYTES = 0;
 constexpr int MTE1_COST_FACTOR = 190;
 constexpr int MTE2_COST_FACTOR = 120;
