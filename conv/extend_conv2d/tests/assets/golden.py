@@ -486,6 +486,37 @@ def extend_conv2d_golden(
 _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
 
 
+def _is_fp8_dtype(dtype):
+    """是否为 fp8/hifloat8 系列（比对时需按目标 dtype 对齐）。"""
+    name = getattr(dtype, "name", None)
+    if isinstance(name, str):
+        return name in _FP8_COMPARE_DTYPES
+    return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
+
+def _align_fp8_golden_for_compare(arrays):
+    """fp8/hif8 输出：先把 golden 侧量化到 NPU 输出的真实 dtype，再统一升 fp32 比对。
+
+    背景：Promote 模式下 golden 的输入与 output_dtypes 都被抬到 fp32，golden 返回的是
+    未量化的精确值，而 NPU 输出已经量化到 fp8/hifloat8；1 个最小精度 ulp 可达
+    6.25%~12.5%，正好压在 mix_tolerance 的 rtol/绝对误差上限上，产生假失败。
+    aclnn 通路的 golden 直接按 tensor_dtypes 里的真实输出 dtype 转；kernel/GEIR 通路
+    拿不到未抬精度的 dtype，就用地侧输出张量的 dtype 反推（钩子入参顺序是
+    npu 输出在前、golden 在后，按对半切分），把 golden 对齐后再交给数值比对。
+    """
+    arrays = list(arrays)
+    half = len(arrays) // 2
+    for idx in range(half):
+        target = arrays[idx]
+        gi = half + idx
+        if target is None or gi >= len(arrays) or arrays[gi] is None:
+            continue
+        if not _is_fp8_dtype(target.dtype):
+            continue
+        golden = arrays[gi]
+        if not _is_fp8_dtype(golden.dtype) and golden.dtype != target.dtype:
+            arrays[gi] = np.asarray(golden).astype(target.dtype)
+    return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
 def _upcast_fp8_for_compare(arr):
     dtype = getattr(arr, "dtype", None)
     if dtype is None:
@@ -525,7 +556,7 @@ class ExtendConv2DSpec:
 
     @staticmethod
     def pre_compare(*arrays, **kwargs):
-        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+        return _align_fp8_golden_for_compare(arrays)
 
 
 __spec__ = {"extend_conv2d": "ExtendConv2DSpec", "ExtendConv2D": "ExtendConv2DSpec"}
