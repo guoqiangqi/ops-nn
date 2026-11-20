@@ -156,3 +156,9 @@
 - 进入 1.2 需求分析：读 master 分支 docs/aclnnFusedLinearCrossEntropyLossGrad.md 与 README.md，提取 A2/3 对外接口能力基线（输入/输出/属性/dtype/shape 约束/两种模式）
 
 ---
+
+### 2026-11-20 1.2 需求分析
+- **状态**: ✅完成
+- **关键结论**: 产出 REQUIREMENTS.md（12 节，能力基线=A2/3 aclnn 文档逐项锁定，dtype 组合 4 组×2 模式，FP16 atol/rtol=2^-9、BF16=2^-6）；aclnn 文档产品表 950PR/DT ×→√（仅此一行）；targetMask 极性经上游文档确证（bit=1=越界）；2 处基线文档疑点已澄清（grad_input 记号采纳 softmax·weight、weightGradOut shape 采纳 [V,H]）；A5 可行性初判无架构阻塞。
+- **新增文件**: docs/REQUIREMENTS.md、docs/aclnnFusedLinearCrossEntropyLossGrad.md（更新）
+- **CP 门控**: [AUTO_L3] CP1 auto-passed — structure check ✅
