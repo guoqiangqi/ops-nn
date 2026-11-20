@@ -50,6 +50,8 @@ namespace ge {
  * @li dbias: Bias gradient, in ND format with the shape and data type inferred from weight.
  * On Ascend 950PR, Ascend 950DT, and Ascend 960DT, the inference kernel computes only dx.
  * For empty inference input, shape inference sets dweight and dbias to shape [0].
+ * On these products, training with C > 0 and an empty reduction produces empty dx and sets enabled dweight and
+ * dbias outputs to zero while retaining shape [C]. Disabled outputs are not written.
  */
 
 REG_OP(BatchNormGradV3)

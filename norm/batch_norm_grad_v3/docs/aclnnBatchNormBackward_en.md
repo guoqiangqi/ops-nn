@@ -25,7 +25,7 @@
 
 ## Function
 
-- Computes the input, scale, and bias gradients for the backward pass of [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md).
+- Description: Computes the input, scale, and bias gradients for the backward pass of [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm_en.md).
 
 - Formula:
 
@@ -33,7 +33,14 @@
 
   - When `training` is true:
 
-    `rstd` is the reciprocal standard deviation used in the computation. On Atlas A2, Atlas A3, and Atlas training products, pass the saved variance as `saveInvstd`, and the operator computes $\mathrm{rstd}=1/\sqrt{\mathrm{saveInvstd}+\mathrm{eps}}$. On Ascend 950PR&950DT products, `saveInvstd` is the reciprocal standard deviation saved by the forward pass and is used directly as `rstd`.
+    `rstd` is the reciprocal standard deviation used in the computation.
+
+    <!-- npu="A3,910b,910" id12 -->
+    - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Atlas training products</term>: Pass the saved variance as `saveInvstd`. The operator computes $\mathrm{rstd}=1/\sqrt{\mathrm{saveInvstd}+\mathrm{eps}}$.
+    <!-- end id12 -->
+    <!-- npu="950" id13 -->
+    - <term>Ascend 950PR&950DT products</term>: `saveInvstd` is the reciprocal standard deviation saved by the forward pass and is used directly as `rstd`.
+    <!-- end id13 -->
 
     $$
     \mathrm{gradInput}_i=
@@ -349,7 +356,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>When weight, runningMean, runningVar, saveMean, and saveInvstd are non-empty, their data type, data format, or shape is not within the supported range.</td>
     </tr>
     <tr>
-      <td>outputMask has length 0, or its length is not 3 on Ascend 950PR&amp;950DT products.</td>
+      <td>outputMask has length 0.</td>
     </tr>
     <tr>
       <td>outputMask[0] is true and the data type, data format, or shape of gradInput is not within the supported range.</td>
@@ -373,6 +380,10 @@ aclnnStatus aclnnBatchNormBackward(
       <td>input, gradOut, and gradInput (when non-empty) have inconsistent shapes, or the shape dimension is greater than 8 or less than 2.</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="950" id14 -->
+  - <term>Ascend 950PR&950DT products</term>: When gradOut and input both contain elements, outputMask must have length 3. Otherwise, the API returns ACLNN_ERR_PARAM_INVALID (161002).
+  <!-- end id14 -->
 
 ## aclnnBatchNormBackward
 

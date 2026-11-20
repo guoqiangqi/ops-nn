@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 计算 [aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md) 反向传播中的输入梯度、缩放参数梯度和偏置参数梯度。
+- 接口功能：计算[aclnnBatchNorm](../../batch_norm_v3/docs/aclnnBatchNorm.md)反向传播中的输入梯度、缩放参数梯度和偏置参数梯度。
 
 - 计算公式：
 
@@ -31,7 +31,14 @@
 
   - 当`training`为true时：
 
-    `rstd`为计算中使用的标准差倒数。Atlas A2、Atlas A3和Atlas训练系列产品的`saveInvstd`传入保存的方差，算子计算$\mathrm{rstd}=1/\sqrt{\mathrm{saveInvstd}+\mathrm{eps}}$。Ascend 950PR&950DT系列产品的`saveInvstd`传入前向保存的标准差倒数，直接作为`rstd`使用。
+    `rstd`为计算中使用的标准差倒数。
+
+    <!-- npu="A3,910b,910" id12 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Atlas训练系列产品</term>：`saveInvstd`传入保存的方差，算子计算$\mathrm{rstd}=1/\sqrt{\mathrm{saveInvstd}+\mathrm{eps}}$。
+    <!-- end id12 -->
+    <!-- npu="950" id13 -->
+    - <term>Ascend 950PR&950DT系列产品</term>：`saveInvstd`传入前向保存的标准差倒数，直接作为`rstd`使用。
+    <!-- end id13 -->
 
     $$
     \mathrm{gradInput}_i=
@@ -347,7 +354,7 @@ aclnnStatus aclnnBatchNormBackward(
       <td>weight，runningMean，runningVar，saveMean，saveInvstd非空时，数据类型、数据格式和shape不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>outputMask的长度为0，或在Ascend 950PR&amp;950DT系列产品上长度不为3。</td>
+      <td>outputMask的长度为0。</td>
     </tr>
     <tr>
       <td>当outputMask[0]为true，gradInput数据类型、数据格式和shape不在支持的范围之内时。</td>
@@ -371,6 +378,10 @@ aclnnStatus aclnnBatchNormBackward(
       <td>input、gradOut、gradInput（非空时）的shape不一致，或者shape的维度大于8维或者小于2维。</td>
     </tr>
   </tbody></table>
+
+  <!-- npu="950" id14 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：当gradOut和input均为非空Tensor时，outputMask的长度必须为3，否则返回ACLNN_ERR_PARAM_INVALID（161002）。
+  <!-- end id14 -->
 
 ## aclnnBatchNormBackward
 
