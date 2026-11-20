@@ -1,0 +1,13 @@
+Restored 2026-11-20 after accidental deletion of ops-nn_a5_1119.
+
+Method:
+1. Base tree: rsync from ops-nn_1117 (excl. build/build_out/.pr_repo), plus .git
+2. chunk_loss host/api/graph/tests: overlaid from ops-nn_det (closer style to a5)
+3. chunk_loss op_kernel: overlaid from installed
+   /home/lfz/CANN/cann_9.2.0/vendors/custom_nn/.../ascendc/chunk_loss
+   (final a5 binary install from 2026-11-19 perf work)
+4. Re-applied arch22 host tiling patches: L1=524032, SelectArch22CoreSplit (nTiles>32),
+   nSplit-aware UserWorkspace
+
+Not bit-identical to the deleted tree for non-chunk_loss files; chunk_loss kernel+tiling
+restored to the last installed/optimized state.
