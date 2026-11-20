@@ -593,6 +593,12 @@ __aicore__ inline void CopySingleDim(const __ubuf__ T* dstAddr, const __ubuf__ T
         __VEC_SCOPE__ { CustomCopy(curDstAddr, curSrcAddr, params, preColsLoop, tailPreCols, repeatElm); }
     }
 }
+template <typename T, typename U, uint32_t DEFAULT_MODE>
+__simd_vf__ void CopyAndPad_simd_vf_7(__ubuf__ T* outLocalAddr, uint32_t totalDupNum, int16_t dupLoop)
+{
+    CustomDuplicate<T, DEFAULT_MODE>(outLocalAddr, totalDupNum, dupLoop);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+}
 
 template <typename T, typename U, uint32_t DEFAULT_MODE>
 __aicore__ inline void CopyAndPad(LocalTensor<T>& inLocal, LocalTensor<T>& outLocal, LocalTensor<U>& scatterLocal,
@@ -607,11 +613,7 @@ __aicore__ inline void CopyAndPad(LocalTensor<T>& inLocal, LocalTensor<T>& outLo
 
     uint32_t totalDupNum = params.totalSize;
     int16_t dupLoop = static_cast<int16_t>((totalDupNum + dupRepeatElm - 1) / dupRepeatElm);
-    __VEC_SCOPE__
-    {
-        CustomDuplicate<T, DEFAULT_MODE>(outLocalAddr, totalDupNum, dupLoop);
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
-    }
+    CopyAndPad_simd_vf_7<T, U, DEFAULT_MODE>(outLocalAddr, totalDupNum, dupLoop);
     if (copyMode == SCATTER_ONE_DIM) {
         ScatterOneDim<T, U>(outLocalAddr, inLocalAddr, params);
     } else if (copyMode == SCATTER_TWO_DIMS) {

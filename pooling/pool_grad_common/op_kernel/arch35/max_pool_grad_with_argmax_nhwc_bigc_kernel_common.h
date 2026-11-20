@@ -23,6 +23,84 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE =
 class MaxPoolGradWithArgmaxKernelNHWCBigcBase
     : public MaxPoolGradWithArgmaxKernelNHWCBase<
           T1, T2, T3, IS_CHECK_RANGE, VER, MaxPoolGradWithArgmaxKernelNHWCBigcBase<T1, T2, T3, IS_CHECK_RANGE, VER>> {
+    template <const bool IS_OVERLAP>
+    __simd_vf__ void ConCProcVF_simd_vf_2(int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput,
+                                          uint16_t cRemainLoopTimes, uint16_t cRepeatimes, uint16_t computeSizeT2,
+                                          uint16_t nOutputActual, uint16_t cOutputAligned, uint16_t hArgmaxActual,
+                                          uint16_t wArgmaxActual, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                          __ubuf__ T2* argmaxAddr, uint16_t cRemain, int64_t curHIndex,
+                                          int64_t curWIndex, uint16_t cOutputActual, int64_t cOutput)
+    {
+        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+        AscendC::Reg::RegTensor<int32_t> wMaxReg;
+        AscendC::Reg::RegTensor<int32_t> hMaxReg;
+        if constexpr (IS_CHECK_RANGE == 1) {
+            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+        }
+
+        AscendC::Reg::RegTensor<T3> wOutputConstReg;
+        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+        // cRemain
+        for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
+            uint32_t cOffset = cRepeatimes * computeSizeT2;
+            for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+                uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
+                for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                    for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                        uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
+                                                    cOutputAligned +
+                                                cOffset;
+                        DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
+                            yAddr, gradAddr, argmaxAddr, argmaxOffset, cRemain, curHIndex, curWIndex, wOutputActual,
+                            cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg, wMaxReg, hMaxReg,
+                            wOutputConstReg);
+                    }
+                }
+            }
+        }
+    }
+
+    template <const bool IS_OVERLAP>
+    __simd_vf__ void ConCProcVF_simd_vf_1(int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput,
+                                          uint16_t cRepeatimes, uint16_t computeSizeT2, uint16_t nOutputActual,
+                                          uint16_t cOutputAligned, uint16_t hArgmaxActual, uint16_t wArgmaxActual,
+                                          __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                          int64_t curHIndex, int64_t curWIndex, uint16_t cOutputActual, int64_t cOutput)
+    {
+        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+        AscendC::Reg::RegTensor<int32_t> wMaxReg;
+        AscendC::Reg::RegTensor<int32_t> hMaxReg;
+        if constexpr (IS_CHECK_RANGE == 1) {
+            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+        }
+
+        AscendC::Reg::RegTensor<T3> wOutputConstReg;
+        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+        for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
+            uint32_t cOffset = cIdx * computeSizeT2;
+            for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+                uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
+                for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                    for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                        uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
+                                                    cOutputAligned +
+                                                cOffset;
+                        DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
+                            yAddr, gradAddr, argmaxAddr, argmaxOffset, computeSizeT2, curHIndex, curWIndex,
+                            wOutputActual, cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg,
+                            wMaxReg, hMaxReg, wOutputConstReg);
+                    }
+                }
+            }
+        }
+    }
+
 public:
     template <const bool IS_OVERLAP>
     __aicore__ inline void ConCProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
@@ -47,72 +125,14 @@ public:
         uint16_t cRepeatimes = cOutputActual / computeSizeT2;
         uint16_t cRemain = cOutputActual - cRepeatimes * computeSizeT2;
         uint16_t cRemainLoopTimes = cRemain == 0 ? 0 : 1;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-            AscendC::Reg::RegTensor<int32_t> wMaxReg;
-            AscendC::Reg::RegTensor<int32_t> hMaxReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-                AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-                AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-            }
+        ConCProcVF_simd_vf_1<IS_OVERLAP>(wOutputActual, hOutputActual, wOutput, cRepeatimes, computeSizeT2,
+                                         nOutputActual, cOutputAligned, hArgmaxActual, wArgmaxActual, yAddr, gradAddr,
+                                         argmaxAddr, curHIndex, curWIndex, cOutputActual, cOutput);
 
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
-                uint32_t cOffset = cIdx * computeSizeT2;
-                for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-                    uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-                    for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
-                        for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
-                            uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
-                                                        cOutputAligned +
-                                                    cOffset;
-                            DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
-                                yAddr, gradAddr, argmaxAddr, argmaxOffset, computeSizeT2, curHIndex, curWIndex,
-                                wOutputActual, cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg,
-                                wMaxReg, hMaxReg, wOutputConstReg);
-                        }
-                    }
-                }
-            }
-        }
-
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-            AscendC::Reg::RegTensor<int32_t> wMaxReg;
-            AscendC::Reg::RegTensor<int32_t> hMaxReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-                AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-                AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-            }
-
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            // cRemain
-            for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
-                uint32_t cOffset = cRepeatimes * computeSizeT2;
-                for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-                    uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-                    for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
-                        for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
-                            uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
-                                                        cOutputAligned +
-                                                    cOffset;
-                            DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
-                                yAddr, gradAddr, argmaxAddr, argmaxOffset, cRemain, curHIndex, curWIndex, wOutputActual,
-                                cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg, wMaxReg,
-                                hMaxReg, wOutputConstReg);
-                        }
-                    }
-                }
-            }
-        }
+        ConCProcVF_simd_vf_2<IS_OVERLAP>(wOutputActual, hOutputActual, wOutput, cRemainLoopTimes, cRepeatimes,
+                                         computeSizeT2, nOutputActual, cOutputAligned, hArgmaxActual, wArgmaxActual,
+                                         yAddr, gradAddr, argmaxAddr, cRemain, curHIndex, curWIndex, cOutputActual,
+                                         cOutput);
     }
 };
 } // namespace MaxPoolGradWithArgmaxNHWCNameSpace

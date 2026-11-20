@@ -39,6 +39,8 @@ using PoolUtils::Index::GenInitial3DIndicesNchw;
 using PoolUtils::Index::IndexConvNchw;
 using PoolUtils::Index::IndexConvNchwFastDiv;
 
+constexpr int32_t V_REG_SIZE = platform::GetVRegSize();
+
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
 class MaxPoolGradKernelNCHWBase : protected MaxPoolGradNCHWCommonNameSpace::MaxPoolGradNchwCommonFields {
 public:
@@ -298,6 +300,70 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::Co
     ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void singleLineProcessVF_simd_vf_1(int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput,
+                                               uint16_t wProBatchSize, uint16_t highAxisActual, uint16_t hArgmaxActual,
+                                               int64_t wArgmaxAligned, int64_t wOutputAligned, uint16_t repeatimes,
+                                               uint16_t computeSizeT2, __ubuf__ computeType* yAddr,
+                                               __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t all,
+                                               int64_t curHIndex, int64_t curWIndex, uint32_t wRemainBatchCount,
+                                               uint16_t wRemainTail, uint32_t one)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
+
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+    AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    PoolGradCommon::GenInitial1DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
+
+    for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+        uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
+        uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
+        for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
+            for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                    uint32_t offset = (wBatchIdx + wRepeatIdx * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned +
+                                       highArgmaxOffset);
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, all, wOutputConstReg,
+                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+                }
+            }
+            // 尾段整batch  用不满mask
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                T2 offset = (wBatchIdx + repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned +
+                             highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, wRemainBatchCount, wOutputConstReg,
+                    curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+            }
+
+            // 尾段零散点
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                T2 offset = (wBatchIdx + wRemainBatchCount * wProBatchSize +
+                             repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned + highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, one, wOutputConstReg, curHIndex,
+                    curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+            }
+        }
+    }
+}
 
 // Scatter处理实现
 
@@ -333,61 +399,114 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::si
     uint32_t one = 1;
     uint32_t all = computeSizeT2;
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-        AscendC::Reg::RegTensor<int32_t> wMaxReg;
-        AscendC::Reg::RegTensor<int32_t> hMaxReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-        }
+    singleLineProcessVF_simd_vf_1<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+        wOutputActual, hOutputActual, wOutput, wProBatchSize, highAxisActual, hArgmaxActual, wArgmaxAligned,
+        wOutputAligned, repeatimes, computeSizeT2, yAddr, gradAddr, argmaxAddr, all, curHIndex, curWIndex,
+        wRemainBatchCount, wRemainTail, one);
+}
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void multipleLineProcessVF1_simd_vf_2(
+    int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput, uint16_t wProBatchSize, uint16_t hProBatchSize,
+    int64_t wArgmaxAligned, uint32_t wFullBatchCount, uint16_t highAxisActual, uint16_t hArgmaxActual,
+    int64_t wOutputAligned, uint16_t blockConcurrentCount, uint16_t hConcurrentCount, __ubuf__ computeType* yAddr,
+    __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t maskBlock, int64_t curHIndex, int64_t curWIndex,
+    uint16_t wRemainTail, uint32_t blockOne, uint32_t maskRemainBatch, uint32_t remainBatchOne, uint16_t hRemainTail,
+    uint16_t hRemainBatchCount, uint32_t maskRemainTail, uint32_t remainTailOne)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
 
-        AscendC::Reg::RegTensor<T3> wOutputConstReg;
-        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
 
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
 
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
+                                        hProBatchSize, wArgmaxAligned, wFullBatchCount);
+    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
 
-        PoolGradCommon::GenInitial1DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
-
-        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
-            uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
-            uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
-            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
-                for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        uint32_t offset = (wBatchIdx + wRepeatIdx * computeSizeT2 * wProBatchSize +
-                                           hIdx * wArgmaxAligned + highArgmaxOffset);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, all, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
-                    }
-                }
-                // 尾段整batch  用不满mask
+    for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+        uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
+        uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
+        for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+                // 整batch
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned +
-                                 highArgmaxOffset);
+                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                 hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
                     AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, wRemainBatchCount,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
+                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskBlock, wOutputConstReg,
+                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
                 }
 
                 // 尾段零散点
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wRemainBatchCount * wProBatchSize +
-                                 repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned + highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                 hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
                     DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, one, wOutputConstReg,
+                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, blockOne, wOutputConstReg,
                         curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
                 }
+            }
+        }
+
+        // 尾行  完整hProBatch
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                             highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainBatch, wOutputConstReg,
+                    curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+            }
+
+            // 尾段零散点
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                             highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainBatchOne, wOutputConstReg,
+                    curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+            }
+        }
+        // 尾行  零散hProBatch
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                             hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                             highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainTail, wOutputConstReg,
+                    curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
+            }
+
+            // 尾段零散点
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                             hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                             blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                             highArgmaxOffset);
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
+                DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainTailOne, wOutputConstReg,
+                    curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
             }
         }
     }
@@ -430,110 +549,11 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
     uint32_t maskBlock = wFullBatchCount * hConcurrentCount;
     uint32_t maskRemainBatch = wFullBatchCount * hRemainBatchCount;
     uint32_t maskRemainTail = wFullBatchCount;
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-        AscendC::Reg::RegTensor<int32_t> wMaxReg;
-        AscendC::Reg::RegTensor<int32_t> hMaxReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-        }
-
-        AscendC::Reg::RegTensor<T3> wOutputConstReg;
-        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initialRegIndexOne;
-        AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
-                                            hProBatchSize, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
-                                      wArgmaxAligned);
-
-        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
-            uint32_t highArgmaxOffset = highIdx * hArgmaxActual * wArgmaxAligned;
-            uint32_t highOutputOffset = highIdx * hOutputActual * wOutputAligned;
-            for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; hIdx++) {
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                    // 整batch
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                     hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskBlock, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
-                    }
-
-                    // 尾段零散点
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                     hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + highArgmaxOffset);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                        DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, blockOne, wOutputConstReg,
-                            curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
-                    }
-                }
-            }
-
-            // 尾行  完整hProBatch
-            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainBatch,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
-                }
-
-                // 尾段零散点
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainBatchOne,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
-                }
-            }
-            // 尾行  零散hProBatch
-            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                 hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, maskRemainTail,
-                        wOutputConstReg, curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg,
-                        hMaxReg);
-                }
-
-                // 尾段零散点
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                 hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                                 blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                    DoSingleNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, remainTailOne, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg);
-                }
-            }
-        }
-    }
+    multipleLineProcessVF1_simd_vf_2<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+        wOutputActual, hOutputActual, wOutput, wProBatchSize, hProBatchSize, wArgmaxAligned, wFullBatchCount,
+        highAxisActual, hArgmaxActual, wOutputAligned, blockConcurrentCount, hConcurrentCount, yAddr, gradAddr,
+        argmaxAddr, maskBlock, curHIndex, curWIndex, wRemainTail, blockOne, maskRemainBatch, remainBatchOne,
+        hRemainTail, hRemainBatchCount, maskRemainTail, remainTailOne);
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -713,6 +733,247 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
         }
     }
 }
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void multipleLineProcessVF2Int64_simd_vf_9(
+    int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput, __ubuf__ uint32_t* helpAddr,
+    uint16_t highBlockConcurrentCount, uint16_t highConcurrentCount, uint16_t hArgmaxActual, int64_t wArgmaxAligned,
+    int64_t wOutputAligned, uint16_t hRemainTail, uint16_t wProBatchSize, uint16_t hFullBatchCount,
+    uint16_t hProBatchSize, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t mask6,
+    int64_t curHIndex, int64_t curWIndex, int32_t highOutputPlaneActual, uint32_t wFullBatchCount, uint16_t wRemainTail,
+    uint32_t mask7)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
+
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    AscendC::Reg::DataCopy(initial2DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+
+    uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
+    uint32_t highOutputOffset = highBlockConcurrentCount * highConcurrentCount * hOutputActual * wOutputAligned;
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
+        // 整batch
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+            T2 offset = (wBatchIdx + (hFullBatchCount * hProBatchSize + hProBatchIdx) * wArgmaxAligned +
+                         highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask6, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                wFullBatchCount);
+        }
+
+        AscendC::Reg::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+        // 尾段零散点
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                         (hFullBatchCount * hProBatchSize + hProBatchIdx) * wArgmaxAligned + highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask7, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual, 1);
+        }
+    }
+}
+
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void multipleLineProcessVF2Int64_simd_vf_8(
+    int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput, __ubuf__ uint32_t* helpAddr,
+    uint16_t highBlockConcurrentCount, uint16_t highConcurrentCount, uint16_t hArgmaxActual, int64_t wArgmaxAligned,
+    int64_t wOutputAligned, uint16_t hProBatchSize, uint16_t wProBatchSize, __ubuf__ computeType* yAddr,
+    __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t mask4, int64_t curHIndex, int64_t curWIndex,
+    int32_t highOutputPlaneActual, uint32_t whFullBatchCount, uint16_t wRemainTail, uint32_t wFullBatchCount,
+    uint32_t mask5, uint16_t hFullBatchCount)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
+
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    AscendC::Reg::DataCopy(initial3DRegIndex, helpAddr);
+
+    uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
+    uint32_t highOutputOffset = highBlockConcurrentCount * highConcurrentCount * hOutputActual * wOutputAligned;
+    // 整H batch
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+        // 整batch
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+            T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask4, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                whFullBatchCount);
+        }
+
+        AscendC::Reg::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        // 尾段零散点
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                         highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask5, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                hFullBatchCount);
+        }
+    }
+}
+
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void vec_scope_simd_vf_7(int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput,
+                                     __ubuf__ uint32_t* helpAddr, uint16_t hRemainTail, uint16_t wProBatchSize,
+                                     uint16_t hProBatchSize, uint16_t hFullBatchCount, int64_t wArgmaxAligned,
+                                     uint32_t highArgmaxOffset, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
+                                     __ubuf__ T2* argmaxAddr, uint32_t mask2, int64_t curHIndex, int64_t curWIndex,
+                                     int64_t wOutputAligned, uint32_t highOutputOffset, int32_t highOutputPlaneActual,
+                                     uint32_t wFullBatchCount, uint16_t wRemainTail, uint32_t mask3)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
+
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    AscendC::Reg::DataCopy(initial2DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
+        // 整batch
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+            T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned +
+                         highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask2, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                wFullBatchCount);
+        }
+
+        AscendC::Reg::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+        // 尾段零散点
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                         (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned + highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask3, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual, 1);
+        }
+    }
+}
+
+template <const bool IS_OVERLAP, typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0>
+__simd_vf__ void vec_scope_simd_vf_6(int64_t wOutputActual, int64_t hOutputActual, int64_t wOutput,
+                                     __ubuf__ uint32_t* helpAddr, uint16_t hProBatchSize, uint16_t wProBatchSize,
+                                     int64_t wArgmaxAligned, uint32_t highArgmaxOffset, __ubuf__ computeType* yAddr,
+                                     __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr, uint32_t mask0, int64_t curHIndex,
+                                     int64_t curWIndex, int64_t wOutputAligned, uint32_t highOutputOffset,
+                                     int32_t highOutputPlaneActual, uint32_t whFullBatchCount, uint16_t wRemainTail,
+                                     uint32_t wFullBatchCount, uint32_t mask1, uint16_t hFullBatchCount)
+{
+    AscendC::Reg::RegTensor<int32_t> zeroConstReg;
+    AscendC::Reg::RegTensor<int32_t> wMaxReg;
+    AscendC::Reg::RegTensor<int32_t> hMaxReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(zeroConstReg, T2(0));
+        AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
+        AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
+    }
+
+    AscendC::Reg::RegTensor<T3> wOutputConstReg;
+    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
+
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
+
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    AscendC::Reg::DataCopy(initial3DRegIndex, helpAddr);
+
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+        // 整batch
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+            T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask0, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                whFullBatchCount);
+        }
+
+        AscendC::Reg::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+        // 尾段零散点
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                         highArgmaxOffset);
+            AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
+            DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
+                yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask1, wOutputConstReg, curHIndex,
+                curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
+                hFullBatchCount);
+        }
+    }
+}
+
+__simd_vf__ void multipleLineProcessVF2Int64_simd_vf_5(uint16_t wProBatchSize, uint16_t hArgmaxActual,
+                                                       int64_t wArgmaxAligned, uint32_t wFullBatchCount,
+                                                       __ubuf__ uint32_t* helpAddr)
+{
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
+    AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
+
+    PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
+                                        hArgmaxActual, wArgmaxAligned, wFullBatchCount);
+    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual,
+                                  wArgmaxAligned);
+
+    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
+    AscendC::Reg::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+}
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
 template <const bool IS_OVERLAP>
@@ -771,221 +1032,30 @@ __aicore__ inline void MaxPoolGradKernelNCHWBase<T1, T2, T3, IS_CHECK_RANGE>::mu
         AscendC::Reg::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
     }
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-
-        PoolGradCommon::GenInitial2DIndices((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
-                                            hArgmaxActual, wArgmaxAligned, wFullBatchCount);
-        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initial2DRegIndexOne, hArgmaxActual,
-                                      wArgmaxAligned);
-
-        AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::Reg::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
-    }
+    multipleLineProcessVF2Int64_simd_vf_5(wProBatchSize, hArgmaxActual, wArgmaxAligned, wFullBatchCount, helpAddr);
 
     for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
         uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
         uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * hOutputActual * wOutputAligned;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-            AscendC::Reg::RegTensor<int32_t> wMaxReg;
-            AscendC::Reg::RegTensor<int32_t> hMaxReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-                AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-                AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-            }
-
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
-            AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-            AscendC::Reg::DataCopy(initial3DRegIndex, helpAddr);
-
-            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                // 整batch
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                    DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask0, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg,
-                        highOutputPlaneActual, whFullBatchCount);
-                }
-
-                AscendC::Reg::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-                // 尾段零散点
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                    DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask1, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg,
-                        highOutputPlaneActual, hFullBatchCount);
-                }
-            }
-        }
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-            AscendC::Reg::RegTensor<int32_t> wMaxReg;
-            AscendC::Reg::RegTensor<int32_t> hMaxReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-                AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-                AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-            }
-
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
-            AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-            AscendC::Reg::DataCopy(initial2DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-
-            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
-                // 整batch
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned +
-                                 highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                    DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask2, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg,
-                        highOutputPlaneActual, wFullBatchCount);
-                }
-
-                AscendC::Reg::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
-                // 尾段零散点
-                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                 (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned + highArgmaxOffset);
-                    AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                    DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                        yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask3, wOutputConstReg,
-                        curHIndex, curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg,
-                        highOutputPlaneActual, 1);
-                }
-            }
-        }
+        vec_scope_simd_vf_6<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+            wOutputActual, hOutputActual, wOutput, helpAddr, hProBatchSize, wProBatchSize, wArgmaxAligned,
+            highArgmaxOffset, yAddr, gradAddr, argmaxAddr, mask0, curHIndex, curWIndex, wOutputAligned,
+            highOutputOffset, highOutputPlaneActual, whFullBatchCount, wRemainTail, wFullBatchCount, mask1,
+            hFullBatchCount);
+        vec_scope_simd_vf_7<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+            wOutputActual, hOutputActual, wOutput, helpAddr, hRemainTail, wProBatchSize, hProBatchSize, hFullBatchCount,
+            wArgmaxAligned, highArgmaxOffset, yAddr, gradAddr, argmaxAddr, mask2, curHIndex, curWIndex, wOutputAligned,
+            highOutputOffset, highOutputPlaneActual, wFullBatchCount, wRemainTail, mask3);
     }
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-        AscendC::Reg::RegTensor<int32_t> wMaxReg;
-        AscendC::Reg::RegTensor<int32_t> hMaxReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-        }
+    multipleLineProcessVF2Int64_simd_vf_8<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+        wOutputActual, hOutputActual, wOutput, helpAddr, highBlockConcurrentCount, highConcurrentCount, hArgmaxActual,
+        wArgmaxAligned, wOutputAligned, hProBatchSize, wProBatchSize, yAddr, gradAddr, argmaxAddr, mask4, curHIndex,
+        curWIndex, highOutputPlaneActual, whFullBatchCount, wRemainTail, wFullBatchCount, mask5, hFullBatchCount);
 
-        AscendC::Reg::RegTensor<T3> wOutputConstReg;
-        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-        AscendC::Reg::RegTensor<uint32_t> initial3DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial3DRegIndexOne;
-        AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-        AscendC::Reg::DataCopy(initial3DRegIndex, helpAddr);
-
-        uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
-        uint32_t highOutputOffset = highBlockConcurrentCount * highConcurrentCount * hOutputActual * wOutputAligned;
-        // 整H batch
-        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-            // 整batch
-            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + highArgmaxOffset);
-                AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask4, wOutputConstReg, curHIndex,
-                    curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
-                    whFullBatchCount);
-            }
-
-            AscendC::Reg::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-            // 尾段零散点
-            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                             highArgmaxOffset);
-                AscendC::Reg::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask5, wOutputConstReg, curHIndex,
-                    curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
-                    hFullBatchCount);
-            }
-        }
-    }
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-        AscendC::Reg::RegTensor<int32_t> wMaxReg;
-        AscendC::Reg::RegTensor<int32_t> hMaxReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-            AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-            AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-        }
-
-        AscendC::Reg::RegTensor<T3> wOutputConstReg;
-        AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndex;
-        AscendC::Reg::RegTensor<uint32_t> initial2DRegIndexOne;
-        AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-        AscendC::Reg::DataCopy(initial2DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-
-        uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * hArgmaxActual * wArgmaxAligned;
-        uint32_t highOutputOffset = highBlockConcurrentCount * highConcurrentCount * hOutputActual * wOutputAligned;
-        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
-            // 整batch
-            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + (hFullBatchCount * hProBatchSize + hProBatchIdx) * wArgmaxAligned +
-                             highArgmaxOffset);
-                AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask6, wOutputConstReg, curHIndex,
-                    curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
-                    wFullBatchCount);
-            }
-
-            AscendC::Reg::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
-            // 尾段零散点
-            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                             (hFullBatchCount * hProBatchSize + hProBatchIdx) * wArgmaxAligned + highArgmaxOffset);
-                AscendC::Reg::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                DoMulNCNchw<T1, T2, T3, IS_CHECK_RANGE, IS_OVERLAP>(
-                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, parallelRegIndex, mask7, wOutputConstReg, curHIndex,
-                    curWIndex, wOutputAligned, highOutputOffset, zeroConstReg, wMaxReg, hMaxReg, highOutputPlaneActual,
-                    1);
-            }
-        }
-    }
+    multipleLineProcessVF2Int64_simd_vf_9<IS_OVERLAP, T1, T2, T3, IS_CHECK_RANGE>(
+        wOutputActual, hOutputActual, wOutput, helpAddr, highBlockConcurrentCount, highConcurrentCount, hArgmaxActual,
+        wArgmaxAligned, wOutputAligned, hRemainTail, wProBatchSize, hFullBatchCount, hProBatchSize, yAddr, gradAddr,
+        argmaxAddr, mask6, curHIndex, curWIndex, highOutputPlaneActual, wFullBatchCount, wRemainTail, mask7);
 }
 
 } // namespace MaxPoolGradNCHWNameSpace
