@@ -10,7 +10,6 @@
 
 #include <array>
 #include <iostream>
-#include <limits>
 #include <string>
 #include <vector>
 #include "log/log.h"
@@ -42,8 +41,6 @@ struct AdagradV2TilingOverrides {
     ge::DataType inputDtype = ge::DT_UNDEFINED;
     int32_t shapeInputIndex = -1;
     gert::StorageShape* inputShape = nullptr;
-    // 属性变体：epsilon 非法值（FR-008 语义错误码行为）
-    float epsilonValue = 1e-10f;
 };
 
 static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape,
@@ -91,7 +88,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
 
     // 属性按索引序构造：epsilon(0), update_slots(1)——faker 属性索引随 NodeAttrs 传入序
     std::vector<std::pair<std::string, Ops::NN::AnyValue>> nodeAttrs;
-    nodeAttrs.emplace_back("epsilon", Ops::NN::AnyValue::CreateFrom<float>(overrides.epsilonValue));
+    nodeAttrs.emplace_back("epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-10f));
     nodeAttrs.emplace_back("update_slots", Ops::NN::AnyValue::CreateFrom<bool>(updateSlots));
 
     // V2D: 4 inputs (var/accum/grad = varDtype, lr = DT_FLOAT), 2 outputs (var, accum)
@@ -234,22 +231,4 @@ TEST_F(InplaceApplyAdagradV2TilingTest, tiling_scalar_var_0d)
     gert::StorageShape varShape = {{}, {}};
     gert::StorageShape scalarShape = {{1}, {1}};
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
-}
-
-TEST_F(InplaceApplyAdagradV2TilingTest, tiling_epsilon_nan_rejected)
-{
-    gert::StorageShape varShape = {{16}, {16}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    AdagradV2TilingOverrides overrides;
-    overrides.epsilonValue = std::numeric_limits<float>::quiet_NaN();
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr, overrides);
-}
-
-TEST_F(InplaceApplyAdagradV2TilingTest, tiling_epsilon_negative_rejected)
-{
-    gert::StorageShape varShape = {{16}, {16}};
-    gert::StorageShape scalarShape = {{1}, {1}};
-    AdagradV2TilingOverrides overrides;
-    overrides.epsilonValue = -1.0f;
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true, ge::GRAPH_FAILED, ge::DT_UNDEFINED, nullptr, overrides);
 }

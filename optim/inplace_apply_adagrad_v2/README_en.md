@@ -93,7 +93,7 @@ English | [简体中文](./README.md)
 ## Constraints
 
 - Input tensors var, accum, and grad must have the same shape and data type.
-- `lr` must be a single-element tensor, and `epsilon` must be a non-negative finite value.
+- `lr` must be a single-element tensor.
 
 ## Invocation Description
 

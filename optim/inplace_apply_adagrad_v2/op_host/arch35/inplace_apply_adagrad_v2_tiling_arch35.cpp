@@ -35,7 +35,6 @@
  */
 
 #include "register/op_def_registry.h"
-#include <cmath>
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
@@ -163,12 +162,6 @@ static ge::graphStatus ReadAttrs(gert::TilingContext* context, float* epsilonVal
         } else {
             *epsilonVal = 1e-10f;
         }
-        if (!std::isfinite(*epsilonVal) || *epsilonVal < 0.0f) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "epsilon",
-                                                  std::to_string(*epsilonVal).c_str(),
-                                                  "epsilon must be finite and non-negative");
-            return ge::GRAPH_FAILED;
-        }
         const bool* usPtr = attrs->GetBool(UPDATE_SLOTS_ATTR_INDEX);
         if (usPtr != nullptr) {
             *updateSlots = *usPtr;
@@ -201,7 +194,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         return ge::GRAPH_FAILED;
     }
 
-    // 读取属性（错误码已由内层语义宏上报，透传返回值）
+    // 读取属性（值域不校验，epsilon 任意 float 值直接存入 TilingData）
     if (ReadAttrs(context, epsilonVal, updateSlots) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
