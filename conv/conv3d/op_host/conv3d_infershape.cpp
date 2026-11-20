@@ -27,11 +27,13 @@
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 
+// 框架对象空指针属框架契约类失败（issue #9489）：统一上报 EZ1008（对齐
+// ada_layer_norm/flat_quant 的既有口径），不再生成 EZ9999 泛化内部码。
 #define OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, ptr)                                               \
     if ((ptr) == nullptr) {                                                                          \
         const char* name = ((context)->GetNodeName() == nullptr) ? "nil" : (context)->GetNodeName(); \
         OP_LOGE(name, "%s is nullptr!", #ptr);                                                       \
-        REPORT_INNER_ERR_MSG("EZ9999", "op[%s], %s is nullptr!", name, #ptr);                        \
+        REPORT_INNER_ERR_MSG("EZ1008", "op[%s], %s is nullptr!", name, #ptr);                        \
         return false;                                                                                \
     }
 

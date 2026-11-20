@@ -19,6 +19,12 @@ def gen_golden_data_simple(shape_str, alpha1, alpha2, alpha3, dtype):
         "float32": np.float32,
         "float16": np.float16,
     }
+    # dtype 契约校验（issue #9486）：此前 dtype_dict[dtype] 直接索引，
+    # dtype 传错（如 fp16）时报裸 KeyError 无合法取值提示。
+    if dtype not in dtype_dict:
+        raise ValueError(
+            f"unsupported dtype '{dtype}', expected one of {sorted(dtype_dict)}"
+        )
     np_dtype = dtype_dict[dtype]
     
     shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
