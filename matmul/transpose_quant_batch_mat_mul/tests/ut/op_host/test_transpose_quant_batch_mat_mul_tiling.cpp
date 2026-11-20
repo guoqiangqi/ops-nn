@@ -854,7 +854,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
     string golden_tiling_data = "32 425 64 640 640 256 256 640 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 2 2 0 "
                                 "0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                 "0 0 0 16843266 1 1 1 1 1 0 0 0 4 1 2057 2057 2057 1 1 1 1 1 1 1 1 1 1 2057 2057 2057 "
-                                "0 1 1 256 64 256 16843264 256 1 0 1 1 4 4 1 256 ";
+                                "0 1 1 256 64 256 16843264 256 1 0 1 1 4 4 1 256 1 1 1 1 1 1 ";
     ASSERT_EQ(tiling_key, 135169);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
@@ -936,7 +936,7 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
     string golden_tiling_data = "32 284 192 1472 1472 256 256 1472 256 256 128 4 4 1 1 0 0 0 0 0 0 0 1 1 1 1 "
                                 "2 2 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 "
                                 "0 0 0 16844037 1 1 1 1 1 0 0 0 4 0 1172 1172 1172 1 1 1 1 1 1 1 1 1 1 1172 1172 1172 "
-                                "0 1 1 256 192 256 16843264 256 1 0 1 1 4 4 1 256 ";
+                                "0 1 1 256 192 256 16843264 256 1 0 1 1 4 4 1 256 1 1 1 1 1 1 ";
     ASSERT_EQ(tiling_key, 135185);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
