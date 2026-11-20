@@ -245,7 +245,7 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum()
 {
-    if (compileInfo_.npuArch != Ops::Base::DAV_3510) {
+    if (compileInfo_.npuArch != Ops::Base::DAV_3510 && compileInfo_.npuArch != Ops::Base::DAV_9201) {
         CalculateLegacyNBufferNum();
         return;
     }
@@ -318,18 +318,26 @@ AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBas
     const uint64_t baseK = ctx.baseK;
     const uint64_t currentStepK = ctx.isAFullLoad ? currentKBL1 / baseK : std::min(currentKAL1, currentKBL1) / baseK;
     const uint64_t currentKL1 = currentStepK * baseK;
+    const bool is9201Plan = compileInfo_.npuArch == Ops::Base::DAV_9201;
 
-    // Candidate 1: four buffers at the current step. Unconditional (legacy behavior); it only needs to fit L1.
-    if (CanFitL1BufferNum(ctx, currentKL1, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+    // Candidate 1: four buffers at the current step. Unconditional for legacy archs; 9201 prefers two buffers below.
+    if (!is9201Plan && CanFitL1BufferNum(ctx, currentKL1, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
         return {currentKL1, currentKL1, qmmv3_tiling_const::L1_FOUR_BUFFER};
     }
 
-    // Candidates 2-4 only pay off when the roofline is MTE2-bound; A-full-load is always treated as bound.
-    const bool isMte2Bound = ctx.isAFullLoad ||
-                             IsMte2Bound(
-                                 qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                 qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
-    if (!isMte2Bound) {
+    // Candidates 2-4 only pay off when the roofline is MTE2-bound; legacy A-full-load is always treated as bound.
+    const bool isMte2Bound = IsMte2Bound(
+        GetPerfHbmBwTbps(compileInfo_.npuArch, compileInfo_.socSpec) * qmmv3_tiling_const::MTE2_BW_UTILIZATION,
+        GetPerfL2BwTbps(compileInfo_.npuArch, compileInfo_.socSpec) * qmmv3_tiling_const::MTE2_BW_UTILIZATION);
+    if (is9201Plan) {
+        // 9201 prefers 2-buffer with the largest kL1; try 4-buffer only when the roofline is MTE2-bound.
+        if (!isMte2Bound) {
+            return plan;
+        }
+        if (CanFitL1BufferNum(ctx, currentKL1, qmmv3_tiling_const::L1_FOUR_BUFFER)) {
+            return {currentKL1, currentKL1, qmmv3_tiling_const::L1_FOUR_BUFFER};
+        }
+    } else if (!ctx.isAFullLoad && !isMte2Bound) {
         return plan;
     }
 
@@ -503,18 +511,23 @@ double AdaptiveSlidingWindowCubeBasicAPITiling::EstimateMacTimeUs() const
     return EstimateMatmulMacTimeUs(qmmv3_tiling_const::CUBE_REDUCE_BLOCK);
 }
 
-bool AdaptiveSlidingWindowCubeBasicAPITiling::CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM,
-                                                                           uint64_t baseN) const
+AdaptiveSlidingWindowCubeBasicAPITiling::CubeL1Plan AdaptiveSlidingWindowCubeBasicAPITiling::EstimateCubeL1Plan(
+    bool isAFullLoad, uint64_t baseM, uint64_t baseN) const
 {
     const L1TilingMode mode = isAFullLoad ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
     L1TilingDataCalculator calculator(inputParams_, compileInfo_, baseM, baseN, adaptiveWin_.baseK);
     if (!calculator.Compute(mode)) {
-        return false;
+        return {0UL, 0UL, qmmv3_tiling_const::L1_TWO_BUFFER};
     }
     const L1TilingData& l1Tiling = calculator.GetOutput();
     const CubeL1Context ctx = {baseM, baseN, adaptiveWin_.baseK, isAFullLoad};
-    const CubeL1Plan plan = SelectCubeL1Plan(ctx, l1Tiling.stepKa_ * adaptiveWin_.baseK,
-                                             l1Tiling.stepKb_ * adaptiveWin_.baseK);
+    return SelectCubeL1Plan(ctx, l1Tiling.stepKa_ * adaptiveWin_.baseK, l1Tiling.stepKb_ * adaptiveWin_.baseK);
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM,
+                                                                           uint64_t baseN) const
+{
+    const CubeL1Plan plan = EstimateCubeL1Plan(isAFullLoad, baseM, baseN);
     return plan.l1BufferNum > qmmv3_tiling_const::L1_TWO_BUFFER;
 }
 
@@ -535,7 +548,9 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
                                       aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                                       adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     bool selectAFullLoad = isAFullLoadCandidate;
-    if (selectAFullLoad && compileInfo_.npuArch == Ops::Base::DAV_3510) {
+    if (selectAFullLoad && compileInfo_.npuArch == Ops::Base::DAV_9201) {
+        selectAFullLoad = SelectAFullLoad9201(realBaseMSize);
+    } else if (selectAFullLoad && compileInfo_.npuArch == Ops::Base::DAV_3510) {
         const bool aFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
         if (!aFullSelectsMultiBuffer) {
             const bool nonFullSelectsMultiBuffer = CanSelectMultiBufferByL1Plan(false, adaptiveWin_.baseM,
@@ -553,6 +568,25 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
     adaptiveWin_.baseM = realBaseMSize;
     adaptiveWin_.mBaseTailSplitCnt = 1UL;
     adaptiveWin_.mTailMain = 0UL;
+}
+
+bool AdaptiveSlidingWindowCubeBasicAPITiling::SelectAFullLoad9201(uint64_t realBaseMSize) const
+{
+    // 9201 带宽便宜：优先非全载 + 更深 K 流水；仅当 A 被显著重复搬运，或非全载 kL1 更浅时保留全载。
+    if (ShouldKeepAFullLoadByRepeatLoadRatio()) {
+        return true;
+    }
+    const CubeL1Plan fullPlan = EstimateCubeL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
+    if (fullPlan.kAL1 == 0UL || fullPlan.kBL1 == 0UL) {
+        return false;
+    }
+    const CubeL1Plan nonFullPlan = EstimateCubeL1Plan(false, adaptiveWin_.baseM, adaptiveWin_.baseN);
+    if (nonFullPlan.kAL1 == 0UL || nonFullPlan.kBL1 == 0UL) {
+        return true;
+    }
+    const uint64_t fullKL1 = std::min(fullPlan.kAL1, fullPlan.kBL1);
+    const uint64_t nonFullKL1 = std::min(nonFullPlan.kAL1, nonFullPlan.kBL1);
+    return nonFullKL1 < fullKL1;
 }
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateBFullLoadStatus()

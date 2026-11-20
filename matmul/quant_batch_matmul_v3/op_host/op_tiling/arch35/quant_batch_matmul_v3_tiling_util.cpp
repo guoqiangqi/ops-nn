@@ -157,6 +157,31 @@ void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecif
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
 }
 
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (npuArch == Ops::Base::DAV_9201 && socSpec.hbmBw > 0.0) {
+        return socSpec.hbmBw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS;
+}
+
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (npuArch == Ops::Base::DAV_9201 && socSpec.l2Bw > 0.0) {
+        return socSpec.l2Bw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS;
+}
+
+double GetPerfCubeFreqMhz(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    // socSpec.freq 单位为 GHz，性能模型内部按 MHz 计算。
+    if (npuArch == Ops::Base::DAV_9201 && socSpec.freq > 0.0) {
+        return socSpec.freq * static_cast<double>(GHZ_TO_MHZ);
+    }
+    return qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
+}
+
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,
                                                      bool tensorApiEnabled)
 {
