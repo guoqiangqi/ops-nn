@@ -35,8 +35,8 @@ inline uint32_t GetCubeCoreCount(int32_t deviceIndex)
                                                &cubeCores);
     TORCH_CHECK(status == ACL_SUCCESS, "MACAQ: failed to query the Cube core count for NPU ", deviceIndex,
                 " (ACL error ", status, ").");
-    TORCH_CHECK(cubeCores > 0 && cubeCores <= std::numeric_limits<uint32_t>::max(),
-                "MACAQ: invalid Cube core count ", cubeCores, " for NPU ", deviceIndex, ".");
+    TORCH_CHECK(cubeCores > 0 && cubeCores <= std::numeric_limits<uint32_t>::max(), "MACAQ: invalid Cube core count ",
+                cubeCores, " for NPU ", deviceIndex, ".");
     return static_cast<uint32_t>(cubeCores);
 }
 #endif
