@@ -205,6 +205,18 @@ class _ScewlTfCompose:
         import tensorflow as tf
         from tensorflow.python.ops import gen_nn_ops
 
+        def compute(logits, targets):
+            # The TF CPU primitive can abort on zero classes, before Python can catch it.
+            if 0 in logits.shape or 0 in targets.shape:
+                shape = np.broadcast_shapes(logits.shape, targets.shape)
+                if len(shape) != 2:
+                    raise ValueError(
+                        "TF Softmax reference requires a rank-2 broadcast result"
+                    )
+                logits = tf.broadcast_to(logits, shape)
+                return tf.reduce_sum(logits, axis=-1), logits - targets
+            return gen_nn_ops.softmax_cross_entropy_with_logits(logits, targets)
+
         features = args[0] if args else kwargs.get("features")
         labels = args[1] if len(args) > 1 else kwargs.get("labels")
 
@@ -217,7 +229,7 @@ class _ScewlTfCompose:
             in_dtype = features.dtype
             f_t = tf.cast(features, tf.float32) if in_dtype != tf.float32 else features
             l_t = tf.cast(labels, tf.float32) if labels.dtype != tf.float32 else labels
-            loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_t, l_t)
+            loss, backprop = compute(f_t, l_t)
             if in_dtype != tf.float32:
                 loss = tf.cast(loss, in_dtype)
                 backprop = tf.cast(backprop, in_dtype)
@@ -239,7 +251,7 @@ class _ScewlTfCompose:
                 raise NotImplementedError(
                     "tf third_party for softmax_cross_entropy_with_logits supports rank<=2"
                 )
-            loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_np, l_np)
+            loss, backprop = compute(f_np, l_np)
             # torch 输入路径：返回 torch 张量并 cast 回原 dtype（低精度经 torch cast，
             # 不经过 numpy bf16 视图）
             loss_t = torch.from_numpy(np.asarray(loss)).to(out_dtype)
@@ -252,7 +264,7 @@ class _ScewlTfCompose:
         if low_prec:
             f_np = f_np.astype("float32")
             l_np = l_np.astype("float32")
-        loss, backprop = gen_nn_ops.softmax_cross_entropy_with_logits(f_np, l_np)
+        loss, backprop = compute(f_np, l_np)
         if low_prec:
             out_torch_dtype = (
                 torch.float16
