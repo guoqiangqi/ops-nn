@@ -450,13 +450,11 @@ __aicore__ inline void ThnnFusedGruCellHmajorKernel<T, RANK>::Process()
         for (int64_t q = 0; q < H; q++) {
             AscendC::Adds(megaF()[(hnRow + q) * R], ghF()[(2 * H + q) * R], biasF()[b2FOff_ + 2 * H + q], (int32_t)R);
         }
-        // r_hn = rg × hn → ghP rows [2H,3H)（gh_n 段已消费）
-        AscendC::Mul(ghF()[2 * H * R], giF()[0], megaF()[hnRow * R], spanH);
-        // nsum = (gi_n + b1_n) + r_hn → giP rows [2H,3H)（gi_n in-place 加标量）
+        // nsum = (gi_n + b1_n) + rg·hn：FMA 单次舍入（与竞品 nvcc 的 FADD+FADD+FFMA 同构）
         for (int64_t q = 0; q < H; q++) {
             AscendC::Adds(giF()[(2 * H + q) * R], giF()[(2 * H + q) * R], biasF()[2 * H + q], (int32_t)R);
         }
-        AscendC::Add(giF()[2 * H * R], giF()[2 * H * R], ghF()[2 * H * R], spanH);
+        AscendC::MulAddDst(giF()[2 * H * R], giF()[0], megaF()[hnRow * R], spanH);
         // ng = tanh(nsum) → mega rows [2H,3H)
         AscendC::Tanh<float, false, THNN_FUSED_GRU_CELL_HMAJOR_TANH_SUBSECTION>(megaF()[nRow * R], giF()[2 * H * R],
                                                                                 spanH);

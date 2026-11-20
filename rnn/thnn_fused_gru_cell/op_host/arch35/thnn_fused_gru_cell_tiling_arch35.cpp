@@ -184,10 +184,11 @@ static int64_t DtypeElemBytes(ge::DataType dtype) { return (dtype == ge::DT_FLOA
 // 形态 B 的 aI 上限 ceil(B/coreNum) 保证 totalTiles ≥ coreNum，充分利用多核并行
 // 产出的 axis 已是 RANK=4 maxBroShape 坐标系内的最终值
 // 3-buffer pipeline UB budget (per-element bytes)
-//   fp32: 3 fp32 TBufs (work0/work1/work2), each tileElems × 4 bytes → 12 bytes/elem
-//   bf16/fp16: 3 fp32 TBufs + 1 T TBuf (cast input), → 14 bytes/elem
+//   fp32: 4 fp32 TBufs (rg / hn_inner / n_sum(rg·hn 的 FMA 累加器) / a=gi_n+b1_n),
+//         each tileElems × 4 bytes → 16 bytes/elem
+//   bf16/fp16: 4 fp32 TBufs + 1 T TBuf (cast input), → 18 bytes/elem
 //   bias loaded into same bufs (reused), no separate overhead
-constexpr int64_t PIPELINE_BUF_COUNT = 3;
+constexpr int64_t PIPELINE_BUF_COUNT = 4;
 constexpr int64_t FP32_TILE_BYTES_PER_ELEM = PIPELINE_BUF_COUNT * FP32_BYTES;
 constexpr int64_t FP16_TILE_BYTES_PER_ELEM = FP32_TILE_BYTES_PER_ELEM + FP16_BYTES;
 static int64_t PerTileElemBytes(ge::DataType dtype)
