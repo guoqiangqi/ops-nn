@@ -6,14 +6,10 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Shared infrastructure for the five MoonEP operators.
+"""Communication contexts and symmetric-memory layout for MoonEP weight prefetch.
 
-Wraps cannbotdsl get_comm_context: resolves the HCCL communicator for a
-torch.distributed process group into a device-side CommContext tensor.
-Also hosts: cross-stream guard, host-side etc cache, workspace caching,
-symmetric-heap capacity pre-check, the spin barrier used as the ops'
-completion fence, and the scalar-read fences for runtime manifests.
-"""
+Resolves torch.distributed process groups into device-side CommContext tensors.
+Provides capacity checks, stream ordering, workspace storage and rank synchronization barriers."""
 
 from __future__ import annotations
 
@@ -21,10 +17,12 @@ import threading
 import warnings
 
 import torch
+import torch_npu
 
 import cannbotdsl
-from cannbotdsl import dtypes
+from cannbotdsl import dtypes, make_layout
 from cannbotdsl import TensorSpec
+from cannbotdsl.buffer import Buffer
 from cannbotdsl.types.datastruct import StructRef
 from cannbotdsl.tensor import MemLoc, tile_slice
 from cannbotdsl.lang.constexpr import const_expr, range_constexpr
@@ -41,111 +39,108 @@ from cannbotdsl.ops.distributed import (
 )
 from cannbotdsl.ops.distributed.context import hccl
 
-from moonep_dsl_compat import make_buffer
-
-# 对称堆内布局（字节偏移，均以 heap_base=4096 为基址，32B 对齐）：
-#   [0, PLAN_END)                规划交换区（demand/topk 表等 + barrier flag）
-#   [PUB_OFF, ...)               prefetch 权重发布区（(epn, W) bf16）
-#   [FLAGS_OFF, ...)             reduce_grad staging 就绪 flag（(R, epn) int32）
-#   [STG_OFF, ...)               reduce_grad 梯度 staging 区（(R, epn, W) dtype）
-# flags 固定在 staging 之前：staging 宽度随 grad dtype 收缩，flags 位置不能跟着动。
-# 各区域基址由下列函数按运行时形状计算，所有 rank 公式一致 → 结果一致。
-HEAP_BASE = 4096  # 对称堆基址（与 cannbotdsl SymBuffer 的默认 heap_base 一致）
-MAX_E = 1024  # v1 支持的专家总数上限
-MAX_R = 64  # COMM_MAX_RANK_NUM
-DEM_ALL_OFF = 0  # (MAX_R, MAX_E) int32：各 rank 本地计数交换区（256KB）
-READY_OFF = MAX_R * MAX_E * 4  # (MAX_R,) int32：交换完成标志（紧随 dem 区；topk
-# 交换区已随死交换删除+host 侧直拷移除，不再占位）
-BAR_FLAGS_OFF = READY_OFF + MAX_R * 4  # (MAX_R,) int32：自旋 barrier 的 epoch flag
-LAYOUT_TAIL_BYTES = 4096  # 区域尾部对齐余量（32B 对齐要求下取整页）
-PLAN_REGION_END = BAR_FLAGS_OFF + MAX_R * 4 + LAYOUT_TAIL_BYTES
-
-
-def prefetch_weight_off() -> int:
-    """prefetch 权重发布区基址（紧随 plan 交换区）。"""
-    return PLAN_REGION_END
-
-
-def reduce_stg_off(epn: int, w_elems: int, num_groups: int = 1, slots: int = 1) -> int:
-    """reduce_grad staging 区基址（发布区按 slots×num_groups 预留）。
-
-    每组发布区是完整的 [2*epn, W] bf16 权重视图（真实行 + 预取槽同址），
-    组步长必须按整视图 2*epn*W*2 字节计——按 epn*W*2 计会使组间重叠一半
-    （组 g+1 起点压在组 g 的预取槽区正中）。slots 为多槽窗口池层数
-    （槽 s、组 g 的视图基址 = prefetch_weight_off + (s*num_groups+g)*步长）：
-    双槽轮转使 GEMM 可直读当前槽视图，下一层 prefetch 写另一槽，免快照拷贝。
-    """
-    return prefetch_weight_off() + slots * num_groups * 2 * epn * w_elems * 2
-
-
-def grad_slot_off(epn: int, w_elems: int, num_groups: int = 1, slots: int = 1) -> int:
-    """pull 协议梯度槽区基址（紧随权重发布区）。"""
-    return reduce_stg_off(epn, w_elems, num_groups, slots)
-
-
-def reduce_region_end(
-    world_size: int,
-    epn: int,
-    w_elems: int,
-    num_groups: int = 1,
-    slots: int = 1,
-    grad_bytes_per_elem: int = 2,
-) -> int:
-    """pull 协议的堆上界（含梯度槽区）。"""
-    slot_off = grad_slot_off(epn, w_elems, num_groups, slots)
-    return (
-        slot_off + num_groups * epn * w_elems * grad_bytes_per_elem + LAYOUT_TAIL_BYTES
-    )
+# ---------------------------------------------------------------------------
+# moonep_layout 为布局契约唯一真源
+# （常量 + 区域公式 + LCM），moonep_topology 为 rank graph 层选择补丁
+# （host 侧建链驱动——见其模块 docstring）。此处重导出全部符号，
+# 既有 import 面（from moonep_context import HEAP_BASE, ...）零变更。
+# ---------------------------------------------------------------------------
+from moonep_layout import (  # noqa: F401
+    BAR_FLAGS_OFF,
+    DEM_ALL_OFF,
+    HEAP_BASE,
+    LAYOUT_TAIL_BYTES,
+    MAX_E,
+    MAX_R,
+    PLAN_REGION_END,
+    READY_OFF,
+    ROWS_PER_EXPERT,
+    SCALE_ALIGN_BYTES,
+    WEIGHT_BYTES,
+    WEIGHT_DTYPE,
+    XFER_WORKSPACE_BYTES,
+    grad_slot_off,
+    lcm_slot_stride,
+    prefetch_weight_off,
+    reduce_region_end,
+    reduce_stg_off,
+    slot_stride_bytes,
+)
+from moonep_topology import (  # noqa: F401
+    _patch_rank_graph_layer_selection,
+    _select_rank_graph_links_by_protocol,
+)
 
 
 _RESIDENT_BLOCKS = None  # 本机有效 AIV 核数（首次查询后缓存）
-_FALLBACK_BLOCKS = 16  # 平台信息不可用时的保守值（小核数机型也不会挂栅栏）
+_FALLBACK_BLOCKS = 16  # 平台信息不可用时的保守值（小核数机型也不会卡死在同步屏障）
+
+
+def _device_ready() -> bool:
+    """torch 侧是否已选定 NPU 设备（不触发惰性初始化）。
+
+    `_npu_getDeviceWithoutSet()` 只读当前设备号：未选设备返回 -1，且不建
+    流、不初始化设备（torch_npu 的 device 上下文管理器就是用它保存现场）。
+    """
+    return torch_npu._C._npu_getDeviceWithoutSet() >= 0
+
+
+def _vector_core_num(ready: bool) -> int:
+    """AIV 核数；设备未就绪时走不碰设备的静态规格查询。
+
+    `get_platform_info()` 缺省会取 torch 当前流以叠管控核配额；torch_npu
+    尚未选设备时，这一步会做设备初始化——卡被占用/不可用时是分钟级重试，
+    被误当成"编译慢"。编译期只需要一个 block 上界，静态 SoC 规格足够：
+    传 `stream=False` 跳过当前流查询（拿不到 handle 时不叠配额），
+    完全不触发 NPU 惰性初始化。
+    """
+    if ready:
+        return int(cannbotdsl.get_platform_info().vector_core_num)
+    return int(cannbotdsl.get_platform_info(stream=False).vector_core_num)
 
 
 def resident_blocks(cap: int = 64) -> int:
-    """本机可同时常驻的 AIV block 数（grid 栅栏类 kernel 的硬上限）。
+    """本机可同时常驻的 AIV block 数（含 grid 级同步屏障 kernel 的硬上限）。
 
     `global_sync_all()` 要求**全部 block 同时常驻**：block_dim 超过本机有效
-    AIV 核数（例如 56 核机型上排 64 块）时，调度器只能分时复用，栅栏永远
+    AIV 核数（例如 56 核机型上排 64 块）时，调度器只能分时复用，grid 级同步屏障永远
     收不齐 → 死循环挂死。核数取 `get_platform_info().vector_core_num`
-    （已含流的控核配额），查询失败时退保守值而不是猜硬件规格。
+    （设备已初始化时含流的控核配额）；查询报错直接抛出，只有核数为 0 时
+    退保守值而不是猜硬件规格。设备未初始化时只读静态 SoC 规格，不触发
+    设备初始化；该结果**不缓存**，运行期设备就绪后再按流配额复核，保证
+    实启块数不超过配额。
 
     cap 是"核数再多也不加块"的经验上限（块数收益递减）；返回值 ≤ cap。
-    进程内只查询一次并缓存（含失败时的保守值），保证同一进程内编译期与
-    运行期的 block 数一致——二者不一致会让 kernel 的角色分派与实启块数错位。
+    进程内只在设备已初始化时缓存，保证同一进程内编译期与运行期的 block
+    数一致——二者不一致会让 kernel 的角色分派与实启块数错位（不一致时
+    按新配置重新编译一次，不会用旧网格启动）。
     """
     global _RESIDENT_BLOCKS
-    if _RESIDENT_BLOCKS is None:
-        cores = 0
-        try:
-            cores = int(cannbotdsl.get_platform_info().vector_core_num)
-        except Exception:  # 无 CANN / 设备未就绪：用保守值
-            cores = 0
-        if cores <= 0:
-            warnings.warn(
-                f"无法获取 AIV 核数，block 数退保守值 {_FALLBACK_BLOCKS}"
-                "（plan/reduce 会变慢但不会挂栅栏）",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            _RESIDENT_BLOCKS = _FALLBACK_BLOCKS
-        else:
-            _RESIDENT_BLOCKS = cores
+    if _RESIDENT_BLOCKS is not None:
+        return min(cap, _RESIDENT_BLOCKS)
+    ready = _device_ready()
+    cores = _vector_core_num(ready)
+    if cores <= 0:
+        warnings.warn(
+            f"无法获取 AIV 核数，block 数退保守值 {_FALLBACK_BLOCKS}"
+            "（使用保守的并行度）",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        _RESIDENT_BLOCKS = _FALLBACK_BLOCKS
+    elif ready:
+        _RESIDENT_BLOCKS = cores
+    else:
+        # 设备未初始化：静态规格不缓存，运行期初始化后再按配额复核
+        return min(cap, cores)
     return min(cap, _RESIDENT_BLOCKS)
 
 
 def finish_op(context, async_finish=False):
-    """算子尾部公共段（prefetch_weight / reduce_grad 共用）。
+    """完成权重预取的同步收尾。
 
-    async_finish=False（缺省语义）：独立 sym_barrier（多 block kernel 内联尾段
-    须先 global_sync_all 保序、与运行时取模分派组合撞编译器已知问题——独立
-    launch 是已验证形态）+ 发起流级等待（返回即全组本轮完成，连续调用无槽位
-    竞态）+ plan 延迟溢出检查（.item() 微秒级）；返回 None。
-    async_finish=True（侧流并发路径）：跳过 host 阻塞，返回发起流完成事件——
-    调用方 wait_event 汇合，跨 rank 槽位/staging 复用安全由调用方在合适位置
-    （如下一轮迭代的 barrier）负责；plan 溢出检查顺延到下一个我方算子尾部
-    （context.pending_overflow 机制）。
-    """
+    同步模式等待全组完成，记录发起流事件并检查布局容量状态，返回 None。
+    异步模式记录并返回发起流事件；调用方通过 wait_event 汇合后复用缓冲区。"""
     if not async_finish:
         sym_barrier(context)
         record_transport_event(context)  # 跨流护栏 fork 点（只等我方算子）
@@ -157,37 +152,66 @@ def finish_op(context, async_finish=False):
     return ev
 
 
-def normalize_group_list(context, tensors, op_name):
-    """单 Tensor / list / tuple 归一化为 list + 组数守卫 + 行宽一致 + plan 前置检查。
+def normalize_group_list(context, tensors, op_name, *, min_groups=2, max_groups=3):
+    """将 Tensor、list 或 tuple 归一化为列表，并检查组数、形状和布局元数据。
 
-    返回 (list, w_elems)。layout_groups 首个调用定型：prefetch/reduce 的组数
-    必须一致，否则发布区/staging 区会重叠（prefetch_weight 与 reduce_grad
-    共用本守卫）。
+    返回 ``(tensors, widths)``：``widths`` 为各组行宽元组（元素数）——
+    支持变宽组（交织型 W13 宽 2W、down 宽 W）。同一上下文内的组数由
+    首次调用确定（layout_groups 守卫防发布区/槽区错位）。
     """
     if isinstance(tensors, torch.Tensor):
         tensors = [tensors]
     if not tensors:
-        raise ValueError(f"{op_name} 至少一组（可为单 Tensor 或多组 list/tuple）")
+        raise ValueError(f"{op_name} 组列表为空（须 {min_groups}~{max_groups} 组）")
+    if not (min_groups <= len(tensors) <= max_groups):
+        raise ValueError(
+            f"{op_name} 支持 {min_groups} 组或 {max_groups} 组（kernel 入口按组数"
+            f"固定），实得 {len(tensors)} 组"
+        )
     if context.layout_groups is None:
         context.layout_groups = len(tensors)
     elif context.layout_groups != len(tensors):
         raise RuntimeError(
-            f"prefetch/reduce 组数不一致（已有 {context.layout_groups}，本次 {len(tensors)}），"
+            f"权重组数不一致（已有 {context.layout_groups}，本次 {len(tensors)}），"
             "会导致发布/staging 区重叠"
         )
-    w_elems = tensors[0].shape[1]
-    if any(t.shape[1] != w_elems for t in tensors):
-        raise ValueError("多组的行宽 W 必须一致（gate/up/down 同为 H*H'）")
+    widths = []
+    for g, t in enumerate(tensors):
+        if t.dim() < 2 or t.shape[0] == 0:
+            raise ValueError(
+                f"{op_name} 第 {g} 组须为 (行, ...) >= 2 维，实得 {tuple(t.shape)}"
+            )
+        # 行宽 = 尾维展平宽（N-D 形态如 [行, F, D]——调用方免 reshape）；
+        # 行宽 0（如 [行, 0] 张量）须入口拦截——下游 LCM 公式会除零
+        w = int(t.numel() // t.shape[0])
+        if w <= 0:
+            raise ValueError(
+                f"{op_name} 第 {g} 组行宽须为正（尾维展平宽），实得 {w}"
+                f"（张量形状 {tuple(t.shape)}）"
+            )
+        widths.append(w)
+    # 组宽守卫（E4）：与首调定型值一致——梯度槽区基址按实际 widths 计算，
+    # 宽度漂移会使槽区起点落进权重发布区（发布/槽区重叠互踩）
+    widths = tuple(widths)
+    if context.layout_widths is None:
+        context.layout_widths = widths
+    elif widths != context.layout_widths:
+        raise RuntimeError(
+            f"{op_name} 组宽不一致（已有 {context.layout_widths}，本次 {widths}）"
+            "——宽度变化会使梯度槽区基址错位、发布/槽区重叠"
+        )
     if context.last_plan_shape is None:
-        raise RuntimeError(f"{op_name} 需先调用 moonep_plan（依赖其形状与窗口布局）")
-    return tensors, w_elems
+        raise RuntimeError(
+            f"{op_name} 需要先设置 context.last_plan_shape（输入形状与窗口布局）"
+        )
+    return tensors, widths
 
 
 def pick_weight_chunk(w_elems: int, ub_limit_elems: int) -> int:
     """UB 分块粒度：整行单块（W<=ub_limit）或最大 2 的幂因子（保证整除、无尾块）。
 
     DSL 的 tile_slice 拒绝静态部分宽度尾块与超尺寸 tile，因此分块必须
-    满足 W % chunk == 0。W=H*CH2（H=7168=2^10*7）必能命中；W 非 512 倍数且超
+    满足 W % chunk == 0。W=H*Hp（H=3584=2^9*7）必能命中；W 非 512 倍数且超
     上限时抛 ValueError。
     """
     if w_elems <= ub_limit_elems:
@@ -244,13 +268,26 @@ class MoonepContext:
         # transport_event=上一个我方算子的完成点，而非旧流尾部）
         self.transport_stream = None
         self.transport_event = None
-        # 由 moonep_plan 在规划后填充为 (S, K)，prefetch/reduce 推导窗口布局依赖它
+        # 调用者设置为 (S, K)，用于描述输入形状和窗口布局
         self.last_plan_shape = None
-        # barrier 作用域：EP 子组时由 create_moonep_context(group=...) 设置，缺省 WORLD
+        # rank 同步屏障作用域：EP 子组时由 create_moonep_context(group=...) 设置，缺省 WORLD
         self.group = None
-        # 多权重组布局守卫：prefetch/reduce 组数必须一致，否则发布/staging 区会重叠
+        # 多权重组布局守卫：同一上下文的组数须一致，避免发布区与工作区重叠
         # （内部状态，勿改）
         self.layout_groups = None
+        # 组结构守卫：各组行宽/scale 行宽首调定型、此后不可变
+        # ——梯度槽区基址按实际 widths 计算，宽度漂移会使槽区起点落进发布区
+        # （内部状态，勿改）
+        self.layout_widths = None
+        self.layout_scale_widths = None
+        # 权重 dtype 定型值：MoonepBuffer 构造传入（weight_dtype）；
+        # 裸 API 首次 prefetch 冻结。dtype 进编译键与视图 dtype，不可漂移
+        # （内部状态，勿改）
+        self.weight_dtype = None
+        # grad dtype 定型值：MoonepBuffer 构造传入（grad_dtype，
+        # 缺省 bf16）；裸 API 首次 reduce 冻结。local_grads 的 dtype 校验基
+        # （内部状态，勿改）
+        self.grad_dtype = None
         # 多槽窗口池层数：首个 create_weight_view 定型（缺省 1 = 单槽），
         # 后续调用须一致；reduce 容量校验按它推导（内部状态，勿改）
         self.window_slots = None
@@ -258,7 +295,7 @@ class MoonepContext:
         # 覆盖"ctx 先建、ElasticBuffer 后建"的顺序（内部状态，勿改）
         self.eb_scan_done = False
         # plan 的延迟溢出检查载荷 (cu_seqlens, num_rows)：plan 返回路径零同步，
-        # 不变量检查延迟到 prefetch/reduce 尾部（sym_barrier 后流已排空，
+        # 布局状态在预取完成后检查（sym_barrier 后流已排空，
         # .item() 微秒级）执行（内部状态，勿改）
         self.pending_overflow = None
         # HCCL 对称缓冲区（base, size）：每次 hccl.get_comm_handle +
@@ -270,7 +307,7 @@ class MoonepContext:
         # 同一块对称堆上的非拥有句柄，重复 create_weight_view 直接复用（免 HCCL
         # API、免容量校验、免 npu_from_blob 扩展调用）（内部状态，勿改）
         self.weight_views = {}
-        # barrier epoch 张量（复用，避免每步 torch.full 分配）（内部状态，勿改）
+        # rank 同步屏障 epoch 张量（复用，避免每步 torch.full 分配）（内部状态，勿改）
         self.bar_epoch_t = None
 
 
@@ -310,16 +347,7 @@ def check_heap_capacity(context, need_bytes, what):
 
 
 def check_pending_overflow(context):
-    """延迟执行的 plan 溢出检查（plan 返回路径零同步的代价：报警点后移）。
-
-    plan 发射后不排空流——尾部 D2H（.cpu()/.item()）会把 host 卡到流上
-    全部在飞工作完成，阻塞紧随的 dispatch 发射（多层训练实测）。
-    溢出不变量改由本函数检查：prefetch/reduce 尾部调用（sym_barrier 已
-    同步发起流，.item() 微秒级）。无溢出路径语义不变——
-    **链路内算子未报错 ⟹ 所有已执行 plan 的 cu_seqlens 尾值 == num_rows**
-    （写前保护仍保证不越界写；极端倾斜的报错从 plan 内移到同层 prefetch
-    /reduce 尾部，约晚一个算子边界）。
-    """
+    """检查上下文中待验证的布局容量状态；没有待验证状态时直接返回。"""
     pending = context.pending_overflow
     if pending is None:
         return
@@ -330,7 +358,7 @@ def check_pending_overflow(context):
         raise RuntimeError(
             f"副本槽溢出：极端路由下单 rank 副本数超过 epn={cu_seqlens.shape[0] // 2}"
             f" 个预留槽（cu_seqlens 尾值={cu_tail} != N={num_rows}）。"
-            "当前版本拒绝继续（一卡一源贪心已保证不溢出；此错误表示规划不变量被破坏）"
+            "请检查专家清单与布局元数据。"
         )
 
 
@@ -363,44 +391,27 @@ def check_no_shared_elastic_buffer(group_name):
             )
 
 
-def scalar_read_fence_pre(event_id):
-    """清单加载护栏·前置（S→MTE2）：与 busy_wait_flag 同款完整握手的前半。"""
-    vec_sync_notify(PIPE.S, PIPE.MTE2, event_id)
-    vec_sync_wait(PIPE.S, PIPE.MTE2, event_id)
-
-
-def scalar_read_fence_post(event_id):
-    """清单加载护栏·后置（MTE2→S）：标量读/坐标读前等拷贝落地。
-
-    以运行时标量驱动控制流（cannbotdsl.range 界/运行时 if/下标/tile 坐标）
-    前必须按 pre→拷贝→post 完整握手——否则标量单元可能读到 mem_copy 尚未
-    落地的 UB 内容（非确定性错；实测 cnt=0 致整轮直推静默跳过）。
-    """
-    vec_sync_notify(PIPE.MTE2, PIPE.S, event_id)
-    vec_sync_wait(PIPE.MTE2, PIPE.S, event_id)
-
-
 def busy_wait_flag(view, gm_epoch, event_id, ub_flag=None, ub_epoch=None, exact=False):
     """轮询 view 处 flag 就位（缺省 >= gm_epoch；exact=True 时 == gm_epoch）。
 
-    plan 的 ready flag 与 reduce_grad 的 staging flag 共用本握手原语。
+    该握手原语用于同步标志。
     ub_flag/ub_epoch 缺省现配；recv 侧按组轮询时由调用方共享传入，
     避免每实例一对 UB 缓冲耗尽 VEC buf_id。
 
     两种匹配语义的分工：
-    - **>=（缺省，barrier / plan ready 必须用）**：容忍"peer 已进入下一轮、
+    - **>=（缺省，rank 同步屏障 / plan ready 必须用）**：容忍"peer 已进入下一轮、
       用 n+1 覆盖了自己槽位"——这两类收齐协议没有"对方已读走本轮 flag"的
       回执，等待方可能读到超前值，改 == 会死锁。
     - **==（exact=True，仅 reduce staging flag）**：WORLD 组对称堆在同进程
       多用例间复用，flag 槽位的**残留数据**（前置 prefetch/多槽用例写入的
       权重编码，bf16 位型当 int32 读数 ~1e9 大正数）在 >= 下被当作"已就位"，
-      recv 首轮即放行、读到在途的旧 staging。reduce 有组间 barrier 充当"读
+      recv 首轮即放行、读到在途的旧 staging。reduce 有组间 rank 同步屏障充当"读
       完成回执"，== 无被下一轮覆盖的死锁风险；残留恰等于当轮 epoch 需 32 位
       巧合，概率可忽略。
     """
     if ub_flag is None:
-        ub_flag = make_buffer(MemLoc.UB, dtypes.int32, (1,))
-        ub_epoch = make_buffer(MemLoc.UB, dtypes.int32, (1,))
+        ub_flag = Buffer(MemLoc.UB, dtypes.int32, make_layout((1,)))
+        ub_epoch = Buffer(MemLoc.UB, dtypes.int32, make_layout((1,)))
 
     def _check():
         vec_sync_notify(PIPE.S, PIPE.MTE2, event_id)
@@ -417,18 +428,16 @@ def busy_wait_flag(view, gm_epoch, event_id, ub_flag=None, ub_epoch=None, exact=
 
 
 # ---------------------------------------------------------------------------
-# 对称堆自旋 barrier
+# 对称堆上的 rank 自旋同步屏障
 # ---------------------------------------------------------------------------
-# dist.barrier 落到 HCCL SoleMesh 4B allreduce，高并发通信负载下存在对称
-# 死锁风险（多 rank 永久挂起）。此处用与数据面相同的 put/flag 通道做 rank
-# 对齐：flag 与数据同通道保序，kernel 返回即全组本轮流上工作全部完成，
-# 不经过 HCCL 集合通信路径。
+# sym_barrier 独立实现的依据：①流级设备序保证强于
+# host 侧集合通信（kernel 返回即全组本轮此前流上工作完成）；②无 host 往返；
+# ③epoch 单调防陈旧 flag 提前放行。用与数据面相同的 put/flag 通道做 rank
+# 对齐：flag 与数据同通道保序，不经过 HCCL 集合通信路径。
 _BAR_EVENT_ID = 5  # plan=7、reduce=6、barrier=5
-_BAR_EPOCH = 0  # 跨算子共享的单调 barrier epoch（prefetch/reduce 共用一套 flag）
+_BAR_EPOCH = 0  # 跨算子共享的单调 rank 同步屏障 epoch（各次调用共用一套 flag）
 _BAR_PROGRAMS = {}
 _BAR_LOCK = threading.Lock()
-_BAR_ME = 0  # 组内 rank（编译锁内写入，trace 期烘焙）
-_BAR_R = 1  # 组内 rank_size（进编译缓存键）
 
 
 @kernel
@@ -448,7 +457,7 @@ class _MoonepBarrierKernel:
             rank_size=world_size,
             base_offset=BAR_FLAGS_OFF,
         )
-        ub_xfer = make_buffer(MemLoc.UB, dtypes.uint8, (512,))
+        ub_xfer = Buffer(MemLoc.UB, dtypes.uint8, make_layout((512,)))
         xfer = create_transfer_context(ctx, ub_xfer, role=TransferRole.VEC)
         for r in range_constexpr(world_size):
             if const_expr(r != me):
@@ -460,8 +469,8 @@ class _MoonepBarrierKernel:
         # busy_wait_flag 实例各占一对 UB 缓冲——R=8 时 7 对耗尽 VEC buf_id
         # （aivec 271 "scalar access internal buffer out of bounds"；R=4 的
         # 3 对未触界）。与 reduce _poll_row 的共享形态同源。
-        ub_flag = make_buffer(MemLoc.UB, dtypes.int32, (1,))
-        ub_epoch = make_buffer(MemLoc.UB, dtypes.int32, (1,))
+        ub_flag = Buffer(MemLoc.UB, dtypes.int32, make_layout((1,)))
+        ub_epoch = Buffer(MemLoc.UB, dtypes.int32, make_layout((1,)))
         for r in range_constexpr(world_size):
             if const_expr(r != me):
                 busy_wait_flag(
@@ -473,68 +482,39 @@ class _MoonepBarrierKernel:
                 )
 
 
-@host
-def _barrier_host(gm_epoch, ctx: StructRef[CommContext]):
-    _MoonepBarrierKernel(_BAR_ME, _BAR_R)[1](gm_epoch, ctx)
+def _make_barrier_host(me, world_size):
+    """闭包工厂：rank/rank_size 进闭包参数（无 global 烘焙）。"""
+
+    @host
+    def _barrier_host(gm_epoch, ctx: StructRef[CommContext]):
+        _MoonepBarrierKernel(me, world_size)[1](gm_epoch, ctx)
+
+    return _barrier_host
 
 
-def barrier_tail(xfer, ctx, gm_epoch, me, world_size, ub_flag, ub_epoch):
-    """kernel 内联的 barrier 尾段：flag 广播 + 收齐（与 _MoonepBarrierKernel 同协议）。
-
-    供算子 kernel 融合发射使用（省一次独立 barrier launch，~550µs/次的发射器
-    host 开销）。语义与独立 sym_barrier 等价：本 kernel 完成即全组各 peer 的
-    epoch flag 到达（flag 与数据同通道保序——peer 的 flag 到达意味着其发往
-    本 rank 的数据已落地）。ub_flag/ub_epoch 由调用方在 kernel 入口分配一次
-    传入（VEC buf_id 预算）。
-    """
-    flags = SymBuffer(
-        ctx,
-        shape=(MAX_R,),
-        dtype=dtypes.int32,
-        rank_size=world_size,
-        base_offset=BAR_FLAGS_OFF,
-    )
-    for r in range_constexpr(world_size):
-        if const_expr(r != me):
-            xfer.put(r, tile_slice(flags, (1,), (me,)).peer(r), gm_epoch)
-    for r in range_constexpr(world_size):
-        if const_expr(r != me):
-            xfer.flush(r)
-    for r in range_constexpr(world_size):
-        if const_expr(r != me):
-            busy_wait_flag(
-                tile_slice(flags, (1,), (r,)),
-                gm_epoch,
-                _BAR_EVENT_ID,
-                ub_flag,
-                ub_epoch,
-            )
-
-
-def record_transport_event(context):
+def record_transport_event(context, stream=None):
     """各算子 wrapper 发射后记录完成事件（跨流护栏的 fork 点）。
 
     后续跨流调用只等待本事件（上一个我方算子的完成点），而非发起流尾部
     （主流尾部可能排着 dispatch 等非我方工作，等尾部会把双流重叠串行掉）。
     事件对象复用（每步新建 torch.npu.Event() 有 host 分配开销；单线程
-    按序"先等后录"，重录语义安全）。
+    按序"先等后录"，重录语义安全）。stream 缺省取当前流；跨流调用方
+    传入 sync_transport_stream 返回的发起流，保证事件录在算子实际发射的流上。
     """
     ev = context.transport_event
     if ev is None:
         ev = context.transport_event = torch.npu.Event()
-    ev.record(torch.npu.current_stream())
+    ev.record(stream if stream is not None else torch.npu.current_stream())
 
 
 def _get_barrier_program(world_size, me):
-    """(world_size, me) 键控的 barrier program（烘焙与编译在锁内原子完成）。"""
+    """(world_size, me) 键控的 rank 同步屏障 program（闭包参数化，无 global）。"""
     key = (world_size, me)
     with _BAR_LOCK:
         prog = _BAR_PROGRAMS.get(key)
         if prog is None:
-            global _BAR_ME, _BAR_R
-            _BAR_ME, _BAR_R = me, world_size
             prog = cannbotdsl.compile(
-                _barrier_host,
+                _make_barrier_host(me, world_size),
                 TensorSpec((1,), dtypes.int32),
                 StructRef[CommContext],
             )
@@ -542,17 +522,11 @@ def _get_barrier_program(world_size, me):
     return prog
 
 
-def sym_barrier(context, *, sync=True):
-    """对称堆自旋 barrier：替代 dist.barrier（绕开 HCCL SoleMesh 集合通信死锁）。
+def next_barrier_epoch(context):
+    """推进本轮 barrier epoch 并写回设备张量（1 元素 int32），返回该张量。
 
-    语义与同流 dist.barrier 等价且更强：返回时全组 rank 本轮此前流上工作全部
-    完成（kernel 内自旋收齐各 peer 的 epoch flag，flag 与数据同通道保序）。
-    epoch 跨算子单调递增，陈旧 flag 不会提前放行。
-
-    sync=False 为"只发射"形态：仅入队 barrier kernel、不做 host 同步——
-    跨 rank 保序由 kernel 自身的自旋协议保证（后继同流 kernel 在设备序上
-    排在它之后），host 立即返回。供 async_finish 路径的组间 staging 复用
-    栅栏使用：staging 覆写的跨 rank 安全是设备序问题，不需要 host 等待。
+    独立 barrier kernel 与内联在算子里的收尾 barrier 共用同一个 epoch 计数，
+    保证两种形态交错调用时 flag 不会串轮。
     """
     global _BAR_EPOCH
     _BAR_EPOCH += 1
@@ -561,12 +535,28 @@ def sym_barrier(context, *, sync=True):
         gm_epoch = torch.empty(1, dtype=torch.int32, device="npu")
         context.bar_epoch_t = gm_epoch
     gm_epoch.fill_(_BAR_EPOCH)  # 复用张量：省掉每步一次分配
+    return gm_epoch
+
+
+def sym_barrier(context, *, sync=True):
+    """对称堆自旋 barrier：dist.barrier 的流级强化替代（非因后者不可用）。
+
+    语义与同流 dist.barrier 等价且更强：返回时全组 rank 本轮此前流上工作全部
+    完成（kernel 内自旋收齐各 peer 的 epoch flag，flag 与数据同通道保序）。
+    epoch 跨算子单调递增，陈旧 flag 不会提前放行。
+
+    sync=False 为"只发射"形态：仅入队 rank 同步屏障 kernel、不做 host 同步——
+    跨 rank 保序由 kernel 自身的自旋协议保证（后继同流 kernel 在设备序上
+    排在它之后），host 立即返回。供 async_finish 路径的组间 staging 复用
+    同步屏障使用：staging 覆写的跨 rank 安全是设备序问题，不需要 host 等待。
+    """
+    gm_epoch = next_barrier_epoch(context)
     _get_barrier_program(context.rank_size, context.rank)(gm_epoch, context.ctx_tensor)
     if not sync:
         return
-    # 等待范围为发起流而非整卡：barrier kernel 在发起流上，等本流完成即意味着
+    # 等待范围为发起流而非整卡：rank 同步屏障 kernel 在发起流上，等本流完成即意味着
     # 全组本轮握手收齐。全设备 synchronize 会把无关流上的在飞工作也等进来，
-    # 封死跨层/跨流流水（多层训练里每层 reduce/组间串行都走本 barrier）。
+    # 封死跨层/跨流流水（多层训练里每层 reduce/组间串行都走本 rank 同步屏障）。
     torch.npu.current_stream().synchronize()
 
 
@@ -579,19 +569,21 @@ def sync_transport_stream(context):
     - 跨流调用（激活重算等 autograd 场景）：在旧流上记录事件、新流等待——
       事件 fork/join 把调用序列串行化，握手语义保持成立（替代框架侧钉流）。
 
-    覆盖范围：moonep 三算子（plan/prefetch/reduce）。dispatch/combine 为
-    moe_ep 原生算子，不在本护栏内——框架侧仍需同流发起或重算回放。
+    覆盖 moonep 各算子（plan / prefetch_weight）；dispatch/combine 为 moe_ep
+    原生算子，不在本护栏内——框架侧仍需同流发起或重算回放。返回发起流，
+    供 wrapper 在算子实际发射的流上记录完成事件。
     """
     cur = torch.npu.current_stream()
     ts = context.transport_stream
     if ts is None or ts == cur:
         context.transport_stream = cur
-        return
+        return cur
     # 跨流：等上一个我方算子的完成事件（而非旧流尾部——主流尾部可能排着
     # dispatch 等非我方工作，等尾部会把双流重叠串行掉）
     if context.transport_event is not None:
         cur.wait_event(context.transport_event)
     context.transport_stream = cur
+    return cur
 
 
 def _hccl_comm_name(group, rank):
