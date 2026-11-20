@@ -102,7 +102,7 @@ public:
 
     __aicore__ inline void RunVec()
     {
-        const bool isRealCore = cfg_.isRealCore != 0U;
+        const bool isRealCore = cfg_.isRealCore != 0U && aivIdx_ < cfg_.blockDim;
         for (uint64_t c = 0; c < kb_; c++) {
             if (c >= WEIGHT_5HD_EVENT_ID_NUM && isRealCore) {
                 CrossCoreWaitFlag<WEIGHT_5HD_SYNC_MODE_2>(WEIGHT_5HD_SYNC_ID_BASE + (c & 1));
@@ -331,7 +331,7 @@ private:
         cfg.bUbKStep = self->ctx.convTilingData->bUbKStep;
         cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
         cfg.blockDim = static_cast<uint64_t>(self->ctx.convTilingData->batchDim * self->ctx.convTilingData->hoDim *
-                                             self->ctx.convTilingData->nDim);
+                                             self->ctx.convTilingData->woDim * self->ctx.convTilingData->nDim);
         cfg.isRealCore = static_cast<uint64_t>(GetBlockIdx() < cfg.blockDim);
         cfg.kb_ = Weight5HDVecTools<typename Intf::WeightT>::CalcKB(cfg);
         return cfg;
@@ -371,6 +371,35 @@ __aicore__ inline void RunWeight5HDVec(const TilingData& tiling, GM_ADDR filter,
                             (mIdx * static_cast<uint64_t>(tiling.singleCoreHo) <
                              static_cast<uint64_t>(tiling.hout) * tiling.wout);
     cfg.isRealCore = isRealCore ? 1UL : 0UL;
+
+    Weight5HDVecTools<WeightT> tools;
+    tools.Init(cfg, pipe, ndUbBuf, nzUbBuf);
+    tools.BindGm(srcGm, dstGm);
+    tools.RunVec();
+}
+
+template <typename WeightT, typename TilingData>
+__aicore__ inline void RunWeight5HDVecExited(const TilingData& tiling, GM_ADDR filter, GM_ADDR workspace)
+{
+    TPipe pipe;
+    TBuf<TPosition::VECIN> ndUbBuf;
+    TBuf<TPosition::VECOUT> nzUbBuf;
+    GlobalTensor<WeightT> srcGm;
+    srcGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter));
+    GlobalTensor<WeightT> dstGm;
+    dstGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(workspace));
+
+    Weight5HDCfg<WeightT> cfg;
+    cfg.cin = tiling.cin;
+    cfg.coutTotal = tiling.orgCo;
+    cfg.hw = static_cast<uint64_t>(tiling.kernelHxkernelW);
+    cfg.kBL1 = tiling.kBL1;
+    cfg.singleCoreCi = tiling.singleCoreCi;
+    cfg.bUbNStep = tiling.bUbNStep;
+    cfg.bUbKStep = tiling.bUbKStep;
+    cfg.aivNum = static_cast<uint64_t>(GetBlockNum());
+    cfg.blockDim = static_cast<uint64_t>(tiling.batchDim * tiling.hoDim * tiling.woDim * tiling.nDim);
+    cfg.isRealCore = 0UL; // 无配对 AIC，禁用 mode-2 交互，仅保留转换与 barrier
 
     Weight5HDVecTools<WeightT> tools;
     tools.Init(cfg, pipe, ndUbBuf, nzUbBuf);
