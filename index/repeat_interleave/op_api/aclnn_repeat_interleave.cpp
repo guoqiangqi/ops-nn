@@ -589,9 +589,11 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
 // 当前仅覆盖 WithDim(tensor repeats) 场景, 其余接口一律 Contiguous 兜底。
 static bool IsNcDirectReadSupported(const aclTensor* x)
 {
-    // 仅 dav-3510/5102 存在 NDDMA 指令
+    // 仅 dav-3510/5102/9201/9202 存在 NDDMA 指令(ascend950 / ascend350+mc62 / ascend960dt / ascend960pr;
+    // 960 系支持性经 ops-math Sort 内核 NdDmaDci 同指令族构建佐证)
     const auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (arch != NpuArch::DAV_3510 && arch != NpuArch::DAV_5102) {
+    if (arch != NpuArch::DAV_3510 && arch != NpuArch::DAV_5102 && arch != NpuArch::DAV_9201 &&
+        arch != NpuArch::DAV_9202) {
         return false;
     }
     if (x->GetViewShape() == x->GetStorageShape()) {

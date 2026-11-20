@@ -20,8 +20,9 @@
 #include "arch35/cum_sum_split_batch_simt.h"
 #include "arch35/cum_sum_split_repeat_simt.h"
 #include "arch35/repeat_interleave_repeat.h"
-/* NDDMA 直读仅在 dav-3510/5102 存在, 其余 arch 不编译该路径 */
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102))
+/* NDDMA 直读仅在 dav-3510/5102/9201/9202 存在, 其余 arch 不编译该路径 */
+#if defined(__NPU_ARCH__) && \
+    ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "arch35/repeat_interleave_nc.h"
 #endif
 #include "arch35/repeat_interleave_simt.h"
@@ -91,7 +92,8 @@ extern "C" __global__ __aicore__ void repeat_interleave(GM_ADDR x, GM_ADDR repea
         RepeatInterleave::RepeatInterleaveImpl<DTYPE_X, DTYPE_REPEATS> op(tilingInfo, pipe);
         op.Init(x, repeats, y, userWs);
         op.Process();
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102))
+#if defined(__NPU_ARCH__) && \
+    ((__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102) || (__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     } else if (TILING_KEY_IS(BATCH_TILING_REPEAT_TENSOR_NC)) {
         GET_TILING_DATA_WITH_STRUCT(RepeatInterleaveTilingKernelDataNc, tilingData, tiling);
         const RepeatInterleaveTilingKernelDataNc& tilingInfo = tilingData;
