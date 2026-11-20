@@ -20,10 +20,6 @@
 
 static constexpr uint8_t CROSS_CORE_AIC2AIV_SEND_DN2NZ_FLAG = 7;
 static constexpr uint8_t CROSS_CORE_AIV2AIC_RECV_DN2NZ_FLAG = 8;
-// 注意: 9201(960)上CrossCore各mode共用同一FFTS flag空间(mode字段仅2bit, mode4&0x3==mode0),
-// flag号必须跨mode唯一。历史上flag 7曾被mode0的尾轮交织屏障复用(950上两套硬件同号不冲突,
-// 960上同号即同一flag)导致960首跑set/wait失配挂死, 已改用SyncAll<true>标准屏障并废弃该复用;
-// 禁止任何mode0逻辑再复用7/8号(以及全kernel其它已占用flag号, 详见inv_transform头注释)
 static constexpr uint8_t CROSS_CORE_AIV_TRANS_END_SYNC_FLAG = 9;
 static constexpr uint8_t CROSS_CORE_AIV2AIC_SEND_TRANS_END_FLAG = 10;
 

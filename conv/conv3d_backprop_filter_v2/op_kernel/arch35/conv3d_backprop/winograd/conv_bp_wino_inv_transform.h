@@ -23,12 +23,10 @@ using namespace AscendC;
 namespace WinoInvBufUtil {
 // 需要申请26个CoutCin空间,16个用来放原始数据,9个用来放逆变换转置后的数据
 static constexpr uint32_t COUT_CIN_BUF_CNT = 25;
-// CrossCore flag占用(mode4): 0 AIC_MTE2自同步(mode0), 1-6数据队列, 7/8 DN2NZ预转置队列, 9 AIV转置收尾
-// 自同步(mode0), 10 TRANS_END; 11-14为AscendC::SyncAll内部FFTS保留flag, 15为kernel入口。
-// 注意: 9201(960)上CrossCore各mode共用同一FFTS flag空间(GetffstMsg的mode字段仅2bit, mode4&0x3==mode0),
-// 同号flag即为同一flag, 任何mode0/mode4的同号复用都会造成两套协议计数互相污染(set/wait失配挂死),
-// 因此本kernel内flag号必须跨mode唯一; 尾轮交织写出的跨AIV屏障改用PipeBarrier+SyncAll<true>
-// (内部保留flag 14)实现, 不再占用业务flag号
+// 不可使用11-14: 与AscendC::SyncAll内部FFTS保留flag(SYNC_AIC/AIV/AIC_AIV/AIV_ONLY_ALL)同号冲突,
+// 会打穿SyncAll屏障代际计数(尾轮kd子轮屏障失效); 本kernel的CrossCore flag占用(mode4): 0-6数据队列,
+// 7本握手(mode0, 与mode4的DN2NZ同号不冲突), 15为kernel入口
+static constexpr uint8_t CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG = 7;
 
 template <typename TilingT>
 static constexpr __aicore__ inline uint32_t InvTransSinglePointBufSize()
@@ -193,18 +191,8 @@ public:
                                                uint32_t tailKGroup, uint32_t tailKGroupIdx, uint16_t tailBlockId,
                                                uint32_t kdIdx, uint32_t kdTotal)
     {
-        // 原实现为mode0的自定义flag屏障(曾用flag 11, 7748c85f59a3为避让SyncAll保留flag改用flag 7,
-        // 与mode4 DN2NZ队列同号): 950(3510)上mode0/mode4为两套独立硬件(FFTS与intra_block FIFO),
-        // 同号不冲突; 但960(9201)上各mode共用同一FFTS flag空间且mode字段仅2bit(mode4&0x3==mode0),
-        // flag 7被本屏障与DN2NZ队列两套协议同时读写, set/wait计数互相污染, 上板首跑即
-        // "set and wait instructions do not match"挂死(aicore timeout 507014)。
-        // 本kernel的flag 0-14已全部占用且无空闲号可换, 改用标准AIV-only全核屏障:
-        // PipeBarrier排空本核全部流水(含写tailGm的MTE3), SyncAll<true>内部走保留flag 14完成全AIV汇合,
-        // 语义为原屏障(本核MTE3完成且全AIV汇合后才放行MTE2聚合读)的严格超集, 且950/960行为一致。
-        // kd>1时前置PipeBarrier+SyncAll<false>已提供同等全核隔离, 此处主要补齐2D(kd=1)路径:
-        // 尾槽按(tailBlockId,kGroup)跨kGroup由其它核写入, 必须全AIV汇合后才可开始MTE2聚合读
-        AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::SyncAll<true>();
+        CrossCoreSetFlag<0, PIPE_MTE3>(WinoInvBufUtil::CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG);
+        CrossCoreWaitFlag<0, PIPE_MTE2>(WinoInvBufUtil::CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG);
 
         RemainderDistributionSpliter splitter(localBlock.coutLength, tailKGroup);
         uint16_t coutOffset, coutLength;

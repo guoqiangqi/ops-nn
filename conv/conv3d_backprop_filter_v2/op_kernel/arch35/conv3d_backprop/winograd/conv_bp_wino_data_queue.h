@@ -155,10 +155,6 @@ public:
     static constexpr uint8_t FREE_SLOTS = Config::FREE_SLOTS;
     static constexpr bool C2V = Config::C2V;
     static constexpr uint8_t SYNC_MODE_4 = 4;
-    // 3510(950, MIX_AIC_1_2)专属寻址语义: flagId+16*i指向组内第i个AIV(1 AIC+2 AIV);
-    // 9201(960, MIX_AIC_1_1)为1 AIC+1 AIV, AivNumInBlock()=1使i恒为0、stride不生效。
-    // 若未来在9201上出现多AIV形态或改动循环边界, flag+16在9201上无效(参见fecab671a2对dx算子
-    // 非3510芯片flag+16挂死的修复), 届时需按conv_util.h的9201方案改为+2步进(VEC_ID_MAX=2)
     static constexpr uint8_t MODE_4_AIV_FLAG_STRIDE = 16;
 
     __aicore__ inline void WaitSlot()
