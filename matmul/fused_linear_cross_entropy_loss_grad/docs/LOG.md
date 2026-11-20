@@ -208,3 +208,12 @@
 - **关键结论**: 首轮 ❌（1 HIGH：4 条 MS 锚定行误携 softmax；1 MED：偏置 max 未落例）→ tester 源头修复（删 softmax+§10 编码约定、新增 SPC-ADD-006、3 处口径统一）→ R1 复审 595 项断言零违例，全部关闭，✅通过。
 - **新增文件**: tmp/checks/TEST_REVIEW.md（R1 版）
 - **CP 门控**: [AUTO_L3] CP2 auto-passed — DESIGN_REVIEW ✅ + TEST_REVIEW ✅
+
+### 2026-11-21 迭代一 Wave 1（A1-Main + 3 穿刺 + B）
+- **A1-Main**: ❌（编译/8 二进制/工程接入/POC 证据完成；NPU 端到端阻塞=custom 包 MIX kernel AIV 分区不执行，issue_20261121_mix_aiv_partition_not_executing_1；另有设计偏离：op_api CheckPlatformSupported 平台白名单需 +1 行 950 扩展）
+- **穿刺1 memsave_fp16_int64**: ✅ 省显存 prologue 全链 NPU 通过（ratio=100%），可复用
+- **穿刺2 highperf_bf16_int64**: ✅ bf16 全链通过，可复用（API 差异 3 项回填主线）
+- **穿刺3 highperf_fp16_int32**: ✅ int32 读取零开销扩展，输出与 int64 bitwise 一致 → TilingKey 8→4 收敛可行（待设计评审裁定）
+- **B ST 测试工程**: ✅ 6 条 L0 用例 Mock+CPU golden 自测 45 PASS（本地+目标容器双环境）
+- **Git**: iter1-wave1 tag
+- **下一步**: Wave 2 并行——A2 UT 开发 + MIX AIV 阻塞专项攻关（差分 built-in conv3d_transpose_v2 / 查 custom 包发射条件 / 评估双 kernel 编排兜底）
