@@ -13,6 +13,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <initializer_list>
+#include <limits>
+
+#include <c10/util/Exception.h>
+
+#include "acl/acl.h"
 
 #include "experimental/matmul/common/macaq/macaq_shapes.hpp"
 
@@ -21,6 +26,20 @@ namespace MacaqCommon {
 
 constexpr int64_t kScaleBlock = 32;
 constexpr int64_t kPreferredSlab = 8192;
+
+#if defined(MACAQ_W4A4_A5)
+inline uint32_t GetCubeCoreCount(int32_t deviceIndex)
+{
+    int64_t cubeCores = 0;
+    const aclError status = aclrtGetDeviceInfo(static_cast<uint32_t>(deviceIndex), ACL_DEV_ATTR_CUBE_CORE_NUM,
+                                               &cubeCores);
+    TORCH_CHECK(status == ACL_SUCCESS, "MACAQ: failed to query the Cube core count for NPU ", deviceIndex,
+                " (ACL error ", status, ").");
+    TORCH_CHECK(cubeCores > 0 && cubeCores <= std::numeric_limits<uint32_t>::max(),
+                "MACAQ: invalid Cube core count ", cubeCores, " for NPU ", deviceIndex, ".");
+    return static_cast<uint32_t>(cubeCores);
+}
+#endif
 
 // Both kernel halves must traverse the same whole tiles and barrier counts.
 inline int64_t PickSlabRows(int64_t m, int64_t tile)

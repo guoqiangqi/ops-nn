@@ -325,13 +325,6 @@ constexpr uint32_t SWIZZLE_NARROW = 8u;
 #endif
 constexpr unsigned TEST_M_MAX = 65536;
 constexpr unsigned TEST_K = MXMM_TEST_K, TEST_N = MXMM_TEST_N;
-// The block count the tile picker aims to fill. jit_util passes the device's
-// cube_core_num; the default is what an A5 reports.
-#ifndef MXMM_TARGET_BLOCKS
-#define MXMM_TARGET_BLOCKS 32
-#endif
-constexpr uint32_t TARGET_BLOCKS = (uint32_t)(MXMM_TARGET_BLOCKS);
-static_assert(TARGET_BLOCKS >= 1u, "At least one block.");
 
 namespace {
 
@@ -723,7 +716,7 @@ constexpr unsigned kGroupedTileDefault = (unsigned)(MACAQ_GROUPED_TILE);
 static_assert(kGroupedTileDefault % M_ALIGN == 0u, "the grouped tile must be a whole number of TMATMUL_MX rows");
 
 template <unsigned kN, bool kGrouped = false, unsigned kGroupTile = kGroupedTileDefault>
-inline uint32_t pickMTile(uint32_t m)
+inline uint32_t pickMTile(uint32_t m, uint32_t blockDim)
 {
     if constexpr (kGrouped) {
         // Grouped pads every expert run up to a whole tile, so the tile IS the
@@ -734,7 +727,7 @@ inline uint32_t pickMTile(uint32_t m)
         (void)m;
         return kGroupTile;
     }
-    if (m % TILE_M_BIG == 0u && (m / TILE_M_BIG) * (kN / TILE_N) >= TARGET_BLOCKS) {
+    if (m % TILE_M_BIG == 0u && (m / TILE_M_BIG) * (kN / TILE_N) >= blockDim) {
         return TILE_M_BIG;
     }
     if (m % TILE_M == 0u) {
@@ -753,9 +746,8 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
 {
     const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, kK, kGrouped, kBaseM);
     // Both passes walk the same slabs and hit the same number of barriers. A
-    // barrier needs every block resident, so block_dim must not exceed the cube
-    // core count -- which is 32 on some A5 parts and 36 on others. The launcher
-    // enforces it against TARGET_BLOCKS, read off the device at build time.
+    // barrier needs every block resident, so the host obtains the launch size
+    // from the Cube core count of the input device.
 #if defined(__DAV_CUBE__)
 #ifdef FUSED_VEC_ONLY
     // barriers only, so the vector half can be timed with nothing to hide under
@@ -932,14 +924,6 @@ inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t*
         return; // the dispatcher already matched; belt and braces
     if (m == 0u || m % TILE_M_MIN != 0u || m > TEST_M_MAX)
         return;
-    // A cross-core barrier needs every block resident: ask for more blocks than
-    // there are cube cores and the surplus never starts, the barrier is never
-    // reached, and the kernel traps rather than answering. TARGET_BLOCKS is that
-    // count, resolved at build time rather than written in. The host reads
-    // cube_core_num and caps it at the 32 an A5 carries, because an
-    // Ascend950DT_9592 reports 36 -- four cores that are not there to launch on.
-    if (blockDim > TARGET_BLOCKS)
-        return;
     // The vector pass reads these; null would be a wrong answer, not a skip.
     if (x_gm == nullptr || d_gm == nullptr)
         return;
@@ -956,7 +940,7 @@ inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t*
         return;
 #endif
     // NEVER guard this launch with a device-pass macro.
-    const uint32_t tile = pickMTile<kN, kGrouped, kGroupTile>(m);
+    const uint32_t tile = pickMTile<kN, kGrouped, kGroupTile>(m, blockDim);
     // A slab that is not whole output tiles would leave a silent tail, and one
     // that is not a whole number of slabs would put the two passes on different
     // barrier counts -- which hangs rather than answering wrongly.

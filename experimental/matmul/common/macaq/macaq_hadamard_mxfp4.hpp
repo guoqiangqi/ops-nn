@@ -1055,8 +1055,8 @@ inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __
                                               EVENT_ID4, EVENT_ID5, EVENT_ID6, EVENT_ID7};
     // part_count == 0 means "partition by the launch's own blocks", which is
     // every standalone caller. A MIX kernel passes its own split instead: there
-    // the barrier caps block_dim at the 32 cube cores, so get_block_num() sees
-    // 32 where 64 vector cores exist and half of them would idle.
+    // the barrier caps block_dim at the Cube core count, while the vector
+    // work is split across both vector cores per Cube core.
     const uint32_t core_id = part_count ? part_id : get_block_idx();
     const uint32_t core_count = part_count ? part_count : get_block_num();
     // the remainder, if any, rides along as one extra partial tile

@@ -84,11 +84,12 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
 
 #if MACAQ_W4A4_AVAILABLE
     const c10_npu::NPUGuard deviceGuard(x.device());
+    const uint32_t blockDim = MacaqCommon::GetCubeCoreCount(x.get_device());
     // For THIS (k, n), not for the build defaults TEST_K/TEST_N -- the kernel picks its
     // tile from the real n, and a host that guesses a smaller one plans a row slab that
     // launchFused then refuses by returning quietly, leaving out untouched.
     const int64_t tile = static_cast<int64_t>(
-        Entry::MTileFor(static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n)));
+        Entry::MTileFor(static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n), blockDim));
     TORCH_CHECK(tile > 0, "macaq_w4a4_matmul: no kernel is built for K=", k, " N=", n,
                 "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
     TORCH_CHECK(m > 0 && m % tile == 0 && m <= static_cast<int64_t>(Entry::MMax()),
@@ -110,7 +111,6 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     TORCH_CHECK(MacaqCommon::IsShapeSupported(k, n), "macaq_w4a4_matmul: no kernel is built for K=", k, " N=", n,
                 "; see common/macaq/macaq_shapes.hpp for the supported pairs.");
 
-    const uint32_t blockDim = Entry::Blocks(); // set at build time from the cube-core count
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     // By value, not by reference: RunOpApi queues the lambda and returns, so the scratch
     // tensors below would already be destroyed by the time it runs. Copying the handles

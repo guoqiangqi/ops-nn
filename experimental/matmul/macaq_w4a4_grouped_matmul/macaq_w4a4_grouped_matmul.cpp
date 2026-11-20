@@ -108,8 +108,9 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
 
 #if MACAQ_W4A4_GROUPED_AVAILABLE
     const c10_npu::NPUGuard deviceGuard(x.device());
+    const uint32_t blockDim = MacaqCommon::GetCubeCoreCount(x.get_device());
     const int64_t tile = static_cast<int64_t>(
-        Entry::MTileFor(static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n)));
+        Entry::MTileFor(static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n), blockDim));
     TORCH_CHECK(tile > 0, "macaq_w4a4_grouped_matmul: no M tile for K=", k, " N=", n);
     TORCH_CHECK(m > 0 && m % tile == 0 && m <= static_cast<int64_t>(Entry::MMax()),
                 "macaq_w4a4_grouped_matmul: M must be a non-zero multiple of ", tile, " and at most ", Entry::MMax(),
@@ -128,7 +129,6 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
     at::Tensor aNibbles = at::empty({m, k / 2}, byteOpts);
     at::Tensor aScales = at::empty({m, k / MacaqCommon::kScaleBlock}, byteOpts);
 
-    const uint32_t blockDim = Entry::Blocks();
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     // By value: RunOpApi queues the lambda and returns, so the scratch tensors above would
     // already be destroyed by the time it runs.

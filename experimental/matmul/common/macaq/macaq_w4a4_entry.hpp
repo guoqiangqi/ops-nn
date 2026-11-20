@@ -61,9 +61,6 @@ struct MacaqW4a4Entry {
     }
 
     static uint32_t MMax() { return TEST_M_MAX; }
-    // Cube cores to launch on, fixed at build time. A barrier needs every block
-    // resident, so this is a cap and not a hint.
-    static uint32_t Blocks() { return TARGET_BLOCKS; }
 
     /* Everything below answers FOR A SHAPE, by folding over the same table the
      * launcher folds over.
@@ -76,19 +73,19 @@ struct MacaqW4a4Entry {
      * untouched output buffer rather than an error.
      */
     template <std::size_t... Is>
-    static uint32_t MTileForImpl(std::index_sequence<Is...>, uint32_t m, uint32_t k, uint32_t n)
+    static uint32_t MTileForImpl(std::index_sequence<Is...>, uint32_t m, uint32_t k, uint32_t n, uint32_t blockDim)
     {
         uint32_t tile = 0u;
         ((k == MACAQ_SHAPES[Is].k && n == MACAQ_SHAPES[Is].n ?
-              (tile = pickMTile<MACAQ_SHAPES[Is].n, kGrouped, kGroupTile>(m)) :
+              (tile = pickMTile<MACAQ_SHAPES[Is].n, kGrouped, kGroupTile>(m, blockDim)) :
               0u),
          ...);
         return tile;
     }
     // 0 means "no instantiation for this (k, n)"; the caller must reject it.
-    static uint32_t MTileFor(uint32_t m, uint32_t k, uint32_t n)
+    static uint32_t MTileFor(uint32_t m, uint32_t k, uint32_t n, uint32_t blockDim)
     {
-        return MTileForImpl(std::make_index_sequence<MACAQ_SHAPE_COUNT>{}, m, k, n);
+        return MTileForImpl(std::make_index_sequence<MACAQ_SHAPE_COUNT>{}, m, k, n, blockDim);
     }
 
     template <std::size_t... Is>
