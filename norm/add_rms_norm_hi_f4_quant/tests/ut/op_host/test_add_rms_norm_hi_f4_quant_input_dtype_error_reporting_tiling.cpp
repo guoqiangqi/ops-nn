@@ -505,6 +505,8 @@ TEST(AddRmsNormHiF4QuantInputDtypeErrorReporting, Target904_X1_TENSOR_NULL)
     kernelContext->MutableInput(0)->Set(nullptr, nullptr);
     ASSERT_EQ(context->GetInputTensor(0), nullptr);
     ASSERT_NE(context->GetInputTensor(1), nullptr);
+    // PR #15033：dtype 读取改为 GetInputDesc 后，输入 Chain（shape/tensor 线）缺失不再影响
+    // CheckInputDtype——图模式（非值依赖输入无 host Tensor）下 dtype 校验应照常通过。
     ExposedCheckInputDtype tiling(context);
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][904] BEGIN scan_id=904 group=G13 line=110" << std::endl;
     const ge::graphStatus status = tiling.RunCheckInputDtype();
@@ -512,12 +514,8 @@ TEST(AddRmsNormHiF4QuantInputDtypeErrorReporting, Target904_X1_TENSOR_NULL)
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][904] return=" << status << " count=" << errors.size()
               << " errors: " << Report(errors) << std::endl;
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][904] END" << std::endl;
-    EXPECT_EQ(status, ge::GRAPH_FAILED);
-    ASSERT_EQ(errors.size(), 1U);
-    EXPECT_EQ(errors[0].error_id, "EZ1008");
-    EXPECT_EQ(errors[0].args_map.count("opName"), 1U);
-    EXPECT_FALSE(errors[0].args_map.at("opName").empty());
-    EXPECT_EQ(errors[0].args_map.at("reason"), "Missing tiling context object: context_->GetInputTensor(X1_INDEX)");
+    EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(errors.size(), 0U);
 }
 
 TEST(AddRmsNormHiF4QuantInputDtypeErrorReporting, Target905_X2_TENSOR_NULL)
@@ -556,6 +554,8 @@ TEST(AddRmsNormHiF4QuantInputDtypeErrorReporting, Target905_X2_TENSOR_NULL)
     kernelContext->MutableInput(1)->Set(nullptr, nullptr);
     ASSERT_EQ(context->GetInputTensor(1), nullptr);
     ASSERT_NE(context->GetInputTensor(0), nullptr);
+    // PR #15033：dtype 读取改为 GetInputDesc 后，输入 Chain（shape/tensor 线）缺失不再影响
+    // CheckInputDtype——图模式（非值依赖输入无 host Tensor）下 dtype 校验应照常通过。
     ExposedCheckInputDtype tiling(context);
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][905] BEGIN scan_id=905 group=G13 line=111" << std::endl;
     const ge::graphStatus status = tiling.RunCheckInputDtype();
@@ -563,10 +563,6 @@ TEST(AddRmsNormHiF4QuantInputDtypeErrorReporting, Target905_X2_TENSOR_NULL)
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][905] return=" << status << " count=" << errors.size()
               << " errors: " << Report(errors) << std::endl;
     std::cout << "[AddRmsNormHiF4QuantInputDtypeErrorReporting][905] END" << std::endl;
-    EXPECT_EQ(status, ge::GRAPH_FAILED);
-    ASSERT_EQ(errors.size(), 1U);
-    EXPECT_EQ(errors[0].error_id, "EZ1008");
-    EXPECT_EQ(errors[0].args_map.count("opName"), 1U);
-    EXPECT_FALSE(errors[0].args_map.at("opName").empty());
-    EXPECT_EQ(errors[0].args_map.at("reason"), "Missing tiling context object: context_->GetInputTensor(X2_INDEX)");
+    EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(errors.size(), 0U);
 }
