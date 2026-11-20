@@ -36,7 +36,6 @@ struct GruTilingData {
     int64_t direction = 0;
     int64_t isTraining = 0;
 
-
     // vector block params
     int64_t singleCoreM = 0;
     int64_t singleCoreMTail = 0;
@@ -49,7 +48,6 @@ struct GruTilingData {
 
     TCubeTiling inputMMParam;
     TCubeTiling hiddenMMParam;
-
 };
 
 #endif
