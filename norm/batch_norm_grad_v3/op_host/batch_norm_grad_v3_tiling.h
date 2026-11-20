@@ -358,7 +358,6 @@ struct BatchNormGradV3CompileInfo {
     int64_t ubSize;
     int64_t blockSize;
     int64_t vlFp32;
-    bool isRegbase{false};
 };
 
 class BatchNormGradV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {

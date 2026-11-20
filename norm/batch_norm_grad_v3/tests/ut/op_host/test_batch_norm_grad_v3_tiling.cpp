@@ -2688,13 +2688,19 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
 TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
 {
     constexpr int64_t channels = 8193;
-    gert::StorageShape feature = {{2, 0, 4, channels}, {2, 0, 4, channels}};
+    gert::StorageShape feature = {{2, channels, 0, 4}, {2, channels, 0, 4}};
     gert::StorageShape parameter = {{channels}, {channels}};
     optiling::BatchNormGradV3CompileInfo compileInfo{};
     compileInfo.coreNum = 2;
-    compileInfo.isRegbase = true;
     fe::PlatFormInfos platform;
     ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socInfo{{"ai_core_cnt", "2"}, {"core_type_list", "AICore"}};
+    std::map<std::string, std::string> aicoreSpec{{"ub_size", "253952"}};
+    platform.SetPlatformRes("version", version);
+    platform.SetPlatformRes("SoCInfo", socInfo);
+    platform.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platform.SetCoreNumByCoreType("AICore");
 
     auto rawData = gert::TilingData::CreateCap(4096);
     auto workspace = gert::ContinuousVector::Create<size_t>(1);
@@ -2706,8 +2712,14 @@ TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
                       .OutputShapes({&feature, &parameter, &parameter})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(&platform)
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(

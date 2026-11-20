@@ -1416,101 +1416,143 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TryTilingEmptyReduction(gert::TilingContext* context)
-{
-    const auto* compileInfo = static_cast<const BatchNormGradV3CompileInfo*>(context->GetCompileInfo());
-    const auto* attrs = context->GetAttrs();
-    const bool* isTraining = attrs == nullptr ? nullptr : attrs->GetBool(0);
-    const auto* dy = context->GetInputShape(INDEX_0);
-    if (compileInfo == nullptr || !compileInfo->isRegbase || (isTraining != nullptr && !*isTraining) || dy == nullptr ||
-        dy->GetStorageShape().GetShapeSize() != 0) {
-        return ge::GRAPH_PARAM_INVALID;
+class BatchNormGradV3ReduceEmptyTiling : public Ops::NN::Optiling::TilingBaseClass {
+public:
+    explicit BatchNormGradV3ReduceEmptyTiling(gert::TilingContext* context)
+        : Ops::NN::Optiling::TilingBaseClass(context)
+    {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override
+    {
+        const auto* attrs = context_->GetAttrs();
+        const bool* isTraining = attrs == nullptr ? nullptr : attrs->GetBool(0);
+        isTraining_ = isTraining == nullptr || *isTraining;
+        const auto* dy = context_->GetInputShape(INDEX_0);
+        dyShape_ = dy == nullptr ? nullptr : &dy->GetStorageShape();
+        return ge::GRAPH_SUCCESS;
     }
 
-    const auto* dyDesc = context->GetInputDesc(INDEX_0);
-    const auto* x = context->GetInputShape(INDEX_1);
-    const auto* dx = context->GetOutputShape(INDEX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dyDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dx);
+    ge::graphStatus GetPlatformInfo() override
+    {
+        platform_ = context_->GetPlatformInfo();
+        return ge::GRAPH_SUCCESS;
+    }
+
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override { return ge::GRAPH_SUCCESS; }
+    uint64_t GetTilingKey() const override { return 60000000; }
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    const gert::Shape* dyShape_{nullptr};
+    fe::PlatFormInfos* platform_{nullptr};
+    bool isTraining_{false};
+    int64_t channels_{0};
+    uint32_t blocks_{0};
+    BatchNormGradV3ReduceEmptyTilingData tilingData_;
+};
+
+bool BatchNormGradV3ReduceEmptyTiling::IsCapable()
+{
+    if (!isTraining_ || dyShape_ == nullptr || dyShape_->GetShapeSize() != 0 || platform_ == nullptr ||
+        !Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
+        return false;
+    }
+    const auto* dyDesc = context_->GetInputDesc(INDEX_0);
+    if (dyDesc == nullptr) {
+        return false;
+    }
 
     const auto format = dyDesc->GetFormat().GetStorageFormat();
-    const bool channelLast = format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC;
-    const auto& shape = dy->GetStorageShape();
-    const size_t rank = shape.GetDimNum();
+    const size_t rank = dyShape_->GetDimNum();
     const bool validLayout = (rank == DIM_NUM_4 && (format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC)) ||
                              (rank == DIM_NUM_5 && (format == ge::FORMAT_NCDHW || format == ge::FORMAT_NDHWC));
-    OP_CHECK_IF(!validLayout || x->GetStorageShape() != shape || dx->GetStorageShape() != shape,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "dy, x, dx", Ops::Base::ToString(shape).c_str(),
-                    "Empty reduction requires matching feature shapes in NCHW, NHWC, NCDHW or NDHWC format"),
+    if (!validLayout) {
+        return false;
+    }
+    const bool channelLast = format == ge::FORMAT_NHWC || format == ge::FORMAT_NDHWC;
+    channels_ = dyShape_->GetDim(channelLast ? rank - 1 : INDEX_1);
+    return channels_ > 0;
+}
+
+ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
+{
+    const auto* x = context_->GetInputShape(INDEX_1);
+    const auto* dx = context_->GetOutputShape(INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dx);
+    OP_CHECK_IF(x->GetStorageShape() != *dyShape_ || dx->GetStorageShape() != *dyShape_,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "dy, x, dx",
+                                                       Ops::Base::ToString(*dyShape_).c_str(),
+                                                       "Empty reduction requires matching feature shapes"),
                 return ge::GRAPH_FAILED);
 
-    const int64_t channels = shape.GetDim(channelLast ? rank - 1 : INDEX_1);
-    if (channels <= 0) {
-        return ge::GRAPH_PARAM_INVALID;
-    }
-
     int64_t outputMask = BNG_V3_OUTPUT_MASK_NONE;
-    if (ParseBatchNormGradV3OutputMask(context, outputMask) != ge::GRAPH_SUCCESS) {
+    if (ParseBatchNormGradV3OutputMask(context_, outputMask) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    const auto* weightDesc = context->GetInputDesc(INDEX_2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, weightDesc);
+    const auto* weightDesc = context_->GetInputDesc(INDEX_2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
     for (int64_t index = INDEX_1; index <= INDEX_2; ++index) {
         if ((outputMask & (int64_t{1} << index)) == 0) {
             continue;
         }
-        const auto* output = context->GetOutputShape(index);
-        const auto* outputDesc = context->GetOutputDesc(index);
-        OP_CHECK_NULL_WITH_CONTEXT(context, output);
-        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        const auto* output = context_->GetOutputShape(index);
+        const auto* outputDesc = context_->GetOutputDesc(index);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, output);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
         const auto& outputShape = output->GetStorageShape();
-        OP_CHECK_IF(outputShape.GetDimNum() != 1 || outputShape.GetDim(0) != channels,
+        OP_CHECK_IF(outputShape.GetDimNum() != 1 || outputShape.GetDim(0) != channels_,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        context->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
+                        context_->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
                         Ops::Base::ToString(outputShape).c_str(), "The output must have one element per channel"),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(outputDesc->GetDataType() != weightDesc->GetDataType(),
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
+                        context_->GetNodeName(), index == INDEX_1 ? "dweight" : "dbias",
                         Ops::Base::ToString(outputDesc->GetDataType()).c_str(), "The dtype must match weight"),
                     return ge::GRAPH_FAILED);
     }
 
     // 4096 channels occupy at most 16 KiB of UB and start on aligned GM offsets.
     constexpr int64_t TILE_CHANNELS = 4096;
-    constexpr uint64_t REDUCE_EMPTY_KEY = 60000000;
-    const int64_t tileCount = (channels - 1) / TILE_CHANNELS + 1;
-    const auto blocks = static_cast<uint32_t>(std::min<int64_t>(tileCount, compileInfo->coreNum));
-    BatchNormGradV3ReduceEmptyTilingData data;
-    data.set_channels(channels);
-    data.set_tileChannels(TILE_CHANNELS);
-    data.set_outputMask(outputMask);
-
-    auto* workspace = context->GetWorkspaceSizes(1);
-    auto* rawData = context->GetRawTilingData();
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
-    OP_CHECK_NULL_WITH_CONTEXT(context, rawData);
-    OP_CHECK_IF(rawData->GetCapacity() < data.GetDataSize(),
-                ReportTilingStageError(context->GetNodeName(), "Empty reduction tiling buffer is too small"),
+    const int64_t tileCount = (channels_ - 1) / TILE_CHANNELS + 1;
+    const uint32_t coreNum = platform_ascendc::PlatformAscendC(platform_).GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, ReportTilingStageError(context_->GetNodeName(), "Invalid AIV core count"),
                 return ge::GRAPH_FAILED);
-    data.SaveToBuffer(rawData->GetData(), rawData->GetCapacity());
-    rawData->SetDataSize(data.GetDataSize());
+    blocks_ = static_cast<uint32_t>(std::min<int64_t>(tileCount, coreNum));
+    tilingData_.set_channels(channels_);
+    tilingData_.set_tileChannels(TILE_CHANNELS);
+    tilingData_.set_outputMask(outputMask);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormGradV3ReduceEmptyTiling::GetWorkspaceSize()
+{
+    auto* workspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
     workspace[0] = 0;
-    context->SetBlockDim(blocks);
-    context->SetTilingKey(REDUCE_EMPTY_KEY);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormGradV3ReduceEmptyTiling::PostTiling()
+{
+    auto* rawData = context_->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, rawData);
+    OP_CHECK_IF(rawData->GetCapacity() < tilingData_.GetDataSize(),
+                ReportTilingStageError(context_->GetNodeName(), "Empty reduction tiling buffer is too small"),
+                return ge::GRAPH_FAILED);
+    tilingData_.SaveToBuffer(rawData->GetData(), rawData->GetCapacity());
+    rawData->SetDataSize(tilingData_.GetDataSize());
+    context_->SetBlockDim(blocks_);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingForBatchNormGradV3(gert::TilingContext* context)
 {
-    if (context != nullptr) {
-        const auto status = TryTilingEmptyReduction(context);
-        if (status != ge::GRAPH_PARAM_INVALID) {
-            return status;
-        }
-    }
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
@@ -1541,7 +1583,6 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
     compileInfo->vlFp32 = Ops::Base::GetVRegSize(context) / sizeof(float);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseNpuArch(ascendcPlatform.GetCurNpuArch());
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_TILING_CHECK(
         (compileInfo->coreNum <= 0),
@@ -1564,6 +1605,8 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
+// Try the empty reduction after the legacy templates (1000–1100) and before RAR split-core (2000).
+REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3ReduceEmptyTiling, 1500);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARFullLoadTilingBase, BNG_V3_RAR_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAFullLoadTilingBase, BNG_V3_RA_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARRecomputeTilingBase, BNG_V3_RAR_RECOMPUTE_TK_BASE);
