@@ -564,7 +564,7 @@ ge::graphStatus BatchNormGradV3TilingBase::CheckBigShapesValid()
     }
 
     if (dyStorageShape.GetShapeSize() == 0) {
-        OP_TILING_CHECK(context_->GetPlatformInfo() == nullptr || !Ops::NN::OpTiling::IsRegbaseSocVersion(context_),
+        OP_TILING_CHECK(!Ops::NN::OpTiling::IsRegbaseSocVersion(context_),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             context_->GetNodeName(), "dy", Ops::Base::ToString(dyStorageShape).c_str(),
                             "Non-Regbase tiling requires all axes of dy to be positive"),
