@@ -64,7 +64,27 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     """
     Convert output array to target dtype with overflow handling.
 
@@ -482,22 +502,7 @@ def _upcast_fp8_for_compare(arr):
 
 
 
-def _scale_bits_like(arr, low=0.5, high=1.5, seed=0):
-    """把「以整数位型承载的 float32 scale」重写成合法浮点位型。
 
-    这两个算子的 scale/scale0/scale1 在 IR 里是 INT64/UINT64 张量，低 32 bit 才是
-    float32 的位型；测试框架按整数随机生成数据时，位型会落到 0/1/NaN 这类非法值
-    上（extend_conv2d int8 通路实测 golden 与 device 都退化到 0/NaN）。这里在
-    customize_inputs 阶段把它们改写为 [low, high) 内均匀分布 float32 的位型，
-    golden 与 device 读同一份数据，比较才有意义。非整数 dtype / None 原样返回。
-    """
-    if arr is None or getattr(getattr(arr, "dtype", None), "kind", "") not in ("i", "u"):
-        return arr
-    import numpy as _np
-
-    rng = _np.random.default_rng(seed)
-    values = rng.uniform(low, high, size=arr.shape).astype(_np.float32)
-    return values.view(_np.uint32).astype(arr.dtype)
 
 class ExtendConv2DSpec:
     """ExtendConv2D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
@@ -517,33 +522,6 @@ class ExtendConv2DSpec:
 
     golden = staticmethod(extend_conv2d_golden)
 
-    @staticmethod
-    def customize_inputs(
-        x,
-        filter,
-        bias,
-        offset_w,
-        scale0,
-        relu_weight0,
-        clip_value0,
-        scale1,
-        relu_weight1,
-        clip_value1,
-        **kwargs,
-    ):
-        """scale0/scale1 是 float32 位型的 INT64 量，按合法浮点位型重生成。"""
-        return (
-            x,
-            filter,
-            bias,
-            offset_w,
-            _scale_bits_like(scale0),
-            relu_weight0,
-            clip_value0,
-            _scale_bits_like(scale1),
-            relu_weight1,
-            clip_value1,
-        )
 
     @staticmethod
     def pre_compare(*arrays, **kwargs):

@@ -127,7 +127,27 @@ def simulate_hf32_precision(data):
     return data
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version=None):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": (np.float16, True),
         "float32": (np.float32, False),

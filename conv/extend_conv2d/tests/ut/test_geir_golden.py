@@ -132,23 +132,6 @@ def test_dual_output_scale_and_relu_match_reference():
     np.testing.assert_allclose(out1, conv * 2.0, rtol=1e-6, atol=1e-6)
 
 
-def test_customize_inputs_sanitizes_bit_carried_scale():
-    """scale0/scale1 是「float32 位型的 INT64」：钩子需重写成合法浮点位型。"""
-    x, w, b = _case()
-    garbage = np.array([1, 1, -1, 1], dtype=np.int64)  # 直接按整数随机会得到 0/NaN 位型
-    returned = _G.ExtendConv2DSpec.customize_inputs(
-        x, w, b, None, garbage, None, None, garbage, None, None
-    )
-    assert len(returned) == 10
-    np.testing.assert_array_equal(returned[0], x)  # 其他输入原样透传
-    for idx in (4, 7):
-        fixed = returned[idx]
-        assert fixed.dtype == np.int64 and fixed.shape == garbage.shape
-        values = fixed.astype(np.uint32).view(np.float32)
-        assert np.all(np.isfinite(values))
-        assert np.all((values >= 0.5) & (values <= 1.5))
-
-
 def test_pre_compare_keeps_supported_dtypes_untouched():
     """pre_compare 只对 fp8/hifloat8 升 fp32，其余 dtype 原样透传。"""
     arrays = tuple(

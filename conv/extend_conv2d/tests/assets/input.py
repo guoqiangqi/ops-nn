@@ -12,7 +12,12 @@
 
 import numpy as np
 
-__input__ = {"kernel": {"extend_conv2d": "extend_conv2d_input"}}
+__input__ = {
+    "kernel": {
+        "extend_conv2d": "extend_conv2d_input",
+        "ExtendConv2D": "extend_conv2d_input",
+    }
+}
 
 NCHW_FORMAT = "NCHW"
 
@@ -81,17 +86,26 @@ def extend_conv2d_input(
 
     if scale0 is not None:
         scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-        scale0_input = np.bitwise_and(
-            scale0_np.astype(np.float32).view(np.uint32), 0xFFFFE000
-        ).view(np.float32)
-        scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
+        # 重新生成有效 scale0 值并按原始 dtype 位编码（VDEQF16 量化向量只保留
+        # fp32 高 19 bit，见 quant_conv2d/input.py 的同类处理）
+        n_channels = scale0_np.shape[0] if scale0_np.ndim > 0 else 1
+        scale0_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
+        scale0_float = np.bitwise_and(scale0_float.view(np.uint32), 0xFFFFE000).view(np.float32)
+        if scale0_np.dtype in (np.int64, np.uint64):
+            scale0_input = scale0_float.view(np.uint32).astype(scale0_np.dtype)
+        else:
+            scale0_input = scale0_float
 
     if scale1 is not None:
         scale1_np = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
-        scale1_input = np.bitwise_and(
-            scale1_np.astype(np.float32).view(np.uint32), 0xFFFFE000
-        ).view(np.float32)
-        scale1_input = scale1_input.view(np.uint32).astype(np.uint64)
+        # 重新生成有效 scale1 值并按原始 dtype 位编码（同上）
+        n_channels = scale1_np.shape[0] if scale1_np.ndim > 0 else 1
+        scale1_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
+        scale1_float = np.bitwise_and(scale1_float.view(np.uint32), 0xFFFFE000).view(np.float32)
+        if scale1_np.dtype in (np.int64, np.uint64):
+            scale1_input = scale1_float.view(np.uint32).astype(scale1_np.dtype)
+        else:
+            scale1_input = scale1_float
 
     return [
         x_input,

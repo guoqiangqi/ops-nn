@@ -9,14 +9,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""CPU-only regression tests for the QuantConv2D GEIR golden (no device access).
+"""CPU-only regression tests for the QuantConv2D GEIR golden + input hook (no device).
 
 覆盖：
-1. GEIR 注册面：QuantConv2D / quant_conv2d 都解析到同一个计算核；
-2. 量化向量解码：int32 L0C → fp16 通路（VDEQF16）的 scale 只保留 19 bit
-   （sign:1 + exp:8 + mant:10，低 13 位截断），与 CANN CPU 仿真
-   pto/cpu/common.hpp::extract_m1_from_quant<true>() 一致；
-3. int8 golden 端到端使用解码后的 scale（与手写参考逐值一致）。
+1. GEIR 注册面：QuantConv2D / quant_conv2d 解析到同一计算核（__spec__ / __golden__）；
+2. input hook：__input__ 注册 PascalCase，并把整数承载的 scale 重新生成成
+   VDEQF16 量化向量位宽（fp32 高 19 bit，低 13 bit 清零）的合法值；
+3. int8 → fp16 端到端：input hook 对齐后的 scale 由 golden 按裸 float32 解读，
+   与手写参考逐值一致。
 """
 
 import importlib.util
@@ -24,12 +24,18 @@ from pathlib import Path
 
 import numpy as np
 
-_PATH = Path(__file__).parents[1] / "assets" / "golden.py"
-_MODULE_SPEC = importlib.util.spec_from_file_location(
-    "geir_golden_" + _PATH.parents[2].name, _PATH
-)
-_G = importlib.util.module_from_spec(_MODULE_SPEC)
-_MODULE_SPEC.loader.exec_module(_G)
+_DIR = Path(__file__).parents[1] / "assets"
+
+
+def _load(name):
+    spec = importlib.util.spec_from_file_location(f"geir_{name}", _DIR / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_G = _load("golden")
+_I = _load("input")
 
 
 def test_geir_registration_resolves_to_kernel_golden():
@@ -45,32 +51,40 @@ def test_geir_registration_resolves_to_kernel_golden():
     assert _G.__golden__["kernel"] == {"quant_conv2d": "quant_conv2d_golden"}
 
 
-def test_scale_decode_is_19bit_truncation():
-    """VDEQF16 的量化向量 = fp32 的高 19 位（低 13 位截断）。"""
-    bits = np.array([0x3F9162C9, 0x3F4512AE, 0x3F0A7B61, 0xBF000000], dtype=np.uint32)
-    decoded = _G._decode_int32_quant_scale(bits.astype(np.uint64))
-    expected = (bits & np.uint32(0xFFFFE000)).view(np.float32)
-    assert decoded.dtype == np.float32
-    np.testing.assert_array_equal(decoded, expected)
+def test_input_hook_registers_pascal_case():
+    assert _I.__input__["kernel"] == {
+        "quant_conv2d": "quant_conv2d_input",
+        "QuantConv2D": "quant_conv2d_input",
+    }
 
 
-def test_scale_decode_relative_error_within_half_ulp10():
-    rng = np.random.default_rng(0)
-    scale = rng.uniform(0.5, 1.5, size=64).astype(np.float32)
-    decoded = _G._decode_int32_quant_scale(scale.view(np.uint32).astype(np.uint64))
-    rel = np.abs(decoded.astype(np.float64) - scale) / np.abs(scale)
-    assert rel.max() <= 2.0 ** -10
+def test_input_hook_regenerates_19bit_aligned_scale():
+    """input.py 需重生成合法 scale，并对齐 VDEQF16 的 19bit 量化向量位宽。"""
+    garbage = np.array([1, 1, -1, 0, 3], dtype=np.int64)
+    x = np.zeros((1, 4, 4, 4), dtype=np.int8)
+    w = np.zeros((4, 4, 1, 1), dtype=np.int8)
+    returned = _I.quant_conv2d_input(
+        x, w, garbage, None, None, dtype=1, strides=[1, 1, 1, 1]
+    )
+    scale = returned[2]
+    assert scale.dtype == np.int64 and scale.shape == garbage.shape
+    bits = scale.astype(np.uint32)
+    assert np.all((bits & np.uint32(0x1FFF)) == 0)  # 低 13 bit 已清零
+    values = bits.view(np.float32)
+    assert np.all(np.isfinite(values))
+    assert np.all((values >= 0.01) & (values <= 1.0))
 
 
-def test_int8_golden_uses_decoded_scale():
-    """int8 → fp16 通路：golden 必须先按 19bit 解码 scale 再乘。"""
+def test_int8_golden_treats_aligned_scale_as_float32():
+    """input.py 已对齐 scale，golden 按裸 float32 解读，端到端与手写参考一致。"""
     import torch
     import torch.nn.functional as F
 
     rng = np.random.default_rng(1)
     x = rng.integers(-5, 6, size=(1, 4, 6, 6)).astype(np.int8)
     w = rng.integers(-5, 6, size=(6, 4, 3, 3)).astype(np.int8)
-    scale = rng.uniform(0.5, 1.5, size=6).astype(np.float32)
+    scale = rng.uniform(0.01, 1.0, size=6).astype(np.float32)
+    scale = np.bitwise_and(scale.view(np.uint32), np.uint32(0xFFFFE000)).view(np.float32)
     scale_bits = scale.view(np.uint32).astype(np.uint64)
 
     out = _G.quant_conv2d_golden(
@@ -92,7 +106,6 @@ def test_int8_golden_uses_decoded_scale():
         output_dtypes=("float16",),
     )
 
-    decoded = _G._decode_int32_quant_scale(scale_bits)
     conv = F.conv2d(
         torch.from_numpy(x.astype(np.float32)),
         torch.from_numpy(w.astype(np.float32)),
@@ -100,7 +113,7 @@ def test_int8_golden_uses_decoded_scale():
         stride=1,
         padding=0,
     )
-    expected = (conv * torch.from_numpy(decoded).reshape(1, -1, 1, 1)).numpy().astype(
+    expected = (conv * torch.from_numpy(scale).reshape(1, -1, 1, 1)).numpy().astype(
         np.float16
     )
     assert out.dtype == np.float16

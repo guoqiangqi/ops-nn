@@ -208,7 +208,27 @@ def _process_conv2d_padding(
     return input_pad, torch_pad
 
 
+def _dtype_name_of(dtype_like):
+    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+
+    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
+    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
+    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
+    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    """
+    if isinstance(dtype_like, str):
+        return dtype_like
+    name = getattr(dtype_like, "name", None)
+    if isinstance(name, str) and name:
+        return name
+    if isinstance(dtype_like, int):
+        return {256: "float32", 257: "float16", 258: "int8", 283: "bfloat16",
+                290: "hifloat8", 292: "float8_e4m3fn"}.get(dtype_like, "float32")
+    return str(dtype_like).split(".")[-1]
+
+
 def convert_output_dtype(out, output_dtype, enable_hf32=False):
+    output_dtype = _dtype_name_of(output_dtype)
     dtype_map = {
         "float16": np.float16,
         "float32": np.float32,
@@ -244,24 +264,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
 
 
 
-def _decode_int32_quant_scale(scale_np):
-    """按硬件 VDEQF16 的量化向量编码解码 scale（int32 L0C → fp16 通路）。
 
-    CANN 的 CPU 仿真（pto/cpu/common.hpp::extract_m1_from_quant<true>）给出硬件语义：
-    量化向量是一个 19bit 浮点（sign:1, exp:8, mant:10），从 uint64 的 bit13 起抽取：
-        m1 = (q >> 13) & 0x7FFFF
-        value = ±(1 + mant/1024) * 2^(exp-127)
-    也就是把 float32 的 scale **截断到 10bit 尾数**（相对误差约 2^-11）。直接把 uint64
-    的低 32 位当 float32 用，会偏 1 个 fp16 ulp。
-    """
-    q = np.asarray(scale_np).astype(np.uint64)
-    m1 = (q >> np.uint64(13)) & np.uint64(0x7FFFF)
-    sign = (m1 >> np.uint64(18)) & np.uint64(1)
-    exp = (m1 >> np.uint64(10)) & np.uint64(0xFF)
-    mant = m1 & np.uint64(0x3FF)
-    value = (1.0 + mant.astype(np.float64) / 1024.0) * np.exp2(exp.astype(np.float64) - 127.0)
-    value = np.where(sign == 1, -value, value)
-    return np.where((exp == 0) & (mant == 0), 0.0, value).astype(np.float32)
 
 def quant_conv2d_golden(
     x,
@@ -388,21 +391,6 @@ def _upcast_fp8_for_compare(arr):
     return arr
 
 
-def _scale_bits_like(arr, low=0.5, high=1.5, seed=0):
-    """把「以整数位型承载的 float32 scale」重写成合法浮点位型。
-
-    scale 在 IR 里是 INT64/UINT64 张量，低 32 bit 才是 float32 的位型；测试框架按
-    整数随机生成会得到 1/-1(NaN)/0 这类非法位型，golden 会把它当浮点数解读成
-    1e-45 或 NaN。这里在 customize_inputs 阶段改写为 [low, high) 均匀分布 float32
-    的位型，golden 与 device 读同一份数据才有比较意义。
-    """
-    if arr is None or getattr(getattr(arr, "dtype", None), "kind", "") not in ("i", "u"):
-        return arr
-    import numpy as _np
-
-    rng = _np.random.default_rng(seed)
-    values = rng.uniform(low, high, size=arr.shape).astype(_np.float32)
-    return values.view(_np.uint32).astype(arr.dtype)
 
 
 class QuantConv2DSpec:
@@ -417,10 +405,6 @@ class QuantConv2DSpec:
     golden = staticmethod(quant_conv2d_golden)
 
 
-    @staticmethod
-    def customize_inputs(x, filter, scale, bias, offset, **kwargs):
-        """scale 是 float32 位型的 UINT64/INT64 量，按合法浮点位型重生成。"""
-        return (x, filter, _scale_bits_like(scale), bias, offset)
 
     @staticmethod
     def pre_compare(*arrays, **kwargs):
