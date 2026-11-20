@@ -17,6 +17,12 @@
 #define FC2D_FIXED_EVID 0
 #endif
 
+// 消融实验：每个 K 块额外插入 N 条纯标量依赖链（不碰任何流水/内存）。
+// 0 = 关闭（默认，行为不变）。若总时间随 N 线性上涨，说明流水是被标量发射打断的。
+#ifndef FC2D_ABL_SCALAR_OPS
+#define FC2D_ABL_SCALAR_OPS 0
+#endif
+
 #include "fused_multi_conv2d_tensorutils.h"
 #include "fused_multi_conv2d_geometry.h"
 #include "fused_multi_conv2d_common.h"
@@ -1244,6 +1250,16 @@ protected:
         } else {
             ReleasePreviousInputSlot<INPUT_SLOT>();
         }
+#if FC2D_ABL_SCALAR_OPS > 0
+        {
+            // 消融：纯标量依赖链，插在"发 Load3D/MMAD"之前，直接推迟流水发射。
+            int v = ablScalarSink + globalKOffset;
+            for (int i = 0; i < FC2D_ABL_SCALAR_OPS; ++i) {
+                v = v * 3 + i;
+            }
+            ablScalarSink = v;
+        }
+#endif
         inputL0AFree.template wait<INPUT_SLOT>();
         LocalTensor<FmT> inputTile;
         if constexpr (INPUT_SLOT < 0) {
@@ -1648,6 +1664,15 @@ protected:
     __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int globalKOffset, int weightElementOffset,
                                               uint8_t unitFlag)
     {
+#if FC2D_ABL_SCALAR_OPS > 0
+        {
+            int v = ablScalarSink + globalKOffset;
+            for (int i = 0; i < FC2D_ABL_SCALAR_OPS; ++i) {
+                v = v * 3 + i;
+            }
+            ablScalarSink = v;
+        }
+#endif
         ReleasePreviousInputSlot<INPUT_SLOT>();
         inputL0AFree.template wait<INPUT_SLOT>();
         LocalTensor<MidT> inputTile;
@@ -1808,6 +1833,7 @@ protected:
     bool firstBandPreloaded = false;
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;
+    volatile int ablScalarSink = 1;             // 消融实验：标量依赖链的汇，volatile 防消除。
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
