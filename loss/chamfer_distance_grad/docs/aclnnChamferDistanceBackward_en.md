@@ -55,15 +55,11 @@
 
   The derivatives of $dist2_i$ with respect to $x_{2_i}$, $x_1$, $y_{2_i}$, and $y_1$ are similar to the above process and are not repeated here.
 
-  The final formula is as follows, where i∈[0,n):
+  The final gradients include the direct contribution and all contributions from matched points. Let `idx1[b,i]` be the nearest-point index in `xyz2` for `xyz1[b,i]`, and `idx2[b,j]` the nearest-point index in `xyz1` for `xyz2[b,j]`. For batch b and coordinate c∈{0,1}:
 
-  $gradXyz1[2*i] = 2*gradDist1*(x_{1_i}-x_2) - 2*gradDist1*(x_1-x_{2_i})$
+  $gradXyz1[b,i,c] = 2*gradDist1[b,i]*(xyz1[b,i,c]-xyz2[b,idx1[b,i],c]) + \sum_{j:\ idx2[b,j]=i} 2*gradDist2[b,j]*(xyz1[b,i,c]-xyz2[b,j,c])$
 
-  $gradXyz1[2*i+1] = 2*gradDist1*(y_{1_i}-y_2) - 2*gradDist1*(y_1-y_{2_i})$
-
-  $gradXyz2[2*i] = 2*gradDist2*(x_{1_i}-x_2) - 2*gradDist2*(x_1-x_{2_i})$
-
-  $gradXyz2[2*i+1] = 2*gradDist2*(y_{1_i}-y_2) - 2*gradDist2*(y_1-y_{2_i})$
+  $gradXyz2[b,j,c] = 2*gradDist2[b,j]*(xyz2[b,j,c]-xyz1[b,idx2[b,j],c]) + \sum_{i:\ idx1[b,i]=j} 2*gradDist1[b,i]*(xyz2[b,j,c]-xyz1[b,i,c])$
 
 ## Function Prototype
 

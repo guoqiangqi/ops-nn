@@ -54,15 +54,11 @@
 
   对应$dist2_i$对$x_{2_i}$ 、$x_1$、$y_{2_i}$ 、$y_1$的导数和上述过程类似，这里不再赘述。
 
-  最终计算公式如下，i∈[0,n)：
+  最终梯度包含当前点的直接贡献，以及由匹配索引汇聚的所有反向贡献。设 `idx1[b,i]` 是 `xyz1[b,i]` 在 `xyz2` 中的最近点索引，`idx2[b,j]` 是 `xyz2[b,j]` 在 `xyz1` 中的最近点索引，坐标维 c∈{0,1}：
 
-  $gradXyz1[2*i] = 2*gradDist1*(x_{1_i}-x_2) - 2*gradDist1*(x_1-x_{2_i})$
+  $gradXyz1[b,i,c] = 2*gradDist1[b,i]*(xyz1[b,i,c]-xyz2[b,idx1[b,i],c]) + \sum_{j:\ idx2[b,j]=i} 2*gradDist2[b,j]*(xyz1[b,i,c]-xyz2[b,j,c])$
 
-  $gradXyz1[2*i+1] = 2*gradDist1*(y_{1_i}-y_2) - 2*gradDist1*(y_1-y_{2_i})$
-
-  $gradXyz2[2*i] = 2*gradDist2*(x_{1_i}-x_2) - 2*gradDist2*(x_1-x_{2_i})$
-
-  $gradXyz2[2*i+1] = 2*gradDist2*(y_{1_i}-y_2) - 2*gradDist2*(y_1-y_{2_i})$
+  $gradXyz2[b,j,c] = 2*gradDist2[b,j]*(xyz2[b,j,c]-xyz1[b,idx2[b,j],c]) + \sum_{i:\ idx1[b,i]=j} 2*gradDist1[b,i]*(xyz2[b,j,c]-xyz1[b,i,c])$
 
 ## 函数原型
 
