@@ -111,6 +111,13 @@ const BaselineEntry kBaseline[] = {
     {"Conv2DTQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, kAttrSingleSceneOpen},
     {"Conv3DQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, kAttrSingleSceneOpen},
     {"DWConv2DQuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, kAttrSingleSceneOpen},
+    // ===== 融合 pass：编译门槛 9.3 组（fixpipe 公共 pass 4 个 + V2 QuantProcess 2 个）=====
+    {"BatchMatmulV2QuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, kAttrSingleSceneOpen},
+    {"FixPipeAbilityProcessPass", fe::BUILT_IN_GRAPH_PASS, 0x07},
+    {"FIXPIPEAPREQUANTFUSIONPASS", fe::BUILT_IN_GRAPH_PASS, kAttrSingleSceneOpen},
+    {"FIXPIPEARELUQUANTFUSIONPASS", fe::BUILT_IN_GRAPH_PASS, 0},
+    {"FIXPIPEFUSIONPASS", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x07},
+    {"MatmulV2QuantProcessFusionPass", fe::BUILT_IN_QUANT_OPTIMIZATION_GRAPH_PASS, kAttrSingleSceneOpen},
     // ===== 融合 pass：编译门槛 9.2 组（1 个，运行门槛 9.2 + API 探测）=====
     {"MatmulQuantToFixpipeFusionPass", fe::BUILT_IN_GRAPH_PASS, kAttrForbiddenClose},
 };
@@ -217,7 +224,7 @@ TEST(LegacyFusionPassStubGateEnv, ExpectCount)
 class LegacyFusionPassStubGateTest : public ::testing::TestWithParam<std::pair<int, int>> {};
 
 // 参数：(LEGACY_STUB_UT_GE_VER, 期望登记条数)
-// 门槛分布：运行门槛 9.0 × 47 条、9.1 × 12 条、9.2+API × 1 条（共 60）
+// 门槛分布：运行门槛 9.0 × 53 条、9.1 × 12 条、9.2+API × 1 条（共 66）
 TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
 {
     const auto& param = GetParam();
@@ -248,10 +255,10 @@ TEST_P(LegacyFusionPassStubGateTest, VersionGateScenarios)
 
 INSTANTIATE_TEST_SUITE_P(VersionGates, LegacyFusionPassStubGateTest,
                          ::testing::Values(std::make_pair(80000000, 0),  // 版本不足 9.0：全部不登记
-                                           std::make_pair(90000000, 47), // 仅 9.0 门槛的 47 条（含 DECOMPOSE）
-                                           std::make_pair(90100000, 59), // +12 条运行判定型（9.1 门槛）
+                                           std::make_pair(90000000, 53), // 仅 9.0 门槛的 47 条（含 DECOMPOSE）
+                                           std::make_pair(90100000, 65), // +12 条运行判定型（9.1 门槛）
                                            std::make_pair(90200000,
-                                                          60))); // +MatmulQuantToFixpipe（9.2 门槛 + API 可用）
+                                                          66))); // +MatmulQuantToFixpipe（9.2 门槛 + API 可用）
 
 // 查询失败（弱符号返回错误码）场景：与版本不足同语义，全部不登记
 TEST(LegacyFusionPassStubGateTest, QueryFailRegistersNothing)
