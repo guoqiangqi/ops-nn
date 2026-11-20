@@ -101,6 +101,7 @@ from moonep_context import (
 # ---------------------------------------------------------------------------
 _MAX_PLAN_BLOCKS = 64  # 单次启动 block 上限，实际取 min(AIV 核数, cap)
 _CHUNK_MIN = 128  # chunk 下限（token/块），再小则每块 O(E) 重建占比过高
+_VF_SAFE_CHUNK = 1024  # chunk 上限（vf 栈安全——55 向量槽/14144B 溢出实证）
 
 # 向量粒度（2048-bit 向量）
 _I32_LANES = 64  # int32 lanes（Assign 冷专家路径步长）
@@ -919,6 +920,8 @@ def _plan_chunking(num_rows):
     cap = resident_blocks(_MAX_PLAN_BLOCKS)
     target_chunk = max(_CHUNK_MIN, ceil_div(num_rows, cap))
     chunk = ceil_pow2(target_chunk)
+    if chunk > _VF_SAFE_CHUNK:
+        chunk = _VF_SAFE_CHUNK
     while chunk > 1 and num_rows % chunk != 0:
         chunk //= 2
     num_chunks = num_rows // chunk
