@@ -82,10 +82,10 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
     }
     int64_t alignElems = vRegSize / dtypeBytes;
     int64_t maxElemsPerTile = ubAvailableBytes / perElemBytes;
-    int64_t elemsPerTile = std::min(elemsPerCore, Ops::Base::FloorAlign(maxElemsPerTile, alignElems));
-    if (elemsPerTile < alignElems || elemsPerTile * perElemBytes > ubAvailableBytes) {
+    if (maxElemsPerTile < alignElems) {
         return false;
     }
+    int64_t elemsPerTile = std::min(elemsPerCore, Ops::Base::FloorAlign(maxElemsPerTile, alignElems));
 
     td.coreNum = static_cast<uint32_t>(launchCoreNum);
     td.elemsPerCore = static_cast<uint32_t>(elemsPerCore);
