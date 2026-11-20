@@ -16,6 +16,7 @@
 #include "scatter.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
+#include "opdev/platform.h"
 #include "opdev/aicpu/aicpu_task.h"
 
 using namespace op;
@@ -29,6 +30,16 @@ aclTensor* ScatterAiCore(const aclTensor* data, const aclTensor* indices, const 
 {
     static const string reduce("update");
     L0_DFX(ScatterAiCore, data, indices, updates, out, reduce, axis);
+
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3002) {
+        auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ScatterUpdate, OP_INPUT(data, indices, updates), OP_OUTPUT(out),
+                                               OP_ATTR(axis));
+        if (ret != ACL_SUCCESS) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAiCore ADD_TO_LAUNCHER_LIST_AICORE ScatterUpdate failed.");
+            return nullptr;
+        }
+        return out;
+    }
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(Scatter, OP_INPUT(data, indices, updates), OP_OUTPUT(out),
                                            OP_ATTR(reduce, axis));

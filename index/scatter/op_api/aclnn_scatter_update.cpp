@@ -85,6 +85,11 @@ static bool CheckDtypeValid(aclTensor* data, const aclTensor* indices, const acl
                 op::ToString(data->GetDataType()).GetString(), op::ToString(socVersion).GetString());
         return false;
     }
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3002 &&
+        data->GetDataType() == op::DataType::DT_INT32) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "data dtype INT32 is unsupported on Ascend310B.");
+        return false;
+    }
     return true;
 }
 
