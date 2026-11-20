@@ -263,6 +263,13 @@ bool AddLayerNormQuantV2RegbaseTiling::GetPlatformInfo()
     OP_CHECK_IF((this->aivCoreNum_ <= 0),
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "socCoreNums_ less or equal than zero, please check."),
                 return false);
+    OP_CHECK_IF((this->blockSize_ == 0),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "blockSize is zero, please check platform info."),
+                return false);
+    OP_CHECK_IF((this->vecRegSize_ == 0 || this->vlFp32_ == 0),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
+                                       "vecRegSize is zero or smaller than float size, please check platform info."),
+                return false);
 
     OP_LOGW("GetPlatformInfo", "aivCoreNum: %u, ubSize: %lu, blockSize: %u, vecRegSize: %u", this->aivCoreNum_,
             this->ubSize_, this->blockSize_, this->vecRegSize_);
@@ -630,6 +637,7 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckStcQuantWelfordTiling()
 
 bool AddLayerNormQuantV2RegbaseTiling::CheckTensorAndAttr()
 {
+    constexpr size_t MAX_SUPPORT_DIMS_NUMS = 8;
     // Check Shape Not NULL
     const gert::StorageShape* x1Shape = this->context_->GetInputShape(X1_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, x1Shape);
@@ -647,6 +655,9 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckTensorAndAttr()
 
     size_t elewiseDimNum = x1Shape->GetStorageShape().GetDimNum();
     size_t weightDimNum = gammaShape->GetStorageShape().GetDimNum();
+    OP_CHECK_IF((elewiseDimNum > MAX_SUPPORT_DIMS_NUMS || weightDimNum > MAX_SUPPORT_DIMS_NUMS),
+                OP_LOGW(this->context_->GetNodeName(), "Got x1/gamma rank greater than 8, tiling FAILED."),
+                return false);
     OP_CHECK_IF((0 == elewiseDimNum || 0 == weightDimNum),
                 OP_LOGW(this->context_->GetNodeName(), "Got x1/gamma is zero dim tensor, tiling FAILED."),
                 return false);
@@ -790,12 +801,33 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckOptionalTensor()
     size_t outScaleDimNum = outScale1Shape->GetStorageShape().GetDimNum();
     OP_LOGI("CheckOptionalTensor", "outScaleDimNum=%zu", outScaleDimNum);
     if (this->isDynamicQuant_) {
-        // elewiseDimNum等于weightDimNum时，有场景会把outScale shape由[]转换为[1]
-        OP_CHECK_IF(((outScaleDimNum != elewiseDimNum - weightDimNum) && (elewiseDimNum != weightDimNum)),
+        // gamma维度数不能大于x的维度数
+        bool gammaShapeMatched = (weightDimNum <= elewiseDimNum);
+        size_t tailDimOffset = gammaShapeMatched ? (elewiseDimNum - weightDimNum) : 0;
+        // gamma的shape需要为x的后`gammaDimNum`维所构成的shape
+        for (size_t i = 0; i < weightDimNum; ++i) {
+            gammaShapeMatched = gammaShapeMatched && (gammaShape->GetStorageShape().GetDim(i) ==
+                                                      x1Shape->GetStorageShape().GetDim(tailDimOffset + i));
+        }
+        OP_CHECK_IF(!gammaShapeMatched,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "gamma and x1",
+                        (Ops::Base::ToString(gammaShape->GetStorageShape()) + " and " +
+                         Ops::Base::ToString(x1Shape->GetStorageShape()))
+                            .c_str(),
+                        (std::string("In dynamic quant mode, the shape of gamma should be equal to the last ") +
+                         std::to_string(weightDimNum) + " dims of x1")
+                            .c_str()),
+                    return false);
+
+        // out_scales 为 x1 去掉 gamma 所占尾维后的前缀，维度数必须等于 x1 维度数 - gamma 维度数；
+        // 秩相等时前缀为空，即 out_scales 必须为 rank 0。
+        size_t expectOutScaleDimNum = elewiseDimNum - weightDimNum;
+        OP_CHECK_IF((outScaleDimNum != expectOutScaleDimNum),
                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                         context_->GetNodeName(), "x1 and outScale1",
                         (std::to_string(elewiseDimNum) + " and " + std::to_string(outScaleDimNum)).c_str(),
-                        (std::string("The shape dim of x1 should be equal to the sum of the shape dim of weight(") +
+                        (std::string("The shape dim of x1 should be equal to the sum of the shape dim of gamma(") +
                          std::to_string(weightDimNum) + ") and the shape dim of outScale1")
                             .c_str()),
                     return false);

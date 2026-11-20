@@ -728,7 +728,13 @@ __aicore__ inline void MergeOutScales(LocalTensor<float>& tmpLocal, GlobalTensor
 
         DataCopyPad<float, PaddingMode::Compact>(tmpLocal, ws1Gm, cpInParam, padParams);
         if constexpr (COUNT_OUT) {
-            DataCopyPad<float, PaddingMode::Compact>(tmpLocal[256], ws2Gm, cpInParam, padParams);
+            // DataCopyPad requires the UB base address to be aligned to the UB block size (32B).
+            // GetBlockNum() * sizeof(float) is not always a multiple of it (e.g. blockDim == 6 -> 24B),
+            // so the offset of the second vector is rounded up to the block size.  The x32Buf_
+            // allocation on the caller side uses the very same formula.
+            const int64_t scale2Offset = static_cast<int64_t>(BLOCK_ALIGN(GetBlockNum() * sizeof(float), blockSize_) /
+                                                              sizeof(float));
+            DataCopyPad<float, PaddingMode::Compact>(tmpLocal[scale2Offset], ws2Gm, cpInParam, padParams);
         }
 
         event_t eeee = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
@@ -743,7 +749,9 @@ __aicore__ inline void MergeOutScales(LocalTensor<float>& tmpLocal, GlobalTensor
 
         DataCopyPad(outScale1Gm, tmpLocal, cpOutParam);
         if constexpr (COUNT_OUT) {
-            DataCopyPad(outScale2Gm, tmpLocal[256], cpOutParam);
+            const int64_t scale2Offset = static_cast<int64_t>(BLOCK_ALIGN(GetBlockNum() * sizeof(float), blockSize_) /
+                                                              sizeof(float));
+            DataCopyPad(outScale2Gm, tmpLocal[scale2Offset], cpOutParam);
         }
     }
 }
