@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file turbo_quant.h
+ * \file turbo_quant_regbase.h
  * \brief ascend950 (arch35/regbase) kernel for TurboQuant.
  *
  * Byte-for-byte compatible with the ascend910b implementation in ../turbo_quant.h: same outputs
@@ -80,22 +80,6 @@ constexpr AscendC::Reg::CastTrait castTraitF32ToF16Rint = {
 // uint8 dst keeps every byte value in [0, 255] exactly in range: no reliance on what a NO_SAT
 // signed narrowing does out of range (dav_3510 vconv narrowing matrix lists Tuple<uint8_t, half>).
 constexpr AscendC::Reg::CastTrait castTraitF16ToU8Rint = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
-
-// float -> int16 -> uint32 Gather-index hop: dav_3510 has no direct float -> uint32 cast tuple,
-// but both hop legs are listed in the vconv matrix. nib in [0, 15] is an exact small integer, so
-// RINT is lossless through the whole chain.
-constexpr AscendC::Reg::CastTrait castTraitF32ToI16Rint = {
-    AscendC::Reg::RegLayout::ZERO,
-    AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
-constexpr AscendC::Reg::CastTrait castTraitI16ToU32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::NO_SAT,
     AscendC::Reg::MaskMergeMode::ZEROING,
@@ -353,6 +337,9 @@ private:
         LocalTensor<uint8_t> out = outQ_.DeQue<uint8_t>();
         DataCopy(yGm_[static_cast<uint64_t>(t) * packedBytes_], out, count * packedBytes_);
         // The fp16 scales sit 64B-strided behind the y rows; each token copies its own 2 bytes out.
+        // On this arch DataCopyPad takes blockLen in BYTES (CopyUbufToGmAlignV2: unitOfBytes is 1 for
+        // the Pad variant, 32 for DataCopy), so one burst moves exactly one half -- it neither
+        // reaches the next slot nor the neighbouring GM scales.
         LocalTensor<half> scale = out[yBytes_].ReinterpretCast<half>();
         for (uint32_t i = 0; i < count; ++i) {
             DataCopyParams copyParams{1, static_cast<uint16_t>(sizeof(half)), 0, 0};

@@ -14,7 +14,7 @@
  *        tiling-key dispatch: the soc picks the binary (classic kernel for 910b/910_93, this one
  *        for ascend950).
  */
-#include "turbo_quant.h"
+#include "turbo_quant_regbase.h"
 
 extern "C" __global__ __aicore__ void turbo_quant(GM_ADDR latent, GM_ADDR centroids, GM_ADDR y, GM_ADDR scale,
                                                   GM_ADDR workspace, GM_ADDR tiling)
