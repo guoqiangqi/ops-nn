@@ -287,7 +287,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>The shapes of input, target, or weightOptional are not in the supported range, or the shapes of lossOut/zlossOut are inconsistent with reductionOptional (they should match dim 0 of input when reductionOptional is "none", otherwise be [1]).</td>
       </tr>
       <tr>
-        <td>The values of reductionOptional and labelSmoothing are not in the supported range.</td>
+        <td>The values of reductionOptional or labelSmoothing are not in the supported range, or, on the Ascend 950PR&950DT products, ignoreIndex is greater than 2147483647 when target is of the int32 type.</td>
       </tr>
     </tbody>
     </table>
@@ -337,6 +337,7 @@ aclnnStatus aclnnCrossEntropyLoss(
 ## Constraints
 
   - target supports only class label indices, not probability inputs.
+  - On the Ascend 950PR&950DT products, when target is of the int32 type, the value of ignoreIndex must not be greater than 2147483647. Otherwise, parameter validation fails.
   - zloss-related features are currently not supported. Passing related inputs, i.e., lseSquareScaleForZloss and returnZloss, will not take effect.
 
   - Deterministic computation:

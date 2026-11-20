@@ -291,7 +291,7 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>传入的input、target、weightOptional的shape不在支持范围内，或lossOut/zlossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
       </tr>
       <tr>
-        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
+        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内，或在Ascend 950PR&950DT系列产品上，当target为int32类型时，传入的ignoreIndex大于2147483647。</td>
       </tr>
     </tbody>
     </table>
@@ -341,6 +341,7 @@ aclnnStatus aclnnCrossEntropyLoss(
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
+  - 在Ascend 950PR&950DT系列产品上，当target为int32类型时，ignoreIndex取值不能大于2147483647，超出时返回参数校验失败。
   - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
 
   - 确定性计算：
