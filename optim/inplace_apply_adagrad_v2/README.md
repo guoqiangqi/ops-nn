@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- **算子功能**：执行 Adagrad V2 优化器的单步参数更新。通过累积历史梯度的平方和来自适应调整每个参数的学习率，V2 相比 V1 在分母添加 epsilon 参数提供数值稳定性保护。Inplace 语义，var 和 accum 输出与输入共享 Device 内存。对标 CANNDEV 中 `ApplyAdagradV2D` 接口的计算语义。
+- **算子功能**：执行 Adagrad V2 优化器的单步参数更新。通过累积历史梯度的平方和来自适应调整每个参数的学习率，V2 相比 V1 在分母添加 epsilon 参数提供数值稳定性保护。Inplace 语义，var 和 accum 输出与输入共享 Device 内存。
 
 - **计算公式**：
 

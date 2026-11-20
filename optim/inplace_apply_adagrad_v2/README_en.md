@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- **Operator function**: Perform a single-step parameter update of the Adagrad V2 optimizer. The operator adaptively adjusts the learning rate of each parameter by accumulating the sum of squares of historical gradients. Compared with V1, V2 adds the epsilon parameter in the denominator for numerical stability protection. The operator has inplace semantics: the var and accum outputs share device memory with the inputs. The computation semantics are aligned with the `ApplyAdagradV2D` API in CANNDEV.
+- **Operator function**: Perform a single-step parameter update of the Adagrad V2 optimizer. The operator adaptively adjusts the learning rate of each parameter by accumulating the sum of squares of historical gradients. Compared with V1, V2 adds the epsilon parameter in the denominator for numerical stability protection. The operator has inplace semantics: the var and accum outputs share device memory with the inputs.
 
 - **Formula**:
 
