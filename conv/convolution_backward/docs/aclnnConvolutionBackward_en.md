@@ -475,7 +475,8 @@ aclnnStatus aclnnConvolutionBackward(
         <li>When transposed=false, the constraints on the D, H, and W dimensions comply with Formula 1 (see the description below the table).</li>
         <li>When transposed=true:</li>
           <ul><li>The N axis of weight must be greater than 0.</li>
-          <li>The N axis of weight must be equal to the C axis of input.</li></ul>
+          <li>The N axis of weight must be equal to the C axis of input.</li>
+          <li>Each value of outputPadding must be less than the value of stride or dilation in the corresponding dimension.</li></ul>
         </ul>
      </td>
      <td>-</td>

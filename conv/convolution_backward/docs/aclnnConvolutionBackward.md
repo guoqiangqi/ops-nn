@@ -489,7 +489,8 @@ aclnnStatus aclnnConvolutionBackward(
         <li>transposed=false时，D、H、W维度约束满足公式一（见表格下方说明）。</li>
         <li>transposed=true时：</li>
           <ul><li>weight的N轴必须大于0。</li>
-          <li>weight的N轴必须和input的C轴相等。</li></ul>
+          <li>weight的N轴必须和input的C轴相等。</li>
+          <li>outputPadding的每个值必须小于stride或dilation对应维度的值。</li></ul>
         </ul>
      </td>
      <td>-</td>
