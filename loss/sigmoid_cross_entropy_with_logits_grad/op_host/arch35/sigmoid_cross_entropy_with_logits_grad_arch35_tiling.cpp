@@ -64,31 +64,32 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
         return false;
     }
 
-    // Multi-core split: keep at least MIN_BITS_PER_CORE bits of work per core to amortize launch overhead.
+    // Step 1: multi-core split. Keep at least MIN_BITS_PER_CORE bits of work per core to
+    // amortize launch overhead, then cap the core count to the available AIV cores.
     int64_t minElemsPerCore = std::max<int64_t>(1, MIN_BITS_PER_CORE / (dtypeBytes * 8));
     int64_t requestedCoreNum = Ops::Base::CeilDiv(totalElements, minElemsPerCore);
     int64_t usedCoreNum = std::max<int64_t>(1, std::min(requestedCoreNum, coreNum));
+    int64_t elemsPerCore = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
+    int64_t launchCoreNum = Ops::Base::CeilDiv(totalElements, elemsPerCore);
 
-    int64_t blockFormer = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
-    int64_t blockNum = Ops::Base::CeilDiv(totalElements, blockFormer);
-
-    // UB split: 4 queues x BUFFER_NUM x sizeof(T) + 5 float temp buffers, per element.
-    // Reserve a fixed margin for the per-buffer alignment overhead added by TPipe's InitBuffer.
+    // Step 2: UB tile split. Compute the max elements a single UB tile can hold for the
+    // double-buffered pipeline (4 queues x BUFFER_NUM x dtype + 5 float temp buffers), then
+    // align it down to the UB alignment granularity and cap it by the per-core chunk.
     int64_t perElemBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
     int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, UB_ALIGN_BYTES) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
     }
     int64_t alignElems = UB_ALIGN_BYTES / dtypeBytes;
-    int64_t maxTileElems = ubAvailableBytes / perElemBytes;
-    int64_t ubFormer = std::min(blockFormer, Ops::Base::FloorAlign(maxTileElems, alignElems));
-    if (ubFormer < alignElems || ubFormer * perElemBytes > ubAvailableBytes) {
+    int64_t maxElemsPerTile = ubAvailableBytes / perElemBytes;
+    int64_t elemsPerTile = std::min(elemsPerCore, Ops::Base::FloorAlign(maxElemsPerTile, alignElems));
+    if (elemsPerTile < alignElems || elemsPerTile * perElemBytes > ubAvailableBytes) {
         return false;
     }
 
-    td.blockNum = static_cast<uint32_t>(blockNum);
-    td.blockFormer = static_cast<uint32_t>(blockFormer);
-    td.ubFormer = static_cast<uint32_t>(ubFormer);
+    td.coreNum = static_cast<uint32_t>(launchCoreNum);
+    td.elemsPerCore = static_cast<uint32_t>(elemsPerCore);
+    td.elemsPerTile = static_cast<uint32_t>(elemsPerTile);
     return true;
 }
 
@@ -195,9 +196,9 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     tilingData->totalLength = static_cast<uint64_t>(totalElements);
 
     if (totalElements == 0) {
-        tilingData->blockNum = 1;
-        tilingData->blockFormer = 0;
-        tilingData->ubFormer = 1;
+        tilingData->coreNum = 1;
+        tilingData->elemsPerCore = 0;
+        tilingData->elemsPerTile = 1;
         size_t* ws = context->GetWorkspaceSizes(WORKSPACE_NUM);
         if (ws != nullptr) {
             ws[0] = 0;
@@ -223,7 +224,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     if (ws != nullptr) {
         ws[0] = 0;
     }
-    context->SetBlockDim(tilingData->blockNum);
+    context->SetBlockDim(tilingData->coreNum);
     return ge::GRAPH_SUCCESS;
 }
 
