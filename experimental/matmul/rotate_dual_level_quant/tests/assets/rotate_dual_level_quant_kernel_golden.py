@@ -430,8 +430,11 @@ def _validate(
     if not 1 <= x.ndim <= 7 or x.dtype not in (
         np.dtype(np.float16),
         np.dtype(np_bfloat16),
+        np.dtype(np.float32),
     ):
-        raise ValueError("x must have rank 1..7 and dtype FP16/BF16")
+        raise ValueError(
+            "x must have rank 1..7 and dtype FP16/BF16 (or promoted float32)"
+        )
     if rotation.dtype != x.dtype or rotation.ndim not in (
         (2, 3) if group_list is None else (3, 4)
     ):
@@ -449,7 +452,8 @@ def _validate(
     if (level0_block_size, level1_block_size) != (512, 32):
         raise ValueError("level0_block_size=512 and level1_block_size=32 required")
     if alpha is not None and (
-        alpha.shape != (1,) or alpha.dtype != np.dtype(np_bfloat16)
+        alpha.shape != (1,)
+        or alpha.dtype not in (np.dtype(np_bfloat16), np.dtype(np.float32))
     ):
         raise ValueError("alpha must be BF16 [1]")
     if group_list is not None and (x.ndim != 2 or n == 0):

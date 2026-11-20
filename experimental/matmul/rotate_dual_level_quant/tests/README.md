@@ -9,6 +9,8 @@
 | `assets/rotate_dual_level_quant_kernel_golden.py` | Kernel 直调；`__spec__["rotate_dual_level_quant"]` |
 | `assets/rotate_dual_level_quant_aclnn_golden.py` | ACLNN 直调；`__spec__["aclnnRotateDualLevelQuant"]` |
 | `assets/rotate_dual_level_quant_e2e_golden.py` | Torch 单算子参考；`__spec__["torch.ops.cann_ops_nn.rotate_dual_level_quant"]` |
+| `st/arch35/ttk_kernel_rotate_dual_level_quant_st.csv` | Kernel 直调 TTK 用例表（`ttk kernel`） |
+| `st/arch35/ttk_aclnn_rotate_dual_level_quant_st.csv` | ACLNN 直调 TTK 用例表（`ttk aclnn`） |
 | `ut/op_host/test_aclnn_rotate_dual_level_quant.cpp` | ACLNN 参数、输出类型与 shape、空输入、非连续输出和异常路径 |
 | `ut/op_host/test_rotate_dual_level_quant_infershape.cpp` | 三路输出的 shape/dtype 推导，动态维度、分组和非法块大小 |
 | `ut/op_host/arch35/test_rotate_dual_level_quant_tiling.cpp` | 实际 Tiling 注册入口、两级块布局、类型分母、splitM、Fixpipe 单/双接收槽、UB 容量边界和 Ascend950 平台约束 |
@@ -89,4 +91,32 @@ bash build.sh -u --opkernel --experimental --soc=ascend950 --ops=rotate_dual_lev
 Host/API UT 由算子根目录 `add_all_modules_sources` 自动收集；Kernel UT 由 `tests/ut/op_kernel/CMakeLists.txt`
 以 `ascend950pr_9599` CPU 仿真目标接入，通过实际 C++ 模板接口检查兼容性。当前 Kernel UT 编译 BF16 → FP4；
 FP16/BF16 × 三种输出 dtype 的参考计算和 ACLNN 参数检查均有覆盖，完整设备 dtype 矩阵需在 A5 执行验证。
-本目录不包含 ST 用例表。
+
+## TTK ST 运行
+
+```bash
+P=/mnt/workspace/dual_level_quant/ops-nn_dual_level_rotate_quant/experimental/matmul/rotate_dual_level_quant
+cd /mnt/workspace/lanqu_ttk/ops-test-kit && source /mnt/workspace/Ascend/cann/set_env.sh
+python3 -m ttk kernel -i $P/tests/st/arch35/ttk_kernel_rotate_dual_level_quant_st.csv --plugin $P/tests/assets --backend npusim --sim-cores 0
+python3 -m ttk aclnn -i $P/tests/st/arch35/ttk_aclnn_rotate_dual_level_quant_st.csv --plugin $P/tests/assets --backend npusim --sim-cores 0
+```
+
+当前 ST 覆盖矩阵（Ascend950，NPUSim）：
+
+| 用例 | 通路 | x / y | K | 尺寸 (M,N) | 覆盖点 |
+|---|---|---|---|---|---|
+| ..._0001 | kernel | fp16 / fp4_e2m1 | 64 | 64,128 | 基础 |
+| ..._0002 | kernel | bf16 / fp4_e2m1 | 128 | 32,256 | dtype 组合 |
+| ..._0003 | kernel | fp16 / e4m3fn | 32 | 16,64 | dtype 组合 |
+| ..._0004 | kernel | bf16 / e5m2 | 256 | 16,256 | dtype 组合 |
+| ..._0005 | kernel | fp16 / fp4_e2m1 | 64 | 32,128 | alpha clamp |
+| ..._0006 | kernel | bf16 / fp4_e2m1 | 64 | 32,128 | scaleAlg=2, dstTypeMax=8.0 |
+| ..._0007 | kernel | fp16 / e4m3fn | 32 | 8,544 | N 尾块 + 奇数 scale padding |
+| ..._0008 | kernel | fp16 / fp4_e2m1 | 64 | 8,128 | groupList count 分组 |
+| ..._0001 | aclnn | bf16 / e4m3fn | 64 | 64,128 | 基础 |
+| ..._0002 | aclnn | fp16 / fp4_e2m1 | 64 | 64,128 | dtype 组合 |
+| ..._0003 | aclnn | bf16 / fp4_e2m1 | 64 | 32,128 | scaleAlg=2, dstTypeMax=8.0 |
+| ..._0004 | aclnn | fp16 / fp4_e2m1 | 64 | 32,128 | roundMode=floor |
+| ..._0005 | aclnn | bf16 / e5m2 | 64 | 32,128 | dtype 组合 |
+| ..._0006 | aclnn | fp16 / e4m3fn | 64 | 32,128 | scaleAlg=1 |
+| ..._0007 | aclnn | fp16 / fp4_e2m1 | 64 | 8,128 | groupList cumsum 分组 |

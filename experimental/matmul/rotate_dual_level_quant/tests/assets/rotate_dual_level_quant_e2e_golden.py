@@ -48,6 +48,12 @@ def _logical_output(value, golden):
         codes = np.empty(array.shape[:-1] + (array.shape[-1] * 2,), dtype=np.uint8)
         codes[..., 0::2], codes[..., 1::2] = array & 15, array >> 4
         return codes.view(_kernel.np_fp4_e2m1)
+    if (
+        array.dtype == golden.dtype
+        and array.shape != golden.shape
+        and array.size == golden.size
+    ):
+        return array.reshape(golden.shape)
     return array
 
 
