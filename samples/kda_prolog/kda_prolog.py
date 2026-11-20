@@ -946,9 +946,9 @@ def kda_prolog(
     beta_projection_weight: torch.Tensor,
     conv1d_weight: torch.Tensor,
     conv_state: torch.Tensor,
-    *,
     a_log: torch.Tensor,
     dt_bias: torch.Tensor,
+    *,
     metadata: torch.Tensor | None = None,
     cache_indices: torch.Tensor | None = None,
     pad_slot_id: int | None = None,
@@ -964,9 +964,9 @@ def kda_prolog(
     Required inputs follow the interface table order: the positional
     ``hidden_states``/``qkv_projection_weight``/``decay_projection_a_weight``/
     ``decay_projection_b_weight``/``beta_projection_weight``/``conv1d_weight``/
-    ``conv_state``, then the required keyword-only ``a_log``/``dt_bias`` and the
-    optional keyword-only ``metadata``/``cache_indices``/``pad_slot_id``/
-    ``null_block_id``/``initial_state_mode``/``cu_seqlens``/``conv_prefix_hidden``/
+    ``conv_state``/``a_log``/``dt_bias``, then the optional keyword-only
+    ``metadata``/``cache_indices``/``pad_slot_id``/``null_block_id``/
+    ``initial_state_mode``/``cu_seqlens``/``conv_prefix_hidden``/
     ``qkv_projection_weight_mxscale``/``lower_bound``.
 
     H=7168, D=128. The four projection weights are complete BF16 NZ allocations
@@ -1028,7 +1028,8 @@ _GRAPH_LIBRARY.define(
     "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, "
     "Tensor decay_projection_a_weight, Tensor decay_projection_b_weight, "
     "Tensor beta_projection_weight, Tensor conv1d_weight, Tensor(a!) conv_state, "
-    "*, Tensor a_log, Tensor dt_bias, Tensor? metadata=None, "
+    "Tensor a_log, Tensor dt_bias, "
+    "*, Tensor? metadata=None, "
     "Tensor? cache_indices=None, int? pad_slot_id=None, Tensor? null_block_id=None, "
     "Tensor? initial_state_mode=None, Tensor? cu_seqlens=None, "
     "Tensor? conv_prefix_hidden=None, Tensor? qkv_projection_weight_mxscale=None, "
@@ -1038,9 +1039,9 @@ _GRAPH_LIBRARY.define(
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
 def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
-                 decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, *,
-                 a_log, dt_bias, metadata=None,
-                 cache_indices=None, pad_slot_id=None, null_block_id=None,
+                 decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state,
+                 a_log, dt_bias, *,
+                 metadata=None, cache_indices=None, pad_slot_id=None, null_block_id=None,
                  initial_state_mode=None, cu_seqlens=None, conv_prefix_hidden=None,
                  qkv_projection_weight_mxscale=None, lower_bound=-5.0):
     shape = (hidden_states.shape[0], a_log.numel(), HEAD_DIM)

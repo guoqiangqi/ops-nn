@@ -31,7 +31,7 @@ class Inputs:
     beta: torch.Tensor
     weight: torch.Tensor
     state: torch.Tensor
-    A_log: torch.Tensor
+    a_log: torch.Tensor
     bias: torch.Tensor
     indices: torch.Tensor
     initial: torch.Tensor
@@ -61,7 +61,7 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
         fa=rand((hidden, D), hidden**-0.5), fb=rand((D, heads * D), D**-0.5),
         beta=rand((hidden, heads), hidden**-0.5), weight=rand((4, 3 * heads * D), .2),
         state=rand((batch + 1, cache_length, 3 * heads * D), .1),
-        A_log=torch.linspace(-1, .5, heads, dtype=torch.float32),
+        a_log=torch.linspace(-1, .5, heads, dtype=torch.float32),
         bias=rand((heads, D), .2, torch.float32),
         indices=torch.arange(1, batch + 1, dtype=torch.int32),
         initial=torch.full((batch,), int(initial), dtype=torch.int32),
@@ -71,7 +71,7 @@ def make_inputs(batch, sequence, heads, hidden=7168, *, lengths=None, seed=20261
 def reference(inputs):
     """Recipe BF16 GEMM handoffs followed by an independent CPU vector reference."""
     a = inputs.to('cpu')
-    heads = a.A_log.numel()
+    heads = a.a_log.numel()
     x = a.x.reshape(-1, a.x.shape[-1]).to('npu')
     # Preserve the native BF16 projection boundary, including GEMM rounding.
     raw = torch.matmul(x, a.qkv.to('npu')).cpu()
@@ -79,7 +79,7 @@ def reference(inputs):
     g_raw = torch.matmul(fa, a.fb.to('npu')).cpu().view(-1, heads, D)
     b_raw = torch.matmul(x, a.beta.to('npu')).cpu()
     beta = torch.sigmoid(b_raw.float())
-    gate = a.lower_bound * torch.sigmoid(torch.exp(a.A_log)[None, :, None] * (g_raw.float() + a.bias))
+    gate = a.lower_bound * torch.sigmoid(torch.exp(a.a_log)[None, :, None] * (g_raw.float() + a.bias))
     bounds = a.cu.tolist() if a.cu is not None else list(range(0, x.shape[0] + 1, a.x.shape[1]))
     result = torch.empty_like(raw)
     g = torch.empty_like(gate)
@@ -116,9 +116,9 @@ def call(inputs, metadata=None, **kwargs):
     module = load_sample('kda_prolog/kda_prolog.py')
     return module.kda_prolog(
         inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta, inputs.weight, inputs.state,
-        cache_indices=inputs.indices, A_log=inputs.A_log, dt_bias=inputs.bias,
-        cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
-        lower_bound=inputs.lower_bound, metadata=metadata, **kwargs)
+        a_log=inputs.a_log, dt_bias=inputs.bias, metadata=metadata,
+        cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
+        lower_bound=inputs.lower_bound, **kwargs)
 
 
 @pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
