@@ -49,9 +49,7 @@ constexpr int64_t CONST_ONE = 1;
 
 class BatchNormGradV3RARSplitCoreR1 : public BatchNormGradV3TilingBase {
 public:
-    explicit BatchNormGradV3RARSplitCoreR1(gert::TilingContext* context)
-        : BatchNormGradV3TilingBase(context, tilingData_.baseTilingData)
-    {}
+    explicit BatchNormGradV3RARSplitCoreR1(gert::TilingContext* context) : BatchNormGradV3TilingBase(context) {}
 
 protected:
     bool IsCapable() override;
