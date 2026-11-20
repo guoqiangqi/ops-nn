@@ -169,3 +169,9 @@
 - **新增文件**: docs/spec.yaml
 - **问题**: ① stage 5 广播校验对异构多输入算子误报（工具缺口）——subagent 以 opt-in 字段 broadcast.input_alignment: fixed_contract 适配校验器（改 cannbot-skills 仓 ops-spec-gen 的 stages.py + error-codes.md，609 测试回归通过），主 Agent 已知悉；② spec 内输入名用别名 input_（与 aclnn 参数 input 一一对应，spec 头部已注明）；③ oracle absent=true（无框架等价 API），ST 阶段以 CPU 高精度 golden 交叉验证兜底；④ 校验器需 python3.12（本地 python3.8 不满足）。
 - **CP 门控**: 待 1.2.5R
+
+### 2026-11-20 1.2.5R spec 评审
+- **状态**: ✅通过（17 条 SPEC-* 无 ❌、8 处 ⚠ 不阻塞）
+- **关键结论**: §12 三处疑点采纳均正确落位；ST 阶段需知悉：① golden 两模式分别构造 P；② BT=0 用例需补 weightGradOut 全 0 断言；③ 高性能模式+logitsMax 非空是"被忽略不报错"，ST 不得生成报错用例
+- **新增文件**: tmp/checks/SPEC_REVIEW.md
+- **CP 门控**: [AUTO_L3] CP1.5 auto-passed — SPEC_REVIEW ✅
