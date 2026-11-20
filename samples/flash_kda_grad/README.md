@@ -48,7 +48,19 @@ $$
 
 AICPU 根据有效序列长度、head 数和实际设备核数计算 persistent/chunk/state 三类逐核计划，Host 根据计划摘要选择 persistent 或 staged 调度，两种策略共用同一公开接口。主反向下发一个混合 Cube/Vector 计算 kernel；默认使用前向保存的七项缓存执行反向。显式设置 `disable_recompute=False` 时，在该 kernel 内先重算所需缓存，再执行反向。调度信息由单独的 AICPU metadata 接口生成。
 
+staged 路径通过 UB 驻留中间梯度、复用工作区和整块向量处理减少搬运；persistent 路径按每个 chunk、owner 和尾块的统一成本生成连续 minimax 分核计划，并使用流水预取、序列内 head 重排和保留高低分量的状态乘法。优化按计算属性选择适用路径，不按具体测试 shape 设置白名单。
+
+A5 的实际启动核数取设备可用 AIC 数与 32 的较小值。metadata 继续保留原有 36 核记录容量，以维持固定大小及 ABI v2。少 owner 的长序列在 `4 * B * Nv <= 核数` 且平均每条序列至少有 8 个 chunk 时，将独立的 value 维递推切为四片；其他情况沿用一/二分片。四分片使用独立的编译期变体，避免将三套循环通道状态合并到一个通用入口。
+
+Host 保留原有 minimax 与负载均衡准入规则。已选择 persistent 且 `B > 1`、QK head 数可被核数整除时，按 head 轮转分配 owner；不会仅因满足整除条件就强制由 staged 切换到 persistent，GQA 组内顺序保持不变。
+
+快速因果收缩对 FP32 系数和特征保留 BF16 主值、残差。persistent 计算主值乘积、两项交叉乘积及残差乘积，减少居中缩放及参数梯度相消时省略残差乘积造成的误差。compact staged 的列向收缩同样保留残差乘积，避免遗漏项传播到 dK 和 gate 梯度；行向收缩保持原有主值与两项交叉乘积。精度补偿统一作用于相应计算路径，不按用例、shape 或布局选择补丁。GQA 的共享 Q 梯度在跨 value head 归约前，对保存的 FP32 状态使用主值与残差乘积。保存状态的两份 BF16 数据放在同一内部工作区 Tensor 中；公开接口及固定大小 metadata ABI 不变。
+
+更新实现后，应使用同版本的 metadata 生成器重新生成调度快照，并重新构建部署所需的 Native/AICPU 编译产物。本轮性能及扩展精度验证采用 JIT 执行路径；Native 参数和导出收集检查不等同于 Native 二进制运行验证。
+
 重算实现位于反向目录的 [flash_kda_grad_recompute.py](flash_kda_grad_recompute.py)，不调用或导入前向实现。以 STC 的 FP32 参考计算及 `cross_check L2` 为精度标准：原始 g、beta 和已保存的 beta 激活缓存保留输入精度；`W/U` 的乘法输入和 FP32 递推状态使用 BF16 主值、残差两组 Cube 乘积补偿，最终存储的 token 缓存仍为 BF16。复用已保留的 `Akk`、归一化 Q/K 和 beta 激活缓存；padded 布局的无效 token 缓存统一清零。
+
+重算门控缓存的前缀和使用补偿求和，保留连续 FP32 累加中丢失的低位。有界门控先计算 FP32 sigmoid，再乘以 `lower_bound`，保持前向缓存计算的舍入顺序，避免缓存误差累积到 `dA/dBias`。该处理适用于所有重算用例，不按测试 shape 分流，也不改变输出类型或精度门限。
 
 两种反向调度共用分阶段重建：先按 chunk 分核计算 `qg/kg/g_cumsum/W/U`，全核同步并回收片上资源后，按 value 维分片递推 `chunk_states/v_new`。先读取已舍入的 BF16 U，再用 FP32 减去补偿后的 `W @ H`，将 `v_new` 舍入到 BF16，并以 FP32 乘法、加法更新状态。复用 AICPU 生成的固定容量 metadata 中的 chunk/state 分核计划；重建结束后全核同步，再进入原有 persistent 或 staged backward。
 

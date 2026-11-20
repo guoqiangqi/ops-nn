@@ -308,6 +308,7 @@ class _Preprocess:
                 if const_expr(has_dt_bias):
                     dt_bias = vload(self.ub_dt_bias, 0)
             prefix = vdups(0.0, dtypes.float32, mask=lane_mask)
+            compensation = vdups(0.0, dtypes.float32, mask=lane_mask)
             if const_expr(raw_beta.dtype == dtypes.float32):
                 beta_value = vload(raw_beta, 0)
             else:
@@ -342,9 +343,15 @@ class _Preprocess:
                     biased_gate = vadd(gate_value, dt_bias, mask=lane_mask)
                     if const_expr(gate_mode == 2):
                         logit = vmul(negative_exp_a, biased_gate, mask=lane_mask)
-                        gate = vdiv(
-                            vdups(bound, dtypes.float32, mask=lane_mask),
-                            vadds(vexp(logit, mask=lane_mask), 1.0, mask=lane_mask),
+                        # Match bound * sigmoid(alpha * biased_gate): the
+                        # reciprocal is rounded before multiplication by bound.
+                        gate = vmuls(
+                            vdiv(
+                                vdups(1.0, dtypes.float32, mask=lane_mask),
+                                vadds(vexp(logit, mask=lane_mask), 1.0, mask=lane_mask),
+                                mask=lane_mask,
+                            ),
+                            bound,
                             mask=lane_mask,
                         )
                     else:
@@ -367,7 +374,13 @@ class _Preprocess:
                             mask=lane_mask,
                         )
                         gate = vmul(negative_exp_a, softplus, mask=lane_mask)
-                prefix = vadd(prefix, gate, mask=lane_mask)
+                # Keep low-order prefix bits until the next FP32 addition.
+                adjusted = vsub(gate, compensation, mask=lane_mask)
+                next_prefix = vadd(prefix, adjusted, mask=lane_mask)
+                compensation = vsub(
+                    vsub(next_prefix, prefix, mask=lane_mask), adjusted, mask=lane_mask
+                )
+                prefix = next_prefix
                 vstore(self.ub_g_cumsum, row * D_HALF, prefix, lane_mask)
             if const_expr(self.has_tail):
                 for row in dsl_range(valid_rows, CHUNK_SIZE, 1):
@@ -888,6 +901,7 @@ def recompute_tracks(
     fused_beta: dtypes.int64,
     has_initial_state: dtypes.int64,
     gm_owner_schedule,
+    narrow_state: Constexpr[bool] = False,
 ):
     part = get_subblock_id()
     heads_per_key_head = v.shape[1] // q.shape[1]
@@ -1427,6 +1441,7 @@ def recompute_staged_tracks(
     fused_beta: dtypes.int64,
     has_initial_state: dtypes.int64,
     gm_owner_schedule,
+    narrow_state: Constexpr[bool] = False,
 ):
     """Fwd's independent chunk products followed by value-sharded recurrence.
 
@@ -1552,7 +1567,26 @@ def recompute_staged_tracks(
         )
         result = RingBuffer(MemLoc.UB, dtypes.float32, make_layout((D, D)), depth=1)
         resources = _StagedState(D, operands, result)
-        if metadata[grad._metadata.HEADER_STATE_PARTS] == 1:
+        if const_expr(narrow_state):
+            _recompute_staged_states(
+                w,
+                u,
+                kg,
+                gamma,
+                states,
+                v_new,
+                initial_state,
+                metadata,
+                gm_sequence_lengths,
+                padded,
+                has_initial_state,
+                task_count,
+                grad._metadata.STAGED_NARROW_VALUE_ROWS,
+                operands,
+                result,
+                resources,
+            )
+        elif metadata[grad._metadata.HEADER_STATE_PARTS] == 1:
             _recompute_staged_states(
                 w,
                 u,

@@ -25,6 +25,7 @@ KDA_PY (or TTK_PY): Python from the active environment.
 TTK_REPO: optional ops-test-kit source directory; otherwise use installed ttk.
 KDA_PC=1, KDA_RUN=1, KDA_PROF=false, KDA_SEED=20261027, KDA_XPU_PORT=9090.
 KDA_XPU_LOG: optional CPU peer log path; xpu services remain running afterward.
+KDA_XPU_MAX_HEADER_LINE: HTTP header line limit for explicit tensor attributes (default 4 MiB).
 HELP
 }
 if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
@@ -61,6 +62,7 @@ KDA_PC=${KDA_PC:-1}
 KDA_RUN=${KDA_RUN:-1}
 KDA_PROF=${KDA_PROF:-false}
 KDA_XPU_PORT=${KDA_XPU_PORT:-9090}
+KDA_XPU_MAX_HEADER_LINE=${KDA_XPU_MAX_HEADER_LINE:-4194304}
 KDA_XPU_LOG=${KDA_XPU_LOG:-${TMPDIR:-/tmp}/kda_xpu_${KDA_XPU_PORT}.log}
 [[ "$KDA_XPU_LOG" == /* ]] || KDA_XPU_LOG="$PWD/$KDA_XPU_LOG"
 [[ "$KDA_PROF" == true || "$KDA_PROF" == false ]] || {
@@ -72,6 +74,11 @@ KDA_XPU_LOG=${KDA_XPU_LOG:-${TMPDIR:-/tmp}/kda_xpu_${KDA_XPU_PORT}.log}
     exit 2
 }
 KDA_XPU_PORT=$((10#$KDA_XPU_PORT))
+[[ "$KDA_XPU_MAX_HEADER_LINE" =~ ^[0-9]+$ ]] && ((10#$KDA_XPU_MAX_HEADER_LINE >= 65536)) || {
+    echo 'ERROR: KDA_XPU_MAX_HEADER_LINE must be an integer >= 65536.' >&2
+    exit 2
+}
+export KDA_XPU_MAX_HEADER_LINE
 if [[ -z "${TTK_REPO:-}" && -f "$KDA_ROOT/../ops-test-kit/ttk/__init__.py" ]]; then
     TTK_REPO="$KDA_ROOT/../ops-test-kit"
 fi
@@ -95,11 +102,20 @@ ensure_xpu() {
         return 0
     fi
     mkdir -p "$(dirname "$KDA_XPU_LOG")"
-    setsid nohup "$KDA_PY" -m ttk.remote.server.xpu_server \
+    # Explicit tensor attributes travel in the peer request's metadata header.
+    # The standard 64 KiB line limit rejects valid cases before comparison.
+    # Configure only this peer process; numerical checks remain unchanged.
+    setsid nohup "$KDA_PY" -c '
+import http.client
+import os
+import runpy
+http.client._MAXLINE = int(os.environ["KDA_XPU_MAX_HEADER_LINE"])
+runpy.run_module("ttk.remote.server.xpu_server", run_name="__main__", alter_sys=True)
+' \
         --port "$KDA_XPU_PORT" --devices cpu \
         > "$KDA_XPU_LOG" 2>&1 < /dev/null &
     local peer_pid=$!
-    echo "[xpu] started pid=$peer_pid log=$KDA_XPU_LOG"
+    echo "[xpu] started pid=$peer_pid max_header_line=$KDA_XPU_MAX_HEADER_LINE log=$KDA_XPU_LOG"
     for ((attempt=0; attempt<30; attempt++)); do
         if peer_ready; then return 0; fi
         kill -0 "$peer_pid" 2>/dev/null || break

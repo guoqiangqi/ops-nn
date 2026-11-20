@@ -1,18 +1,9 @@
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-
 """Fixed-capacity AICPU schedules for fused FlashKDA backward.
 
 ABI v2 contains a 32-word header and three 36-by-16-word core plans. AICPU
 computes every assignment; host code only selects an existing execution path.
 Sequence lengths remain independent inputs, never a variable-size task table.
 """
-
 import os
 import atexit
 import hashlib
@@ -25,18 +16,13 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Optional
-
-os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
-
+os.environ.setdefault('TORCH_DEVICE_BACKEND_AUTOLOAD', '0')
 import torch
-
 from cannbotdsl import dtypes, get_platform_info
 from cannbotdsl.lang.jit import jit
 from cannbotdsl.ops.arch import get_block_idx
-
 from cannbotdsl.aicpu import gm_in, gm_out, I32, U32, aicpu_kernel, current_raw_stream
 from cannbotdsl.aicpu.toolchain import CompiledAicpuKernel, compile_aicpu_kernel
-
 
 def tensor_version(tensor):
     """Inference tensors have no mutation counter and use the uncached path."""
@@ -44,7 +30,6 @@ def tensor_version(tensor):
         return tensor._version
     except RuntimeError:
         return None
-
 
 class MetadataTensorCache:
     """Reuse read-only scheduling snapshots, guarded by input/output versions.
@@ -63,7 +48,6 @@ class MetadataTensorCache:
     def get_or_create(self, key, offsets, factory):
         version = tensor_version(offsets) if offsets is not None else 0
         if version is None:
-            # Uncached inference launches must also serialize with clear().
             with self.lock:
                 return factory()
         key = (*key, id(offsets) if offsets is not None else None, version)
@@ -71,9 +55,7 @@ class MetadataTensorCache:
             entry = self.entries.get(key)
             if entry is not None:
                 tensor, output_version, reference = entry
-                if (reference is None or reference() is offsets) and tensor_version(
-                    tensor
-                ) == output_version:
+                if (reference is None or reference() is offsets) and tensor_version(tensor) == output_version:
                     self.entries.move_to_end(key)
                     return tensor
                 del self.entries[key]
@@ -81,33 +63,22 @@ class MetadataTensorCache:
             output_version = tensor_version(tensor)
             size = tensor.numel() * tensor.element_size()
             if output_version is not None and size <= self.byte_limit:
-                self.entries[key] = (
-                    tensor,
-                    output_version,
-                    weakref.ref(offsets) if offsets is not None else None,
-                )
-                while (
-                    len(self.entries) > self.limit
-                    or sum(
-                        item[0].numel() * item[0].element_size()
-                        for item in self.entries.values()
-                    )
-                    > self.byte_limit
-                ):
+                self.entries[key] = (tensor, output_version, weakref.ref(offsets) if offsets is not None else None)
+                while len(self.entries) > self.limit or sum((item[0].numel() * item[0].element_size() for item in self.entries.values())) > self.byte_limit:
                     self.entries.popitem(last=False)
             return tensor
 
     def clear(self):
         with self.lock:
             self.entries.clear()
-
-
 CHUNK_SIZE = 64
 SUPPORTED_HEAD_DIM = 128
 MAX_AIC_CORES = 36
+MAX_ACTIVE_AIC_CORES = 32
 STAGED_FULL_VALUE_ROWS = SUPPORTED_HEAD_DIM
 STAGED_SPLIT_VALUE_ROWS = 64
-MAGIC = 0x4B444142
+STAGED_NARROW_VALUE_ROWS = 32
+MAGIC = 1262764354
 ABI_VERSION = 2
 HEADER_MAGIC = 0
 HEADER_ABI_VERSION = 1
@@ -157,8 +128,6 @@ CORE_EST_WEIGHT = 13
 CORE_ACTIVE = 14
 CORE_RESERVED = 15
 METADATA_WORDS = HEADER_WORDS + PLAN_COUNT * MAX_AIC_CORES * CORE_WORDS
-# These indices describe the ephemeral scalar tuple returned by _task_info;
-# ABI v2 does not store a record for each sequence/head.
 TASK_SEQUENCE = 0
 TASK_COMPACT_TOKEN_START = 1
 TASK_FIRST_CHUNK = 2
@@ -175,20 +144,11 @@ STATUS_BAD_PACKED_END = 4
 STATUS_BAD_METADATA_CAPACITY = 5
 INT32_MAX = (1 << 31) - 1
 
-
 def metadata_capacity(batch: int, value_heads: int) -> int:
     """Fixed uint32 capacity, independent of dimensions and execution path."""
-    if (
-        isinstance(batch, bool)
-        or isinstance(value_heads, bool)
-        or not isinstance(batch, int)
-        or not isinstance(value_heads, int)
-        or not 1 <= batch <= INT32_MAX
-        or not 1 <= value_heads <= INT32_MAX
-    ):
-        raise ValueError("batch and value_heads must be positive int32 integers")
+    if isinstance(batch, bool) or isinstance(value_heads, bool) or (not isinstance(batch, int)) or (not isinstance(value_heads, int)) or (not 1 <= batch <= INT32_MAX) or (not 1 <= value_heads <= INT32_MAX):
+        raise ValueError('batch and value_heads must be positive int32 integers')
     return METADATA_WORDS
-
 
 class FlashKDAGradMetadataArgs:
     cu_seqlens: gm_in(I32)
@@ -204,7 +164,6 @@ class FlashKDAGradMetadataArgs:
     has_seqused: U32
     is_packed: U32
 
-
 def _aicpu_length(a, sequence):
     length = a.storage_length
     if a.has_cu == 1:
@@ -213,9 +172,7 @@ def _aicpu_length(a, sequence):
         length = a.seqused[sequence]
     return length
 
-
 def _aicpu_boundary(a, plan, record, endpoint, target):
-    # Round a weighted prefix to a unit boundary and write canonical coords.
     token_prefix = 0
     chunk_prefix = 0
     valid_prefix = 0
@@ -228,6 +185,12 @@ def _aicpu_boundary(a, plan, record, endpoint, target):
         valid_chunks = max(chunks, 1)
         units = a.query_heads
         weight = valid_chunks * (a.value_heads // a.query_heads)
+        if plan == PLAN_PERSISTENT:
+            if a.metadata[HEADER_CHUNK_WORK] * a.value_heads <= INT32_MAX // 25:
+                tail_extra = 0
+                if length % CHUNK_SIZE != 0:
+                    tail_extra = 8
+                weight = (16 * valid_chunks + 1 + tail_extra) * (a.value_heads // a.query_heads)
         if plan == PLAN_CHUNK:
             units = a.query_heads * valid_chunks
             weight = a.value_heads // a.query_heads
@@ -235,8 +198,13 @@ def _aicpu_boundary(a, plan, record, endpoint, target):
             units = a.value_heads * parts
             weight = valid_chunks
         sequence_cost = units * weight
-        if target < cost_prefix + sequence_cost:
-            local = (max(target - cost_prefix, 0) + weight // 2) // weight
+        target_prefix = cost_prefix
+        target_weight = weight
+        if plan == PLAN_STATE and parts == 4:
+            target_prefix = work_prefix
+            target_weight = 1
+        if target < target_prefix + units * target_weight:
+            local = (max(target - target_prefix, 0) + target_weight // 2) // target_weight
             if local < units:
                 n = local
                 chunk = 0
@@ -277,10 +245,59 @@ def _aicpu_boundary(a, plan, record, endpoint, target):
         a.metadata[record + CORE_WORK_END] = work_prefix
     return cost_prefix
 
+def _aicpu_persistent_weight(a, sequence):
+    length = _aicpu_length(a, sequence)
+    chunks = max((length + CHUNK_SIZE - 1) // CHUNK_SIZE, 1)
+    weight = chunks * (a.value_heads // a.query_heads)
+    if a.metadata[HEADER_CHUNK_WORK] * a.value_heads <= INT32_MAX // 25:
+        tail = 0
+        if length % CHUNK_SIZE != 0:
+            tail = 8
+        weight = (16 * chunks + 1 + tail) * (a.value_heads // a.query_heads)
+    return weight
+
+def _aicpu_persistent_cores(a, capacity):
+    cores = 1
+    used = 0
+    for sequence in range(0, a.batch):
+        weight = _aicpu_persistent_weight(a, sequence)
+        if weight > capacity:
+            return a.core_num + 1
+        units = a.query_heads
+        take = min(units, (capacity - used) // weight)
+        used += take * weight
+        units -= take
+        if units > 0:
+            cores += 1
+            per_core = capacity // weight
+            whole = (units - 1) // per_core
+            cores += whole
+            units -= whole * per_core
+            used = units * weight
+        if cores > a.core_num:
+            return cores
+    return cores
+
+def _aicpu_persistent_end(a, start, capacity):
+    prefix = 0
+    used = 0
+    end = start
+    for sequence in range(0, a.batch):
+        weight = _aicpu_persistent_weight(a, sequence)
+        cost = weight * a.query_heads
+        if start < prefix + cost:
+            first = max(start - prefix, 0) // weight
+            remaining = a.query_heads - first
+            take = min(remaining, (capacity - used) // weight)
+            used += take * weight
+            end = prefix + (first + take) * weight
+            if take < remaining:
+                return end
+        prefix += cost
+    return end
 
 @aicpu_kernel
 def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
-    # Capacity is supplied separately so even invalid launches are bounds-safe.
     for word in range(0, a.capacity):
         a.metadata[word] = 0
     if a.capacity != METADATA_WORDS:
@@ -297,14 +314,7 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     a.metadata[HEADER_CORE_NUM] = a.core_num
     a.metadata[HEADER_CAPACITY] = METADATA_WORDS
     a.metadata[HEADER_CORE_CAPACITY] = MAX_AIC_CORES
-    if (
-        a.batch < 1
-        or a.query_heads < 1
-        or a.value_heads < 1
-        or a.value_heads % max(a.query_heads, 1) != 0
-        or a.core_num < 1
-        or a.core_num > MAX_AIC_CORES
-    ):
+    if a.batch < 1 or a.query_heads < 1 or a.value_heads < 1 or (a.value_heads % max(a.query_heads, 1) != 0) or (a.core_num < 1) or (a.core_num > MAX_AIC_CORES):
         a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
         return STATUS_OK
     if a.has_cu == 1 and a.cu_seqlens[0] != 0:
@@ -313,9 +323,9 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     parts = 1
     if a.batch * a.value_heads < a.core_num:
         parts = SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS
-    a.metadata[HEADER_STATE_PARTS] = parts
     chunk_count = 0
     chunk_work = 0
+    persistent_work = 0
     token_count = 0
     hash1 = 1
     hash2 = 7
@@ -334,6 +344,10 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
         chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
         chunk_count += chunks
         chunk_work += max(chunks, 1)
+        tail_extra = 0
+        if length % CHUNK_SIZE != 0:
+            tail_extra = 8
+        persistent_work += 16 * max(chunks, 1) + 1 + tail_extra
         if length == 0 or length % CHUNK_SIZE != 0:
             a.metadata[HEADER_HAS_MASKED] = 1
         hash1 = (hash1 * 131 + length + sequence) % 2147483647
@@ -341,11 +355,10 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     if a.is_packed == 1 and a.cu_seqlens[a.batch] != a.storage_length:
         a.metadata[HEADER_STATUS] = STATUS_BAD_PACKED_END
         return STATUS_OK
-    if (
-        (chunk_count + a.batch) * a.value_heads > INT32_MAX
-        or a.batch * a.value_heads * parts > INT32_MAX
-        or chunk_work * a.value_heads * parts > INT32_MAX
-    ):
+    if a.batch <= a.core_num // 4 // a.value_heads and chunk_count >= a.batch * 8:
+        parts = SUPPORTED_HEAD_DIM // STAGED_NARROW_VALUE_ROWS
+    a.metadata[HEADER_STATE_PARTS] = parts
+    if (chunk_count + a.batch) * a.value_heads > INT32_MAX or a.batch * a.value_heads * parts > INT32_MAX or chunk_work * a.value_heads * parts > INT32_MAX:
         a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
         return STATUS_OK
     a.metadata[HEADER_CHUNK_COUNT] = chunk_count
@@ -355,18 +368,40 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
     a.metadata[HEADER_GRADIENT_SLOTS] = (chunk_count + a.batch) * a.value_heads
     for plan in range(0, PLAN_COUNT):
         total_weight = chunk_work * a.value_heads
+        if plan == PLAN_PERSISTENT:
+            if chunk_work * a.value_heads <= INT32_MAX // 25:
+                total_weight = persistent_work * a.value_heads
         total_units = a.batch * a.query_heads
         if plan == PLAN_CHUNK:
             total_units = chunk_work * a.query_heads
         if plan == PLAN_STATE:
             total_weight = total_weight * parts
             total_units = a.batch * a.value_heads * parts
+        target_total = total_weight
+        if plan == PLAN_STATE and parts == 4:
+            target_total = total_units
         active_cores = 0
         max_load = 0
+        persistent_capacity = total_weight
+        persistent_cursor = 0
+        if plan == PLAN_PERSISTENT:
+            low = (total_weight + a.core_num - 1) // a.core_num
+            high = total_weight
+            while low < high:
+                middle = (low + high) // 2
+                if _aicpu_persistent_cores(a, middle) <= a.core_num:
+                    high = middle
+                else:
+                    low = middle + 1
+            persistent_capacity = low
         for core in range(0, a.core_num):
             record = HEADER_WORDS + (plan * MAX_AIC_CORES + core) * CORE_WORDS
-            start_target = (total_weight * core + a.core_num // 2) // a.core_num
-            end_target = (total_weight * (core + 1) + a.core_num // 2) // a.core_num
+            start_target = (target_total * core + a.core_num // 2) // a.core_num
+            end_target = (target_total * (core + 1) + a.core_num // 2) // a.core_num
+            if plan == PLAN_PERSISTENT:
+                start_target = persistent_cursor
+                end_target = _aicpu_persistent_end(a, persistent_cursor, persistent_capacity)
+                persistent_cursor = end_target
             start_cost = _aicpu_boundary(a, plan, record, 0, start_target)
             end_cost = _aicpu_boundary(a, plan, record, 4, end_target)
             load = end_cost - start_cost
@@ -384,8 +419,6 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
             if total_weight * 10 >= max_load * a.core_num * 8:
                 a.metadata[HEADER_PERSIST_BALANCED] = 1
     return STATUS_OK
-
-
 _COMPILED = None
 _COMPILE_LOCK = threading.RLock()
 _PENDING_EVENTS = []
@@ -393,33 +426,21 @@ _TENSOR_CACHE = MetadataTensorCache()
 _HOST_INFO_LOCK = threading.RLock()
 _READ_STREAMS = {}
 
-
 @dataclass(frozen=True)
 class MetadataHostInfo:
     header: tuple
-
 
 def metadata_host_info(metadata):
     """Read and cache only the fixed 32-word header, never sequence contents."""
     with _HOST_INFO_LOCK:
         version = tensor_version(metadata)
-        cached = getattr(metadata, "_kda_metadata_host_info", None)
-        if version is not None and cached is not None and cached[0] == version:
+        cached = getattr(metadata, '_kda_metadata_host_info', None)
+        if version is not None and cached is not None and (cached[0] == version):
             return cached[1]
-        if (
-            not isinstance(metadata, torch.Tensor)
-            or metadata.ndim != 1
-            or metadata.numel() != METADATA_WORDS
-            or metadata.dtype != torch.uint32
-            or not metadata.is_contiguous()
-        ):
-            raise ValueError("backward metadata must use the fixed uint32 ABI")
-        ready = getattr(metadata, "_kda_metadata_ready_event", None)
-        if (
-            ready is None
-            or version is None
-            or version != getattr(metadata, "_kda_metadata_producer_version", None)
-        ):
+        if not isinstance(metadata, torch.Tensor) or metadata.ndim != 1 or metadata.numel() != METADATA_WORDS or (metadata.dtype != torch.uint32) or (not metadata.is_contiguous()):
+            raise ValueError('backward metadata must use the fixed uint32 ABI')
+        ready = getattr(metadata, '_kda_metadata_ready_event', None)
+        if ready is None or version is None or version != getattr(metadata, '_kda_metadata_producer_version', None):
             header = tuple(metadata[:HEADER_WORDS].cpu().tolist())
         else:
             with torch.npu.device(metadata.device):
@@ -433,40 +454,25 @@ def metadata_host_info(metadata):
                     metadata.record_stream(stream)
                     header = tuple(metadata[:HEADER_WORDS].cpu().tolist())
         if header[HEADER_MAGIC] != MAGIC or header[HEADER_ABI_VERSION] != ABI_VERSION:
-            raise ValueError("backward metadata ABI does not match")
+            raise ValueError('backward metadata ABI does not match')
         if header[HEADER_STATUS] != STATUS_OK:
-            raise ValueError(f"backward metadata status {header[HEADER_STATUS]}")
-        if (
-            header[HEADER_BATCH] < 1
-            or header[HEADER_VALUE_HEADS] < 1
-            or header[HEADER_QUERY_HEADS] < 1
-            or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS]
-            or not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES
-            or header[HEADER_CAPACITY] != METADATA_WORDS
-            or header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES
-            or header[HEADER_FLAGS] not in (0, 1, 3)
-            or header[HEADER_STATE_PARTS]
-            not in (1, SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS)
-        ):
-            raise ValueError("backward metadata input shape or layout does not match")
+            raise ValueError(f'backward metadata status {header[HEADER_STATUS]}')
+        if header[HEADER_BATCH] < 1 or header[HEADER_VALUE_HEADS] < 1 or header[HEADER_QUERY_HEADS] < 1 or header[HEADER_VALUE_HEADS] % header[HEADER_QUERY_HEADS] or (not 1 <= header[HEADER_CORE_NUM] <= MAX_AIC_CORES) or (header[HEADER_CAPACITY] != METADATA_WORDS) or (header[HEADER_CORE_CAPACITY] != MAX_AIC_CORES) or (header[HEADER_FLAGS] not in (0, 1, 3)) or (header[HEADER_STATE_PARTS] not in (1, SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS, SUPPORTED_HEAD_DIM // STAGED_NARROW_VALUE_ROWS)):
+            raise ValueError('backward metadata input shape or layout does not match')
         info = MetadataHostInfo(header)
         if version is not None:
             metadata._kda_metadata_host_info = (version, info)
         return info
-
 
 @jit
 def _sequence_length(metadata, gm_sequence_lengths, sequence):
     length = dtypes.int64(metadata[HEADER_STORAGE_LENGTH])
     flags = dtypes.int64(metadata[HEADER_FLAGS])
     if flags == 3:
-        length = dtypes.int64(gm_sequence_lengths[sequence + 1]) - dtypes.int64(
-            gm_sequence_lengths[sequence]
-        )
+        length = dtypes.int64(gm_sequence_lengths[sequence + 1]) - dtypes.int64(gm_sequence_lengths[sequence])
     elif flags == 1:
         length = dtypes.int64(gm_sequence_lengths[sequence])
     return length
-
 
 @jit
 def _task_info(metadata, gm_sequence_lengths, task):
@@ -477,16 +483,10 @@ def _task_info(metadata, gm_sequence_lengths, task):
     anchor = dtypes.int64(0)
     token_start = dtypes.int64(0)
     first_chunk = dtypes.int64(0)
-    # The nearest usable local plan anchor bounds repeated prefix scans to the
-    # core's local sequence interval, instead of restarting at sequence zero.
     for plan in range(PLAN_COUNT):
         record = HEADER_WORDS + (plan * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
         candidate = dtypes.int64(metadata[record + CORE_BEGIN_B])
-        if (
-            metadata[record + CORE_ACTIVE] != 0
-            and candidate <= sequence
-            and candidate >= anchor
-        ):
+        if metadata[record + CORE_ACTIVE] != 0 and candidate <= sequence and (candidate >= anchor):
             anchor = candidate
             token_start = dtypes.int64(metadata[record + CORE_TOKEN_START])
             first_chunk = dtypes.int64(metadata[record + CORE_CHUNK_PREFIX])
@@ -499,95 +499,74 @@ def _task_info(metadata, gm_sequence_lengths, task):
     length = _sequence_length(metadata, gm_sequence_lengths, sequence)
     chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
     flat_chunk_start = first_chunk * heads + head * chunks
-    return sequence, token_start, first_chunk, chunks, length, head, flat_chunk_start
-
+    return (sequence, token_start, first_chunk, chunks, length, head, flat_chunk_start)
 
 @jit
 def _owner_loop_bounds(gm_owner_schedule, groups):
-    record = (
-        HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
-    )
+    block = dtypes.int64(get_block_idx())
+    record = HEADER_WORDS + (PLAN_PERSISTENT * MAX_AIC_CORES + block) * CORE_WORDS
     begin = dtypes.int64(gm_owner_schedule[record + CORE_WORK_BEGIN])
     end = dtypes.int64(gm_owner_schedule[record + CORE_WORK_END])
-    if groups == 0:
+    step = dtypes.int64(1)
+    cores = max(dtypes.int64(gm_owner_schedule[HEADER_CORE_NUM]), 1)
+    heads = dtypes.int64(gm_owner_schedule[HEADER_QUERY_HEADS])
+    if groups > 0 and gm_owner_schedule[HEADER_BATCH] > 1 and (heads % cores == 0):
+        begin = block
+        end = groups
+        step = cores
+    elif groups == 0:
         end = begin
-    return begin, end, dtypes.int64(1)
-
+    return (begin, end, step)
 
 @jit
 def _scheduled_owner(gm_owner_schedule, slot):
     return dtypes.int64(slot)
 
-
 @jit
 def _staged_chunk_bounds(metadata, gm_sequence_lengths, task, heads_per_key_head):
-    sequence, token_start, first_chunk, chunks, length, head, flat = _task_info(
-        metadata, gm_sequence_lengths, task
-    )
+    sequence, token_start, first_chunk, chunks, length, head, flat = _task_info(metadata, gm_sequence_lengths, task)
     record = HEADER_WORDS + (PLAN_CHUNK * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
     valid_prefix = dtypes.int64(metadata[record + CORE_VALID_CHUNK_PREFIX])
     anchor = dtypes.int64(metadata[record + CORE_BEGIN_B])
-    # A task before this core's first sequence has no work on this core.
     begin = dtypes.int64(0)
     end = dtypes.int64(0)
     if sequence >= anchor and metadata[record + CORE_ACTIVE] != 0:
         for preceding in range(anchor, sequence):
-            preceding_length = _sequence_length(
-                metadata, gm_sequence_lengths, preceding
-            )
-            valid_prefix = valid_prefix + max(
-                (preceding_length + CHUNK_SIZE - 1) // CHUNK_SIZE, 1
-            )
+            preceding_length = _sequence_length(metadata, gm_sequence_lengths, preceding)
+            valid_prefix = valid_prefix + max((preceding_length + CHUNK_SIZE - 1) // CHUNK_SIZE, 1)
         query_heads = dtypes.int64(metadata[HEADER_QUERY_HEADS])
         valid_chunks = max(chunks, 1)
-        group_base = (
-            valid_prefix * query_heads + (head // heads_per_key_head) * valid_chunks
-        )
+        group_base = valid_prefix * query_heads + head // heads_per_key_head * valid_chunks
         begin = max(dtypes.int64(metadata[record + CORE_WORK_BEGIN]) - group_base, 0)
-        end = min(
-            dtypes.int64(metadata[record + CORE_WORK_END]) - group_base, valid_chunks
-        )
+        end = min(dtypes.int64(metadata[record + CORE_WORK_END]) - group_base, valid_chunks)
         begin = min(begin, valid_chunks)
         end = max(end, begin)
-    return begin, end
-
+    return (begin, end)
 
 @jit
 def _chunk_task_loop_bounds(metadata, heads_per_key_head):
     record = HEADER_WORDS + (PLAN_CHUNK * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
     heads = dtypes.int64(metadata[HEADER_QUERY_HEADS])
-    first_group = dtypes.int64(metadata[record + CORE_BEGIN_B]) * heads + dtypes.int64(
-        metadata[record + CORE_BEGIN_N]
-    )
-    end_group = dtypes.int64(metadata[record + CORE_END_B]) * heads + dtypes.int64(
-        metadata[record + CORE_END_N]
-    )
+    first_group = dtypes.int64(metadata[record + CORE_BEGIN_B]) * heads + dtypes.int64(metadata[record + CORE_BEGIN_N])
+    end_group = dtypes.int64(metadata[record + CORE_END_B]) * heads + dtypes.int64(metadata[record + CORE_END_N])
     if metadata[record + CORE_END_S] > 0:
         end_group = end_group + 1
     if metadata[record + CORE_ACTIVE] == 0:
         end_group = first_group
-    return first_group * heads_per_key_head, end_group * heads_per_key_head
-
+    return (first_group * heads_per_key_head, end_group * heads_per_key_head)
 
 @jit
 def _state_loop_bounds(metadata):
     record = HEADER_WORDS + (PLAN_STATE * MAX_AIC_CORES + get_block_idx()) * CORE_WORDS
-    return (
-        dtypes.int64(metadata[record + CORE_WORK_BEGIN]),
-        dtypes.int64(metadata[record + CORE_WORK_END]),
-        dtypes.int64(1),
-    )
-
+    return (dtypes.int64(metadata[record + CORE_WORK_BEGIN]), dtypes.int64(metadata[record + CORE_WORK_END]), dtypes.int64(1))
 
 @jit
 def _staged_reverse_is_unsplit(task_count, block_num):
     return task_count >= block_num
 
-
 @jit
 def _staged_reverse_owner(owner, value_parts):
-    return owner // value_parts, owner % value_parts
-
+    return (owner // value_parts, owner % value_parts)
 
 @dataclass(frozen=True)
 class _PersistentOwnerPlan:
@@ -595,83 +574,52 @@ class _PersistentOwnerPlan:
     total_weight: int
     max_load: int
     core_num: int
-    # No owner lists or per-core loads are copied to the host.
     loads: tuple = ()
     words: tuple = ()
     modulo_loads: tuple = ()
 
     @property
     def strategy(self):
-        return "persistent" if self.balanced else "staged"
-
+        return 'persistent' if self.balanced else 'staged'
 
 def backward_schedule(metadata, heads, value_heads, core_num):
     """Select from AICPU's fixed plan statistics; never construct a host plan."""
-    if (
-        isinstance(core_num, bool)
-        or not isinstance(core_num, int)
-        or not 1 <= core_num <= MAX_AIC_CORES
-    ):
-        raise ValueError(f"core_num must be in [1, {MAX_AIC_CORES}]")
-    if (
-        isinstance(heads, bool)
-        or isinstance(value_heads, bool)
-        or not isinstance(heads, int)
-        or not isinstance(value_heads, int)
-        or heads < 1
-        or value_heads < 1
-        or value_heads % heads
-    ):
-        raise ValueError("value_heads must be a positive multiple of query heads")
+    if isinstance(core_num, bool) or not isinstance(core_num, int) or (not 1 <= core_num <= MAX_AIC_CORES):
+        raise ValueError(f'core_num must be in [1, {MAX_AIC_CORES}]')
+    if isinstance(heads, bool) or isinstance(value_heads, bool) or (not isinstance(heads, int)) or (not isinstance(value_heads, int)) or (heads < 1) or (value_heads < 1) or value_heads % heads:
+        raise ValueError('value_heads must be a positive multiple of query heads')
     info = metadata_host_info(metadata)
     header = info.header
-    if (
-        header[HEADER_QUERY_HEADS] != heads
-        or header[HEADER_VALUE_HEADS] != value_heads
-        or header[HEADER_CORE_NUM] != core_num
-    ):
-        raise ValueError("schedule dimensions or core count do not match metadata")
-    cached = getattr(metadata, "_kda_backward_owner_plan", None)
+    if header[HEADER_QUERY_HEADS] != heads or header[HEADER_VALUE_HEADS] != value_heads or header[HEADER_CORE_NUM] != core_num:
+        raise ValueError('schedule dimensions or core count do not match metadata')
+    cached = getattr(metadata, '_kda_backward_owner_plan', None)
     if cached is not None and cached[0] is info:
         return cached[1]
     summary = HEADER_PLAN_SUMMARIES + PLAN_PERSISTENT * PLAN_SUMMARY_WORDS
-    plan = _PersistentOwnerPlan(
-        bool(header[HEADER_PERSIST_BALANCED]),
-        header[summary + PLAN_TOTAL_WEIGHT],
-        header[summary + PLAN_MAX_LOAD],
-        core_num,
-    )
+    plan = _PersistentOwnerPlan(bool(header[HEADER_PERSIST_BALANCED]), header[summary + PLAN_TOTAL_WEIGHT], header[summary + PLAN_MAX_LOAD], core_num)
     metadata._kda_backward_owner_plan = (info, plan)
     return plan
-
 
 def owner_schedule_for_launch(metadata, heads, value_heads, core_num, staged):
     backward_schedule(metadata, heads, value_heads, core_num)
     return metadata
 
-
 def clear_schedule_caches():
-    # The plans live in the immutable metadata tensor; there are no CSR uploads.
     pass
-
 
 def backward_chunk_paths(metadata, query_heads, value_heads, block_size, staged=False):
     if staged:
-        return False, True
+        return (False, True)
     use_full_chunks = query_heads == value_heads and block_size > 1
     needs_masked_chunks = not use_full_chunks or block_size != CHUNK_SIZE
     if use_full_chunks and block_size == CHUNK_SIZE:
-        needs_masked_chunks = bool(
-            metadata_host_info(metadata).header[HEADER_HAS_MASKED]
-        )
-    return use_full_chunks, needs_masked_chunks
-
+        needs_masked_chunks = bool(metadata_host_info(metadata).header[HEADER_HAS_MASKED])
+    return (use_full_chunks, needs_masked_chunks)
 
 def backward_gradient_slots(metadata, value_heads, core_num, staged):
     if not staged:
         return core_num
     return metadata_host_info(metadata).header[HEADER_GRADIENT_SLOTS]
-
 
 @lru_cache(maxsize=16)
 def _metadata_core_num(device):
@@ -679,85 +627,46 @@ def _metadata_core_num(device):
         info = get_platform_info(stream=torch.npu.current_stream(device))
         cores = int(info.cube_core_num)
         if cores < 1:
-            raise RuntimeError("device reports no Cube cores")
-        return min(cores, MAX_AIC_CORES)
-
+            raise RuntimeError('device reports no Cube cores')
+        return min(cores, MAX_ACTIVE_AIC_CORES)
 
 def build_packaged_aicpu(output, target):
     """Build the shape-independent metadata binary for the operator wheel."""
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    compiled = compile_aicpu_kernel(
-        flash_kda_grad_metadata_kernel,
-        workdir=str(output),
-        launch_mode="interface",
-        npu_arch=target,
-    )
+    compiled = compile_aicpu_kernel(flash_kda_grad_metadata_kernel, workdir=str(output), launch_mode='interface', npu_arch=target)
     binary = Path(compiled.so_path)
-    manifest = dict(
-        schema=1,
-        target=target,
-        name=flash_kda_grad_metadata_kernel.fn.__name__,
-        launch_mode="interface",
-        metadata_abi=ABI_VERSION,
-        binary=binary.name,
-        source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
-    )
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    # Ship the linked binary and its manifest, not compiler intermediates.
+    manifest = dict(schema=1, target=target, name=flash_kda_grad_metadata_kernel.fn.__name__, launch_mode='interface', metadata_abi=ABI_VERSION, binary=binary.name, source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest())
+    (output / 'manifest.json').write_text(json.dumps(manifest, indent=2))
     for path in output.iterdir():
-        if path.name not in (binary.name, "manifest.json") and path.is_file():
+        if path.name not in (binary.name, 'manifest.json') and path.is_file():
             path.unlink()
 
-
 def _load_packaged_kernel():
-    mode = os.environ.get("CANNBOTDSL_NATIVE_BINARY_MODE", "prefer")
-    if mode not in ("prefer", "require", "off"):
-        raise ValueError(f"invalid CANNBOTDSL_NATIVE_BINARY_MODE: {mode}")
-    root = Path(__file__).parent / "_aicpu" / "flash_kda_grad_metadata"
-    if mode == "off":
+    mode = os.environ.get('CANNBOTDSL_NATIVE_BINARY_MODE', 'prefer')
+    if mode not in ('prefer', 'require', 'off'):
+        raise ValueError(f'invalid CANNBOTDSL_NATIVE_BINARY_MODE: {mode}')
+    root = Path(__file__).parent / '_aicpu' / 'flash_kda_grad_metadata'
+    if mode == 'off':
         return None
     if not root.exists():
-        if mode == "require":
-            raise RuntimeError(
-                "precompiled FlashKDA backward AICPU metadata is required but not installed"
-            )
+        if mode == 'require':
+            raise RuntimeError('precompiled FlashKDA backward AICPU metadata is required but not installed')
         return None
-    manifest = json.loads((root / "manifest.json").read_text())
+    manifest = json.loads((root / 'manifest.json').read_text())
     expected_name = flash_kda_grad_metadata_kernel.fn.__name__
-    if (
-        manifest.get("schema") != 1
-        or manifest.get("name") != expected_name
-        or manifest.get("metadata_abi") != ABI_VERSION
-        or manifest.get("launch_mode") != "interface"
-        or manifest.get("target") not in ("dav-3510", "dav-2201")
-        or manifest.get("source_sha256")
-        != hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
-    ):
-        raise RuntimeError("incompatible precompiled FlashKDA backward AICPU metadata")
-    target = os.environ.get("CANNBOTDSL_NPU_ARCH")
-    if target and target != manifest["target"]:
-        raise RuntimeError(
-            "precompiled FlashKDA backward AICPU metadata target mismatch"
-        )
-    filename = manifest.get("binary")
-    if not isinstance(filename, str) or filename != expected_name + ".so":
-        raise RuntimeError(
-            "invalid precompiled FlashKDA backward AICPU metadata binary name"
-        )
+    if manifest.get('schema') != 1 or manifest.get('name') != expected_name or manifest.get('metadata_abi') != ABI_VERSION or (manifest.get('launch_mode') != 'interface') or (manifest.get('target') not in ('dav-3510', 'dav-2201')) or (manifest.get('source_sha256') != hashlib.sha256(Path(__file__).read_bytes()).hexdigest()):
+        raise RuntimeError('incompatible precompiled FlashKDA backward AICPU metadata')
+    target = os.environ.get('CANNBOTDSL_NPU_ARCH')
+    if target and target != manifest['target']:
+        raise RuntimeError('precompiled FlashKDA backward AICPU metadata target mismatch')
+    filename = manifest.get('binary')
+    if not isinstance(filename, str) or filename != expected_name + '.so':
+        raise RuntimeError('invalid precompiled FlashKDA backward AICPU metadata binary name')
     binary = root / filename
-    if hashlib.sha256(binary.read_bytes()).hexdigest() != manifest.get("binary_sha256"):
-        raise RuntimeError(
-            "precompiled FlashKDA backward AICPU metadata checksum mismatch"
-        )
-    return CompiledAicpuKernel(
-        str(binary),
-        flash_kda_grad_metadata_kernel.spec,
-        name=expected_name,
-        launch_mode="interface",
-    )
-
+    if hashlib.sha256(binary.read_bytes()).hexdigest() != manifest.get('binary_sha256'):
+        raise RuntimeError('precompiled FlashKDA backward AICPU metadata checksum mismatch')
+    return CompiledAicpuKernel(str(binary), flash_kda_grad_metadata_kernel.spec, name=expected_name, launch_mode='interface')
 
 def _get_compiled_kernel():
     global _COMPILED
@@ -765,90 +674,42 @@ def _get_compiled_kernel():
         if _COMPILED is None:
             _COMPILED = _load_packaged_kernel()
         if _COMPILED is None:
-            workdir = tempfile.mkdtemp(prefix="flash_kda_grad_metadata_aicpu_")
-            _COMPILED = compile_aicpu_kernel(
-                flash_kda_grad_metadata_kernel, workdir=workdir, launch_mode="interface"
-            )
+            workdir = tempfile.mkdtemp(prefix='flash_kda_grad_metadata_aicpu_')
+            _COMPILED = compile_aicpu_kernel(flash_kda_grad_metadata_kernel, workdir=workdir, launch_mode='interface')
         return _COMPILED
 
-
-def _validated_metadata_launch_shape(
-    cu_seqlens,
-    seqused,
-    batch_size,
-    n_heads_qk,
-    n_heads_v,
-    seqlens,
-    headdim_qk,
-    headdim_v,
-    layout,
-):
+def _validated_metadata_launch_shape(cu_seqlens, seqused, batch_size, n_heads_qk, n_heads_v, seqlens, headdim_qk, headdim_v, layout):
     """Validate explicit attributes and lengths before allocating metadata."""
-    if layout not in ("TND", "BNSD", "BSND"):
-        raise ValueError("layout must be TND, BNSD, or BSND")
-    for name, value, minimum in (
-        ("batch_size", batch_size, 1),
-        ("n_heads_qk", n_heads_qk, 1),
-        ("n_heads_v", n_heads_v, 1),
-        ("seqlens", seqlens, 0),
-        ("headdim_qk", headdim_qk, 1),
-        ("headdim_v", headdim_v, 1),
-    ):
-        if (
-            isinstance(value, bool)
-            or not isinstance(value, int)
-            or not minimum <= value <= INT32_MAX
-        ):
-            raise ValueError(
-                f"{name} must be an int32 integer in [{minimum}, {INT32_MAX}]"
-            )
+    if layout not in ('TND', 'BNSD', 'BSND'):
+        raise ValueError('layout must be TND, BNSD, or BSND')
+    for name, value, minimum in (('batch_size', batch_size, 1), ('n_heads_qk', n_heads_qk, 1), ('n_heads_v', n_heads_v, 1), ('seqlens', seqlens, 0), ('headdim_qk', headdim_qk, 1), ('headdim_v', headdim_v, 1)):
+        if isinstance(value, bool) or not isinstance(value, int) or (not minimum <= value <= INT32_MAX):
+            raise ValueError(f'{name} must be an int32 integer in [{minimum}, {INT32_MAX}]')
     if n_heads_v % n_heads_qk:
-        raise ValueError("n_heads_v must be divisible by n_heads_qk")
+        raise ValueError('n_heads_v must be divisible by n_heads_qk')
     if headdim_qk != SUPPORTED_HEAD_DIM or headdim_v != SUPPORTED_HEAD_DIM:
-        raise ValueError(f"headdim_qk and headdim_v must be {SUPPORTED_HEAD_DIM}")
+        raise ValueError(f'headdim_qk and headdim_v must be {SUPPORTED_HEAD_DIM}')
     if cu_seqlens is not None and seqused is not None:
-        raise ValueError("cu_seqlens and seqused are mutually exclusive")
-    if seqused is not None and layout == "TND":
-        raise ValueError("seqused is only supported for BNSD/BSND; TND uses cu_seqlens")
-    if cu_seqlens is not None and layout != "TND":
-        raise ValueError("cu_seqlens is only supported for TND; BNSD/BSND use seqused")
-    if layout == "TND" and cu_seqlens is None:
-        raise ValueError("TND requires cu_seqlens")
+        raise ValueError('cu_seqlens and seqused are mutually exclusive')
+    if seqused is not None and layout == 'TND':
+        raise ValueError('seqused is only supported for BNSD/BSND; TND uses cu_seqlens')
+    if cu_seqlens is not None and layout != 'TND':
+        raise ValueError('cu_seqlens is only supported for TND; BNSD/BSND use seqused')
+    if layout == 'TND' and cu_seqlens is None:
+        raise ValueError('TND requires cu_seqlens')
     lengths = cu_seqlens if cu_seqlens is not None else seqused
     if lengths is not None:
-        name = "cu_seqlens" if cu_seqlens is not None else "seqused"
+        name = 'cu_seqlens' if cu_seqlens is not None else 'seqused'
         count = batch_size + 1 if cu_seqlens is not None else batch_size
-        if (
-            not isinstance(lengths, torch.Tensor)
-            or lengths.shape != (count,)
-            or lengths.dtype != torch.int32
-            or lengths.device.type != "npu"
-            or not lengths.is_contiguous()
-        ):
-            raise ValueError(
-                f"{name} must be a contiguous int32 [{count}] Tensor on NPU"
-            )
+        if not isinstance(lengths, torch.Tensor) or lengths.shape != (count,) or lengths.dtype != torch.int32 or (lengths.device.type != 'npu') or (not lengths.is_contiguous()):
+            raise ValueError(f'{name} must be a contiguous int32 [{count}] Tensor on NPU')
     capacity = metadata_capacity(batch_size, n_heads_v)
     if lengths is None and batch_size * seqlens > INT32_MAX:
-        raise ValueError("sequence storage exceeds the int32 metadata ABI")
-    device = (
-        lengths.device if lengths is not None else f"npu:{torch.npu.current_device()}"
-    )
-    return capacity, device
+        raise ValueError('sequence storage exceeds the int32 metadata ABI')
+    device = lengths.device if lengths is not None else f'npu:{torch.npu.current_device()}'
+    return (capacity, device)
 
-
-def flash_kda_grad_metadata(
-    cu_seqlens: Optional[torch.Tensor] = None,
-    seqused: Optional[torch.Tensor] = None,
-    *,
-    batch_size: int,
-    n_heads_qk: int,
-    n_heads_v: int,
-    seqlens: int,
-    headdim_qk: int = 128,
-    headdim_v: int = 128,
-    layout: str = "TND",
-) -> torch.Tensor:
+def flash_kda_grad_metadata(cu_seqlens: Optional[torch.Tensor]=None, seqused: Optional[torch.Tensor]=None, *, batch_size: int, n_heads_qk: int, n_heads_v: int, seqlens: int, headdim_qk: int=128, headdim_v: int=128, layout: str='TND') -> torch.Tensor:
     """Build fixed-capacity uint32 core plans from dimensions and sequence lengths.
 
     seqlens is storage length S for BNSD/BSND and total tokens T for TND.
@@ -857,62 +718,13 @@ def flash_kda_grad_metadata(
     Output uses the length tensor's NPU, or the current NPU if both are None.
     Regenerate the snapshot after changing dimensions or sequence boundaries.
     """
-    capacity, device = _validated_metadata_launch_shape(
-        cu_seqlens,
-        seqused,
-        batch_size,
-        n_heads_qk,
-        n_heads_v,
-        seqlens,
-        headdim_qk,
-        headdim_v,
-        layout,
-    )
+    capacity, device = _validated_metadata_launch_shape(cu_seqlens, seqused, batch_size, n_heads_qk, n_heads_v, seqlens, headdim_qk, headdim_v, layout)
     core_num = _metadata_core_num(str(device))
-    result = _TENSOR_CACHE.get_or_create(
-        (
-            str(device),
-            core_num,
-            layout,
-            batch_size,
-            n_heads_qk,
-            n_heads_v,
-            seqlens,
-            headdim_qk,
-            headdim_v,
-            seqused is not None,
-        ),
-        seqused if seqused is not None else cu_seqlens,
-        lambda: _launch_metadata(
-            device,
-            cu_seqlens,
-            capacity,
-            batch_size,
-            n_heads_v,
-            seqlens,
-            layout == "TND",
-            seqused=seqused,
-            n_heads_qk=n_heads_qk,
-            core_num=core_num,
-        ),
-    )
+    result = _TENSOR_CACHE.get_or_create((str(device), core_num, layout, batch_size, n_heads_qk, n_heads_v, seqlens, headdim_qk, headdim_v, seqused is not None), seqused if seqused is not None else cu_seqlens, lambda: _launch_metadata(device, cu_seqlens, capacity, batch_size, n_heads_v, seqlens, layout == 'TND', seqused=seqused, n_heads_qk=n_heads_qk, core_num=core_num))
     wait_metadata_ready(result)
     return result
 
-
-def _launch_metadata(
-    device,
-    cu_seqlens,
-    capacity,
-    batch,
-    value_heads,
-    storage_length,
-    is_packed,
-    *,
-    seqused=None,
-    n_heads_qk=None,
-    core_num=None,
-):
+def _launch_metadata(device, cu_seqlens, capacity, batch, value_heads, storage_length, is_packed, *, seqused=None, n_heads_qk=None, core_num=None):
     """Submit the AICPU task and retain its allocator and executable lifetimes."""
     with torch.npu.device(device), _COMPILE_LOCK:
         device_index = torch.npu.current_device()
@@ -922,7 +734,6 @@ def _launch_metadata(
         if core_num is None:
             core_num = _metadata_core_num(str(device))
         metadata = torch.empty(capacity, dtype=torch.uint32, device=device)
-        # Raw-pointer launches do not themselves extend tensor allocator lifetimes.
         if cu_seqlens is not None:
             cu_seqlens.record_stream(stream)
         if seqused is not None:
@@ -931,32 +742,15 @@ def _launch_metadata(
         ready = torch.npu.Event()
         _PENDING_EVENTS[:] = [event for event in _PENDING_EVENTS if not event.query()]
         try:
-            _get_compiled_kernel().launch(
-                current_raw_stream(device_index),
-                cu_seqlens=0 if cu_seqlens is None else cu_seqlens.data_ptr(),
-                seqused=0 if seqused is None else seqused.data_ptr(),
-                metadata=metadata.data_ptr(),
-                capacity=capacity,
-                batch=batch,
-                query_heads=n_heads_qk,
-                value_heads=value_heads,
-                core_num=core_num,
-                storage_length=storage_length,
-                has_cu=int(cu_seqlens is not None),
-                has_seqused=int(seqused is not None),
-                is_packed=int(is_packed),
-            )
+            _get_compiled_kernel().launch(current_raw_stream(device_index), cu_seqlens=0 if cu_seqlens is None else cu_seqlens.data_ptr(), seqused=0 if seqused is None else seqused.data_ptr(), metadata=metadata.data_ptr(), capacity=capacity, batch=batch, query_heads=n_heads_qk, value_heads=value_heads, core_num=core_num, storage_length=storage_length, has_cu=int(cu_seqlens is not None), has_seqused=int(seqused is not None), is_packed=int(is_packed))
             ready.record(stream)
         except Exception:
-            # No completion event is available: retire any submitted work
-            # synchronously before a caller can clear the executable cache.
             stream.synchronize()
             raise
         _PENDING_EVENTS.append(ready)
         metadata._kda_metadata_ready_event = ready
         metadata._kda_metadata_producer_version = tensor_version(metadata)
         return metadata
-
 
 def wait_metadata_ready(metadata):
     """Order the consumer stream after this module's AICPU producer, if present.
@@ -966,11 +760,10 @@ def wait_metadata_ready(metadata):
     """
     with torch.npu.device(metadata.device):
         stream = torch.npu.current_stream(torch.npu.current_device())
-        ready = getattr(metadata, "_kda_metadata_ready_event", None)
+        ready = getattr(metadata, '_kda_metadata_ready_event', None)
         if ready is not None:
             stream.wait_event(ready)
         metadata.record_stream(stream)
-
 
 def clear_metadata_caches():
     """Wait for submitted AICPU tasks before releasing their executable."""
@@ -982,22 +775,8 @@ def clear_metadata_caches():
             event.synchronize()
         _PENDING_EVENTS.clear()
         if _COMPILED is not None:
-            close = getattr(_COMPILED, "close", None)
+            close = getattr(_COMPILED, 'close', None)
             if callable(close):
                 close()
             _COMPILED = None
-
-
-__all__ = [
-    "flash_kda_grad_metadata",
-    "metadata_capacity",
-    "backward_schedule",
-    "owner_schedule_for_launch",
-    "backward_chunk_paths",
-    "backward_gradient_slots",
-    "clear_schedule_caches",
-    "clear_metadata_caches",
-    "HEADER_WORDS",
-    "TASK_WORDS",
-    "STATUS_OK",
-]
+__all__ = ['flash_kda_grad_metadata', 'metadata_capacity', 'backward_schedule', 'owner_schedule_for_launch', 'backward_chunk_paths', 'backward_gradient_slots', 'clear_schedule_caches', 'clear_metadata_caches', 'HEADER_WORDS', 'TASK_WORDS', 'STATUS_OK']
