@@ -96,11 +96,6 @@ public:
         if constexpr (COUNT_OUT) {
             CollectPostUniqueIdx<T, T1, true>(idxTensor, xLocal, 0, totalLength_ - 1, totalLength_, reduceCntIdx,
                                               START_POSITION);
-        }
-
-        xQueue_.FreeTensor(xLocal);
-
-        if constexpr (COUNT_OUT) {
             if constexpr (sizeof(DTYPE_COUNT) == sizeof(int64_t)) {
                 LocalTensor<int32_t> countLocal = countQueue_.template AllocTensor<int32_t>();
                 uint64_t alignPosition = countQueueSize_ / DOUBLE_OFFSET / sizeof(int32_t);
@@ -114,6 +109,8 @@ public:
                 countQueue_.EnQue(outCount);
             }
         }
+
+        xQueue_.FreeTensor(xLocal);
 
         yQueue_.EnQue(outTensor);
 
