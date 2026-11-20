@@ -67,8 +67,7 @@ TEST_F(foreach_sub_scalar_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./sub_scalar_data && python compare_data.py 'float32'");
-    std::cout << "exit = " << ret << std::endl;
+    ASSERT_EQ(system("cd ./sub_scalar_data && python compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_sub_scalar_test, test_case_float16_2)
@@ -106,6 +105,5 @@ TEST_F(foreach_sub_scalar_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./sub_scalar_data && python compare_data.py 'float16'");
-    std::cout << "exit = " << ret << std::endl;
+    ASSERT_EQ(system("cd ./sub_scalar_data && python compare_data.py 'float16'"), 0);
 }
