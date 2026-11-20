@@ -977,7 +977,7 @@ void Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(CoreTilingParams& coreParams
         // kernel>1且cout较大(如1280)时走vector/workspace路径,扩核收益被AIV掩盖且会扰动tiling, 不处理。
         // 该策略基于独立(非耦合)arch35平台实测调参; 耦合(fuse)平台分核极小时下方已有独立的 baseM 回缩逻辑,
         // 为避免两套策略叠加扰动tiling, 此处仅对非耦合平台生效, 其余芯片版本经实测后再放开。
-        if (!IsSocVersionFuse(context_) && kernelSplitMode_ == KERNEL_SPLIT_HW &&
+        if (false && !IsSocVersionFuse(context_) && kernelSplitMode_ == KERNEL_SPLIT_HW &&
             totalCnt < static_cast<uint64_t>(coreNum_) && runInfo_.dedx_w > 0 && runInfo_.stride_w > 0 &&
             (kernelSplitPara_.maxSplitKw == 1U || runInfo_.dedy_cout_g <= BASIC_BLOCK_SIZE_512)) {
             const uint64_t targetMNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(coreNum_), batchDepth * groupCnt);
