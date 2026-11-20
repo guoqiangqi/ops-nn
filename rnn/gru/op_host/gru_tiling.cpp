@@ -579,8 +579,7 @@ ge::graphStatus GruTilingOp::DoTiling()
         auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
         workspaceSize = align32(workspaceSize);
         // 状态区行距按 8 元素对齐（GM→UB 源 32B 对齐约束），大小 = B * ubRowTotal
-        auto ubRowTotal = (gruParams_.hiddenSize + 15) / 16 * 16;
-        workspaceSize += align32(gruParams_.batch * ubRowTotal * 4) + 32;
+        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4) + 32;
     }
     OP_CHECK_IF(workspaceSize <= 0,
                 OP_LOGE(context_->GetNodeName(), "derived workspace size should be positive, but %ld was obtained.",
