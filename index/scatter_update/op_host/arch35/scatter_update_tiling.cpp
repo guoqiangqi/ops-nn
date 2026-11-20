@@ -17,12 +17,116 @@
 #include "platform/platform_info.h"
 #include "tiling/tiling_api.h"
 #include "register/op_impl_registry.h"
+#include "securec.h"
+#include "op_common/op_host/util/op_const_def.h"
+#include "index/scatter_update/op_kernel/arch310b/scatter_update_tiling_data.h"
 
 namespace optiling {
+
+static ge::graphStatus Tiling4ScatterUpdate310B(gert::TilingContext* context)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    int64_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context->GetNodeName(), "Failed to get core num."), return ge::GRAPH_FAILED);
+
+    const gert::StorageShape* varShape = context->GetInputShape(0);
+    const gert::StorageShape* indicesShape = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
+
+    auto varDesc = context->GetInputDesc(0);
+    auto indicesDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+
+    ScatterUpdateTilingData310B tilingData;
+    tilingData.dataPreDim = 1;
+    tilingData.dataAxisDim = static_cast<uint64_t>(varShape->GetStorageShape().GetDim(0));
+    tilingData.dataPostDim = 1;
+    for (uint32_t i = 1; i < varShape->GetStorageShape().GetDimNum(); i++) {
+        tilingData.dataPostDim *= static_cast<uint64_t>(varShape->GetStorageShape().GetDim(i));
+    }
+    tilingData.idxLen = static_cast<uint64_t>(indicesShape->GetStorageShape().GetShapeSize());
+
+    int64_t usedCores = coreNum;
+    if (usedCores > static_cast<int64_t>(tilingData.dataAxisDim)) {
+        usedCores = static_cast<int64_t>(tilingData.dataAxisDim);
+    }
+    if (usedCores <= 0) {
+        usedCores = 1;
+    }
+    tilingData.usedCores = static_cast<uint64_t>(usedCores);
+    tilingData.tileSize = (tilingData.dataAxisDim + tilingData.usedCores - 1) / tilingData.usedCores;
+    if (tilingData.tileSize == 0) {
+        tilingData.tileSize = 1;
+    }
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    constexpr uint64_t UB_RESERVED = 256;
+    auto varDtype = varDesc->GetDataType();
+    uint64_t varTypeSize = sizeof(float);
+    if (varDtype == ge::DT_FLOAT16) {
+        varTypeSize = ge::GetSizeByDataType(ge::DT_FLOAT16);
+    } else if (varDtype == ge::DT_INT32) {
+        varTypeSize = sizeof(int32_t);
+    }
+    uint64_t maxColInUb = (ubSize > UB_RESERVED) ? (ubSize - UB_RESERVED) / varTypeSize : 1;
+    tilingData.colUbFactor = std::min(tilingData.dataPostDim, maxColInUb);
+    if (tilingData.colUbFactor == 0) {
+        tilingData.colUbFactor = 1;
+    }
+    tilingData.colLoop = (tilingData.dataPostDim + tilingData.colUbFactor - 1) / tilingData.colUbFactor;
+    tilingData.colTail = tilingData.dataPostDim - (tilingData.colLoop - 1) * tilingData.colUbFactor;
+    auto indicesDtype = indicesDesc->GetDataType();
+    uint32_t varDtypeCode = 0;
+    if (varDtype == ge::DT_FLOAT) {
+        varDtypeCode = 1;
+    } else if (varDtype == ge::DT_INT32) {
+        varDtypeCode = 2;
+    }
+    uint32_t indicesDtypeCode = 0;
+    if (indicesDtype == ge::DT_INT64) {
+        indicesDtypeCode = 1;
+    }
+    uint32_t tilingKey = varDtypeCode * 2 + indicesDtypeCode;
+
+    auto* rawTilingData = context->GetRawTilingData();
+    OP_CHECK_NULL_WITH_CONTEXT(context, rawTilingData);
+    OP_CHECK_IF(sizeof(tilingData) > rawTilingData->GetCapacity(),
+                OP_LOGE(context->GetNodeName(), "raw tiling buffer is too small"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tilingData, sizeof(tilingData)) != EOK,
+        OP_LOGE(context->GetNodeName(), "failed to serialize tiling data"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(sizeof(tilingData));
+
+    context->SetTilingKey(tilingKey);
+    context->SetBlockDim(static_cast<uint32_t>(usedCores));
+
+    size_t* workspaceSizes = context->GetWorkspaceSizes(1U);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
+    workspaceSizes[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    OP_LOGD(context->GetNodeName(),
+            "ScatterUpdate 310B tiling: dataAxisDim=%lu dataPostDim=%lu idxLen=%lu "
+            "tileSize=%lu usedCores=%lu colUbFactor=%lu colLoop=%lu colTail=%lu tilingKey=%u",
+            tilingData.dataAxisDim, tilingData.dataPostDim, tilingData.idxLen, tilingData.tileSize,
+            tilingData.usedCores, tilingData.colUbFactor, tilingData.colLoop, tilingData.colTail, tilingKey);
+    return ge::GRAPH_SUCCESS;
+}
 
 static ge::graphStatus Tiling4ScatterUpdate(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ScatterUpdateTiling running begin");
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3002) {
+            return Tiling4ScatterUpdate310B(context);
+        }
+    }
     ScatterUpdateTiling tiling(context);
     return tiling.DoTiling();
 }
