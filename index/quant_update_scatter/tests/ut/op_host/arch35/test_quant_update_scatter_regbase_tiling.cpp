@@ -21,6 +21,7 @@
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "../../../../op_host/arch35/quant_update_scatter_tiling_arch35.h"
+#include "compute_node_info_faker.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -672,4 +673,81 @@ TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_axis_not_neg2)
     ExecuteTestCase({ge::DT_HIFLOAT8, ge::DT_INT32, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32, ge::DT_HIFLOAT8},
                     varShape, indicesShape, updatesShape, scalesShape, zeroPointsShape, outShape, reduce, axis,
                     quant_axis, reciprocal_scale, round_mode, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(QuantUpdateScatterRegBaseTiling, QuantUpdateScatter_null_input_descs)
+{
+    const std::string compileInfoJson = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+    })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    GetPlatFormInfos(compileInfoJson.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    optiling::QuantUpdateScatterCompileInfo compileInfo{};
+
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("QuantUpdateScatter");
+    ASSERT_NE(opImpl, nullptr);
+    auto tilingFunc = opImpl->tiling;
+
+    gert::StorageShape varShape = {{24, 4096, 128}, {24, 4096, 128}};
+    gert::StorageShape indicesShape = {{24}, {24}};
+    gert::StorageShape updatesShape = {{24, 1, 128}, {24, 1, 128}};
+    gert::StorageShape scalesShape = {{128}, {128}};
+    gert::StorageShape zeroPointsShape = {{128}, {128}};
+    gert::StorageShape outShape = {{24, 4096, 128}, {24, 4096, 128}};
+    const std::vector<ge::DataType> inDtypes = {ge::DT_INT8, ge::DT_INT32, ge::DT_BF16, ge::DT_BF16};
+
+    // 依次令有效输入描述数量为 0, 1, 2, 3，同时保持输入输出实例总数 6 不变以对齐扩展槽位，
+    // 精确覆盖 PrepareTilingParams 中 dataDesc / indicesDesc / updateDesc / quantScalesDesc 四处判空分支
+    for (size_t validCount = 0; validCount < 4U; ++validCount) {
+        auto tilingBuf = gert::TilingData::CreateCap(4096);
+        auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+        auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("QuantUpdateScatter")
+                          .NodeIoNum(5, 1)
+                          .IrInstanceNum({1, 1, 1, 1, 1})
+                          .InputShapes({&varShape, &indicesShape, &updatesShape, &scalesShape, &zeroPointsShape})
+                          .OutputShapes({&outShape})
+                          .CompileInfo(&compileInfo)
+                          .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                          .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(3, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(4, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .TilingData(tilingBuf.get())
+                          .Workspace(wsSize)
+                          .Build();
+
+        auto* ctx = holder.GetContext<gert::TilingContext>();
+        ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+        ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+        ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+        ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+        ctx->GetPlatformInfo()->SetPlatformRes("version", socVersions);
+
+        gert::ComputeNodeInfoFaker nodeFaker;
+        std::vector<uint32_t> inInst(validCount, 1U);
+        std::vector<uint32_t> outInst(6U - validCount, 1U);
+        nodeFaker.NodeType("QuantUpdateScatter").IrInstanceNum(inInst, outInst);
+        for (size_t idx = 0; idx < validCount; ++idx) {
+            nodeFaker.InputTd(idx, inDtypes[idx], ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        ctx->GetContext()->compute_node_info = nodeFaker.Build();
+        EXPECT_EQ(tilingFunc(ctx), ge::GRAPH_FAILED);
+    }
 }
