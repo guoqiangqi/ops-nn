@@ -20,39 +20,38 @@
 namespace ge {
 
 /**
- * @brief Computes the gradients for batch normalization. Training uses saved forward statistics, and inference uses
- * running statistics.
- *
- * @par Inputs:
- * @li dy: Upstream gradient, of type float16/bfloat16/float32.
- * @li x: Forward input, with the same shape, format, and data type as dy.
- * dy and x support NCHW and NCDHW on Atlas A2 and Atlas A3, and NCHW, NHWC, NCDHW, and NDHWC on Ascend 950PR,
- * Ascend 950DT, and Ascend 960DT. The channel axis is the last dimension in NHWC and NDHWC and the second
- * dimension in NCHW and NCDHW.
- * @li weight: Per-channel scale, of type float16/bfloat16/float32 and format ND.
- * @li running_mean: Running mean, of type float16/bfloat16/float32 and format ND.
- * @li running_var: Running variance, of type float16/bfloat16/float32 and format ND.
- * @li save_mean: Saved mean, of type float32 and format ND.
- * @li save_rstd: Saved statistic, of type float32 and format ND. Pass the saved variance on Atlas A2 and Atlas A3
- * and the saved reciprocal standard deviation on Ascend 950PR, Ascend 950DT, and Ascend 960DT.
- * Each per-channel input has shape [C], where C is the channel count.
- *
- * @par Attributes:
- * @li is_training: Optional bool, true for training and false for inference. Default: true.
- * @li epsilon: Optional float32, added to the variance when computing its reciprocal standard deviation.
- * Default: 1e-5.
- * @li output_mask: Optional ListBool of length 3, ordered as dx, dweight, dbias. Default: {true, true, true}.
- * Use the default on Atlas A2 and Atlas A3. Ascend 950PR, Ascend 950DT, and Ascend 960DT support output masking.
- *
- * @par Outputs:
- * @li dx: Input gradient, with the same shape, format, and data type as dy.
- * @li dweight: Scale gradient, in ND format with the shape and data type inferred from weight.
- * @li dbias: Bias gradient, in ND format with the shape and data type inferred from weight.
- * On Ascend 950PR, Ascend 950DT, and Ascend 960DT, the inference kernel computes only dx.
- * For empty inference input, shape inference sets dweight and dbias to shape [0].
- * On these products, training with C > 0 and an empty reduction produces empty dx and sets enabled dweight and
- * dbias outputs to zero while retaining shape [C]. Disabled outputs are not written.
- */
+ * @brief Computes the gradients for Batch Normalization.
+ * This operation computes the gradients of the input tensor, weight, and bias during the backpropagation step
+ * of batch normalization, using the saved mean and inverse standard deviation from the forward pass. It is typically
+ * used in the context of training deep learning models with batch normalization layers.
+
+* @par Inputs:
+* @li dy: Gradient of the loss w.r.t the output, a tensor of type float16/bfloat16/float32. Supported formats: NCHW,
+NHWC, NDHWC, NCDHW.
+* @li x: Input feature map, a tensor of type float16/bfloat16/float32. Supported formats: NCHW, NHWC, NDHWC, NCDHW.
+* @li weight: Scale parameter, a 1D tensor of type float16/bfloat16/float32. Supported formats: ND.
+* @li running_mean: Running mean, a 1D tensor of type float16/bfloat16/float32. Supported formats: ND.
+* @li running_var: Running variance, a 1D tensor of type float16/bfloat16/float32. Supported formats: ND.
+* @li save_mean: Saved mean from the forward pass, a 1D tensor of type float32. Supported formats: ND.
+* @li save_rstd: Saved inverse standard deviation from the forward pass, a 1D tensor of type float32. Supported formats:
+ND.
+*
+* @par Attributes:
+* @li is_training: (Optional) A bool value. Whether the operation is in training mode. Default: true
+* @li epsilon: (Optional) A small float32 value added for numerical stability. Default: 1e-5
+* @li output_mask: (Optional) A ListBool of length 3, ordered as dx, dweight, dbias. Default: {true, true, true}.
+* Output masking is supported on Ascend 950PR&950DT and Ascend 960DT products.
+* On Atlas A2 and Atlas A3 products, only the default value {true, true, true} is supported.
+
+* @par Outputs:
+* @li dx: Gradient of the loss w.r.t the input, a tensor of type float16/bfloat16/float32. Supported formats: NCHW,
+NHWC, NDHWC, NCDHW.
+* @li dweight: Gradient of the loss w.r.t the scale parameter, a 1D tensor of type float16/bfloat16/float32. Supported
+formats: ND.
+* When is_training is false, this output is meaningless.
+* @li dbias: Gradient of the loss w.r.t the bias, a 1D tensor of type float16/bfloat16/float32. Supported formats: ND.
+* When is_training is false, this output is meaningless.
+*/
 
 REG_OP(BatchNormGradV3)
     .INPUT(dy, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
