@@ -105,7 +105,19 @@ public:
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(y1Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(int8_t)));
         pipe_->InitBuffer(outScale1Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * sizeof(float)));
-        pipe_->InitBuffer(x32Buf_, (ROWS_PER_LOOP_ * colsPerLoopAlign_ * sizeof(float)));
+        // x32Buf_ is also used as the compact-copy staging area in MergeOutScales.
+        // That copy writes one float per active core (two vectors when scales2 exists),
+        // which can be larger than the per-row compute buffer for rowsPerCore == 1.
+        // The second vector starts at the block-size aligned offset used by MergeOutScales,
+        // so the allocation has to cover scale2Offset + GetBlockNum() floats.
+        int64_t x32ComputeFloats = ROWS_PER_LOOP_ * colsPerLoopAlign_;
+        int64_t x32MergeFloats = GetBlockNum();
+        if constexpr (IS_SCALE2_EXIST) {
+            int64_t scale2Offset = BLOCK_ALIGN(GetBlockNum() * sizeof(float), blockSize_) / sizeof(float);
+            x32MergeFloats = scale2Offset + GetBlockNum();
+        }
+        int64_t x32Floats = (x32ComputeFloats > x32MergeFloats) ? x32ComputeFloats : x32MergeFloats;
+        pipe_->InitBuffer(x32Buf_, x32Floats * sizeof(float));
         pipe_->InitBuffer(betaQueue_, 1, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
         pipe_->InitBuffer(gammaQueue_, 1, (colsPerLoopAlign_ * sizeof(X1_TYPE)));
 
