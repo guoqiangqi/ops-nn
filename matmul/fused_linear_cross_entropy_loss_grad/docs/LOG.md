@@ -223,3 +223,8 @@
 - **MIX AIV 攻关**: ✅ 根因=vendors 滞留 ration 1:1 旧产物（非机制限制）；次生修复 2 处（flceg_stage_vector.h V→MTE3 跨 pipe 同步时序、op_api BT=0 空短路 Fill 清零——共享层最小修改提请评审）；4 用例 NPU 3 轮全 PASS 确定性输出
 - **issue**: issue_20261121_mix_aiv_partition_not_executing_1 已闭合
 - **Git**: iter1-wave2 tag
+
+### 2026-11-21 迭代一汇合验证
+- **状态**: ✅通过（ST Real 6/6 NPU 真实执行全 PASS，5 轮复验逐位一致，ratio=1.0、max_abs≤9.77e-4）
+- **关键结论**: 部署纪律三项全过（重编 .run→官方安装器→vendors md5 417/417+ration 1:2）；修复 4 项 B 测试工程缺陷（官方 libopapi 符号劫持→vendor 前置+--no-as-needed、输出缓冲 32B 哑元越界、vendor 环境自动 source、CMake 推导），算子主线零改动。
+- **新增文件**: tests/reports/iter1-integration-report.md、issues/issue_20261121_st_official_libopapi_symbol_hijack_1.md
