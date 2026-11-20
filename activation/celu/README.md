@@ -95,3 +95,6 @@
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
 | 图模式调用 | [test_geir_celu](./examples/test_geir_celu.cpp) | 通过[算子IR](./op_graph/celu_proto.h)构图方式调用Celu算子。 |
+
+
+> **[ops-pr-bot M0冒烟测试]** 本行由自动化测试添加；此PR仅用于验证API写路径与检视流程，请勿合并，测试完成后将关闭。
