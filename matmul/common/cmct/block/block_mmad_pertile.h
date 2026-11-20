@@ -129,6 +129,13 @@ private:
                                                                         QBMM_FLAG_ID_MAX);
         }
     }
+    __aicore__ inline void SelectL1Buffer(uint64_t l1BufId)
+    {
+        aL1BufferID_ = static_cast<uint8_t>(l1BufId & (l1BufNum_ - 1));
+        bL1BufferID_ = aL1BufferID_;
+    }
+    __aicore__ inline void WaitInputsReady() { AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_); }
+    __aicore__ inline void ReleaseInputs() { AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_); }
 
 public:
     AscendC::LocalTensor<CType>* mmResPing_;
@@ -346,25 +353,43 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
+__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::BeginCopyL1(
+    const AscendC::GlobalTensor<AType>& aGlobal, const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset,
+    bool isTailL1)
+{
+    AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
+    CopyInA1Nd2Nz(aGlobal, kOffset, isTailL1);
+    if constexpr (weightNz) {
+        CopyInB1WeightNz(bGlobal, kOuter, isTailL1);
+    } else {
+        CopyInB1Nd2Nz(bGlobal, kOuter, isTailL1);
+    }
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
+}
+
+QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::StepSameKL1(
     const AscendC::GlobalTensor<AType>& aGlobal, const AscendC::GlobalTensor<BType>& bGlobal)
 {
     bool isTailL1 = false;
-    for (uint64_t kOuter = 0; kOuter < Get<MNK_K>(problemShape_); kOuter += kaL1_) {
-        isTailL1 = (kOuter + kaL1_) >= Get<MNK_K>(problemShape_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
-        CopyInA1Nd2Nz(aGlobal, kOuter, isTailL1);
-        if constexpr (weightNz) {
-            CopyInB1WeightNz(bGlobal, kOuter, isTailL1);
-        } else {
-            CopyInB1Nd2Nz(bGlobal, kOuter, isTailL1);
+    uint32_t kL1Iter = CeilDiv(Get<MNK_K>(problemShape_), kaL1_);
+    uint32_t prologueDepth = (l1BufNum_ == FOUR_BUFFER) ? 2 : 1;
+    for (uint32_t i = 0; i < prologueDepth && i < kL1Iter; i++) {
+        isTailL1 = (i + 1) * kaL1_ >= Get<MNK_K>(problemShape_);
+        SelectL1Buffer(i);
+        BeginCopyL1(aGlobal, bGlobal, i * kaL1_, isTailL1);
+    }
+    for (uint64_t kOuter = 0, iter = 0; kOuter < Get<MNK_K>(problemShape_); kOuter += kaL1_, iter++) {
+        if (iter + prologueDepth < kL1Iter) {
+            SelectL1Buffer(iter + prologueDepth);
+            uint64_t kNext = (iter + prologueDepth) * kaL1_;
+            BeginCopyL1(aGlobal, bGlobal, kNext, (kNext + kaL1_) >= Get<MNK_K>(problemShape_));
         }
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(aL1BufferID_);
+        isTailL1 = (kOuter + kaL1_) >= Get<MNK_K>(problemShape_);
+        SelectL1Buffer(iter);
+        WaitInputsReady();
         AicBaseMadProcess(kOuter, 0UL, isTailL1, 0UL, isTailL1);
-        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(aL1BufferID_);
-        aL1BufferID_ = (aL1BufferID_ + 1) & (l1BufNum_ - 1);
-        bL1BufferID_ = aL1BufferID_;
+        ReleaseInputs();
     }
 }
 
