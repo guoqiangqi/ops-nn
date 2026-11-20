@@ -281,6 +281,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
     constexpr int B0 = 0;
     constexpr int B1 = 1;
     constexpr int B2 = 2;
+    constexpr int B3 = 3; // n_sum 累加临时（FMA：n_sum = a + rg·hn）
     constexpr int IN_GI = 0;
     constexpr int IN_GH = 1;
     constexpr int IN_HX = 2;
@@ -606,10 +607,7 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             CopyOutOne(coord, OUT_ST, buf_[B2], count, stOff_[4]); // 早存 st hn 段（hn 仍被引用）
 
-            // ─── Phase RHN：r_hn = rg × hn_inner（V→V 免同步）───
-            // V reads buf1(rg) + buf2(hn) — both MTE3 read in flight, V read parallel OK. V writes buf0 (free).
-            AscendC::Mul(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // r_hn → buf0（buf1/buf2 释放）
+            // ─── Phase RHN：rg / hn_inner 保持存活，等 Phase N 与 a 做 FMA（不预先算 r_hn）───
 
             // ─── Phase N：ng = tanh((gi_n+b1_n)+r_hn)；早存 st n 段 ───
             // MTE3_MTE2: buf1(rg) + buf2(hn) MTE3 读在飞 → MTE2 写 buf1/buf2
@@ -618,21 +616,20 @@ __aicore__ inline void ThnnFusedGruCellKernel<T, RANK>::Process()
             // V_MTE2: V read buf1/buf2 in Mul → MTE2 写 buf1/buf2
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GI, buf_[B1], aISeg, segOff_[GATE_N]); // gi_n → buf1
-            // MTE3_V: buf2(hn) MTE3 读在飞 → V 写 buf2 (ZeroFill if !hasB1_)
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(evMTE3toV);
-            if (hasB1_) { // b1_n → buf2（缺省 ZeroFill(buf2)）
-                CopyInBrc(coord, IN_B1, buf_[B2], aISeg, segOff_[GATE_N]);
+            // gi_n → buf3（tmp），b1_n → buf0；a = gi_n + b1_n 落在 buf0；
+            // n_sum = fma(rg, hn_inner, a) 写入 buf0（与竞品 SASS 的 FADD+FADD+FFMA 同构）
+            CopyInBrc(coord, IN_GI, buf_[B3], aISeg, segOff_[GATE_N]); // gi_n → buf3
+            if (hasB1_) {                                              // b1_n → buf0（缺省 ZeroFill(buf0)）
+                CopyInBrc(coord, IN_B1, buf_[B0], aISeg, segOff_[GATE_N]);
             } else {
-                ZeroFillBias(buf_[B2], count);
+                ZeroFillBias(buf_[B0], count);
             }
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf1, buf2)
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV); // RAW(buf0, buf3)
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Add(buf_[B1].template Get<float>(), buf_[B1].template Get<float>(), buf_[B2].template Get<float>(),
-                         cnt); // a1（in-place buf1，buf2 释放）
-            AscendC::Add(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(), buf_[B0].template Get<float>(),
-                         cnt); // n_sum → buf0（buf1 释放）
+            AscendC::Add(buf_[B0].template Get<float>(), buf_[B0].template Get<float>(), buf_[B3].template Get<float>(),
+                         cnt); // a = gi_n + b1_n（buf3 释放）
+            AscendC::MulAddDst(buf_[B0].template Get<float>(), buf_[B1].template Get<float>(),
+                               buf_[B2].template Get<float>(), cnt); // n_sum = a + rg·hn（FMA 单次舍入）
             AscendC::Tanh<float, false, THNN_TANH_SUBSECTION>(buf_[B1].template Get<float>(),
                                                               buf_[B0].template Get<float>(), cnt);
             {
