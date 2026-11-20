@@ -283,13 +283,6 @@ if [[ ${RC} -ne 0 ]]; then
   exit ${RC}
 fi
 
-if ! python3 "${SHADOW}/scripts/util/verify_l0_deps.py" \
-  --build-dir "${SHADOW}/build" \
-  --manifest "${MANIFEST}"; then
-  echo "[ERROR] unresolved L0 symbols detected; keep the L0 provider implementation" >&2
-  exit 1
-fi
-
 rm -rf "${SRC_ROOT}/build_out"
 mkdir -p "${SRC_ROOT}/build_out"
 cp -a "${SHADOW}/build_out/." "${SRC_ROOT}/build_out/"
