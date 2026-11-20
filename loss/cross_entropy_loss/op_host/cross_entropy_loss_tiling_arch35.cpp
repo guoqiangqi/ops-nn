@@ -308,9 +308,9 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::GetAttrTilingData()
     auto targetDesc = context_->GetInputDesc(INPUT_TARGET_IDX);
     if (targetDesc->GetDataType() == ge::DT_INT32) {
         OP_CHECK_IF(
-            ignoreIndex > 2147483647LL || ignoreIndex < -2147483648LL,
+            ignoreIndex > 2147483647LL,
             OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "ignore_index", std::to_string(ignoreIndex).c_str(),
-                                      "in the value range that the target data type can represent"),
+                                      "not greater than the maximum value that the target data type can represent"),
             return ge::GRAPH_FAILED);
     }
     BaseTiling_.ignoreIndex = ignoreIndex;

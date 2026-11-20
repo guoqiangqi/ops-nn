@@ -386,7 +386,7 @@ TEST_F(CrossEntropyLossRegBaseTiling, test_tiling_int32_target_ignore_index_belo
     int64_t ignore_index = -4294967296LL;
     float label_smoothing = 0.0f;
     DoCrossEntropyLossTilingCase(inputShape, targetShape, weightShape, lossShape, inputDtype, tDtype, reduction,
-                                 ignore_index, label_smoothing, ge::GRAPH_FAILED);
+                                 ignore_index, label_smoothing);
 }
 
 TEST_F(CrossEntropyLossRegBaseTiling, test_tiling_int32_target_ignore_index_int32_max_boundary)
