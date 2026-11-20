@@ -15,6 +15,7 @@
 #include <vector>
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "platform/platform_infos_def.h"
+#include "exe_graph/runtime/kernel_context.h"
 #include "tiling_context_faker.h"
 #include "op_impl_registry.h"
 #include "../../../op_host/add_rms_norm_dynamic_mx_quant_tiling.h"
@@ -238,5 +239,176 @@ TEST(AddRmsNormDynamicMxQuantPlatformErrorReporting, MissingCachedVectorUsesPlat
     EXPECT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
     EXPECT_GT(context->GetBlockDim(), 0U);
     EXPECT_GT(context->GetRawTilingData()->GetDataSize(), 0U);
+    EXPECT_TRUE(manager.GetRawErrorMessages().empty());
+}
+
+namespace {
+struct ExposedMxTiling : optiling::AddRmsNormDynamicMxQuantRFullLoadTiling {
+    using AddRmsNormDynamicMxQuantRFullLoadTiling::AddRmsNormDynamicMxQuantRFullLoadTiling;
+    void SetBetaFlag(uint32_t flag) { betaFlag_ = flag; }
+};
+} // namespace
+
+TEST(AddRmsNormDynamicMxQuantPlatformErrorReporting, InputDescNullAndGraphModeNullTensors)
+{
+    static gert::StorageShape x1{{8, 64}, {8, 64}};
+    static gert::StorageShape x2{{8, 64}, {8, 64}};
+    static gert::StorageShape gamma{{64}, {64}};
+    static gert::StorageShape beta{{64}, {64}};
+    static gert::StorageShape x3{{8, 64}, {8, 64}};
+    static gert::StorageShape y{{8, 64}, {8, 64}};
+    static gert::StorageShape xout{{8, 64}, {8, 64}};
+    static gert::StorageShape mxscale{{8, 1, 2}, {8, 1, 2}};
+    static gert::StorageShape rstd{{8, 1}, {8, 1}};
+    static auto tilingData = gert::TilingData::CreateCap(4096);
+    static auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    static fe::PlatFormInfos platform;
+    platform.Init();
+    optiling::AddRmsNormDynamicMxQuantCompileInfo info{};
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+
+    // 1. x1Desc 为空
+    auto x1NullHolder = gert::TilingContextFaker()
+                            .SetOpType("AddRmsNormDynamicMxQuant")
+                            .NodeIoNum(0, 4)
+                            .IrInstanceNum(std::vector<uint32_t>{}, std::vector<uint32_t>{1, 1, 1, 1})
+                            .InputShapes(std::vector<gert::StorageShape*>{})
+                            .OutputShapes({&y, &xout, &mxscale, &rstd})
+                            .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .CompileInfo(&info)
+                            .PlatformInfo(reinterpret_cast<char*>(&platform))
+                            .TilingData(tilingData.get())
+                            .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
+                            .Build();
+    manager.GetRawErrorMessages();
+    ExposedMxTiling x1NullTiling(x1NullHolder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(x1NullTiling.CheckInputDtype(), ge::GRAPH_FAILED);
+    auto errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ1008");
+    EXPECT_EQ(errors[0].args_map.at("reason"), "Missing tiling context object: context_->GetInputDesc(X1_INDEX)");
+
+    // 2. x2Desc 为空
+    auto x2NullHolder = gert::TilingContextFaker()
+                            .SetOpType("AddRmsNormDynamicMxQuant")
+                            .NodeIoNum(1, 4)
+                            .IrInstanceNum(std::vector<uint32_t>{1}, std::vector<uint32_t>{1, 1, 1, 1})
+                            .InputShapes({&x1})
+                            .OutputShapes({&y, &xout, &mxscale, &rstd})
+                            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .CompileInfo(&info)
+                            .PlatformInfo(reinterpret_cast<char*>(&platform))
+                            .TilingData(tilingData.get())
+                            .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
+                            .Build();
+    manager.GetRawErrorMessages();
+    ExposedMxTiling x2NullTiling(x2NullHolder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(x2NullTiling.CheckInputDtype(), ge::GRAPH_FAILED);
+    errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].args_map.at("reason"), "Missing tiling context object: context_->GetInputDesc(X2_INDEX)");
+
+    // 3. gammaDesc 为空
+    auto gammaNullHolder = gert::TilingContextFaker()
+                               .SetOpType("AddRmsNormDynamicMxQuant")
+                               .NodeIoNum(2, 4)
+                               .IrInstanceNum(std::vector<uint32_t>{1, 1}, std::vector<uint32_t>{1, 1, 1, 1})
+                               .InputShapes({&x1, &x2})
+                               .OutputShapes({&y, &xout, &mxscale, &rstd})
+                               .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                               .CompileInfo(&info)
+                               .PlatformInfo(reinterpret_cast<char*>(&platform))
+                               .TilingData(tilingData.get())
+                               .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
+                               .Build();
+    manager.GetRawErrorMessages();
+    ExposedMxTiling gammaNullTiling(gammaNullHolder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(gammaNullTiling.CheckInputDtype(), ge::GRAPH_FAILED);
+    errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].args_map.at("reason"), "Missing tiling context object: context_->GetInputDesc(GAMMA_INDEX)");
+
+    // 4. betaFlag_=1 但可选 betaDesc 为空
+    auto betaNullHolder = gert::TilingContextFaker()
+                              .SetOpType("AddRmsNormDynamicMxQuant")
+                              .NodeIoNum(5, 4)
+                              .IrInstanceNum(std::vector<uint32_t>{1, 1, 1, 1, 1}, std::vector<uint32_t>{1, 1, 1, 1})
+                              .InputShapes({&x1, &x2, &gamma, nullptr, &x3})
+                              .OutputShapes({&y, &xout, &mxscale, &rstd})
+                              .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .CompileInfo(&info)
+                              .PlatformInfo(reinterpret_cast<char*>(&platform))
+                              .TilingData(tilingData.get())
+                              .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
+                              .Build();
+    manager.GetRawErrorMessages();
+    ExposedMxTiling betaNullTiling(betaNullHolder.GetContext<gert::TilingContext>());
+    betaNullTiling.SetBetaFlag(1U);
+    EXPECT_EQ(betaNullTiling.CheckInputDtype(), ge::GRAPH_FAILED);
+    errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].args_map.at("reason"),
+              "Missing tiling context object: context_->GetOptionalInputDesc(BETA_INDEX)");
+
+    // 5. x3Shape 非空但可选 x3Desc 为空（NodeIoNum=4 而额外挂载第 5 个输入 shape）
+    auto x3NullHolder = gert::TilingContextFaker()
+                            .SetOpType("AddRmsNormDynamicMxQuant")
+                            .NodeIoNum(4, 4)
+                            .IrInstanceNum(std::vector<uint32_t>{1, 1, 1, 1}, std::vector<uint32_t>{1, 1, 1, 1})
+                            .InputShapes({&x1, &x2, &gamma, &beta, &x3})
+                            .OutputShapes({&y, &xout, &mxscale, &rstd})
+                            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(0, ge::DT_FLOAT8_E4M3FN, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(2, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                            .CompileInfo(&info)
+                            .PlatformInfo(reinterpret_cast<char*>(&platform))
+                            .TilingData(tilingData.get())
+                            .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
+                            .Build();
+    manager.GetRawErrorMessages();
+    ExposedMxTiling x3NullTiling(x3NullHolder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(x3NullTiling.CheckX3Input(), ge::GRAPH_FAILED);
+    errors = manager.GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].args_map.at("reason"),
+              "Missing tiling context object: context_->GetOptionalInputDesc(X3_INDEX)");
+
+    // 6. 图模式下 CheckInputDtype 即使运行时 InputTensor 全空仍基于 InputDesc 成功通过
+    auto graphHolder = MakeMxContext(&info);
+    auto* graphCtx = graphHolder.GetContext<gert::TilingContext>();
+    auto* kernelCtx = graphHolder.GetContext<gert::KernelContext>();
+    for (size_t i = 0; i < 4U; ++i) {
+        kernelCtx->MutableInput(i)->Set(nullptr, nullptr);
+        ASSERT_EQ(graphCtx->GetInputTensor(i), nullptr);
+    }
+    manager.GetRawErrorMessages();
+    ExposedMxTiling graphTiling(graphCtx);
+    graphTiling.SetBetaFlag(1U);
+    EXPECT_EQ(graphTiling.CheckInputDtype(), ge::GRAPH_SUCCESS);
     EXPECT_TRUE(manager.GetRawErrorMessages().empty());
 }
