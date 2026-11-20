@@ -30,7 +30,7 @@ SUPPORTED_LONG_OPTS=(
    "jit" "pkg" "asan" "valgrind" "make_clean_all" "make_clean" "no_force"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
-  "ut_mode=" "ut_timeout="
+  "ut_mode=" "ut_timeout=" "no_dependency" "no_dependcy"
 )
 
 source "./install_deps.sh"
@@ -205,7 +205,8 @@ usage() {
         echo "    --dump_cce             Dump kernel precompiled files (.i) for debugging"
         echo "    --bisheng_flags=ccec_g,oom"
         echo "                           Specify bisheng compiler flags (comma-separated for multiple)"
-        echo "    --no_force             Impl-only dependency packaging (requires --ops): only --ops operators are fully built; dependent operators keep L0 implementations but lose def/aclnn/op_graph/infershape/tiling registrations. Incompatible with -u and --run_example."
+        echo "    --no_force             Do not force building the kernels of dependent operators; only the specified operators are compiled."
+        echo "    --no_dependency        Impl-only dependency packaging (requires --pkg and --ops; incompatible with --no_force, -u and --run_example): dependent operators keep L0/tiling implementations but lose all their registrations."
         echo "    --kernel_template_input=\"args0=args0;args1=args1;args2=args2;args3=args3\""
         echo "                           Specify kernel template input arguments (semicolon-separated for multiple)"
         echo $dotted_line
@@ -732,6 +733,7 @@ checkopts() {
   ENABLE_TORCH_EXTENSION_ONLY=FALSE
   NO_FORCE=FALSE
   NO_FORCE_USER=FALSE
+  ENABLE_NO_DEPENDENCY=FALSE
   AICPU_ONLY=FALSE
   NO_AICPU=FALSE
   OP_API_UT=FALSE
@@ -946,6 +948,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE; NO_FORCE_USER=TRUE ;;
+        no_dependency|no_dependcy) ENABLE_NO_DEPENDENCY=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
           ENABLE_RULE_LAUNCH=${OPTARG#*=}
@@ -1888,17 +1891,25 @@ build_pytorch_extension() {
 
 main() {
   checkopts "$@"
-  if [[ "$NO_FORCE_USER" == "TRUE" && ( "$ENABLE_TEST" == "TRUE" || "$ENABLE_RUN_EXAMPLE" == "TRUE" ) ]]; then
-    print_error "--no_force cannot be used together with UT (-u/--ut_mode) or --run_example: impl-only packaging strips dependency host sources, which these modes require."
-    exit 1
-  fi
-  if [[ "$NO_FORCE_USER" == "TRUE" && "${OPS_NN_IMPL_ONLY_ACTIVE:-}" != "1" ]]; then
-    if [[ -z "$COMPILED_OPS" ]]; then
-      print_error "--no_force now means impl-only dependency packaging and requires --ops=<op>[,<op>...]."
+  if [[ "$ENABLE_NO_DEPENDENCY" == "TRUE" ]]; then
+    if [[ "$NO_FORCE_USER" == "TRUE" ]]; then
+      print_error "--no_dependency cannot be used together with --no_force."
       exit 1
     fi
-    echo "[WARN] --no_force now enables impl-only dependency packaging: dependency operators keep only"
-    echo "       L0/tiling implementations; their def/aclnn/op_graph/infershape/tiling registrations are stripped."
+    if [[ "$ENABLE_TEST" == "TRUE" || "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
+      print_error "--no_dependency cannot be used together with UT (-u/--ut_mode) or --run_example."
+      exit 1
+    fi
+    if [[ "$ENABLE_PACKAGE" != "TRUE" ]]; then
+      print_error "--no_dependency requires --pkg."
+      exit 1
+    fi
+    if [[ -z "$COMPILED_OPS" ]]; then
+      print_error "--no_dependency requires --ops=<op>[,<op>...]."
+      exit 1
+    fi
+    echo "[WARN] --no_dependency: dependency operators keep only L0/tiling implementations;"
+    echo "       their def/aclnn/op_graph/infershape/tiling registrations are stripped."
     export OPS_NN_ROOT_OPS="$COMPILED_OPS"
     exec bash "$BASE_PATH/scripts/util/build_impl_only.sh" "$@"
   fi

@@ -20,7 +20,7 @@ source "$C/set_env.sh" >/dev/null 2>&1 || true
 
 cd "$REPO" || exit 1
 rm -rf build_out
-timeout 3600 bash build.sh --pkg --jit --soc=ascend950 --vendor_name=depb --ops="$OP" --no_force -j"$JOBS" \
+timeout 3600 bash build.sh --pkg --jit --soc=ascend950 --vendor_name=depb --ops="$OP" --no_dependency -j"$JOBS" \
   < /dev/null > "/tmp/dep_${OP}.build.log" 2>&1
 brc=$?
 run=$(ls -t build_out/*.run 2>/dev/null | head -1)

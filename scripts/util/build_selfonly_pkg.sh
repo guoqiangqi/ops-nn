@@ -26,7 +26,7 @@ mkdir -p $ROOT/logs $ROOT/pkgs
 cd $SRC || exit 1
 rm -rf build_out
 echo "==================== build $OP $(date +%H:%M:%S) ===================="
-bash build.sh --pkg $MODE --soc=ascend950 --vendor_name=$VENDOR --ops=$OP --no_force -j8 > $ROOT/logs/$OP.selfonly.build.log 2>&1 || { echo "FAIL build $OP"; exit 1; }
+bash build.sh --pkg $MODE --soc=ascend950 --vendor_name=$VENDOR --ops=$OP --no_dependency -j8 > $ROOT/logs/$OP.selfonly.build.log 2>&1 || { echo "FAIL build $OP"; exit 1; }
 SHADOW=$SRC/build/impl_only_shadow
 bash "$HERE/regenerate_es.sh" "$SHADOW/build" "$OP" "$ROOT/pkgs/${OP}.libes_nn.so" > $ROOT/logs/$OP.es_regen.log 2>&1 || echo "WARN es regen failed"
 RUN=$(ls -t build_out/*.run | head -1)

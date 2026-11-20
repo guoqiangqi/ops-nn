@@ -83,6 +83,7 @@ for arg in "$@"; do
   case "${arg}" in
     --experimental) EXPERIMENTAL=TRUE ;;
     --cann_3rd_lib_path=*) CANN3RD_ARG="${arg#*=}" ;;
+    --no_dependency|--no_dependcy) ;;
   esac
 done
 
@@ -245,6 +246,7 @@ for arg in "$@"; do
     --no_force) HAS_NO_FORCE=TRUE; ARGS+=("${arg}") ;;
     --cann_3rd_lib_path=*) CANN3RD_ARG="${arg#*=}" ;;
     --vendor_name=*) VENDOR_NAME_ARG="${arg#*=}"; ARGS+=("${arg}") ;;
+    --no_dependency|--no_dependcy) ;;
     *) ARGS+=("${arg}") ;;
   esac
 done
