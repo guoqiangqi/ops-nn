@@ -39,7 +39,9 @@ TEST_F(foreach_addcdiv_scalar_list_test, test_case_float_1)
     system("cp -rf "
            "../../../../foreach/foreach_addcdiv_scalar_list/tests/ut/op_kernel/addcdiv_scalar_list_data ./");
     system("chmod -R 755 ./addcdiv_scalar_list_data/");
-    system("cd ./addcdiv_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'");
+    ASSERT_EQ(
+        system("cd ./addcdiv_scalar_list_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 'float32'"),
+        0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
@@ -55,7 +57,7 @@ TEST_F(foreach_addcdiv_scalar_list_test, test_case_float_1)
     uint8_t* x1 = CreateTensorListForeachAddcdivScalarList<float>(shapeInfos, "float32", "input");
     uint8_t* tensor1 = CreateTensorListForeachAddcdivScalarList<float>(shapeInfos, "float32", "tensor1");
     uint8_t* tensor2 = CreateTensorListForeachAddcdivScalarList<float>(shapeInfos, "float32", "tensor2");
-    uint8_t* out = CreateTensorListForeachAddcdivScalarList<float>(shapeInfos, "float32", "input");
+    uint8_t* out = CreateTensorListForeachAddcdivScalarList<float>(shapeInfos, "float32", "input", false);
     float* scalar = (float*)AscendC::GmAlloc(sizeof(float) * 3);
 
     for (int i = 0; i < 3; i++) {
