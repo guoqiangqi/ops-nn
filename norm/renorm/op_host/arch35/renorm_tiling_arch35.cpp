@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <numeric>
 #include <set>
+#include <string>
 
 namespace optiling {
 
@@ -266,11 +267,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto storageShape = inputShape->GetStorageShape();
     int64_t dimNum = static_cast<int64_t>(storageShape.GetDimNum());
-    OP_CHECK_IF(dimNum < 2, OP_LOGE(context, "Renorm: dim num must be >= 2, got %lld", dimNum),
+    OP_CHECK_IF(dimNum < 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"),
+                    "x", std::to_string(dimNum) + "D", "dim num must be greater than or equal to 2"),
                 return ge::GRAPH_FAILED);
 
     totalElements = storageShape.GetShapeSize();
-    OP_CHECK_IF(totalElements <= 0, OP_LOGE(context, "Renorm: totalElements must be > 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(totalElements <= 0,
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"),
+                    "x", std::to_string(totalElements), "total elements must be greater than 0"),
+                return ge::GRAPH_FAILED);
 
     // 获取 attrs: p (float), dim (int64_t), maxnorm (float)
     auto attrs = context->GetAttrs();
@@ -286,7 +294,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         dim += dimNum;
     }
     OP_CHECK_IF(dim < 0 || dim >= dimNum,
-                OP_LOGE(context, "Renorm: dim out of range, dim=%lld, dimNum=%lld", dim, dimNum),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"),
+                    "dim", std::to_string(dim),
+                    "dim must be in range [" + std::to_string(-dimNum) + ", " + std::to_string(dimNum - 1) + "]"),
                 return ge::GRAPH_FAILED);
     dimPositive = dim;
 
@@ -318,7 +329,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "Renorm: unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"), "x",
+            Ops::Base::ToString(dataType), "supported dtypes are float16, float32 and bfloat16");
         return ge::GRAPH_FAILED;
     }
 
@@ -337,8 +350,15 @@ static ge::graphStatus GetScalarParams(gert::TilingContext* context, float& p, f
     p = *pPtr;
     maxNorm = *maxnormPtr;
 
-    OP_CHECK_IF(p < 0.0f, OP_LOGE(context, "Renorm: p must be >= 0, got %f", p), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(maxNorm < 0.0f, OP_LOGE(context, "Renorm: maxNorm must be >= 0, got %f", maxNorm),
+    OP_CHECK_IF(p < 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"),
+                    "p", std::to_string(p), "p must be greater than or equal to 0"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(maxNorm < 0.0f,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ((context) != nullptr && (context)->GetNodeName() != nullptr ? (context)->GetNodeName() : "Renorm"),
+                    "maxnorm", std::to_string(maxNorm), "maxnorm must be greater than or equal to 0"),
                 return ge::GRAPH_FAILED);
 
     // 确定 normMode
@@ -614,7 +634,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     int64_t dimPositive;
@@ -624,13 +644,13 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalElements, dimPositive, sliceCount, blockSize, numBlocks, dataType) !=
                     ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     float p;
     float maxNorm;
     int32_t normMode;
     OP_CHECK_IF(GetScalarParams(context, p, maxNorm, normMode) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetScalarParams error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetScalarParams error"), return ge::GRAPH_FAILED);
 
     const RenormShape shape{dataType, normMode, p, sliceCount, blockSize, numBlocks, totalElements};
 
@@ -748,7 +768,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
                 static_cast<long long>(usedCoreNum), static_cast<long long>(blocksPerCore),
                 static_cast<long long>(tileLenG));
         OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         RenormTilingData* tilingG = context->GetTilingData<RenormTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingG);
         OP_CHECK_IF(memset_s(tilingG, sizeof(RenormTilingData), 0, sizeof(RenormTilingData)) != EOK,
@@ -823,7 +843,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
         OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
         RenormTilingData* tilingG = context->GetTilingData<RenormTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tilingG);
         OP_CHECK_IF(memset_s(tilingG, sizeof(RenormTilingData), 0, sizeof(RenormTilingData)) != EOK,
@@ -1967,7 +1987,7 @@ static ge::graphStatus RenormTilingFunc(gert::TilingContext* context)
 
     // 设置 workspace (Template C 需要 workspace)
     OP_CHECK_IF(GetWorkspaceSize(context, workspaceSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     RenormTilingData* tiling = context->GetTilingData<RenormTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
