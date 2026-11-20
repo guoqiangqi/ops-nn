@@ -40,7 +40,10 @@ enum class L1TilingMode {
     PASS_OPTIMIZED_AB_FULL_LOAD, // 多遍优化模式 + A和B均全载，stepK和depthK均为1
     DEPTH_MAXIMIZED, // depth最大化模式：LUT查表场景，stepK固定为1，depth尽可能用满L1空间
     DEPTH_MAXIMIZED_A_FULL_LOAD, // depth最大化模式 + A矩阵全载，剩余L1空间用于最大化B的depth
-    STREAMK                      // MX StreamK模式：独立计算singleCoreK内的L1切分
+    STREAMK,                     // MX StreamK模式：独立计算singleCoreK内的L1切分
+    // A6（DAV_9201/9202）MX/hif4 per-group量化模式：stepK/scaleFactor仅凑够打满MTE2带宽的
+    // 最小单次搬运量并保持内轴128B对齐，不追求占满L1
+    A6_MX_HIF4
 };
 
 class L1TilingDataCalculator {
@@ -57,6 +60,7 @@ private:
     bool ValidateOutput() const;
     bool InitLeftL1Size();
     bool ComputeL1TilingDefault();
+    bool ComputeL1TilingA6MxHif4();
     bool ComputeL1TilingAL1FullLoad();
     bool ComputeL1TilingBL1FullLoad();
     bool ComputeL1TilingMmadS8S4();
