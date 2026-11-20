@@ -96,9 +96,12 @@ def reference(inputs):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            # Tail-aligned rolling cache: keep the last cache_length raw tokens.
-            combined = torch.cat([a.state[slot], raw[begin:end]], dim=0)
-            state[slot] = combined[-a.state.shape[1]:]
+            # The kernel keeps the K-1 history rows at the END of the cache row
+            # (offset = cache_length - (K-1)) and only rewrites those rows; the
+            # leading rows are preserved.
+            seed = a.state[slot, -3:] if a.initial[request] else torch.zeros_like(a.state[slot, -3:])
+            rolling = torch.cat([seed, raw[begin:end]], dim=0)
+            state[slot, -3:] = rolling[-3:]
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
@@ -176,6 +179,61 @@ def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
     assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
 
 
+@pytest.mark.parametrize('page,offset', [(2, 0), (3, 5)])
+def test_prolog_paged_conv_state_axis0_non_contiguous(page, offset):
+    pytest.importorskip('torch_npu')
+    # Multi-batch unequal lengths with mixed per-request conv-history flags.
+    batch, heads, cache_length = 4, 3, 11
+    lengths = (63, 65, 31, 129)
+    cpu = make_inputs(batch, 0, heads, lengths=lengths, initial=True, cache_length=cache_length)
+    cpu.initial = torch.tensor([1, 0, 1, 0], dtype=torch.int32)
+    golden = reference(cpu)
+    block = cpu.state.shape[1] * cpu.state.shape[2]
+    # Paged pool on NPU: ``page`` whole pages per slot, ``offset`` unused leading
+    # pages, so slot i lives at pool[offset + i*page] and the 0-axis stride is
+    # page*block (with a non-zero storage offset when offset > 0).
+    pages = page * cpu.state.shape[0] + offset
+    pool = torch.full((pages,) + tuple(cpu.state.shape[1:]), -1.0, dtype=torch.bfloat16, device='npu')
+    view = pool[offset::page]
+    view.copy_(cpu.state.to('npu'))
+    assert view.layout == torch.strided
+    assert view.stride(0) == page * block >= block
+    assert view.storage_offset() == offset * block
+    actual = call(dataclasses.replace(cpu.to('npu'), state=view))
+    torch.npu.synchronize()
+    for name, observed, expected in zip(('q', 'k', 'v', 'g_cumsum', 'beta', 'conv_state'), actual, golden):
+        assert torch.isfinite(observed).all(), name
+        torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL,
+                                   msg=lambda msg, name=name: f'{name}: {msg}')
+    # The returned cache is the same paged tensor (in-place semantics).
+    assert actual[-1].data_ptr() == view.data_ptr()
+    # The null slot (index 0) is preserved exactly.
+    assert torch.equal(actual[-1].cpu()[0], cpu.state[0])
+    # Every gap page keeps its sentinel: only the paged slots may be touched.
+    pool = pool.cpu()
+    for i in range(pages):
+        if i < offset or (i - offset) % page != 0:
+            assert torch.equal(pool[i], torch.full_like(pool[i], -1.0)), f'gap page {i} touched'
+
+
+@pytest.mark.parametrize('invalid', ['strided_axis1', 'overlapping_stride'])
+def test_invalid_conv_state_layout_guards(invalid):
+    pytest.importorskip('torch_npu')
+    inputs = make_inputs(1, 33, 3, initial=True, cache_length=11).to('npu')
+    width = inputs.state.shape[2]
+    if invalid == 'strided_axis1':
+        # A non-dense inner axis must be rejected even when axis 0 is strided.
+        base = torch.zeros((inputs.state.shape[0], inputs.state.shape[1], width + 1),
+                           dtype=inputs.state.dtype, device='npu')
+        base[..., :width].copy_(inputs.state)
+        bad = base[..., :width]
+    else:
+        # Slots that overlap must be rejected.
+        bad = inputs.state.as_strided(tuple(inputs.state.shape), (width, width, 1))
+    with pytest.raises(ValueError):
+        call(dataclasses.replace(inputs, state=bad))
+
+
 @pytest.mark.parametrize('hidden,heads', [(7168, 12), (7168, 5), (7168, 24)])
 def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
     pytest.importorskip('torch_npu')
@@ -226,7 +284,8 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
         else:
             kwargs['qkv_projection_weight_mxscale'] = torch.zeros(
                 (3 * 3 * 128, 7168 // 64, 2), dtype=torch.int32, device='npu')
-        with pytest.raises(ValueError if invalid == 'layout' else NotImplementedError):
+        expected = TypeError if invalid in ('rms_eps', 'layout') else NotImplementedError
+        with pytest.raises(expected):
             call(inputs, **kwargs)
         assert torch.equal(inputs.state.cpu(), cpu.state)
         return
