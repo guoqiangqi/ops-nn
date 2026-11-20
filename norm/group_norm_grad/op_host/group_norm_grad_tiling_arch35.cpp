@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /* !
- * \file group_norm_grad_regbase_tiling.cc
+ * \file group_norm_grad_tiling_arch35.cpp
  * \brief
  */
 #include "group_norm_grad_tiling_arch35.h"
@@ -30,7 +30,7 @@ static constexpr int64_t SCALE_COEF_EIGHT = 8;
 static constexpr uint32_t MIN_BLOCK_SIZE = 512;
 static constexpr uint32_t SMALL_NG = 16;
 static constexpr uint32_t STAGE0_C_PER_CORE = 2;
-// the threshold for n*(d/c_hat)
+// n*(d/c_hat)阈值
 static constexpr uint32_t SMALL_NG_ND_CHAT = 32;
 
 static constexpr int16_t CONST_ZERO = 0;
@@ -53,7 +53,6 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
     auto dimNum = dyShape.GetDimNum();
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    // Get ATTR
     const bool* dxRequire = attrs->GetAttrPointer<bool>(DX_IS_REQUIRE_IDX);
     commonParams.dxIsRequire = (dxRequire == nullptr) ? true : *dxRequire;
     const bool* dgammaRequire = attrs->GetAttrPointer<bool>(DGAMMA_IS_REQUIRE_IDX);
@@ -97,19 +96,19 @@ bool GroupNormGradRegBaseMixTiling::IsCapable()
 void GroupNormGradRegBaseMixTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
                                                     uint32_t& binaryLastNum)
 {
-    binaryQuotient = commonParams.vectorLen;
+    binaryQuotient = commonParams.vectorLenElems;
     while (binaryQuotient < reduceNum) {
         binaryQuotient *= BINARY_ADD_COEF;
     }
-    binaryQuotient /= BINARY_ADD_COEF;                                  // 二分折叠之后的长度
-    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLen; // 预留空间大小，存放二分折叠临时变量
-    if (quotientVcaddNum <= commonParams.vectorLen) {
+    binaryQuotient /= BINARY_ADD_COEF;                                       // 二分折叠之后的长度
+    int64_t quotientVcaddNum = binaryQuotient / commonParams.vectorLenElems; // 预留空间大小，存放二分折叠临时变量
+    if (quotientVcaddNum <= commonParams.vectorLenElems) {
         binaryLastNum = static_cast<uint32_t>(quotientVcaddNum);
         binaryK = 0;
     } else {
-        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLen;
+        auto binaryAddNum = quotientVcaddNum / commonParams.vectorLenElems;
         binaryK = __builtin_ctzl(binaryAddNum);
-        binaryLastNum = commonParams.vectorLen;
+        binaryLastNum = commonParams.vectorLenElems;
     }
 }
 
@@ -141,7 +140,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
     int64_t cGHalfAlign = Ops::Base::CeilAlign(
         commonParams.CPerG, static_cast<int64_t>(this->commonParams.blockSize / FLOAT16_DTYPE_BYTES));
     int64_t cGtempSpace = 0;
-    // CGNum(4+2): gamma, dbeta, dgamma, ds, input_db, input_ds
+    // CGNum(4+2)：gamma, dbeta, dgamma, ds, input_db, input_ds
     int64_t cgAllocSpace = 0;
     if (NxG_ <= SMALL_NG) {
         cgAllocSpace = cGFloatAlign * FLOAT_DTYPE_BYTES * (UB_COPIES_4 + UB_COPIES_2);
@@ -156,9 +155,8 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::BlockTiling()
     }
 
     reserveSpace_ = cgAllocSpace + cGtempSpace +
-                    UB_COPIES_2 * this->commonParams.blockSize; // 2 block for Mean, rstd buf
+                    UB_COPIES_2 * this->commonParams.blockSize; // 2 block：Mean/rstd buffer
 
-    // Allocate computing core
     if (NxG_ <= SMALL_NG) {
         stage0TaskNumPerCore_ = Ops::Base::CeilDiv(NxC_, static_cast<int64_t>(commonParams.coreNum));
         if (stage0TaskNumPerCore_ == 0) {
@@ -192,16 +190,16 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::UbTiling()
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
                     return ge::GRAPH_FAILED);
     auto canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_) / DOUBLE_BUFFER;
-    // mode0 x, dy 全部load成float32数据类型，放在UB中计算完dx 和 dgamma, dbeta
+    // mode0：x/dy全载为fp32，UB内算完dx与dgamma/dbeta
     int64_t tAlignFactor = this->commonParams.blockSize / this->tTypeBytes_;
     int64_t mode0xDyDxSize = static_cast<int64_t>(
                                  Ops::Base::CeilAlign(commonParams.CPerG * commonParams.HxW, tAlignFactor)) *
                              this->tTypeBytes_ * UB_COPIES_3;
-    // mode0 mean, rstd需要额外的空间
+    // mode0：mean/rstd额外空间
     mode0UbCapGNum_ = canUseUbSize / (mode0xDyDxSize + this->commonParams.blockSize * UB_COPIES_2);
     mode1UbCapCNum_ = canUseUbSize / (static_cast<int64_t>(Ops::Base::CeilAlign(commonParams.HxW, tAlignFactor)) *
                                       this->tTypeBytes_ * UB_COPIES_3);
-    // the conditions for branch small_ng
+    // small_ng分支条件
     if (mode0UbCapGNum_ > 0) {
         modeKey_ = MODE_0;
     } else if (mode1UbCapCNum_ > 0) {
@@ -221,7 +219,7 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::UbTiling()
 
 ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
 {
-    // cache level is 3
+    // cache层数3
     auto reserveCacheSize = CACHE_BUFF_SIZE * 3 * UB_COPIES_2 * sizeof(float);
     OP_TILING_CHECK(commonParams.ubSizePlatForm < (reserveSpace_ + reserveCacheSize),
                     OP_LOGE(context_->GetNodeName(), "Error:[UbTiling] ubSize less than reserveSpace"),
@@ -229,9 +227,9 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::Mode2UbTiling()
     uint32_t canUseUbSize = (commonParams.ubSizePlatForm - reserveSpace_ - reserveCacheSize) / DOUBLE_BUFFER;
     mode2UbCapEle_ = Ops::Base::FloorAlign(canUseUbSize / (this->tTypeBytes_ * UB_COPIES_3),
                                            this->commonParams.blockSize);
-    // Loop Size vector Len align
-    mode2OneLoopSize_ = this->commonParams.vectorLen;
-    while (mode2OneLoopSize_ < (mode2UbCapEle_ / BINARY_ADD_COEF)) { // loop need split main/fold part
+    // loop size按VL对齐
+    mode2OneLoopSize_ = this->commonParams.vectorLenElems;
+    while (mode2OneLoopSize_ < (mode2UbCapEle_ / BINARY_ADD_COEF)) { // loop拆主块/折叠块
         mode2OneLoopSize_ *= BINARY_ADD_COEF;
     }
     mode2OneLoopSize_ /= BINARY_ADD_COEF;
@@ -623,6 +621,6 @@ void GroupNormGradRegBaseMixTiling::PrintTilingData() const
     OP_LOGD(opName, "cTailTailBlock           %ld.", cTailTail_);
 }
 
-// 注册 mix 模板 tiling（优先级 200，empty 优先级 100 在前，空tensor场景由 empty 接管）
+// 注册mix模板tiling（优先级200；empty优先级100）
 REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradRegBaseMixTiling, 200);
 } // namespace optiling

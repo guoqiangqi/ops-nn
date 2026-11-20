@@ -59,14 +59,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCombineXCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -75,7 +74,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -90,7 +88,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -141,7 +138,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_0)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
@@ -174,7 +170,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_block)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -275,14 +271,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCombineXCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -291,7 +286,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -306,7 +300,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -357,9 +350,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_1)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_key << std::endl;
@@ -384,14 +375,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCombineXCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -400,7 +390,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -415,7 +404,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -466,9 +454,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_2)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_key << std::endl;
@@ -493,14 +479,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCombineXCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{false};
     } compile_info;
@@ -509,7 +494,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -524,7 +508,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(20480);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -575,9 +558,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_3)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_key << std::endl;
@@ -602,14 +583,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -617,7 +597,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -632,7 +611,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(20480);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -685,9 +663,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_4)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_key << std::endl;
@@ -712,14 +688,13 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -727,7 +702,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -742,7 +716,6 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(20480);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -795,9 +768,7 @@ TEST_F(GroupNormGradTiling, GroupNormGrad_tiling_5)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_key << std::endl;
@@ -825,14 +796,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -841,7 +811,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -858,7 +827,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -910,11 +878,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_0)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -940,14 +906,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -956,7 +921,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -973,7 +937,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1025,11 +988,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_1)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1055,14 +1016,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1071,7 +1031,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1088,7 +1047,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1140,11 +1098,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_2)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 103);
+    EXPECT_EQ(tiling_key, 603);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1170,14 +1126,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1186,7 +1141,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1203,7 +1157,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(20480);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1255,9 +1208,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_3)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 302);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -1285,14 +1236,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1301,7 +1251,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1318,7 +1267,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(10240);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1370,11 +1318,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_4)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 101);
+    EXPECT_EQ(tiling_key, 601);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1400,14 +1346,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1416,7 +1361,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1433,7 +1377,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(5120);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1485,11 +1428,9 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_5)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 103);
+    EXPECT_EQ(tiling_key, 603);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << tiling_data_result << std::endl;
 }
@@ -1515,14 +1456,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1531,7 +1471,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1548,7 +1487,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1600,9 +1538,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_6)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 302);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -1630,14 +1566,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1646,7 +1581,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -1663,7 +1597,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -1715,9 +1648,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_7)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 401);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -1751,7 +1682,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_single_core)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1861,7 +1792,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradEmptyTiling_multi_core)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -1970,7 +1901,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_mode1_fp32)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2080,7 +2011,7 @@ TEST_F(GroupNormGradTiling, Regbase_InputCheck_dimNum_less_2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2183,7 +2114,7 @@ TEST_F(GroupNormGradTiling, Regbase_ParamsCheck_mean_rstd_dtype_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2289,7 +2220,7 @@ TEST_F(GroupNormGradTiling, Regbase_Stage2Mode2)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2398,7 +2329,7 @@ TEST_F(GroupNormGradTiling, Empty_InputCheck_shape_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2504,7 +2435,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckInputAndOutput_c_not_divisible)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2610,7 +2541,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_dtype_mismatch)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2716,7 +2647,7 @@ TEST_F(GroupNormGradTiling, Empty_CheckShapeAndType_fp32_fp16)
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2816,14 +2747,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2832,7 +2762,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -2849,7 +2778,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(5120);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -2901,9 +2829,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_9)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 403);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
@@ -2931,14 +2857,13 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
     std::map<std::string, std::string> npu_arch = {{"NpuArch", "3510"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     struct GroupNormGradCompileInfo {
         int32_t totalCoreNum = 0;
         uint32_t sysWorkspaceSize = 0;
         uint64_t ubSizePlatForm = 0;
-        uint32_t vectorLen = 0;
+        uint32_t vectorLenBytes = 0;
         uint32_t blockSize = 0;
         bool isRegBase{true};
     } compile_info;
@@ -2947,7 +2872,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    // tilingParseFunc simulate
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
                              .Inputs({const_cast<char*>(compile_info_string.c_str()),
@@ -2964,7 +2888,6 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
                                                                                             intrinsics);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto param = gert::TilingData::CreateCap(5120);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(5120);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
@@ -3016,9 +2939,7 @@ TEST_F(GroupNormGradTiling, GroupNormGradRegbase_tiling_10)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch);
 
-    // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     EXPECT_EQ(tiling_key, 403);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
