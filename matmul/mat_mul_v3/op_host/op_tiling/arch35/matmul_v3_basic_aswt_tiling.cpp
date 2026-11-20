@@ -407,9 +407,10 @@ ge::graphStatus MatMulV3BasicAswtTiling::GetTilingData(TilingResult& tiling) con
 
 bool MatMulV3BasicAswtTiling::SetDisableCL2Cache() const
 {
-    // 输出tensor不走L2：aswt_basic/fixpipe bound模板（含A/B全载）生效，且输出size超过2倍L2 Cache Size
-    bool isAswtBasic = (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) && !isSplitK_;
-    bool isFixpipeBound = (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
+    // 输出tensor不走L2：仅aswt_basic/fixpipe bound模板生效，且输出size超过2倍L2 Cache Size
+    bool isAswtBasic = (fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) && (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) &&
+                       !isSplitK_;
+    bool isFixpipeBound = (fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) && (l0C2Out_ != MatMulV3L0C2Out::ON_THE_FLY);
     uint64_t cSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType);
     if (batchInfo_ != nullptr) {
         cSize *= batchInfo_->batchC;
