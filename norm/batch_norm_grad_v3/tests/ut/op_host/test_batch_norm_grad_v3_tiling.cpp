@@ -2687,11 +2687,12 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
 
 TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
 {
-    constexpr int64_t channels = 8193;
+    constexpr int64_t channels = 65537;
     gert::StorageShape feature = {{2, channels, 0, 4}, {2, channels, 0, 4}};
     gert::StorageShape parameter = {{channels}, {channels}};
     optiling::BatchNormGradV3CompileInfo compileInfo{};
     compileInfo.coreNum = 2;
+    compileInfo.blockSize = 32;
     fe::PlatFormInfos platform;
     ASSERT_TRUE(platform.Init());
     std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
@@ -2741,8 +2742,9 @@ TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
     const auto* tilingData = context->GetRawTilingData();
     optiling::BatchNormGradV3ReduceEmptyTilingData expected;
     expected.baseTilingData.set_aDim(channels);
+    expected.baseTilingData.set_formerBlockDim(32776);
     expected.baseTilingData.set_blockNum(2);
-    expected.set_tileChannels(4096);
+    expected.set_tileChannels(31744);
     expected.set_outputMask(4); // Only dbias is requested.
     std::vector<uint8_t> expectedBytes(expected.GetDataSize());
     expected.SaveToBuffer(expectedBytes.data(), expectedBytes.size());

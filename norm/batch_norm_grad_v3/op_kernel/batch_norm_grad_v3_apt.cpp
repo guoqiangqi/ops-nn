@@ -60,7 +60,8 @@ extern "C" __global__ __aicore__ void batch_norm_grad_v3(GM_ADDR dy, GM_ADDR x, 
     if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_REDUCE_EMPTY)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3ReduceEmptyTilingData, tilingData, tiling);
         FillEmptyReductionGradients<DTYPE_WEIGHT>(dweight, dbias, tilingData.baseTilingData.aDim,
-                                                  tilingData.tileChannels, tilingData.outputMask, pipe);
+                                                  tilingData.baseTilingData.formerBlockDim, tilingData.tileChannels,
+                                                  tilingData.outputMask, pipe);
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARFullLoadTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARFullLoadTilingData* __restrict tilingData = &tilingDataIn;

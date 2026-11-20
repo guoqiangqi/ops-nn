@@ -20,6 +20,8 @@
 namespace optiling {
 namespace {
 constexpr uint64_t REDUCE_EMPTY_KEY = 60000000;
+constexpr uint64_t MIN_BYTES_PER_CORE = 32 * 1024;
+constexpr uint64_t UB_BUDGET_DIVISOR = 2;
 
 void ReportTilingStageError(const char* opName, const std::string& reason)
 {
@@ -50,14 +52,23 @@ bool BatchNormGradV3ReduceEmptyTiling::IsCapable() { return aDim > 0 && (r1Dim =
 
 ge::graphStatus BatchNormGradV3ReduceEmptyTiling::DoOpTiling()
 {
-    // 4096 channels occupy at most 16 KiB of UB and start on aligned GM offsets.
-    constexpr int64_t TILE_CHANNELS = 4096;
-    const int64_t tileCount = (aDim - 1) / TILE_CHANNELS + 1;
-    OP_CHECK_IF(coreNum == 0, ReportTilingStageError(context_->GetNodeName(), "Invalid AIV core count"),
+    const uint64_t elementBytes = weightDtype == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
+    OP_CHECK_IF(coreNum == 0 || blockSize < elementBytes || ubSize / UB_BUDGET_DIVISOR < blockSize,
+                ReportTilingStageError(context_->GetNodeName(), "Invalid AIV core count or UB configuration"),
                 return ge::GRAPH_FAILED);
+    const uint64_t channels = static_cast<uint64_t>(aDim);
+    const uint64_t elementsPerBlock = blockSize / elementBytes;
+    const uint64_t desiredCores = std::min<uint64_t>(coreNum,
+                                                     Ops::Base::CeilDiv(channels, MIN_BYTES_PER_CORE / elementBytes));
+    const uint64_t channelsPerCore = Ops::Base::CeilAlign(Ops::Base::CeilDiv(channels, desiredCores), elementsPerBlock);
+    const uint64_t usedCores = Ops::Base::CeilDiv(channels, channelsPerCore);
+    const uint64_t maxTileChannels = ubSize / (UB_BUDGET_DIVISOR * elementBytes);
+    const uint64_t tileChannels = std::min(channelsPerCore, Ops::Base::FloorAlign(maxTileChannels, elementsPerBlock));
+
     baseTilingData.set_aDim(aDim);
-    baseTilingData.set_blockNum(std::min<int64_t>(tileCount, coreNum));
-    tilingData_.set_tileChannels(TILE_CHANNELS);
+    baseTilingData.set_formerBlockDim(channelsPerCore);
+    baseTilingData.set_blockNum(usedCores);
+    tilingData_.set_tileChannels(tileChannels);
     tilingData_.set_outputMask(outputMask_);
     return ge::GRAPH_SUCCESS;
 }

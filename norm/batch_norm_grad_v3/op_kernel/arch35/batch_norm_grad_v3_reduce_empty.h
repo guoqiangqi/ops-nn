@@ -16,7 +16,8 @@
 namespace BatchNormGradV3 {
 template <typename WeightType>
 __aicore__ inline void FillEmptyReductionGradients(GM_ADDR dweight, GM_ADDR dbias, int64_t channels,
-                                                   int64_t tileChannels, int64_t outputMask, AscendC::TPipe& pipe)
+                                                   int64_t channelsPerCore, int64_t tileChannels, int64_t outputMask,
+                                                   AscendC::TPipe& pipe)
 {
     using namespace AscendC;
     const bool writeWeight = (outputMask & OUTPUT_MASK_DGAMMA) != 0;
@@ -43,10 +44,12 @@ __aicore__ inline void FillEmptyReductionGradients(GM_ADDR dweight, GM_ADDR dbia
     zeroQueue.EnQue(zeros);
     zeros = zeroQueue.DeQue<ZeroType>();
 
-    const int64_t tileCount = (channels - 1) / tileChannels + 1;
-    for (int64_t tile = GetBlockIdx(); tile < tileCount; tile += GetBlockNum()) {
-        const int64_t offset = tile * tileChannels;
-        const int64_t remaining = channels - offset;
+    const int64_t begin = GetBlockIdx() * channelsPerCore;
+    const int64_t remainingChannels = channels - begin;
+    const int64_t coreChannels = remainingChannels < channelsPerCore ? remainingChannels : channelsPerCore;
+    for (int64_t channel = 0; channel < coreChannels; channel += tileChannels) {
+        const int64_t offset = begin + channel;
+        const int64_t remaining = coreChannels - channel;
         const int64_t count = remaining < tileChannels ? remaining : tileChannels;
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(ZeroType)), 0, 0, 0};
         if (writeWeight) {
