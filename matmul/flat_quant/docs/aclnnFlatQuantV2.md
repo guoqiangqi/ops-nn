@@ -65,24 +65,20 @@
      $$
 
   pergroup量化方式：
+
   - 当dstTypeMax = 0.0时：
-    1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式其中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-    2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。计算出emax
+    1. 矩阵乘后x''的shape为[M,N1,N2]，在计算pergroup量化方式中的mx_quantize时，需reshape为[M,N1*N2]，记为x2
 
-       $$
-       emax = max(e0,e1....e31)
-       $$
+    2. 在x2第二维上按照groupsize进行分组，包含元素e0,e1...e31。emax为目标量化格式（FLOAT4_E2M1）最大正规数的指数位，取值为2（FLOAT4_E2M1的最大正规数为6.0，即1.5×2^2）。
 
-    3. 计算出reduceMaxValue和sharedExp
+    3. 计算出sharedExp，即组内最大绝对值的指数减去emax
 
        $$
-       reduceMaxValue = log2(reduceMax(x2),groupSize=32)
+       sharedExp[M,N1*N2/32] = floor(log2(max(|e0|,|e1|,....,|e31|))) - emax
        $$
 
-       $$
-       sharedExp[M,N1*N2/32] = reduceMaxValue -emax
-       $$
+       该公式仅在dstTypeMax=0.0时成立；当dstTypeMax=6.0/7.0时，若尾数高位满足进位条件，需改用ceil，详见下方shared_exp的完整定义。
 
     4. 计算quantScale
 
@@ -103,12 +99,16 @@
       shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其他} \end{cases} \\
       $$
 
+      其中，emax为目标量化格式最大值的指数位，dstTypeMax=6.0/7.0时emax=2。
+
       $$
       P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
       $$
 
-    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+
   - 当dstTypeMax != 0.0/6.0/7.0时：
+
     - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
     - 找到该块中数值的最大绝对值：
 
@@ -133,7 +133,7 @@
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
     - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-    - ​量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+    - 量化后的$P_{i}$按对应的$V_{i}$的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
 
 ## 函数原型
 
@@ -303,8 +303,8 @@ aclnnStatus aclnnFlatQuantV2(
       <td>传入参数中的必选输入（x、kroneckerP1、kroneckerP2）、必选输出（out、quantScale）是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="12">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="12">161002</td>
+      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="11">161002</td>
       <td>x、kroneckerP1、kroneckerP2、out、quantScale的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>

@@ -215,7 +215,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>scales1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的scales1Optional。</td>
+      <td>可选输入参数，表示第一个被融合的量化算子中的scale/smooth输入。对应公式中的scales1Optional。</td>
       <td><ul><li>支持空Tensor。</li><li>shape可以与gamma保持一致或为[1]，perTensor模式下shape为[1]。</li><li>可选输入参数传入时，数据类型以及取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>scales2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的scale/smooth输入。对应公式中的scales2Optional。</td>
+      <td>可选输入参数，表示第二个被融合的量化算子中的scale/smooth输入。对应公式中的scales2Optional。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -235,7 +235,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>zeroPoints1Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints1Optional。</td>
+      <td>可选输入参数，表示第一个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints1Optional。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -245,7 +245,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
     <tr>
       <td>zeroPoints2Optional（aclTensor*）</td>
       <td>输入</td>
-      <td>可选输入参数，表示第二个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints2Optional。</td>
+      <td>可选输入参数，表示第二个被融合的量化算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的zeroPoints2Optional。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与scales1Optional保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -306,7 +306,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>y2Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示LayerNorm的结果输出y被第二路量化算子量化后的结果。对应公式中的y2Out。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与输入x1/x2一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当scales2Optional为空指针时，y2Out为占位输出，不会被写入，不校验shape。</li><li>其他场景，shape需要与输入x1/x2一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>1-8</td>
