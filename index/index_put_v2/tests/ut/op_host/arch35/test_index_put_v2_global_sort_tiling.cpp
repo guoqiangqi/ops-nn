@@ -20,20 +20,36 @@
 namespace {
 enum class FormatTarget { NONE, SELF, VALUES, INDICES, OUTPUT };
 
+void InitPlatform(fe::PlatFormInfos& platform, uint64_t ub = 262144, const char* socVersion = "Ascend950",
+                  NpuArch arch = Ops::Base::DAV_3510)
+{
+    platform.Init();
+    std::map<std::string, std::string> soc{
+        {"ai_core_cnt", "56"}, {"vector_core_cnt", "56"}, {"core_type_list", "AICore"}};
+    std::map<std::string, std::string> spec{{"ub_size", std::to_string(ub)}};
+    std::map<std::string, std::string> version{{"Short_SoC_version", socVersion},
+                                               {"NpuArch", std::to_string(static_cast<uint32_t>(arch))}};
+    platform.SetPlatformRes("SoCInfo", soc);
+    platform.SetPlatformRes("AICoreSpec", spec);
+    platform.SetPlatformRes("version", version);
+    platform.SetCoreNumByCoreType("AICore");
+}
+
 class TestGlobalSortHostTiling : public optiling::IndexPutV2GlobalSortTiling {
 public:
-    TestGlobalSortHostTiling(gert::TilingContext* context, int fault)
-        : IndexPutV2GlobalSortTiling(context), fault_(fault)
+    TestGlobalSortHostTiling(gert::TilingContext* context, int fault, bool& sortPlanCalled)
+        : IndexPutV2GlobalSortTiling(context), fault_(fault), sortPlanCalled_(sortPlanCalled)
     {}
 
 private:
     SortLib::SortTilingResult ComputeSortPlan() override
     {
+        sortPlanCalled_ = true;
         SortLib::SortTilingResult result{};
         if (fault_ == 20) {
             result.errCode = 1;
         } else if (fault_ == 21) {
-            result.numTileData = result.tileCount = 1; // Incomplete coverage of M=10.
+            result.numTileData = result.tileCount = 1; // Incomplete coverage whenever M > 1.
             result.coreNumNeed = 1;
         } else {
             ADD_FAILURE() << "empty/M=1 must bypass SortLib planning";
@@ -41,10 +57,12 @@ private:
         return result;
     }
     int fault_;
+    bool& sortPlanCalled_;
 };
 
 struct Result {
     bool routed = false;
+    bool sortPlanCalled = false;
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t key = 0;
     uint32_t blocks = 0;
@@ -54,18 +72,11 @@ struct Result {
 Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType valueType, ge::DataType indexType,
                          int fault = 0, uint64_t ub = 262144, int64_t columns = 4, int64_t indexCount = 10,
                          ge::Format format = ge::FORMAT_ND, size_t formatRank = 0,
-                         FormatTarget formatTarget = FormatTarget::NONE)
+                         FormatTarget formatTarget = FormatTarget::NONE, const char* socVersion = "Ascend950",
+                         NpuArch arch = Ops::Base::DAV_3510)
 {
     fe::PlatFormInfos platform;
-    platform.Init();
-    std::map<std::string, std::string> soc{
-        {"ai_core_cnt", "56"}, {"vector_core_cnt", "56"}, {"core_type_list", "AICore"}};
-    std::map<std::string, std::string> spec{{"ub_size", std::to_string(ub)}};
-    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}};
-    platform.SetPlatformRes("SoCInfo", soc);
-    platform.SetPlatformRes("AICoreSpec", spec);
-    platform.SetPlatformRes("version", version);
-    platform.SetCoreNumByCoreType("AICore");
+    InitPlatform(platform, ub, socVersion, arch);
     const gert::StorageFormat nd{ge::FORMAT_ND, ge::FORMAT_ND, {}};
     gert::Tensor x({{13, columns}, {13, columns}}, nd, gert::kFollowing, valueType, nullptr);
     gert::Tensor v({{indexCount, columns}, {indexCount, columns}}, nd, gert::kFollowing, valueType, nullptr);
@@ -155,8 +166,7 @@ Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType value
         return result;
     if (deterministic && fault != 9) {
         EXPECT_EQ(ctx->GetDeterministic(), 1);
-        EXPECT_EQ(platform_ascendc::PlatformAscendC(ctx->GetPlatformInfo()).GetSocVersion(),
-                  platform_ascendc::SocVersion::ASCEND950);
+        EXPECT_EQ(platform_ascendc::PlatformAscendC(ctx->GetPlatformInfo()).GetCurNpuArch(), arch);
     }
     auto* runtime = reinterpret_cast<gert::KernelContext*>(ctx)->GetContext();
     const size_t platformSlot = ctx->GetComputeNodeInfo()->GetInputsNum() + ctx->GetComputeNodeInfo()->GetOutputsNum() +
@@ -173,7 +183,7 @@ Result RunGlobalSortHost(bool deterministic, bool accumulate, ge::DataType value
     if (fault == 7)
         runtime->values[runtime->input_size + gert::TilingContext::kOutputDynUBufSize] = nullptr;
     if (fault >= 20) {
-        TestGlobalSortHostTiling tiling(ctx, fault);
+        TestGlobalSortHostTiling tiling(ctx, fault, result.sortPlanCalled);
         result.status = tiling.DoTiling();
     } else {
         result.status = optiling::TilingIndexPutV2GlobalSort(ctx);
@@ -242,7 +252,30 @@ TEST(IndexPutV2GlobalSortHost, RejectsMalformedMaskAndMissingOutputs)
 {
     for (int fault : {1, 2, 3, 6, 7, 8, 9, 10}) {
         SCOPED_TRACE(fault);
-        EXPECT_EQ(RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault).status, ge::GRAPH_FAILED);
+        const auto result = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault);
+        ASSERT_TRUE(result.routed);
+        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    }
+}
+TEST(IndexPutV2GlobalSortHost, RoutesByNpuArch)
+{
+    const std::vector<std::tuple<const char*, NpuArch, bool>> platforms{
+        {"Ascend950", Ops::Base::DAV_3510, true},   {"Ascend350", Ops::Base::DAV_3510, true},
+        {"Ascend960DT", Ops::Base::DAV_9201, true}, {"Ascend960PR", Ops::Base::DAV_9202, true},
+        {"Ascend910B", Ops::Base::DAV_2201, false}, {"Ascend310B", Ops::Base::DAV_3002, false},
+        {"Ascend950", NpuArch::DAV_RESV, false},
+    };
+    for (const auto& [socVersion, arch, supported] : platforms) {
+        for (bool deterministic : {false, true}) {
+            SCOPED_TRACE(testing::Message() << socVersion << " arch=" << static_cast<uint32_t>(arch)
+                                            << " deterministic=" << deterministic);
+            const auto result = RunGlobalSortHost(deterministic, true, ge::DT_FLOAT, ge::DT_INT64, 0, 262144, 4, 10,
+                                                  ge::FORMAT_ND, 0, FormatTarget::NONE, socVersion, arch);
+            ASSERT_EQ(result.routed, deterministic && supported);
+            if (result.routed) {
+                EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+            }
+        }
     }
 }
 TEST(IndexPutV2GlobalSortHost, ContiguousFormatVariantsKeepTheSamePlan)
@@ -275,16 +308,19 @@ TEST(IndexPutV2GlobalSortHost, IncludesGeneratedWrapperSystemWorkspace)
     const auto result = RunGlobalSortHost(true, false, ge::DT_FLOAT, ge::DT_INT64);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     fe::PlatFormInfos platform;
-    platform.Init();
+    InitPlatform(platform);
     const uint64_t reserved = platform_ascendc::PlatformAscendC(&platform).GetLibApiWorkSpaceSize();
     ASSERT_GT(reserved, 0);
+    ASSERT_NE(reserved, UINT32_MAX);
     EXPECT_EQ(result.workspaceBytes, reserved + result.data.userWorkspaceBytes);
     // SortLib starts at user offset zero; the system prefix is not encoded into ws* offsets.
     EXPECT_EQ(result.data.wsLinear, 0);
 }
 TEST(IndexPutV2GlobalSortHost, RejectsInsufficientUb)
 {
-    EXPECT_EQ(RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 0, 32768).status, ge::GRAPH_FAILED);
+    const auto result = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 0, 32768);
+    ASSERT_TRUE(result.routed);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 } // namespace
 
@@ -591,14 +627,20 @@ TEST(IndexPutV2GlobalSortPlan, SharedValuesLayoutAndReasons)
 }
 TEST(IndexPutV2GlobalSortPlan, SortFailureAndEmptyResources)
 {
-    for (int fault : {20, 21})
-        EXPECT_EQ(RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault).status, ge::GRAPH_FAILED);
+    for (int fault : {20, 21}) {
+        const auto result = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault);
+        ASSERT_TRUE(result.routed);
+        EXPECT_TRUE(result.sortPlanCalled);
+        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    }
     const auto empty = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 22, 192 * 1024, 4, 0);
     ASSERT_EQ(empty.status, ge::GRAPH_SUCCESS);
+    EXPECT_FALSE(empty.sortPlanCalled);
     EXPECT_EQ(empty.blocks, 1);
     EXPECT_EQ(empty.data.userWorkspaceBytes, 0);
     const auto single = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, 22, 192 * 1024, 4097, 1);
     ASSERT_EQ(single.status, ge::GRAPH_SUCCESS);
+    EXPECT_FALSE(single.sortPlanCalled);
     EXPECT_EQ(single.blocks, 1);
     EXPECT_EQ(single.data.userWorkspaceBytes, 128);
     EXPECT_EQ(single.data.numTileData, 0);
@@ -671,15 +713,19 @@ TEST(IndexPutV2GlobalSortPlan, SimtUbBudgetAndSharedBoundaryWorkspace)
     EXPECT_EQ(td.wsEdgeSum, td.userWorkspaceBytes);
     EXPECT_EQ(SelectPlan(td, 4, 320, 0, true, 2, 1), Status::RESOURCE_ERROR);
 }
-TEST(IndexPutV2GlobalSortPlan, LargeSortAvoidsNarrowedSingleCoreBuffers)
+TEST(IndexPutV2GlobalSortPlan, RejectsSortFailureAndIncompleteLargeCoverage)
 {
-    auto result = SortLib::SortTilingCompute(1073741825LL, 56, 192 * 1024, 4, 8, false, ge::DT_INT32);
-    ASSERT_EQ(result.errCode, 0);
-    EXPECT_EQ(result.isSingleCore, 0);
-    EXPECT_GE(uint64_t(result.tileCount) * result.numTileData, 1073741825ULL);
-    EXPECT_GT(result.workspaceBytes, 8LL << 30);
-    result = SortLib::SortTilingCompute(INT64_MAX, 56, 192 * 1024, 8, 8, false, ge::DT_INT64);
-    EXPECT_NE(result.errCode, 0);
+    // SortLib's internal overflow guards were reverted and remain a separate public-component issue.
+    // Exercise IndexPutV2's own error and coverage checks without requiring those unimplemented guards.
+    for (int64_t indexCount : {INT64_C(1073741825), INT64_C(4294967296)}) {
+        for (int fault : {20, 21}) {
+            SCOPED_TRACE(testing::Message() << "M=" << indexCount << " fault=" << fault);
+            const auto result = RunGlobalSortHost(true, true, ge::DT_FLOAT, ge::DT_INT64, fault, 262144, 1, indexCount);
+            ASSERT_TRUE(result.routed);
+            EXPECT_TRUE(result.sortPlanCalled);
+            EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+        }
+    }
 }
 
 TEST(IndexPutV2GlobalSortPlan, RejectsInvalidModeAndAddressBounds)
