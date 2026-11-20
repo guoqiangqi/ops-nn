@@ -572,6 +572,7 @@ static const aclTensor* ExecBaddbmmScaleAddOp(const aclTensor* bias, const aclTe
 //   与静态图 MatMul/BatchMatMul + Add(bias) 融合通路同源。
 // ================================================================================================
 constexpr size_t BADD_BMM_BIAS_DIM = 3;
+constexpr size_t BADD_BMM_K_DIM = 2;
 constexpr size_t BADD_BMM_N_DIM = 2;
 constexpr size_t BADD_BMM_M_DIM = 1;
 
@@ -600,13 +601,15 @@ static bool CheckBaddbmmBiasFusionSupport(const aclTensor* self, const aclTensor
     const auto& outShape = out->GetViewShape();
     const int64_t outBatch = outShape.GetDim(0);
     const bool isBiasShape = CheckBaddbmmBiasShape(self, outBatch, b2Shape.GetDim(BADD_BMM_N_DIM));
-    // 平台/缩放/精度模式/非空/非 batch2 单批退化/NZ/别名任一不满足时回退，保持既有拼接路径。
-    return IsNpuArch3510Series() && IsNearlyOne(alpha) && IsNearlyOne(beta) && cubeMathType != USE_FP32_ADD &&
-           b1Shape.GetDim(BADD_BMM_N_DIM) > 0 && !(outBatch > 1 && b2Shape.GetDim(0) <= 1) &&
+    // UT 空描述符的 data_ptr 均为 nullptr，不能视为别名；真实 tensor 才参与别名判断。
+    const bool isAlias = self->GetData() != nullptr && out->GetData() != nullptr && self->GetData() == out->GetData();
+    // 平台/缩放/精度模式/非空/batch2 单批退化/连续布局/NZ/别名任一不满足时回退，保持既有拼接路径。
+    return op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && IsNearlyOne(alpha) &&
+           IsNearlyOne(beta) && cubeMathType != USE_FP32_ADD && b1Shape.GetDim(BADD_BMM_K_DIM) > 0 &&
+           !(outBatch > 1 && b2Shape.GetDim(0) <= 1) && op::IsContiguous(batch1) && op::IsContiguous(batch2) &&
            self->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
            batch1->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ &&
-           batch2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && self->GetData() != out->GetData() &&
-           isBiasShape;
+           batch2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ && !isAlias && isBiasShape;
 }
 
 static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const aclTensor* matA, const aclTensor* matB,
@@ -615,7 +618,9 @@ static const aclTensor* ExecBaddbmmBiasFusionOp(const aclTensor* self, const acl
     const aclTensor* bias = self;
     // batch=1 时统一规范化为 1D (N,)，兼容 BMM->MM 退化路径的 bias rank 约束。
     if (self->GetViewShape().GetDimNum() != 1 && out->GetViewShape().GetDim(0) == 1) {
-        bias = l0op::Reshape(self, {out->GetViewShape().GetDim(BADD_BMM_N_DIM)}, executor);
+        auto selfContiguous = l0op::Contiguous(self, executor);
+        CHECK_RET(selfContiguous != nullptr, nullptr);
+        bias = l0op::Reshape(selfContiguous, {out->GetViewShape().GetDim(BADD_BMM_N_DIM)}, executor);
         CHECK_RET(bias != nullptr, nullptr);
     }
     return ExecBmmOpWithBiasV2(matA, matB, bias, out, cubeMathType, executor, true);
