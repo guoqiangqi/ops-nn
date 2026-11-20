@@ -168,6 +168,41 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
     return cubeNode;
 }
 
+namespace {
+// Conv2D IR 声明（ops_proto_nn.cpp REG_OP(Conv2D)）的 x/filter 支持 dtype 白名单
+const std::vector<ge::DataType>& GetConv2DSupportedDtypes()
+{
+    static const std::vector<ge::DataType> kSupportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_BF16,
+                                                               ge::DT_HIFLOAT8};
+    return kSupportedDtypes;
+}
+} // namespace
+
+// 本地 dtype 白名单校验（老 FE CheckOpSupported 的 dtype 检查等价实现）：
+// 校验量化链决策相关输入（x、filter）当前 dtype 是否都在算子 IR 声明的支持列表内，
+// 不在（如 DT_INT4）则须走量化回退
+bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const auto& supportedDtypes = GetConv2DSupportedDtypes();
+    const int32_t quantInputIndexes[] = {0, static_cast<int32_t>(GetWeightInputIndex())};
+    for (const int32_t index : quantInputIndexes) {
+        if (index < 0) {
+            continue;
+        }
+        ge::TensorDesc inputDesc;
+        if (node.GetInputDesc(index, inputDesc) != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        const ge::DataType dtype = inputDesc.GetDataType();
+        if (std::find(supportedDtypes.begin(), supportedDtypes.end(), dtype) == supportedDtypes.end()) {
+            OP_LOGD(convDescInfo.nodeNameStr, "Node input[%d] dtype[%s] is not in Conv2D supported dtypes.", index,
+                    ge::TypeUtils::DataTypeToSerialString(dtype).c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 // 基类默认判定（不支持→ROLLBACK；C unknown→跳过；
 // C>16 或不支持 fp16→BIAS_OPTIMIZE）+ conv2d 特化
 ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
@@ -180,6 +215,12 @@ ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr&
     }
     if (quantProcessMode == QuantProcessMode::QUANT_UNDEFINED) {
         OP_LOGD(convDescInfo.nodeNameStr, "Quant input is unknown shape, skip fusion.");
+        return ge::SUCCESS;
+    }
+    // 能力不支持（dtype 不在白名单，如 int4）时必须强制回退，不能被下面的 TinyProduct/AIPP 分支改回 BIAS_OPTIMIZE
+    if (!CheckOpSupported(*cubeNode)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Cube node dtype is unsupported, force quant rollback.");
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
         return ge::SUCCESS;
     }
     if (quantProcessMode == QuantProcessMode::QUANT_ROLLBACK && IsTinyProduct()) {
