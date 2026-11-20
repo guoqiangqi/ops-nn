@@ -217,3 +217,9 @@
 - **B ST 测试工程**: ✅ 6 条 L0 用例 Mock+CPU golden 自测 45 PASS（本地+目标容器双环境）
 - **Git**: iter1-wave1 tag
 - **下一步**: Wave 2 并行——A2 UT 开发 + MIX AIV 阻塞专项攻关（差分 built-in conv3d_transpose_v2 / 查 custom 包发射条件 / 评估双 kernel 编排兜底）
+
+### 2026-11-21 迭代一 Wave 2（A2 UT + MIX AIV 攻关）
+- **A2 UT**: ✅ op_host arch35 UT 9 用例 + kernel CPU 仿真 UT 5 用例，本地+容器双环境 20/20+5/5 PASS；A2/3 回归 11/11；ST CMake vendor glob 兼容适配（解除容器 -u 构建阻塞）
+- **MIX AIV 攻关**: ✅ 根因=vendors 滞留 ration 1:1 旧产物（非机制限制）；次生修复 2 处（flceg_stage_vector.h V→MTE3 跨 pipe 同步时序、op_api BT=0 空短路 Fill 清零——共享层最小修改提请评审）；4 用例 NPU 3 轮全 PASS 确定性输出
+- **issue**: issue_20261121_mix_aiv_partition_not_executing_1 已闭合
+- **Git**: iter1-wave2 tag
