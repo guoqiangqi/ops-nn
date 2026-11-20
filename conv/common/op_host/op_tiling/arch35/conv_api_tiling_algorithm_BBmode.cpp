@@ -182,6 +182,12 @@ void ConvTilingAlgorithmBBmode::CalcAvalibleL1Size()
 
 void ConvTilingAlgorithmBBmode::CalcWeightCoeff()
 {
+    if (tilingIns_->descInfo.weightType.format == ConvFormat::FRACTAL_Z ||
+        tilingIns_->descInfo.weightType.format == ConvFormat::FRACTAL_Z_C04) {
+        weightCoeff = FMAP_WEIGHT_BANDWIDTH_COEFF_1V1;
+        return;
+    }
+
     if (!tilingIns_->optGroupFlag) {
         if (tilingIns_->shapeInfo.orgkH * tilingIns_->shapeInfo.orgkW == KERNEL_1X1 ||
             tilingIns_->descInfo.weightType.format == ConvFormat::NHWC ||
@@ -1140,7 +1146,7 @@ bool ConvTilingAlgorithmBBmode::KAllSplit::GetL1LoadTilingParams(ConvTilingAlgor
     return true;
 }
 
-bool ConvTilingAlgorithmBBmode::KAllSplit::AdjustKL1(ConvTilingAlgorithmBBmode* bbPtr)
+bool ConvTilingAlgorithmBBmode::KAllSplit::AdjustKL1(ConvTilingAlgorithmBBmode* bbPtr) const
 {
     uint64_t kdValue = bbPtr->apiStrategy_->CalcDinFromCinSlice(bbPtr->l1TilingParams.kAL1, bbPtr->singleCi1xC0);
     bbPtr->l1TilingParams.kAL1 = bbPtr->apiStrategy_->ValidateAndAdjustKL1(bbPtr->l1TilingParams.kAL1, kdValue);
@@ -1312,7 +1318,7 @@ bool ConvTilingAlgorithmBBmode::GetL1TilingParams(ConvTilingAlgorithmBBmode* bbP
     return ret;
 }
 
-void ConvTilingAlgorithmBBmode::ScaleBiasUbTilingDecision()
+void ConvTilingAlgorithmBBmode::ScaleBiasUbTilingDecision() const
 {
     uint32_t mL0 = basicBlockInfoPtr->mTile;
     uint32_t nL0 = basicBlockInfoPtr->nTile;
@@ -1347,5 +1353,5 @@ void ConvTilingAlgorithmBBmode::ScaleBiasUbTilingDecision()
     tilingIns_->ubTilingInfo.nUb = nL0; // nUb fullload nL0 by default;
 }
 
-void ConvTilingAlgorithmBBmode::GetUbTiling() { ScaleBiasUbTilingDecision(); }
+void ConvTilingAlgorithmBBmode::GetUbTiling() const { ScaleBiasUbTilingDecision(); }
 } // namespace conv_tiling_algo_bb

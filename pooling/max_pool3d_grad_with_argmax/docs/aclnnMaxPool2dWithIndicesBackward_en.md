@@ -220,7 +220,7 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
   <!-- npu="A3,910b" id8 -->
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
     - gradOutput and self support the FLOAT data type.
-    - Supported data formats are ND and NCHW. A 3D input indicates the CHW value.
+    - Supported data formats are ND and NCHW. A 3D input indicates the CHW value and only supports the ND format.
     - indices supports the INT32 data type. Only dilation (1, 1) is supported.
 
   <!-- end id8 -->
@@ -248,8 +248,8 @@ aclnnStatus aclnnMaxPool2dWithIndicesBackward(
       <td>The input self or indices is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="11">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="11">161002</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
       <td>The data type of gradOutput, self, indices, or gradInput is not in the supported range.</td>
     </tr>
     <tr>
