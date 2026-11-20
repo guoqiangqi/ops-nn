@@ -154,9 +154,10 @@ public:
     {
         uint64_t indicesLeftAligned = AlignedToTarget(indicesLeft, ALIGNED_LENGTH / sizeof(U));
         uint64_t alignedBakIndices = indicesLeftAligned - indicesLeft;
-        uint64_t mte2Start = rowId * this->indicesN * sizeof(U) + indicesBlocks * INDICES_UB_NUMS * sizeof(U) -
-                             alignedBakIndices * sizeof(U);
-        if (mte2Start < 0) { //防止后退越界
+        int64_t mte2Start = static_cast<int64_t>(rowId * this->indicesN * sizeof(U) +
+                                                 indicesBlocks * INDICES_UB_NUMS * sizeof(U)) -
+                            static_cast<int64_t>(alignedBakIndices * sizeof(U));
+        if (mte2Start < 0) { // 防止后退越界
             alignedBakIndices = alignedBakIndices + mte2Start / sizeof(U);
             mte2Start = 0;
         }
@@ -270,7 +271,8 @@ public:
         uint64_t numsAligned = AlignedToTarget(nums, ALIGNED_LENGTH / sizeof(MT));
         uint64_t alignedBak = numsAligned - nums;
         // 1.搬入var
-        uint64_t mte2Start = rowId * this->varN * sizeof(MT) + frontNums * sizeof(MT) - alignedBak * sizeof(MT);
+        int64_t mte2Start = static_cast<int64_t>(rowId * this->varN * sizeof(MT) + frontNums * sizeof(MT)) -
+                            static_cast<int64_t>(alignedBak * sizeof(MT));
         if (mte2Start < 0) {
             alignedBak = alignedBak + mte2Start / sizeof(MT);
             mte2Start = 0;
@@ -432,8 +434,9 @@ public:
                 // 搬入indices
                 uint64_t indicesLengthAligned = AlignedToTarget(indicesLength, ALIGNED_LENGTH / sizeof(U));
                 uint64_t alignedBakIndices = indicesLengthAligned - indicesLength;
-                uint64_t mte2Start = (startRow + i) * this->indicesN * sizeof(U) + j * TENSOR_UB_LENGTH * sizeof(U) -
-                                     alignedBakIndices * sizeof(U);
+                int64_t mte2Start = static_cast<int64_t>((startRow + i) * this->indicesN * sizeof(U) +
+                                                         j * TENSOR_UB_LENGTH * sizeof(U)) -
+                                    static_cast<int64_t>(alignedBakIndices * sizeof(U));
                 if (mte2Start < 0) {
                     alignedBakIndices = alignedBakIndices + mte2Start / sizeof(U);
                     mte2Start = 0;
