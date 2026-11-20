@@ -467,7 +467,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
        << tilingKeyPara_.weightTiling << "], l1PingPong[" << tilingKeyPara_.l1PingPong << "], l0PingPong["
        << tilingKeyPara_.l0PingPong << "], outputOrder[" << tilingKeyPara_.outputOrder << "], groupType["
        << tilingKeyPara_.groupType << "], enableSmallChannel[" << tilingKeyPara_.enableSmallChannel
-       << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode
+       << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans << "], fmapCopyMode[" << tilingKeyPara_.fmapCppyMode
        << "], innerBatch[" << tilingKeyPara_.innerBatch << "], batchOne[" << tilingKeyPara_.batchOne << "], noPad["
        << tilingKeyPara_.noPad << "], smallWeight[" << tilingKeyPara_.smallWeight << "], smallKernel["
        << tilingKeyPara_.smallKernel << "], isAswt[" << tilingKeyPara_.isAswt << "], convToL1["
