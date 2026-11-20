@@ -12,29 +12,38 @@
 #define SIGMOID_CROSS_ENTROPY_WITH_LOGITS_GRAD_H_
 
 #include "kernel_operator.h"
+#include "sigmoid_cross_entropy_with_logits_grad_tiling_data.h"
 
 namespace SigmoidCrossEntropyWithLogitsGradOp {
 
 constexpr int32_t BUFFER_NUM = 2;
-constexpr int32_t TILE_ALIGN = 32;
 
 template <typename T>
 class SigmoidBceGradKernel {
 public:
     __aicore__ inline SigmoidBceGradKernel() {}
 
-    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient, uint64_t totalLength,
-                                uint32_t tileNum)
+    __aicore__ inline void Init(GM_ADDR predict, GM_ADDR target, GM_ADDR dout, GM_ADDR gradient,
+                                const SigmoidCrossEntropyWithLogitsGradTilingData& tilingData)
     {
-        this->totalLength_ = totalLength;
-        this->tileNum_ = tileNum;
+        totalLength_ = tilingData.totalLength;
+        blockNum_ = tilingData.blockNum;
+        blockFormer_ = tilingData.blockFormer;
+        ubFormer_ = tilingData.ubFormer;
 
-        predictGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(predict), totalLength);
-        targetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(target), totalLength);
-        doutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dout), totalLength);
-        gradientGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(gradient), totalLength);
+        predictGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(predict), totalLength_);
+        targetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(target), totalLength_);
+        doutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dout), totalLength_);
+        gradientGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(gradient), totalLength_);
 
-        uint32_t tileSize = AlignUp(tileNum);
+        uint32_t blockId = AscendC::GetBlockIdx();
+        blockOffset_ = static_cast<uint64_t>(blockId) * blockFormer_;
+        blockLength_ = (blockId + 1 == blockNum_) ?
+                           (totalLength_ - static_cast<uint64_t>(blockNum_ - 1) * blockFormer_) :
+                           blockFormer_;
+        loopNum_ = (blockLength_ + ubFormer_ - 1) / ubFormer_;
+
+        uint32_t tileSize = ubFormer_;
         pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueTarget_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueDout_, BUFFER_NUM, tileSize * sizeof(T));
@@ -48,27 +57,30 @@ public:
 
     __aicore__ inline void Process()
     {
-        int64_t loopCount = static_cast<int64_t>(totalLength_) / tileNum_;
-        for (int64_t i = 0; i < loopCount; i++) {
-            int64_t offset = i * static_cast<int64_t>(tileNum_);
-            CopyIn(offset, static_cast<int32_t>(tileNum_));
-            Compute(static_cast<int32_t>(tileNum_));
-            CopyOut(offset, static_cast<int32_t>(tileNum_));
+        if (loopNum_ == 0) {
+            return;
         }
-        int32_t remainder = static_cast<int32_t>(static_cast<int64_t>(totalLength_) % tileNum_);
-        if (remainder > 0) {
-            int64_t offset = loopCount * static_cast<int64_t>(tileNum_);
-            CopyIn(offset, remainder);
-            Compute(remainder);
-            CopyOut(offset, remainder);
+        CopyIn(0, TileLen(0));
+        for (uint32_t i = 0; i < loopNum_; i++) {
+            if (i + 1 < loopNum_) {
+                CopyIn(i + 1, TileLen(i + 1));
+            }
+            Compute(TileLen(i));
+            CopyOut(i, TileLen(i));
         }
     }
 
 private:
-    __aicore__ inline uint32_t AlignUp(uint32_t n) { return (n + TILE_ALIGN - 1) / TILE_ALIGN * TILE_ALIGN; }
-
-    __aicore__ inline void CopyIn(int64_t offset, int32_t len)
+    __aicore__ inline uint32_t TileLen(uint32_t tileIdx)
     {
+        uint64_t processed = static_cast<uint64_t>(tileIdx) * ubFormer_;
+        uint64_t remaining = blockLength_ - processed;
+        return static_cast<uint32_t>(remaining < ubFormer_ ? remaining : ubFormer_);
+    }
+
+    __aicore__ inline void CopyIn(uint32_t tileIdx, uint32_t len)
+    {
+        uint64_t offset = blockOffset_ + static_cast<uint64_t>(tileIdx) * ubFormer_;
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
         AscendC::LocalTensor<T> predictLocal = inQueuePredict_.AllocTensor<T>();
@@ -82,7 +94,7 @@ private:
         inQueueDout_.EnQue(doutLocal);
     }
 
-    __aicore__ inline void Compute(int32_t len)
+    __aicore__ inline void Compute(uint32_t len)
     {
         AscendC::LocalTensor<T> predictT = inQueuePredict_.DeQue<T>();
         AscendC::LocalTensor<T> targetT = inQueueTarget_.DeQue<T>();
@@ -129,16 +141,22 @@ private:
         AscendC::Reciprocal(output, output, len);
     }
 
-    __aicore__ inline void CopyOut(int64_t offset, int32_t len)
+    __aicore__ inline void CopyOut(uint32_t tileIdx, uint32_t len)
     {
+        uint64_t offset = blockOffset_ + static_cast<uint64_t>(tileIdx) * ubFormer_;
         AscendC::LocalTensor<T> outLocal = outQueue_.DeQue<T>();
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPad(gradientGm_[offset], outLocal, copyParams);
         outQueue_.FreeTensor(outLocal);
     }
 
-    uint64_t totalLength_;
-    uint32_t tileNum_;
+    uint64_t totalLength_ = 0;
+    uint32_t blockNum_ = 0;
+    uint32_t blockFormer_ = 0;
+    uint32_t ubFormer_ = 0;
+    uint32_t loopNum_ = 0;
+    uint64_t blockOffset_ = 0;
+    uint64_t blockLength_ = 0;
 
     AscendC::TPipe pipe_;
     AscendC::GlobalTensor<T> predictGm_;
@@ -146,10 +164,10 @@ private:
     AscendC::GlobalTensor<T> doutGm_;
     AscendC::GlobalTensor<T> gradientGm_;
 
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueuePredict_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueTarget_;
-    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueueDout_;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueTarget_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDout_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufA_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufB_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufC_;

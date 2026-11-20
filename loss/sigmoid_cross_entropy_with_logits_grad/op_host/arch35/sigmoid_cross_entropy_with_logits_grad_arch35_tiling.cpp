@@ -16,6 +16,7 @@
 #include "register/op_def_registry.h"
 #include "log/log.h"
 #include "../../op_kernel/arch35/sigmoid_cross_entropy_with_logits_grad_tiling_data.h"
+#include "tiling/platform/platform_ascendc.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -29,6 +30,72 @@ static constexpr size_t IDX_TARGET = 1;
 static constexpr size_t IDX_DOUT = 2;
 static constexpr size_t WORKSPACE_NUM = 1;
 static constexpr size_t MAX_DIM_NUM = 8;
+
+static constexpr int64_t kMinBitsPerCore = 32768;
+static constexpr int64_t kElemAlign = 512;
+static constexpr int64_t kUbAlignBytes = 256;
+static constexpr int64_t kBufferNum = 2;
+
+static int64_t CeilDiv(int64_t value, int64_t factor) { return (value + factor - 1) / factor; }
+
+static int64_t AlignDown(int64_t value, int64_t factor) { return value / factor * factor; }
+
+static int64_t AlignUp(int64_t value, int64_t factor) { return (value + factor - 1) / factor * factor; }
+
+static bool ReadPlatformResources(gert::TilingContext* context, int64_t& availableCoreNum, int64_t& platformUbBytes)
+{
+    auto* platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    const platform_ascendc::PlatformAscendC platform(platformInfo);
+    const uint64_t coreNum = platform.GetCoreNumAiv();
+    uint64_t ubBytes = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
+    if (coreNum == 0 || ubBytes == 0 || coreNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
+        ubBytes > static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        return false;
+    }
+    availableCoreNum = static_cast<int64_t>(coreNum);
+    platformUbBytes = static_cast<int64_t>(ubBytes);
+    return true;
+}
+
+static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t availableCoreNum, int64_t platformUbBytes,
+                         SigmoidCrossEntropyWithLogitsGradTilingData& td)
+{
+    if (totalElements <= 0 || dtypeBytes <= 0 || availableCoreNum <= 0 || platformUbBytes <= 0) {
+        return false;
+    }
+
+    // Multi-core split: keep at least kMinBitsPerCore bits of work per core to amortize launch overhead.
+    int64_t minElemsPerCore = std::max<int64_t>(1, kMinBitsPerCore / (dtypeBytes * 8));
+    int64_t requestedCoreNum = CeilDiv(totalElements, minElemsPerCore);
+    int64_t coreNum = std::max<int64_t>(1, std::min(requestedCoreNum, availableCoreNum));
+
+    int64_t blockFormer = AlignUp(CeilDiv(totalElements, coreNum), kElemAlign);
+    int64_t blockNum = CeilDiv(totalElements, blockFormer);
+
+    // UB split: 4 queues x kBufferNum(2) x sizeof(T) + 5 float temp buffers, per element.
+    // Reserve a fixed margin for the per-buffer alignment overhead added by TPipe's InitBuffer.
+    constexpr int64_t kUbReserveBytes = 16 * 1024;
+    int64_t perElemUbBytes = 4 * kBufferNum * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
+    int64_t ubAvailableBytes = AlignDown(platformUbBytes, kUbAlignBytes) - kUbReserveBytes;
+    if (ubAvailableBytes <= 0) {
+        return false;
+    }
+    int64_t alignElems = kUbAlignBytes / dtypeBytes;
+    int64_t maxTileElems = ubAvailableBytes / perElemUbBytes;
+    int64_t ubFormer = std::min(blockFormer, AlignDown(maxTileElems, alignElems));
+    if (ubFormer < alignElems || ubFormer * perElemUbBytes > ubAvailableBytes) {
+        return false;
+    }
+
+    td.blockNum = static_cast<uint32_t>(blockNum);
+    td.blockFormer = static_cast<uint32_t>(blockFormer);
+    td.ubFormer = static_cast<uint32_t>(ubFormer);
+    return true;
+}
 
 static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingContext* context)
 {
@@ -131,14 +198,37 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         return ge::GRAPH_FAILED;
     }
     tilingData->totalLength = static_cast<uint64_t>(totalElements);
-    tilingData->tileNum = static_cast<uint32_t>(
-        std::min(static_cast<int64_t>(256), std::max(static_cast<int64_t>(1), totalElements)));
+
+    if (totalElements == 0) {
+        tilingData->blockNum = 1;
+        tilingData->blockFormer = 0;
+        tilingData->ubFormer = 1;
+        size_t* ws = context->GetWorkspaceSizes(WORKSPACE_NUM);
+        if (ws != nullptr) {
+            ws[0] = 0;
+        }
+        context->SetBlockDim(1);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    int64_t availableCoreNum = 0;
+    int64_t platformUbBytes = 0;
+    if (!ReadPlatformResources(context, availableCoreNum, platformUbBytes)) {
+        OP_LOGE(nodeName, "failed to read platform resources");
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t dtypeBytes = (inputDtype == ge::DT_FLOAT) ? 4 : 2;
+    if (!ComputeSplit(totalElements, dtypeBytes, availableCoreNum, platformUbBytes, *tilingData)) {
+        OP_LOGE(nodeName, "failed to compute tiling split");
+        return ge::GRAPH_FAILED;
+    }
 
     size_t* ws = context->GetWorkspaceSizes(WORKSPACE_NUM);
     if (ws != nullptr) {
         ws[0] = 0;
     }
-    context->SetBlockDim(1);
+    context->SetBlockDim(tilingData->blockNum);
     return ge::GRAPH_SUCCESS;
 }
 

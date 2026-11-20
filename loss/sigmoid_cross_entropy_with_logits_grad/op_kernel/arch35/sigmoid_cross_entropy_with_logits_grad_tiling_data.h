@@ -14,8 +14,10 @@
 #include <cstdint>
 
 struct SigmoidCrossEntropyWithLogitsGradTilingData {
-    uint64_t totalLength = 0;
-    uint32_t tileNum = 0;
+    uint64_t totalLength = 0; // total elements of the flattened input
+    uint32_t blockNum = 0;    // effective launched block (core) count
+    uint32_t blockFormer = 0; // elements assigned to a former block (aligned)
+    uint32_t ubFormer = 0;    // elements processed per UB tile (aligned)
 };
 
 #endif
