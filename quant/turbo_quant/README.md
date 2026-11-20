@@ -44,7 +44,7 @@ $$
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
 | latent | 输入 | 已完成signed Hadamard旋转、未归一化的KV latent | FLOAT32 | ND | `[numTokens, 512]` |
-| centroids | 输入 | 严格升序排列且不含非有限值的16个Lloyd-Max codebook中心点 | FLOAT32 | ND | `[16]` |
+| centroids | 输入 | 按升序排列的16个Lloyd-Max codebook中心点 | FLOAT32 | ND | `[16]` |
 | y | 输出 | 两个4bit索引打包后的量化结果，低nibble在前 | UINT8 | ND | `[numTokens, 256]` |
 | scale | 输出 | 每个token的L2 norm | FLOAT16 | ND | `[numTokens]` |
 
