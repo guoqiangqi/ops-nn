@@ -10,7 +10,7 @@
 
 /*!
  * \file repeat_interleave_nc_reader.h
- * \brief 非连续视图行读取: NDDMA 多维搬运(GM->UB, dav-3510/5102)。
+ * \brief 非连续视图行读取: NDDMA 多维搬运(GM->UB, dav-3510/5102/9201/9202)。
  *
  * 视图按 repeat 轴切成 (outer, K, inner); 调用方给出当前行 (o..., k) 的 GM 元素偏移 rowBase,
  * reader 只负责行内 H 维寻址: addr(rowBase, i) = rowBase + Σ innerCoord_d * tailDimStride[d]。
