@@ -39,7 +39,7 @@
 //   - MatmulQuantToFixpipeFusionPass 实现额外依赖 OriginDataType 公共 API（同版本号的不同 CANN 包
 //     API 可用性可能不同），桩单独复刻弱符号探测
 // 白名单说明（对照 opbase 仓 scripts/fusion_config/fusion_pass/config/support_fusion_pass.json，
-// 实际生效以部署环境 OPP 白名单为准）：66 个中 62 个在 3510(ascend950) 名单内、正常生效；
+// 实际生效以部署环境 OPP 白名单为准）：68 个中 64 个在 3510(ascend950) 名单内、正常生效；
 // 其余 4 个（仅 5102 名单的 Conv2DTransposeWeightTransFusionPass，及名单暂未收录的
 // QuantBatchMatmulV3TransposeLimitFusionPass、WeightQuantBatchMatmulV2TransposeNZFusionPass、FIXPIPEFUSIONPASS）
 // fe 会 force close 跳过，待白名单侧补录后生效，故保留登记
@@ -74,6 +74,8 @@ STUB_REG_PASS("ADeformableConv2dPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv2DBackpropFilterToV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv2DBackpropInputToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv2DTransposeToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
+STUB_REG_PASS("DepthwiseDfFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
+STUB_REG_PASS("DepthwiseDwMulFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv3DBackpropFilterToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv3DBackpropInputToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv3DTransposeToV2FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
