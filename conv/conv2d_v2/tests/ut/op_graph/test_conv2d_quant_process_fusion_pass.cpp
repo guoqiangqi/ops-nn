@@ -55,7 +55,8 @@ void SetSoc(const std::string& socVersion, bool tinyL1 = false, int32_t archType
 
 void SetSocDav3510() { SetSoc("dav3510"); }
 
-NodeConfig MakeWeightQuantNode(const std::string& name, const std::vector<int64_t>& filterShape)
+NodeConfig MakeWeightQuantNode(const std::string& name, const std::vector<int64_t>& filterShape,
+                               DataType quantDtype = DT_INT8)
 {
     NodeConfig cfg(name);
     cfg.opType = "AscendWeightQuant";
@@ -64,8 +65,8 @@ NodeConfig MakeWeightQuantNode(const std::string& name, const std::vector<int64_
     cfg.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
     cfg.AddInput(DT_FLOAT, FORMAT_NCHW, filterShape, name + "_w")
         .AddInput(DT_FLOAT, FORMAT_ND, {1}, name + "_offset")
-        .AddOutput(DT_INT8, FORMAT_NCHW, filterShape, "y")
-        .SetAttr("dst_type", int64_t(DT_INT8));
+        .AddOutput(quantDtype, FORMAT_NCHW, filterShape, "y")
+        .SetAttr("dst_type", int64_t(quantDtype));
     return cfg;
 }
 
@@ -107,7 +108,9 @@ GraphPtr AttachDeqScaleConst(const GraphPtr& graph, const std::vector<int64_t>& 
 // Data(fmap) -> AscendQuant -> [Pad] -> Conv2D <- WeightQuant <- Data(weight/offset)
 //                                          ^-- Data(bias)?        Conv2D -> AscendDequant <- Const(deq_scale)
 // caffeWeight=true 时 conv.filter 直连 Data(weight)（无 AscendWeightQuant）
-GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, bool withBias, bool caffeWeight = false)
+// quantDtype 为量化链 dtype（DT_INT8/DT_INT4），决定 quant 输出与 conv x/filter 的 dtype
+GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, bool withBias, bool caffeWeight = false,
+                         DataType quantDtype = DT_INT8)
 {
     TestGraph builder(tag);
     builder.SetSocDav3510();
@@ -119,6 +122,8 @@ GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, boo
 
     auto quantCfg = AscendQuantConfig::Basic(NODE_QUANT, DT_FLOAT, FORMAT_NCHW, fmapShape);
     quantCfg.SetAttr("offset", 2.0F);
+    quantCfg.outputs[0] = TensorInfo(quantDtype, FORMAT_NCHW, fmapShape, NODE_QUANT + "_y");
+    quantCfg.SetAttr("dst_type", int64_t(quantDtype));
     builder.AddAscendQuant(quantCfg, true);
     std::string quantOut = NODE_QUANT;
     if (withPad) {
@@ -126,7 +131,8 @@ GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, boo
         builder.Connect(NODE_QUANT, 0, NODE_PAD, 0);
         quantOut = NODE_PAD;
     }
-    auto convCfg = Conv2DConfig::Basic(NODE_CONV, DT_INT8, DT_FLOAT, FORMAT_NCHW, convInShape, filterShape, outShape);
+    auto convCfg = Conv2DConfig::Basic(NODE_CONV, quantDtype, DT_FLOAT, FORMAT_NCHW, convInShape, filterShape,
+                                       outShape);
     if (withBias) {
         convCfg.WithBias(DT_INT32, {CO_OUT});
     }
@@ -134,12 +140,12 @@ GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, boo
     builder.Connect(quantOut, 0, NODE_CONV, 0);
 
     if (caffeWeight) {
-        builder.AddData(DataConfig::Basic("caffe_weight", DT_INT8, FORMAT_NCHW, filterShape), false);
+        builder.AddData(DataConfig::Basic("caffe_weight", quantDtype, FORMAT_NCHW, filterShape), false);
         builder.Connect("caffe_weight", 0, NODE_CONV, 1);
     } else {
         builder.AddData(DataConfig::Basic("weight_data", DT_FLOAT, FORMAT_NCHW, filterShape), false);
         builder.AddData(DataConfig::Basic("offset_data", DT_FLOAT, FORMAT_ND, {1}), false);
-        builder.AddNode(MakeWeightQuantNode(NODE_WEIGHT_QUANT, filterShape), {});
+        builder.AddNode(MakeWeightQuantNode(NODE_WEIGHT_QUANT, filterShape, quantDtype), {});
         builder.Connect("weight_data", 0, NODE_WEIGHT_QUANT, 0);
         builder.Connect("offset_data", 0, NODE_WEIGHT_QUANT, 1);
         builder.Connect(NODE_WEIGHT_QUANT, 0, NODE_CONV, 1);
@@ -165,27 +171,10 @@ ge::GNodePtr FindNodeByType(const GraphPtr& graph, const std::string& type)
 }
 } // namespace
 
-// CheckOpSupported 走 GeUtils::CheckNodeSupportOnAicore（需 GELib+ops-info 初始化），UT 环境不可用，
-// 桩化之；isCubeSupported=false 模拟能力不支持场景。
-class TestableConv2DQuantProcessFusionPass : public Conv2DQuantProcessFusionPass {
-public:
-    static inline bool isCubeSupported = true;
-
-protected:
-    bool CheckOpSupported(const ge::GNode& node) const override
-    {
-        (void)node;
-        return isCubeSupported;
-    }
-};
-
+// CheckOpSupported 已下沉为本 pass 的本地 dtype 校验（int4 检测，无 GE/ops-info 依赖），UT 直接跑真实实现
 class Conv2DQuantProcessFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        SetSocDav3510();
-        TestableConv2DQuantProcessFusionPass::isCubeSupported = true;
-    }
+    static void SetUpTestCase() { SetSocDav3510(); }
     static void TearDownTestCase() {}
 
     void RunPass(GraphPtr& graph, Status expectRes)
@@ -195,7 +184,7 @@ protected:
         }
         CustomPassContext passContext;
         passContext.SetPassName(FUSION_NAME.c_str());
-        TestableConv2DQuantProcessFusionPass pass;
+        Conv2DQuantProcessFusionPass pass;
         auto res = pass.Run(graph, passContext);
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString("conv2d_quant_after"));
@@ -373,15 +362,30 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackDequantMultiConsumer)
     EXPECT_NE(FindNodeByType(graph, "Relu"), nullptr);
 }
 
-// 能力不支持（CheckOpSupported false）仍走 rollback（老语义）
-TEST_F(Conv2DQuantProcessFusionPassTest, RollbackNonSupportSoc)
+// 能力不支持（int4 量化输入，IR dtype 白名单不含 DT_INT4）仍走 rollback（老语义）
+TEST_F(Conv2DQuantProcessFusionPassTest, RollbackNonSupportDtype)
 {
-    TestableConv2DQuantProcessFusionPass::isCubeSupported = false;
-    auto graph = BuildQuantChain("soc_notsupport", C_SMALL, false, true);
+    auto graph = BuildQuantChain("int4_notsupport", C_SMALL, false, true, false, DT_INT4);
     RunPass(graph, ge::SUCCESS);
     EXPECT_EQ(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_EQ(FindNodeByType(graph, NODE_DEQUANT), nullptr);
-    TestableConv2DQuantProcessFusionPass::isCubeSupported = true;
+}
+
+// issue 核心场景：int4 + C > 16（原本会走 BIAS_OPTIMIZE），能力校验须强制 rollback
+TEST_F(Conv2DQuantProcessFusionPassTest, RollbackInt4LargeChannel)
+{
+    auto graph = BuildQuantChain("int4_large_c", C_LARGE, false, true, false, DT_INT4);
+    RunPass(graph, ge::SUCCESS);
+    EXPECT_EQ(FindNodeByType(graph, NODE_QUANT), nullptr);
+    EXPECT_EQ(FindNodeByType(graph, NODE_DEQUANT), nullptr);
+    EXPECT_EQ(FindNodeByType(graph, "AscendWeightQuant"), nullptr);
+    EXPECT_NE(FindNodeByType(graph, "QuantWeightRollBack"), nullptr);
+    EXPECT_EQ(FindNodeByType(graph, "QuantBiasOptimization"), nullptr);
+    auto conv = FindNodeByType(graph, NODE_CONV);
+    ASSERT_NE(conv, nullptr);
+    TensorDesc inDesc;
+    EXPECT_EQ(conv->GetInputDesc(0, inDesc), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc.GetDataType(), ge::DT_FLOAT16);
 }
 
 // 拒绝：deq_scale 非 1-D（bias optimize 路径）

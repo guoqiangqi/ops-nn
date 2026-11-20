@@ -10,6 +10,8 @@
 
 #include "conv3d_quant_process_fusion_pass.h"
 
+#include <algorithm>
+
 #include "conv/common/op_graph/fusion_pass/tensor_desc_origin_dtype_api.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
@@ -23,6 +25,14 @@ using namespace ge;
 namespace {
 const std::string FUSION_NAME = "Conv3DQuantProcessFusionPass";
 const ge::AscendString PAD = "Pad";
+
+// Conv3D IR 声明（conv/conv3d/op_graph/conv3d_proto.h REG_OP(Conv3D)）的 x/filter 支持 dtype 白名单
+const std::vector<ge::DataType>& GetConv3DSupportedDtypes()
+{
+    static const std::vector<ge::DataType> supportedDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_BF16,
+                                                              ge::DT_HIFLOAT8};
+    return supportedDtypes;
+}
 
 bool IsNodeType(const ge::GNodePtr& node, const ge::AscendString& expectType)
 {
@@ -144,6 +154,28 @@ bool Conv3DQuantProcessFusionPass::CheckQuantChain(const ge::GNode& cubeNode)
     }
     FUSION_PASS_CHECK(dequantNode_ == nullptr,
                       OP_LOGD(FUSION_NAME, "Conv3D output consumer is not AscendDequant, no fusion."), return false);
+    return true;
+}
+
+// 本地 dtype 白名单校验（老 FE CheckOpSupported 的 dtype 检查等价实现）：
+// 校验量化链决策相关输入（x、filter）当前 dtype 是否都在算子 IR 声明的支持列表内，
+// 不在（如 DT_INT4）则须走量化回退
+bool Conv3DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const auto& supportedDtypes = GetConv3DSupportedDtypes();
+    const int32_t quantInputIndexes[] = {INPUT_FMAP_INDEX, static_cast<int32_t>(GetWeightInputIndex())};
+    for (const int32_t index : quantInputIndexes) {
+        ge::TensorDesc inputDesc;
+        if (node.GetInputDesc(index, inputDesc) != GRAPH_SUCCESS) {
+            continue;
+        }
+        const ge::DataType dtype = inputDesc.GetDataType();
+        if (std::find(supportedDtypes.begin(), supportedDtypes.end(), dtype) == supportedDtypes.end()) {
+            OP_LOGD(FUSION_NAME, "Node input[%d] dtype[%s] is not in Conv3D supported dtypes.", index,
+                    ge::TypeUtils::DataTypeToSerialString(dtype).c_str());
+            return false;
+        }
+    }
     return true;
 }
 
