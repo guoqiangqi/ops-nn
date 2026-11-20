@@ -705,18 +705,16 @@ void RunKernelZeroTotal(int64_t groupListType)
     AscendC::GmFree(tiling);
 }
 
-// d == 2 (splitD == 1) with enough rows per core that COPY_MODE_DINTLV would be selected for
-// activate_left == 1. activate_left == 0 must stay on the split path: DINTLV hardcodes
-// gate = front half, so using it here would silently swap gate/up. CPU-debug does not model the
-// DINTLV load, so only the split-path (activate_left == 0) regression is exercised here; the
-// DINTLV-on path is covered by the on-device ST cases with dim on a size-2 axis.
+// d == 2 (splitD == 1) now always uses the two-buffer SPLIT path: the DIST_DINTLV variant was
+// removed because its 16-bit unpack and per-row weight layouts were incorrect on device. This
+// covers activate_left (gate/up half selection) and the per-row weight at splitD == 1.
 void RunKernelSplitD1(bool activateLeft, bool withWeight)
 {
     const int64_t bs = 32;
     const int64_t d = 2;
     const int64_t splitD = 1;
     const uint32_t blockDim = 4; // 8 rows per core
-    const int64_t rowFactor = 8; // >= 5 for fp16 unlocks DINTLV
+    const int64_t rowFactor = 8;
     const float beta = 2.0f;
     const float linearBeta = 3.0f;
 
@@ -771,10 +769,11 @@ TEST_F(SituGluGroupKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0
 TEST_F(SituGluGroupKernelTest, group_zero_total_count) { RunKernelZeroTotal(1); }
 TEST_F(SituGluGroupKernelTest, group_zero_total_cumsum) { RunKernelZeroTotal(0); }
 
-// splitD == 1 (d == 2), activate_left == false: gate is the back-half element and must not be
-// swapped. With rowFactor == 8 DINTLV would be selected for activate_left == 1, so this pins the
-// "fall back to the split path for activate_left == 0" fix.
+// splitD == 1 (d == 2): gate/up selection for both activate_left layouts, with and without the
+// per-row weight, on the SPLIT path (multi-row tiles via rowFactor == 8).
+TEST_F(SituGluGroupKernelTest, split_d1_activate_left) { RunKernelSplitD1(true, false); }
 TEST_F(SituGluGroupKernelTest, split_d1_activate_right) { RunKernelSplitD1(false, false); }
+TEST_F(SituGluGroupKernelTest, split_d1_activate_left_weight) { RunKernelSplitD1(true, true); }
 TEST_F(SituGluGroupKernelTest, split_d1_activate_right_weight) { RunKernelSplitD1(false, true); }
 
 TEST_F(SituGluGroupKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1); }

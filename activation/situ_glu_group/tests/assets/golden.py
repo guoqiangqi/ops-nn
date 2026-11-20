@@ -404,6 +404,11 @@ class _SituGluGroupTorchCompose:
         xf = x.float()
         nd = xf.dim()
         d = dim % nd
+        if xf.numel() == 0:
+            out_shape = (
+                tuple(xf.shape[:d]) + (xf.shape[d] // 2,) + tuple(xf.shape[d + 1 :])
+            )
+            return torch.empty(out_shape, dtype=x.dtype, device=x.device)
         h = xf.shape[d] // 2
         first, second = torch.split(xf, h, dim=d)
         gate, up = (first, second) if activate_left else (second, first)

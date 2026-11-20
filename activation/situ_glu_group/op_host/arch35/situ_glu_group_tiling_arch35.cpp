@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <string>
 #include <vector>
 #include <graph/utils/type_utils.h>
@@ -40,6 +41,8 @@ constexpr int64_t GROUP_LIST_TYPE_ATTR_INDEX = 4;
 
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
+// FP32 vector length on arch35 (one full vector register).
+constexpr int64_t VECTOR_LANES_FP32 = 64;
 // Halving step of the row-factor binary search. Kept separate from NUM_TWO (the GLU split factor)
 // so the two semantics can evolve independently.
 constexpr int64_t BISECT_HALF = 2;
@@ -572,6 +575,19 @@ int64_t SituGluGroupArch35Tiling::CalcTotalSize(int64_t rowFactor, int64_t dFact
     bufBytes = SaturatingMul(bufBytes, xElemBytes_);
     bufBytes = SaturatingMul(bufBytes, DOUBLE_BUFFER);
     int64_t totalSize = SaturatingMul(bufBytes, UB_BUFFER_NUM); // gate + up + y
+    // 16-bit narrow_f32 path (splitD >= 2): the whole row tile (rowFactor * d) is converted to a
+    // float UB copy before the packed gather, so reserve that buffer in the budget. Only reserve it
+    // when the kernel can actually pick that path (same alignment rule as the kernel): the y store
+    // offsets stay 32B aligned only when rowsPerIter * splitD is a multiple of blockElems.
+    if (xElemBytes_ == B16_BYTES && splitD_ >= NUM_TWO && splitD_ * B16_BYTES < BLOCK_SIZE) {
+        const int64_t blockElems = BLOCK_SIZE / B16_BYTES;
+        const int64_t maxRows = VECTOR_LANES_FP32 / splitD_;
+        const int64_t alignRows = blockElems / std::gcd(splitD_, blockElems);
+        if (alignRows <= maxRows) {
+            const int64_t f32Bytes = SaturatingMul(SaturatingMul(rowFactor, d_), B32_BYTES);
+            totalSize = SaturatingAdd(totalSize, f32Bytes);
+        }
+    }
     return AddWeightSize(totalSize, rowFactor);
 }
 

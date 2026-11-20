@@ -56,13 +56,20 @@ __aicore__ inline constexpr uint32_t GroupIndexMinSlot()
 constexpr int32_t MASK_HAS_WEIGHT = 0b01;
 constexpr int32_t MASK_HAS_LINEAR_BETA = 0b10;
 // How a tile is moved into UB:
-//   SPLIT  : gate and up copied separately with one burst per row (fallback; also the only option
-//            when column splitting hands this core a slice of splitD).
-//   DINTLV : splitD == 1, so a row is exactly one [gate, up] pair; one contiguous burst plus a
-//            DIST_DINTLV load replaces one 2B/4B burst per row.
+//   SPLIT  : gate and up copied separately with one burst per row (the default; also the only
+//            option when column splitting hands this core a slice of splitD, and for splitD == 1).
+//   NARROW : fp32 splitD == 2; the tile is copied as one contiguous burst and Reg::Gather rebuilds
+//            gate/up. (The DIST_DINTLV variant for splitD == 1 was removed: its 16-bit unpack and
+//            per-row weight layouts were incorrect on device.)
 constexpr int32_t COPY_MODE_SPLIT = 0;
-constexpr int32_t COPY_MODE_DINTLV = 1;
-constexpr int32_t COPY_MODE_NARROW = 2;
+constexpr int32_t COPY_MODE_NARROW = 1;
+// 16-bit splitD == 1: each row is one 32-bit word holding [gate(低16位), up(高16位)].
+constexpr int32_t COPY_MODE_PAIR16 = 2;
+// 16-bit splitD >= 2: convert the whole row tile to float in UB, then reuse the fp32 packed gather.
+constexpr int32_t COPY_MODE_NARROW_F32 = 3;
+// The pair16 load reads a full 64-word vector, so the last block over-reads up to 63 words; require
+// enough row words in the (double-buffered) tile buffer to stay inside it.
+constexpr int64_t PAIR16_MIN_ROW_FACTOR = 5;
 
 __aicore__ inline int32_t CeilDiv(int32_t a, int b)
 {
@@ -80,6 +87,22 @@ __aicore__ inline int64_t CeilDiv(int64_t a, int64_t b)
         return a;
     }
     return (a + b - 1) / b;
+}
+
+__aicore__ inline int64_t Gcd(int64_t a, int64_t b)
+{
+    if (a < 0) {
+        a = -a;
+    }
+    if (b < 0) {
+        b = -b;
+    }
+    while (b != 0) {
+        const int64_t t = a % b;
+        a = b;
+        b = t;
+    }
+    return a == 0 ? 1 : a;
 }
 
 template <typename T>
@@ -224,8 +247,8 @@ __simd_callee__ inline void VFSituComputeVf(__ubuf__ T* yAddr, RegTensor<float>&
     AscendC::Reg::Muls(tmp, gate, invBeta, preg);
     VFTanhVf(tanhGate, tmp, sigGate, preg);
     VFSigmoidVf(sigGate, gate, tmp, preg);
+    AscendC::Reg::Muls(tanhGate, tanhGate, beta, preg);
     AscendC::Reg::Mul(y, tanhGate, sigGate, preg);
-    AscendC::Reg::Muls(y, y, beta, preg);
 
     // up' = linearBeta * tanh(up / linearBeta) when linearBeta > 0, else up
     if constexpr (hasLinearBeta) {
@@ -291,46 +314,6 @@ __simd_vf__ inline void VFSituVf(__ubuf__ T* yAddr, __ubuf__ T* gateAddr, __ubuf
     }
 }
 
-// d == 2 (splitD == 1): x holds one [gate, up] pair per row, so the whole tile is copied as one
-// contiguous MTE2 burst and DIST_DINTLV splits each 32-bit word into the gate and up lanes. This
-// replaces one 2B (fp16) / 4B burst per row -- the pattern that pinned these cases at ~25GB/s.
-template <typename T, bool hasWeight, bool hasLinearBeta>
-__simd_vf__ inline void VFSituDintlvVf(__ubuf__ T* yAddr, __ubuf__ T* xAddr, __ubuf__ float* weightAddr,
-                                       uint32_t rowNum, float beta, float invBeta, float linearBeta,
-                                       float invLinearBeta)
-{
-    // One iteration consumes 2 * VL_FP32 source elements == VL_FP32 rows.
-    constexpr uint32_t kRowsPerIter = static_cast<uint32_t>(VL_FP32);
-    RegTensor<T> gateT;
-    RegTensor<T> upT;
-    RegTensor<float> gate;
-    RegTensor<float> up;
-    RegTensor<float> weight;
-    __ubuf__ T* cursor = xAddr;
-    for (uint32_t base = 0; base < rowNum; base += kRowsPerIter) {
-        uint32_t remaining = rowNum - base;
-        MaskReg preg = AscendC::Reg::UpdateMask<float>(remaining);
-        if constexpr (IsSameType<T, float>::value) {
-            // fp32 never selects this mode (splitD == 1 with float32 has nothing to gain from
-            // de-interleaving past a 512B-per-row copy); keep the instantiation valid.
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                    AscendC::Reg::LoadDist::DIST_DINTLV_B32>(gateT, upT, cursor, kRowsPerIter * 2);
-            AscendC::Reg::Adds(gate, gateT, 0.0f, preg);
-            AscendC::Reg::Adds(up, upT, 0.0f, preg);
-        } else {
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
-                                    AscendC::Reg::LoadDist::DIST_DINTLV_B16>(gateT, upT, cursor, kRowsPerIter * 2);
-            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(gate, gateT, preg);
-            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(up, upT, preg);
-        }
-        if constexpr (hasWeight) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightAddr + base);
-        }
-        VFSituComputeVf<T, hasWeight, hasLinearBeta>(yAddr, gate, up, weight, base, preg, beta, invBeta, linearBeta,
-                                                     invLinearBeta);
-    }
-}
-
 template <typename T, bool hasWeight, bool hasLinearBeta>
 __aicore__ inline void VFSitu(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
                               const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal, uint16_t curRowNum,
@@ -356,30 +339,17 @@ __aicore__ inline void VFSitu(const LocalTensor<T>& yLocal, const LocalTensor<T>
     }
 }
 
-template <typename T, bool hasWeight, bool hasLinearBeta>
-__aicore__ inline void VFSituDintlv(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
-                                    const LocalTensor<float>& weightLocal, uint32_t rowNum, float beta,
-                                    float linearBeta)
-{
-    __ubuf__ T* yAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
-    __ubuf__ T* xAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ float* weightAddr = hasWeight ? (__ubuf__ float*)weightLocal.GetPhyAddr() : nullptr;
-    float invBeta = SafeReciprocal(beta);
-    float invLinearBeta = hasLinearBeta ? SafeReciprocal(linearBeta) : 0.0f;
-    AscendC::VF_CALL<VFSituDintlvVf<T, hasWeight, hasLinearBeta>>(yAddr, xAddr, weightAddr, rowNum, beta, invBeta,
-                                                                  linearBeta, invLinearBeta);
-}
-
-// Narrow rows (splitD * sizeof(T) < 32B): a whole row is only a few bytes, so the per-row MTE2 burst
-// is 2~16B and MTE2 collapses to a few tens of GB/s. Here the tile is copied as one contiguous
-// burst and Reg::Gather rebuilds gate/up straight from it, so the layout conversion happens inside
-// the vector pipe instead of on the DMA descriptors.
+// Packed narrow rows (fp32 splitD * sizeof(float) < 32B, i.e. splitD in [1, 7]): a row half is only
+// a few bytes, so the per-row MTE2 burst is 4~28B and MTE2 collapses. Here the whole row tile is
+// copied as one contiguous burst and Reg::Gather rebuilds gate/up (and the per-row weight) inside
+// the vector pipe, so the layout conversion happens on the vector pipe instead of the DMA.
 //
-// The index table is built once in Init (element offsets, period splitD inside a 2*splitD row):
-//   idx[i] = (i / splitD) * (2 * splitD) + (i % splitD)
-// and each block only adds its row base. One table per half keeps the gather index ascending; for
-// 16-bit data every pair repeats the same offset so the proven even-lane cast extracts one value
-// per 32-bit lane (no odd-lane layout needed).
+// The index tables are built once in Init (element offsets, period splitD inside a 2*splitD row):
+//   gate  : (i / splitD) * (2 * splitD) + (i % splitD) + gateHalf
+//   up    : same + upHalf
+//   weight: i / splitD (lane -> row within the block)
+// and each block only adds its row base. The weight table lets the packed vector carry one weight
+// per lane (row), so per-row weight is applied correctly instead of a single broadcast value.
 template <typename T, bool hasWeight, bool hasLinearBeta>
 __simd_vf__ inline void VFSituNarrowVf(__ubuf__ T* yAddr, __ubuf__ T* xAddr, __ubuf__ void* idxAddr,
                                        __ubuf__ float* weightAddr, uint32_t rowNum, uint32_t splitD,
@@ -390,13 +360,18 @@ __simd_vf__ inline void VFSituNarrowVf(__ubuf__ T* yAddr, __ubuf__ T* xAddr, __u
     // Two tables of 32-bit element offsets: [0, VL) gate, [VL, 2*VL) up.
     RegTensor<uint32_t> index;
     RegTensor<uint32_t> indexUpTable;
+    RegTensor<uint32_t> weightIndexTable;
     RegTensor<uint32_t> indexUpd;
     RegTensor<uint32_t> indexUpUpd;
+    RegTensor<uint32_t> weightIndex;
     RegTensor<float> gate;
     RegTensor<float> up;
     RegTensor<float> weight;
     AscendC::Reg::LoadAlign(index, (__ubuf__ uint32_t*)idxAddr);
     AscendC::Reg::LoadAlign(indexUpTable, (__ubuf__ uint32_t*)idxAddr + VL);
+    if constexpr (hasWeight) {
+        AscendC::Reg::LoadAlign(weightIndexTable, (__ubuf__ uint32_t*)idxAddr + 2u * VL);
+    }
     for (uint32_t base = 0; base < rowNum; base += rowsPerIter) {
         uint32_t left = (rowNum - base) * splitD;
         uint32_t active = left > VL ? VL : left;
@@ -407,7 +382,10 @@ __simd_vf__ inline void VFSituNarrowVf(__ubuf__ T* yAddr, __ubuf__ T* xAddr, __u
         AscendC::Reg::Adds(indexUpUpd, indexUpTable, rowBase, preg);
         AscendC::Reg::Gather(up, xAddr, indexUpUpd, preg);
         if constexpr (hasWeight) {
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(weight, weightAddr + base);
+            // One weight per lane (lane j belongs to row base + j/splitD), gathered from the row
+            // weight tile. A DIST_BRC broadcast here would apply the first row's weight to all rows.
+            AscendC::Reg::Adds(weightIndex, weightIndexTable, base, preg);
+            AscendC::Reg::Gather(weight, weightAddr, weightIndex, preg);
         }
         VFSituComputeVf<T, hasWeight, hasLinearBeta>(yAddr, gate, up, weight, base * splitD, preg, beta, invBeta,
                                                      linearBeta, invLinearBeta);
@@ -452,6 +430,178 @@ __aicore__ inline void SituGluGroupNarrowDispatcher(const LocalTensor<T>& yLocal
     }
 }
 
+// Convert a 16-bit row tile to float using the proven LoadInputData + StoreAlign<float> path, so the
+// packed gather can then run on the float layout (no b16 Gather/Store layout guesswork).
+template <typename T>
+__simd_vf__ inline void VFConvertToF32Vf(__ubuf__ float* dstAddr, __ubuf__ T* srcAddr, uint32_t elems)
+{
+    RegTensor<float> f;
+    for (uint32_t off = 0; off < elems; off += static_cast<uint32_t>(VL_FP32)) {
+        uint32_t remaining = elems - off;
+        uint32_t cnt = remaining > static_cast<uint32_t>(VL_FP32) ? static_cast<uint32_t>(VL_FP32) : remaining;
+        MaskReg preg = AscendC::Reg::UpdateMask<float>(cnt);
+        LoadInputData<T>(f, srcAddr, preg, off);
+        AscendC::Reg::StoreAlign(dstAddr + off, f, preg);
+    }
+}
+
+// Packed gather on the float copy, storing y as T (the original dtype).
+template <typename T, bool hasWeight, bool hasLinearBeta>
+__simd_vf__ inline void VFSituNarrowF32Vf(__ubuf__ T* yAddr, __ubuf__ float* xAddr, __ubuf__ void* idxAddr,
+                                          __ubuf__ float* weightAddr, uint32_t rowNum, uint32_t splitD,
+                                          uint32_t rowsPerIter, float beta, float invBeta, float linearBeta,
+                                          float invLinearBeta)
+{
+    constexpr uint32_t VL = static_cast<uint32_t>(VL_FP32);
+    RegTensor<uint32_t> index;
+    RegTensor<uint32_t> indexUpTable;
+    RegTensor<uint32_t> weightIndexTable;
+    RegTensor<uint32_t> indexUpd;
+    RegTensor<uint32_t> indexUpUpd;
+    RegTensor<uint32_t> weightIndex;
+    RegTensor<float> gate;
+    RegTensor<float> up;
+    RegTensor<float> weight;
+    AscendC::Reg::LoadAlign(index, (__ubuf__ uint32_t*)idxAddr);
+    AscendC::Reg::LoadAlign(indexUpTable, (__ubuf__ uint32_t*)idxAddr + VL);
+    if constexpr (hasWeight) {
+        AscendC::Reg::LoadAlign(weightIndexTable, (__ubuf__ uint32_t*)idxAddr + 2u * VL);
+    }
+    for (uint32_t base = 0; base < rowNum; base += rowsPerIter) {
+        uint32_t left = (rowNum - base) * splitD;
+        uint32_t active = left > VL ? VL : left;
+        MaskReg preg = AscendC::Reg::UpdateMask<float>(active);
+        const uint32_t rowBase = base * 2u * splitD;
+        AscendC::Reg::Adds(indexUpd, index, rowBase, preg);
+        AscendC::Reg::Gather(gate, xAddr, indexUpd, preg);
+        AscendC::Reg::Adds(indexUpUpd, indexUpTable, rowBase, preg);
+        AscendC::Reg::Gather(up, xAddr, indexUpUpd, preg);
+        if constexpr (hasWeight) {
+            AscendC::Reg::Adds(weightIndex, weightIndexTable, base, preg);
+            AscendC::Reg::Gather(weight, weightAddr, weightIndex, preg);
+        }
+        VFSituComputeVf<T, hasWeight, hasLinearBeta>(yAddr, gate, up, weight, base * splitD, preg, beta, invBeta,
+                                                     linearBeta, invLinearBeta);
+    }
+}
+
+template <typename T, bool hasWeight, bool hasLinearBeta>
+__aicore__ inline void VFSituNarrowF32(const LocalTensor<T>& yLocal, const LocalTensor<float>& xF32Local,
+                                       const LocalTensor<uint32_t>& idxLocal, const LocalTensor<float>& weightLocal,
+                                       uint32_t rowNum, uint32_t splitD, uint32_t rowsPerIter, float beta,
+                                       float linearBeta)
+{
+    __ubuf__ T* yAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ float* xAddr = (__ubuf__ float*)xF32Local.GetPhyAddr();
+    __ubuf__ void* idxAddr = (__ubuf__ void*)idxLocal.GetPhyAddr();
+    __ubuf__ float* weightAddr = hasWeight ? (__ubuf__ float*)weightLocal.GetPhyAddr() : nullptr;
+    float invBeta = SafeReciprocal(beta);
+    float invLinearBeta = hasLinearBeta ? SafeReciprocal(linearBeta) : 0.0f;
+    AscendC::VF_CALL<VFSituNarrowF32Vf<T, hasWeight, hasLinearBeta>>(
+        yAddr, xAddr, idxAddr, weightAddr, rowNum, splitD, rowsPerIter, beta, invBeta, linearBeta, invLinearBeta);
+}
+
+template <typename T>
+__aicore__ inline void SituGluGroupNarrowF32Dispatcher(const LocalTensor<T>& yLocal,
+                                                       const LocalTensor<float>& xF32Local,
+                                                       const LocalTensor<uint32_t>& idxLocal,
+                                                       const LocalTensor<float>& weightLocal, uint32_t rowNum,
+                                                       uint32_t splitD, uint32_t rowsPerIter, float beta,
+                                                       float linearBeta, int32_t maskBit)
+{
+    if (maskBit == 0) {
+        VFSituNarrowF32<T, false, false>(yLocal, xF32Local, idxLocal, weightLocal, rowNum, splitD, rowsPerIter, beta,
+                                         linearBeta);
+    } else if (maskBit == MASK_HAS_WEIGHT) {
+        VFSituNarrowF32<T, true, false>(yLocal, xF32Local, idxLocal, weightLocal, rowNum, splitD, rowsPerIter, beta,
+                                        linearBeta);
+    } else if (maskBit == MASK_HAS_LINEAR_BETA) {
+        VFSituNarrowF32<T, false, true>(yLocal, xF32Local, idxLocal, weightLocal, rowNum, splitD, rowsPerIter, beta,
+                                        linearBeta);
+    } else {
+        VFSituNarrowF32<T, true, true>(yLocal, xF32Local, idxLocal, weightLocal, rowNum, splitD, rowsPerIter, beta,
+                                       linearBeta);
+    }
+}
+
+template <typename T>
+__aicore__ inline void VFConvertToF32(const LocalTensor<float>& dstLocal, const LocalTensor<T>& srcLocal,
+                                      uint32_t elems)
+{
+    __ubuf__ float* dst = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ T* src = (__ubuf__ T*)srcLocal.GetPhyAddr();
+    AscendC::VF_CALL<VFConvertToF32Vf<T>>(dst, src, elems);
+}
+
+// 16-bit splitD == 1: every row is a single 32-bit word [gate(低16位), up(高16位)]. The tile is copied
+// contiguously, then each word is split by masking/shifting. Both extracted halves then sit in the
+// low 16 bits of a 32-bit lane, which is exactly the layout castTraitB162B32Even (RegLayout::ZERO)
+// consumes, so no DIST_DINTLV / 16-bit pack-cast is involved.
+template <typename T, bool gateIsHigh, bool hasLinearBeta>
+__simd_vf__ inline void VFSituPair16Vf(__ubuf__ T* yAddr, __ubuf__ T* xAddr, uint32_t rowNum, float beta, float invBeta,
+                                       float linearBeta, float invLinearBeta)
+{
+    constexpr uint32_t kRowsPerIter = static_cast<uint32_t>(VL_FP32);
+    RegTensor<uint32_t> words;
+    RegTensor<uint32_t> lo;
+    RegTensor<uint32_t> hi;
+    RegTensor<uint32_t> lowMask;
+    RegTensor<float> gate;
+    RegTensor<float> up;
+    RegTensor<float> weight; // unused: pair16 is only selected when weight is absent
+    MaskReg pregAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::Duplicate(lowMask, static_cast<uint32_t>(0xFFFF), pregAll);
+    __ubuf__ uint32_t* src = (__ubuf__ uint32_t*)xAddr;
+    for (uint32_t base = 0; base < rowNum; base += kRowsPerIter) {
+        uint32_t remaining = rowNum - base;
+        MaskReg preg = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::LoadAlign(words, src + base);
+        AscendC::Reg::And(lo, words, lowMask, preg);
+        AscendC::Reg::ShiftRights(hi, words, static_cast<int16_t>(16), preg);
+        if constexpr (gateIsHigh) {
+            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(gate, (RegTensor<T>&)hi, preg);
+            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(up, (RegTensor<T>&)lo, preg);
+        } else {
+            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(gate, (RegTensor<T>&)lo, preg);
+            AscendC::Reg::Cast<float, T, castTraitB162B32Even>(up, (RegTensor<T>&)hi, preg);
+        }
+        VFSituComputeVf<T, false, hasLinearBeta>(yAddr, gate, up, weight, base, preg, beta, invBeta, linearBeta,
+                                                 invLinearBeta);
+    }
+}
+
+template <typename T, bool gateIsHigh, bool hasLinearBeta>
+__aicore__ inline void VFSituPair16(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal, uint32_t rowNum,
+                                    float beta, float linearBeta)
+{
+    __ubuf__ T* yAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* xAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    float invBeta = SafeReciprocal(beta);
+    float invLinearBeta = hasLinearBeta ? SafeReciprocal(linearBeta) : 0.0f;
+    AscendC::VF_CALL<VFSituPair16Vf<T, gateIsHigh, hasLinearBeta>>(yAddr, xAddr, rowNum, beta, invBeta, linearBeta,
+                                                                   invLinearBeta);
+}
+
+template <typename T>
+__aicore__ inline void SituGluGroupPair16Dispatcher(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
+                                                    uint32_t rowNum, bool gateIsHigh, bool hasLinearBeta, float beta,
+                                                    float linearBeta)
+{
+    if (gateIsHigh) {
+        if (hasLinearBeta) {
+            VFSituPair16<T, true, true>(yLocal, xLocal, rowNum, beta, linearBeta);
+        } else {
+            VFSituPair16<T, true, false>(yLocal, xLocal, rowNum, beta, linearBeta);
+        }
+    } else {
+        if (hasLinearBeta) {
+            VFSituPair16<T, false, true>(yLocal, xLocal, rowNum, beta, linearBeta);
+        } else {
+            VFSituPair16<T, false, false>(yLocal, xLocal, rowNum, beta, linearBeta);
+        }
+    }
+}
+
 template <typename T>
 __aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
                                               const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal,
@@ -466,22 +616,6 @@ __aicore__ inline void SituGluGroupDispatcher(const LocalTensor<T>& yLocal, cons
         VFSitu<T, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
     } else {
         VFSitu<T, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta, linearBeta);
-    }
-}
-
-template <typename T>
-__aicore__ inline void SituGluGroupDintlvDispatcher(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
-                                                    const LocalTensor<float>& weightLocal, uint32_t rowNum, float beta,
-                                                    float linearBeta, int32_t maskBit)
-{
-    if (maskBit == 0) {
-        VFSituDintlv<T, false, false>(yLocal, xLocal, weightLocal, rowNum, beta, linearBeta);
-    } else if (maskBit == MASK_HAS_WEIGHT) {
-        VFSituDintlv<T, true, false>(yLocal, xLocal, weightLocal, rowNum, beta, linearBeta);
-    } else if (maskBit == MASK_HAS_LINEAR_BETA) {
-        VFSituDintlv<T, false, true>(yLocal, xLocal, weightLocal, rowNum, beta, linearBeta);
-    } else {
-        VFSituDintlv<T, true, true>(yLocal, xLocal, weightLocal, rowNum, beta, linearBeta);
     }
 }
 
@@ -1029,34 +1163,49 @@ public:
         gateHalfOffset_ = (tilingData_->activateLeft == 1) ? 0 : tilingData_->splitD;
         upHalfOffset_ = (tilingData_->activateLeft == 1) ? tilingData_->splitD : 0;
         // Decide the copy layout BEFORE allocating, because it selects which queues exist.
-        // splitD == 1 (one [gate, up] pair per row): one contiguous burst plus a DIST_DINTLV load
-        // replaces one 2B/4B burst per row.
-        // splitD == 2 (four elements per row): same contiguous burst, but the halves are rebuilt by
-        // Reg::Gather from the tile, so the per-row burst is not 4B anymore. Gated on !hasWeight
-        // until the per-row weight vector is designed for this layout.
-        // Wider rows keep the two-buffer path, whose per-row bursts are already >= 32B.
+        // PACKED narrow path: when one row half (splitD) is below a 32B block, the per-row MTE2 burst
+        // is only a few bytes. The whole row tile is copied as one contiguous burst and the layout is
+        // rebuilt inside the vector pipe:
+        //   - fp32 splitD in [1, 7]  -> Reg::Gather (with per-row weight)
+        //   - 16-bit splitD == 1     -> split each 32-bit word into low/high 16-bit halves
+        // Every other shape uses the two-buffer SPLIT path. (The DIST_DINTLV variant for splitD == 1
+        // was removed: its 16-bit unpack / per-row weight layouts were incorrect on device.)
         copyMode_ = COPY_MODE_SPLIT;
-        if (colBlockNum_ == 1 && tilingData_->dFactor >= tilingData_->splitD) {
-            if (tilingData_->splitD == 1) {
-                // DIST_DINTLV puts the even (front) element of each [gate, up] pair into the first
-                // output register, so this mode hardcodes gate = front half. It is only valid with
-                // activate_left == 1; when activate_left == 0 the gate is the back half and DINTLV
-                // would silently swap gate/up, so keep the (correct) split path instead.
-                // The de-interleave load also reads a full VL past the last row, so only take this
-                // mode when one tile buffer has enough room for that over-read.
-                const int64_t bufElems = 2 * tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor);
-                if (tilingData_->activateLeft == 1 &&
-                    2 * tilingData_->rowFactor + 2 * static_cast<int64_t>(VL_FP32) <= bufElems) {
-                    copyMode_ = COPY_MODE_DINTLV;
-                }
-            } else if (IsSameType<T, float>::value && tilingData_->splitD == 2 && !hasWeight_) {
-                // fp32 four-element rows (splitD == 2): two gathers rebuild gate/up from one
-                // contiguous copy; blocks are a whole VL wide (64 / 2 = 32 rows) so every y block
-                // is 32B aligned. 16-bit rows stay on the two-buffer path: the 16-bit gather path
-                // measured no faster than the tiny per-row bursts.
+        if (colBlockNum_ == 1 && tilingData_->dFactor >= tilingData_->splitD && tilingData_->splitD > 0) {
+            if (IsSameType<T, float>::value && tilingData_->splitD * static_cast<int64_t>(sizeof(float)) < BLOCK_SIZE) {
                 copyMode_ = COPY_MODE_NARROW;
                 narrowSplitD_ = static_cast<uint32_t>(tilingData_->splitD);
-                narrowRowsPerIter_ = static_cast<uint32_t>(VL_FP32) / narrowSplitD_;
+                // The packed block advances by rowsPerIter rows, so every y StoreAlign offset is
+                // base * splitD. Pick rowsPerIter as a multiple of the rows that fill one 32B block
+                // (blockElems / gcd(splitD, blockElems)) so base * splitD stays 32B aligned; otherwise
+                // the vector store to a misaligned UB address faults on device.
+                const int64_t blockElems = static_cast<int64_t>(BLOCK_SIZE) / static_cast<int64_t>(sizeof(float));
+                const int64_t maxRows = static_cast<int64_t>(VL_FP32) / static_cast<int64_t>(narrowSplitD_);
+                const int64_t alignRows = blockElems / Gcd(static_cast<int64_t>(narrowSplitD_), blockElems); // >= 1
+                int64_t rowsPerIter = (maxRows / alignRows) * alignRows;
+                if (rowsPerIter < 1) {
+                    rowsPerIter = 1;
+                }
+                narrowRowsPerIter_ = static_cast<uint32_t>(rowsPerIter);
+            } else if (!IsSameType<T, float>::value && tilingData_->splitD == 1 && !hasWeight_ &&
+                       tilingData_->rowFactor >= PAIR16_MIN_ROW_FACTOR) {
+                copyMode_ = COPY_MODE_PAIR16;
+            } else if (!IsSameType<T, float>::value && tilingData_->splitD >= 2 &&
+                       tilingData_->splitD * static_cast<int64_t>(sizeof(T)) < BLOCK_SIZE) {
+                // Convert the 16-bit tile to float and reuse the fp32 gather. Only when the y
+                // StoreAlign offsets can stay 32B aligned (rowsPerIter * splitD % blockElems == 0).
+                const int64_t blockElems = static_cast<int64_t>(BLOCK_SIZE) / static_cast<int64_t>(sizeof(T));
+                const int64_t maxRows = static_cast<int64_t>(VL_FP32) / static_cast<int64_t>(tilingData_->splitD);
+                const int64_t alignRows = blockElems / Gcd(static_cast<int64_t>(tilingData_->splitD), blockElems);
+                if (alignRows > 0 && alignRows <= maxRows) {
+                    int64_t rowsPerIter = (maxRows / alignRows) * alignRows;
+                    if (rowsPerIter < 1) {
+                        rowsPerIter = 1;
+                    }
+                    copyMode_ = COPY_MODE_NARROW_F32;
+                    narrowSplitD_ = static_cast<uint32_t>(tilingData_->splitD);
+                    narrowRowsPerIter_ = static_cast<uint32_t>(rowsPerIter);
+                }
             }
         }
 
@@ -1070,26 +1219,37 @@ public:
             tBufPool.InitBuffer(xQue, DOUBLE_BUFFER_NUM,
                                 2 * tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
         }
-        if (copyMode_ == COPY_MODE_NARROW) {
-            tBufPool.InitBuffer(narrowIdxBuf, static_cast<int32_t>(4 * VL_FP32) * sizeof(uint32_t));
+        if (copyMode_ == COPY_MODE_NARROW || copyMode_ == COPY_MODE_NARROW_F32) {
+            // Three VL-sized tables: gate offsets, up offsets, per-lane weight row offsets.
+            tBufPool.InitBuffer(narrowIdxBuf, static_cast<int32_t>(3 * VL_FP32) * sizeof(uint32_t));
             BuildNarrowIndex();
+        }
+        if (copyMode_ == COPY_MODE_NARROW_F32) {
+            // Float copy of the whole row tile (the 16-bit tile is converted before the gather).
+            const int64_t f32Elems = tilingData_->rowFactor * 2 * tilingData_->splitD;
+            tBufPool.InitBuffer(narrowF32Buf, f32Elems * sizeof(float));
         }
         tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM,
                             tilingData_->rowFactor * RoundUp<T>(tilingData_->dFactor) * sizeof(T));
     }
 
     // Element offsets of one gather block (another form of "tiling data": the layout depends only on
-    // splitD, never on the row index, and every block only adds its row base).
+    // splitD, never on the row index, and every block only adds its row base):
+    //   table0 (gate): (i / splitD) * (2 * splitD) + (i % splitD) + gateHalf
+    //   table1 (up)  : same row base + upHalf
+    //   table2 (weight): i / splitD  (lane -> row offset within the packed block)
     __aicore__ inline void BuildNarrowIndex()
     {
         const uint32_t splitD = narrowSplitD_;
         const uint32_t gateHalf = static_cast<uint32_t>(gateHalfOffset_);
         const uint32_t upHalf = static_cast<uint32_t>(upHalfOffset_);
+        const uint32_t vl = static_cast<uint32_t>(VL_FP32);
         LocalTensor<uint32_t> idx = narrowIdxBuf.Get<uint32_t>();
-        for (uint32_t i = 0; i < static_cast<uint32_t>(VL_FP32); i++) {
+        for (uint32_t i = 0; i < vl; i++) {
             const uint32_t rowBase = (i / splitD) * (2u * splitD) + (i % splitD);
             idx.SetValue(i, rowBase + gateHalf);
-            idx.SetValue(static_cast<uint32_t>(VL_FP32) + i, rowBase + upHalf);
+            idx.SetValue(vl + i, rowBase + upHalf);
+            idx.SetValue(2u * vl + i, i / splitD);
         }
     }
 
@@ -1128,14 +1288,14 @@ public:
         int64_t tailRowFactor = (rowBlockIdx == usedCoreNums_ - 1) ? tailRowFactorOfTailBlock_ :
                                                                      tailRowFactorOfFormerBlock_;
         int64_t rowGmBase = rowBlockIdx * rowOfFormerBlock_;
-        // Fused modes copy every row from its start (no column slice in these modes).
+        // The narrow mode copies every row from its start (no column slice in this mode).
         int64_t xRowGmBaseOffset = rowGmBase * tilingData_->d + colStart;
         int64_t gateGmBaseOffset = xRowGmBaseOffset + gateHalfOffset_;
         int64_t upGmBaseOffset = xRowGmBaseOffset + upHalfOffset_;
         int64_t yGmBaseOffset = rowGmBase * tilingData_->splitD + colStart;
         int64_t weightGmBaseOffset = rowGmBase;
-        // Elements copied per row tile: the [gate, up] pair of a row, or a whole narrow row.
-        const int64_t fusedRowElems = (copyMode_ == COPY_MODE_NARROW) ? tilingData_->d : 2;
+        // Elements copied per row tile in the narrow mode: a whole row (d = 2 * splitD).
+        const int64_t fusedRowElems = tilingData_->d;
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData_->rowFactor;
             if (hasWeight_) {
@@ -1157,8 +1317,10 @@ public:
                 yLocal = yQue.template AllocTensor<T>();
                 if (copyMode_ == COPY_MODE_NARROW) {
                     ComputeVfNarrow(yLocal, gateLocal, curRowFactor);
+                } else if (copyMode_ == COPY_MODE_NARROW_F32) {
+                    ComputeVfNarrowF32(yLocal, gateLocal, curRowFactor);
                 } else {
-                    ComputeVfDintlv(yLocal, gateLocal, weightLocal, curRowFactor);
+                    ComputeVfPair16(yLocal, gateLocal, curRowFactor);
                 }
                 xQue.template FreeTensor(gateLocal);
 
@@ -1210,14 +1372,6 @@ public:
         }
     }
 
-    __aicore__ inline void ComputeVfDintlv(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
-                                           const LocalTensor<float>& weightLocal, int64_t curRowFactor)
-    {
-        int32_t maskBit = (hasLinearBeta_ ? MASK_HAS_LINEAR_BETA : 0) | (hasWeight_ ? MASK_HAS_WEIGHT : 0);
-        SituGluGroupDintlvDispatcher<T>(yLocal, xLocal, weightLocal, static_cast<uint32_t>(curRowFactor),
-                                        tilingData_->beta, tilingData_->linearBeta, maskBit);
-    }
-
     __aicore__ inline void ComputeVfNarrow(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
                                            int64_t curRowFactor)
     {
@@ -1229,6 +1383,33 @@ public:
             SituGluGroupNarrowDispatcher<T>(yLocal, xLocal, idx, weightLocal, static_cast<uint32_t>(curRowFactor),
                                             narrowSplitD_, narrowRowsPerIter_, tilingData_->beta,
                                             tilingData_->linearBeta, maskBit);
+        }
+    }
+
+    __aicore__ inline void ComputeVfPair16(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
+                                           int64_t curRowFactor)
+    {
+        // 16-bit splitD == 1 only (pair16 is never selected for fp32). The runtime activate_left
+        // picks which 16-bit half is gate.
+        if constexpr (!IsSameType<T, float>::value) {
+            const bool gateIsHigh = (gateHalfOffset_ > upHalfOffset_);
+            SituGluGroupPair16Dispatcher<T>(yLocal, xLocal, static_cast<uint32_t>(curRowFactor), gateIsHigh,
+                                            hasLinearBeta_, tilingData_->beta, tilingData_->linearBeta);
+        }
+    }
+
+    __aicore__ inline void ComputeVfNarrowF32(const LocalTensor<T>& yLocal, const LocalTensor<T>& xLocal,
+                                              int64_t curRowFactor)
+    {
+        if constexpr (!IsSameType<T, float>::value) {
+            LocalTensor<float> xf = narrowF32Buf.Get<float>();
+            const uint32_t elems = static_cast<uint32_t>(curRowFactor) * narrowSplitD_ * 2u;
+            VFConvertToF32<T>(xf, xLocal, elems);
+            LocalTensor<uint32_t> idx = narrowIdxBuf.Get<uint32_t>();
+            int32_t maskBit = (hasLinearBeta_ ? MASK_HAS_LINEAR_BETA : 0) | (hasWeight_ ? MASK_HAS_WEIGHT : 0);
+            SituGluGroupNarrowF32Dispatcher<T>(yLocal, xf, idx, weightLocal, static_cast<uint32_t>(curRowFactor),
+                                               narrowSplitD_, narrowRowsPerIter_, tilingData_->beta,
+                                               tilingData_->linearBeta, maskBit);
         }
     }
 
@@ -1252,7 +1433,7 @@ private:
 
     TQue<QuePosition::VECIN, 1> gateQue;
     TQue<QuePosition::VECIN, 1> upQue;
-    // Fused modes (whole-row or [gate, up] pair) copy the tile into this single buffer.
+    // The narrow mode copies the whole-row tile into this single buffer.
     TQue<QuePosition::VECIN, 1> xQue;
     TQue<QuePosition::VECOUT, 1> yQue;
     TQue<QuePosition::VECIN, 1> weightQue;
@@ -1261,6 +1442,8 @@ private:
     TBuf<QuePosition::VECCALC> groupIndexSumBuf;
     // Gather index table for the narrow-row mode (element offsets, rebuilt once per kernel).
     TBuf<QuePosition::VECCALC> narrowIdxBuf;
+    // Float copy of the 16-bit row tile for the narrow_f32 path.
+    TBuf<QuePosition::VECCALC> narrowF32Buf;
     TBufPool<QuePosition::VECCALC, TBUF_POOL_DEPTH> tBufPool;
 
     LocalTensor<T> gateLocal;
