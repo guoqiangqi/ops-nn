@@ -162,3 +162,10 @@
 - **关键结论**: 产出 REQUIREMENTS.md（12 节，能力基线=A2/3 aclnn 文档逐项锁定，dtype 组合 4 组×2 模式，FP16 atol/rtol=2^-9、BF16=2^-6）；aclnn 文档产品表 950PR/DT ×→√（仅此一行）；targetMask 极性经上游文档确证（bit=1=越界）；2 处基线文档疑点已澄清（grad_input 记号采纳 softmax·weight、weightGradOut shape 采纳 [V,H]）；A5 可行性初判无架构阻塞。
 - **新增文件**: docs/REQUIREMENTS.md、docs/aclnnFusedLinearCrossEntropyLossGrad.md（更新）
 - **CP 门控**: [AUTO_L3] CP1 auto-passed — structure check ✅
+
+### 2026-11-20 1.2.5 spec 生成
+- **状态**: ✅完成
+- **关键结论**: spec.yaml 生成并通过 12-stage 校验（10 PASS + stage 9/10 info 级 SKIP[oracle absent]，overall PASS）；dtype 矩阵/两模式语义/REQUIREMENTS §12 三处采纳结论/容差逐项一致；3 条 NaN 传播 case 机器验证通过。
+- **新增文件**: docs/spec.yaml
+- **问题**: ① stage 5 广播校验对异构多输入算子误报（工具缺口）——subagent 以 opt-in 字段 broadcast.input_alignment: fixed_contract 适配校验器（改 cannbot-skills 仓 ops-spec-gen 的 stages.py + error-codes.md，609 测试回归通过），主 Agent 已知悉；② spec 内输入名用别名 input_（与 aclnn 参数 input 一一对应，spec 头部已注明）；③ oracle absent=true（无框架等价 API），ST 阶段以 CPU 高精度 golden 交叉验证兜底；④ 校验器需 python3.12（本地 python3.8 不满足）。
+- **CP 门控**: 待 1.2.5R
