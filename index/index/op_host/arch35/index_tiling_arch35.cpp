@@ -197,6 +197,7 @@ ge::graphStatus IndexSimtTiling::GetShapeAttrsInfo()
 uint64_t IndexSimtTiling::GetTilingKey() const
 {
     uint32_t isOverlength = inputLength_ > UINT32_MAX || outputLength_ > UINT32_MAX;
+    // Tail zero is IS_BROADCAST for Index and IS_GLOBAL_SORT for IndexPutV2; both legacy paths disable it.
     return GET_TPL_TILING_KEY(xDtype_, 0, isPerfTemplate_, 0, 0, accumulateMode_, isOverlength, 0);
 }
 

@@ -160,9 +160,12 @@ bool IndexPutV2FusionPass::CheckPlatform() const
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950" && soc != "MC62" && soc != "Ascend960DT" && soc != "Ascend960PR") {
-        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950, MC62, Ascend960DT and Ascend960PR",
-                soc.c_str());
+    // These platforms keep IndexPutV2 for deterministic GlobalSort tiling.
+    if (soc == "Ascend950" || soc == "Ascend960DT" || soc == "Ascend960PR") {
+        return false;
+    }
+    if (soc != "MC62") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported by this rewrite, only MC62", soc.c_str());
         return false;
     }
     return true;

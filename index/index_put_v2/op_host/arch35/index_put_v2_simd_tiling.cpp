@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 #include "op_common/op_host/util/math_util.h"
@@ -141,7 +142,16 @@ ge::graphStatus IndexPutV2SimdTiling::GetShapeAttrsInfo()
 
     // 获取indexedSize的值
     const gert::Tensor* mask_tensor = context_->GetInputTensor(INDEXED_SIZES_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, mask_tensor);
+    OP_CHECK_IF(indexedSizesNum_ <= 0 || indexedSizesNum_ > static_cast<int64_t>(MAX_DIM_NUM) ||
+                    indexedSizesNum_ != inputDimNum_,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "indexed_sizes length",
+                                                      std::to_string(indexedSizesNum_),
+                                                      "must be positive, at most " + std::to_string(MAX_DIM_NUM) +
+                                                          ", and equal self rank " + std::to_string(inputDimNum_)),
+                return ge::GRAPH_FAILED);
     const int64_t* mask_arr = mask_tensor->GetData<int64_t>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, mask_arr);
     for (int64_t i = 0; i < indexedSizesNum_; i++) {
         indexedSizes_[i] = mask_arr[i];
     }
@@ -201,7 +211,7 @@ ge::graphStatus IndexPutV2SimdTiling::SetTilingData()
 
 uint64_t IndexPutV2SimdTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, static_cast<uint64_t>(accumulateMode_), 0);
+    return GET_TPL_TILING_KEY(0, 0, 0, 1, 0, static_cast<uint64_t>(accumulateMode_), 0, 0);
 }
 
 std::set<int64_t> IndexListFactors(int64_t usedCoreNum)

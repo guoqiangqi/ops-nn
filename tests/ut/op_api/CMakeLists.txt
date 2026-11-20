@@ -33,6 +33,11 @@ if(UT_TEST_ALL OR OP_API_UT)
   target_link_libraries(${OPHOST_NAME}_opapi PRIVATE
           $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
           opapi_math_stub
+          # Embed the planner deps (SortLib tiling probe + platform queries) into the
+          # DSO itself: static libtiling_api.a has hidden symbols that a DSO cannot
+          # import from the executable link closure.
+          tiling_api
+          platform
           )
 
   ## make ophost ut exe
