@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "arch35/scatter_elements_input_copy.h"
 #include "../scatter_elements_v2/arch35/scatter_elements_v2_multi.h"
 #include "../scatter_elements_v2/arch35/scatter_elements_v2_deterministic.h"
 #include "../scatter_elements_v2/arch35/scatter_elements_v2_small_shape.h"
@@ -60,49 +61,6 @@ using Index = DTYPE_INDICES;
 using Payload = std::conditional_t<
     sizeof(Data) == 1, int8_t,
     std::conditional_t<sizeof(Data) == 2, int16_t, std::conditional_t<sizeof(Data) == 4, int32_t, int64_t>>>;
-
-__aicore__ inline void CopyScatterInput(TPipe& pipe, GM_ADDR data, GM_ADDR output, uint64_t dataBytes,
-                                        bool scatterFollows)
-{
-    if (dataBytes == 0 || data == output) {
-        return;
-    }
-
-    constexpr uint64_t COPY_ALIGN_BYTES = 512;
-    constexpr uint32_t COPY_TILE_BYTES = 16 * 1024;
-    const uint64_t blockBytes = ops::Aligned(ops::CeilDiv(dataBytes, static_cast<uint64_t>(GetBlockNum())),
-                                             COPY_ALIGN_BYTES);
-    const uint64_t begin = static_cast<uint64_t>(GetBlockIdx()) * blockBytes;
-    const uint64_t end = AscendC::Std::min(begin + blockBytes, dataBytes);
-    if (begin < end) {
-        GlobalTensor<uint8_t> inputGm;
-        GlobalTensor<uint8_t> outputGm;
-        inputGm.SetGlobalBuffer(data);
-        outputGm.SetGlobalBuffer(output);
-        TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> copyQueue;
-        pipe.InitBuffer(copyQueue, 1, COPY_TILE_BYTES);
-        const DataCopyPadExtParams<uint8_t> padParams{false, 0, 0, 0};
-        for (uint64_t offset = begin; offset < end; offset += COPY_TILE_BYTES) {
-            const uint32_t bytes = static_cast<uint32_t>(
-                AscendC::Std::min(end - offset, static_cast<uint64_t>(COPY_TILE_BYTES)));
-            const DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
-            auto local = copyQueue.AllocTensor<uint8_t>();
-            DataCopyPad(local, inputGm[offset], copyParams, padParams);
-            copyQueue.EnQue(local);
-            local = copyQueue.DeQue<uint8_t>();
-            DataCopyPad(outputGm[offset], local, copyParams);
-            copyQueue.FreeTensor(local);
-        }
-        const auto event = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_S));
-        SetFlag<HardEvent::MTE3_S>(event);
-        WaitFlag<HardEvent::MTE3_S>(event);
-    }
-    // All output tiles must be visible before any core scatters into them.
-    if (scatterFollows) {
-        SyncAll();
-        pipe.Reset();
-    }
-}
 
 template <typename T, typename Offset, uint32_t REDU>
 __aicore__ inline void ScatterTensor(TPipe& pipe, const ScatterElementsV2AscTilingData& tilingData, GM_ADDR y,
