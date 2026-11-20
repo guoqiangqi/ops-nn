@@ -25,9 +25,9 @@ __aicore__ inline void ZeroIrregularVectorSums(LocalTensor<float>& sum, int64_t 
 // 累加顺序与旧逐段实现一致（外层坐标升序、段内 c_last 升序），结果逐位相同。
 // segBegin/segEnd 限定 outer reduce 段范围（reduce 分片三阶段用；默认全量）。
 __aicore__ inline void AccumulateIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                      int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
-                                                      int64_t validElements, LocalTensor<float>& sum,
-                                                      int64_t segBegin = 0, int64_t segEnd = -1)
+                                                     int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
+                                                     int64_t validElements, LocalTensor<float>& sum,
+                                                     int64_t segBegin = 0, int64_t segEnd = -1)
 {
     const int64_t innerCount = tiling_->irregularVectorInnerCount;
     const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
@@ -86,9 +86,9 @@ __aicore__ inline void FinalizeIrregularVectorSums(LocalTensor<float>& sum, int6
 }
 
 __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepStride, int64_t innerOffset,
-                                                 int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
-                                                 int64_t validElements, LocalTensor<float>& sum, int64_t segBegin = 0,
-                                                 int64_t segEnd = -1)
+                                                int64_t validKeepElements, int64_t sumStride, int64_t corrBase,
+                                                int64_t validElements, LocalTensor<float>& sum, int64_t segBegin = 0,
+                                                int64_t segEnd = -1)
 {
     const int64_t innerCount = tiling_->irregularVectorInnerCount;
     const int64_t lastDim = tiling_->reduceDims[tiling_->reduceRank - 1];
@@ -114,8 +114,8 @@ __aicore__ inline void WriteIrregularVectorTile(int64_t keepBase, int64_t keepSt
                     LocalTensor<T> input = inQueue_.DeQue<T>();
                     LocalTensor<T> output = outQueue_.AllocTensor<T>();
                     if (validElements <= V_LENGTH) {
-                        CentralizeRowsSmallInnerHiLo(input, output, sum, meanOffset, meanLowOffset, rows,
-                                                      validElements, rowStride);
+                        CentralizeRowsSmallInnerHiLo(input, output, sum, meanOffset, meanLowOffset, rows, validElements,
+                                                     rowStride);
                     } else {
                         // 宽 tile：64-lane 列块轮转寄存器驻留
                         const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
@@ -166,22 +166,22 @@ __aicore__ inline void ProcessIrregularVectorTileTask(int64_t keepTileStart, int
 // workspace float 偏移：partial [(task*chunks + c)*blockStride]，
 //   mean [taskCount*chunks*blockStride + task*blockStride]。
 __aicore__ inline int64_t IrregularPartialFloatOffset(int64_t task, int64_t chunk, int64_t chunks,
-                                                       int64_t blockStride) const
+                                                      int64_t blockStride) const
 {
     return (task * chunks + chunk) * blockStride;
 }
 
 __aicore__ inline int64_t IrregularMeanFloatOffset(int64_t task, int64_t taskCount, int64_t chunks,
-                                                    int64_t blockStride) const
+                                                   int64_t blockStride) const
 {
     return taskCount * chunks * blockStride + task * blockStride;
 }
 
 // partial 块落 workspace：sum 区 [0, blockFloats) 本身就是连续的 [sum|corr] 布局
-//（corrBase == validKeep*sumStride），V_MTE3 同步后由 MTE3 从 UB 直写 GM，
+// （corrBase == validKeep*sumStride），V_MTE3 同步后由 MTE3 从 UB 直写 GM，
 // 免去标量 SetValue 镜像（块可达 512 float，标量搬运是三阶段的主要杂项开销）。
 __aicore__ inline void StoreIrregularPartial(int64_t task, int64_t chunk, int64_t chunks, int64_t blockStride,
-                                              LocalTensor<float>& sum, int64_t blockFloats)
+                                             LocalTensor<float>& sum, int64_t blockFloats)
 {
     SetFlag<HardEvent::V_MTE3>(eventVToMte3_);
     WaitFlag<HardEvent::V_MTE3>(eventVToMte3_);
@@ -192,7 +192,7 @@ __aicore__ inline void StoreIrregularPartial(int64_t task, int64_t chunk, int64_
 }
 
 // merge 折叠用的 float 版 Neumaier 向量累加：partial 块与 acc 均为 float
-//（AccumulateContiguousNeumaierAt 的输入类型随算子 dtype 走，fp16 算子下不适用）。
+// （AccumulateContiguousNeumaierAt 的输入类型随算子 dtype 走，fp16 算子下不适用）。
 __aicore__ inline void AccumulateFloatNeumaierAt(LocalTensor<float>& input, LocalTensor<float>& sum, int64_t sumOffset,
                                                  int64_t corrOffset, int64_t validElements, int64_t inputOffset = 0)
 {
@@ -323,7 +323,8 @@ __aicore__ inline void ProcessIrregularVectorParallel(uint32_t core, uint32_t co
         PipeBarrier<PIPE_V>();
         const int64_t keepBase = IrregularKeepOuterBase(keepTileStart);
         const int64_t keepStride = tiling_->irregularKeepOuterRank > 0 ?
-                                       tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] : 0;
+                                       tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] :
+                                       0;
         AccumulateIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, corrBase,
                                       validElements, sum, segBegin, segEnd);
         StoreIrregularPartial(task, chunk, chunks, blockStride, sum, 2 * validKeepElements * sumStride);
@@ -379,17 +380,18 @@ __aicore__ inline void ProcessIrregularVectorParallel(uint32_t core, uint32_t co
                 inQueue_.FreeTensor(meanTensor);
             }
             meanTensor = inQueue_.AllocTensor<float>();
-            DataCopy(meanTensor,
-                     workspaceGm_[static_cast<uint64_t>(IrregularMeanFloatOffset(task, taskCount, chunks,
-                                                                                 blockStride))],
-                     static_cast<uint32_t>(2 * validKeepElements * sumStride));
+            DataCopy(
+                meanTensor,
+                workspaceGm_[static_cast<uint64_t>(IrregularMeanFloatOffset(task, taskCount, chunks, blockStride))],
+                static_cast<uint32_t>(2 * validKeepElements * sumStride));
             inQueue_.EnQue(meanTensor);
             meanTensor = inQueue_.DeQue<float>();
             cachedTask = task;
         }
         const int64_t keepBase = IrregularKeepOuterBase(keepTileStart);
         const int64_t keepStride = tiling_->irregularKeepOuterRank > 0 ?
-                                       tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] : 0;
+                                       tiling_->keepStrides[tiling_->irregularKeepOuterRank - 1] :
+                                       0;
         WriteIrregularVectorTile(keepBase, keepStride, innerOffset, validKeepElements, sumStride, corrBase,
                                  validElements, meanTensor, segBegin, segEnd);
     }

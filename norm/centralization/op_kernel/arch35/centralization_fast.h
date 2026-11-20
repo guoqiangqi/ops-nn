@@ -77,7 +77,7 @@ public:
     }
 
 private:
-    // Small reductions stay scalar: the vector Reduce tree can round before Neumaier sees it.
+    // Small reductions use scalar compensation except for the FP32 widths handled by UseNarrowVector().
     static constexpr int64_t kScalarReduceLimit = 128;
 
     __aicore__ inline int64_t GetBatchStart(int64_t batch) const { return start_ + batch * batchRows_; }
@@ -206,10 +206,7 @@ private:
         WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
     }
 
-    __aicore__ inline bool UseNarrowVector() const
-    {
-        return IsSameType<T, float>::value && (cols_ == 4 || cols_ == 6);
-    }
+    __aicore__ inline bool UseNarrowVector() const { return IsSameType<T, float>::value && (cols_ == 4 || cols_ == 6); }
 
     // One lane per row. Gather a column at a time so each TwoSum correction
     // is carried through the entire reduction, then scatter the centered values.

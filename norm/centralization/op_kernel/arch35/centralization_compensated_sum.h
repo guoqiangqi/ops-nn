@@ -15,9 +15,9 @@
 
 namespace Centralization {
 // Knuth's TwoSum keeps the rounding error of each vector addition.
-__simd_callee__ inline void AddWithResidual(
-    AscendC::Reg::RegTensor<float>& sum, AscendC::Reg::RegTensor<float>& correction,
-    AscendC::Reg::RegTensor<float>& value, AscendC::Reg::MaskReg& mask)
+__simd_callee__ inline void AddWithResidual(AscendC::Reg::RegTensor<float>& sum,
+                                            AscendC::Reg::RegTensor<float>& correction,
+                                            AscendC::Reg::RegTensor<float>& value, AscendC::Reg::MaskReg& mask)
 {
     using namespace AscendC::Reg;
     RegTensor<float> next;

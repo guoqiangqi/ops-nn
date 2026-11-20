@@ -591,30 +591,20 @@ __aicore__ inline int64_t PlaneAlignedFloats(int64_t floats) const
     return (floats * static_cast<int64_t>(sizeof(float)) + 31) / 32 * (32 / static_cast<int64_t>(sizeof(float)));
 }
 
-__aicore__ inline int64_t PlanePartialStride(int64_t inner) const
-{
-    return PlaneAlignedFloats(2 * inner);
-}
+__aicore__ inline int64_t PlanePartialStride(int64_t inner) const { return PlaneAlignedFloats(2 * inner); }
 
-// ── 子块域（inner <= 4 个元素）：pattern 列分离代价随列数线性增长（每列一遍
-// Mul+Reduce），行批代价随行数增长——固定元素总量下实测交叉点在 4 列：
-//   fp32 inner=4: pattern 61.6us vs 行批 82.2us（pattern 优）；
-//   fp16 inner=8: 行批 155.8us vs pattern 222.2us（行批优）；
-//   fp32 inner=8: 行批 33.4us（已达标，不进子块域）。
-// 平面按 flat 连续块搬运（满带宽），列分离靠 0/1 pattern 向量（UB 预生成，
-// pattern[i][lane] = (lane % inner == i)）：
-//   归约：每列 pattern_i⊙x → Reg Reduce → 标量 Neumaier 折叠（链完全补偿）；
-//   输出：mean 按 lane%inner 展开成 hi/lo 64-lane 向量，两次 Sub，整块连续写。
+// Reusing the same lane pattern for reduction and output requires each vector to start at column zero.
+// Of the supported widths up to four, only 1, 2 and 4 divide the 64-lane vector.
 __aicore__ inline bool PlaneSubBlock(int64_t inner) const
 {
-    return inner <= 4;
+    return inner == 1 || inner == 2 || inner == 4;
 }
 
 // 子块归约：slice 的 flat 范围 [begin*inner, end*inner) 按 chunk 连续搬运，
 // 每列经 pattern 分离后 Reg Reduce，chunk 末标量 Neumaier 折叠。
-// sumBuf 布局：pattern [0, inner*V_LENGTH)；scratch [inner*V_LENGTH, +inner)。
+// sumBuf 布局：pattern [0, inner*V_LENGTH)；scratch 每列占 8 个 float，自 inner*V_LENGTH 起。
 __aicore__ inline void ReduceSubBlockSlice(int64_t planeBase, int64_t begin, int64_t end, int64_t inner,
-                                            LargeCompensatedSum* accs)
+                                           LargeCompensatedSum* accs)
 {
     LocalTensor<float> sum = sumBuf_.Get<float>();
     const int64_t patternBase = 0;
@@ -715,7 +705,7 @@ __aicore__ inline void CentralizeSubBlockChunk(LocalTensor<T>& input, LocalTenso
 }
 
 __aicore__ inline int64_t PlaneMeanFloatOffset(int64_t o, int64_t rowStride, int64_t outer, int64_t inner,
-                                                int64_t coresPerRow) const
+                                               int64_t coresPerRow) const
 {
     // partial 区共 outer*coresPerRow*PlanePartialStride(inner) 个 float；
     // mean 块按 outer 分块，块内 [hi @0, lo @rowStride]（lo 起点保持 32B 对齐，VEC LoadReg 要求）
@@ -724,7 +714,7 @@ __aicore__ inline int64_t PlaneMeanFloatOffset(int64_t o, int64_t rowStride, int
 
 // partial 块 {sum[0..inner), corr[0..inner)}（步进 PlanePartialStride）：S 域 SetValue 组装 + MTE3 落 workspace
 __aicore__ inline void StorePlanePartials(int64_t o, int64_t localCore, LocalTensor<float>& sum, int64_t corrOffset,
-                                           int64_t inner, int64_t coresPerRow)
+                                          int64_t inner, int64_t coresPerRow)
 {
     const int64_t floatOffset = (o * coresPerRow + localCore) * PlanePartialStride(inner);
     const int64_t alignedFloats = PlanePartialStride(inner);
@@ -790,8 +780,8 @@ __aicore__ inline void MergePlaneMeans(int64_t o, int64_t inner, int64_t coresPe
     output = outQueue_.DeQue<float>();
     SetFlag<HardEvent::S_MTE3>(eventSToMte3_);
     WaitFlag<HardEvent::S_MTE3>(eventSToMte3_);
-    DataCopy(workspaceGm_[static_cast<uint64_t>(PlaneMeanFloatOffset(o, rowStride, tiling_->contiguousOuterCount, inner,
-                                                                    coresPerRow))],
+    DataCopy(workspaceGm_[static_cast<uint64_t>(
+                 PlaneMeanFloatOffset(o, rowStride, tiling_->contiguousOuterCount, inner, coresPerRow))],
              output, static_cast<uint32_t>(meanFloats));
     SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
     WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
@@ -877,9 +867,9 @@ __aicore__ inline void ProcessLargePlane(uint32_t core, uint32_t cores)
                 inQueue_.FreeTensor(meanTensor);
             }
             meanTensor = inQueue_.AllocTensor<float>();
-            DataCopy(meanTensor, workspaceGm_[static_cast<uint64_t>(PlaneMeanFloatOffset(o, rowStride,
-                                                                                        tiling_->contiguousOuterCount,
-                                                                                        inner, coresPerRow))],
+            DataCopy(meanTensor,
+                     workspaceGm_[static_cast<uint64_t>(
+                         PlaneMeanFloatOffset(o, rowStride, tiling_->contiguousOuterCount, inner, coresPerRow))],
                      static_cast<uint32_t>(PlaneAlignedFloats(2 * rowStride)));
             inQueue_.EnQue(meanTensor);
             meanTensor = inQueue_.DeQue<float>();

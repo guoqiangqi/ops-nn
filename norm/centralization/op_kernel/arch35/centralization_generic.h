@@ -611,7 +611,7 @@ private:
         const int64_t gmAdvance = gmRowStride > 0 ? gmRowStride : rowElements;
         const uint32_t dstStride = static_cast<uint32_t>((gmAdvance - rowElements) * sizeof(T));
         DataCopyExtParams copy{static_cast<uint16_t>(rowCount), static_cast<uint32_t>(rowElements * sizeof(T)),
-                                srcStride, dstStride, 0};
+                               srcStride, dstStride, 0};
         DataCopyPad(yGm_[static_cast<uint64_t>(offset)], output, copy);
         outQueue_.FreeTensor(output);
     }

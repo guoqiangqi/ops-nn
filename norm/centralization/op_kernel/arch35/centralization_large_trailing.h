@@ -546,7 +546,7 @@ private:
                 const CompensatedSum partial = PartialReduceRowCompensated(task / static_cast<int64_t>(coresPerRow),
                                                                            localCore, coresPerRow);
                 StoreWorkspaceCompensated(task / static_cast<int64_t>(coresPerRow), static_cast<int64_t>(localCore),
-                                           partial);
+                                          partial);
             }
             SyncAll();
             for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {
@@ -564,8 +564,7 @@ private:
                 const uint32_t localCore = static_cast<uint32_t>(task % static_cast<int64_t>(coresPerRow));
                 const float partial = PartialReduceRow(task / static_cast<int64_t>(coresPerRow), localCore,
                                                        coresPerRow);
-                StoreWorkspaceValue(task / static_cast<int64_t>(coresPerRow), static_cast<int64_t>(localCore),
-                                    partial);
+                StoreWorkspaceValue(task / static_cast<int64_t>(coresPerRow), static_cast<int64_t>(localCore), partial);
             }
             SyncAll();
             for (int64_t task = static_cast<int64_t>(core); task < taskCount; task += nCores) {

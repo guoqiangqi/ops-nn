@@ -15,8 +15,8 @@
 namespace Centralization {
 using namespace AscendC;
 
-// reduceRank == 0（空 axes 或全部 reduce 维为 1 被吸收）：mean(x) == x，y = x - x ≡ 0。
-// 跳过输入读取，直接把输出按条带填零（24 例 empty-axes 从"全量读+算+写"变为"只写"）。
+// Key 9000 writes zeros without reading x. The host uses Fast for singleton reductions
+// so that nonfinite inputs retain their x - x semantics.
 template <typename T>
 class ZeroFill {
 public:
@@ -26,7 +26,7 @@ public:
         yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y));
         const uint32_t core = GetBlockIdx();
         const uint32_t cores = GetBlockNum();
-        // 输出条带：按 32B 块均分，保证每段的 DataCopy 块长天然 32B 对齐
+        // 输出条带：按 32B 块均分，各核起点对齐，最后一段按实际元素数写回
         constexpr int64_t kBlockElems = 32 / sizeof(T);
         const int64_t totalBlocks = (tiling_->totalCount + kBlockElems - 1) / kBlockElems;
         const int64_t blocksPerCore = (totalBlocks + cores - 1) / cores;

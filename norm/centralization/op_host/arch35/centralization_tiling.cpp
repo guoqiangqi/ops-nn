@@ -604,7 +604,7 @@ static ge::graphStatus ConfigureIrregularKeepTile(gert::TilingContext* context, 
 
 struct LayoutEntry {
     int64_t dim = 0;
-    int64_t stride = 0;  // 元素为单位（ND 连续模型）
+    int64_t stride = 0; // 元素为单位（ND 连续模型）
     bool reduce = false;
 };
 
@@ -614,7 +614,7 @@ struct LayoutEntry {
 //   3) ND 连续模型下相邻同类维度物理连续，合并为一个维度；被吸收的 1 维
 //      不产生位移，其两侧同类维度同样视为相邻连续。
 // 效果：[K,R,R,K] -> [K,R,K]；[K,R,K1] -> [K,R]（尾部 1 不再把用例挤进
-// scalar fallback）；[K,R1,K] -> [K]（单元素归约并入 y=0 语义）。
+// scalar fallback）；[K,R1,K] -> [K]（单元素归约按 x - x 计算）。
 // 同一种物理访问模式（段序列）复用同一条路径。
 static ge::graphStatus BuildLayoutEntries(gert::TilingContext* context, const gert::Shape& shape, int64_t rank,
                                           const std::vector<int64_t>& axes, std::vector<LayoutEntry>& entries)
@@ -634,7 +634,7 @@ static ge::graphStatus BuildLayoutEntries(gert::TilingContext* context, const ge
     for (int64_t i = 0; i < rank; ++i) {
         const int64_t dim = shape.GetDim(i);
         if (dim == 1) {
-            continue;  // 长度 1：坐标恒 0，吸收进物理访问模式
+            continue; // 长度 1：坐标恒 0，吸收进物理访问模式
         }
         if (!entries.empty() && entries.back().reduce == isReduce[static_cast<size_t>(i)]) {
             int64_t merged = 0;
@@ -671,7 +671,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
     if (isEmpty) {
         totalCount = 0;
         tiling->totalCount = 0;
-        trailing = true;  // 空张量走 Empty key，两个模式布尔不参与路径选择
+        trailing = true; // 空张量走 Empty key，两个模式布尔不参与路径选择
         continuousAxes = true;
         return GRAPH_SUCCESS;
     }
@@ -699,8 +699,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         } else {
             tiling->keepDims[keepIndex] = entry.dim;
             tiling->keepStrides[keepIndex++] = entry.stride;
-            if (CheckedProductAppend(context, "keep element count", entry.dim, tiling->groupCount) !=
-                GRAPH_SUCCESS) {
+            if (CheckedProductAppend(context, "keep element count", entry.dim, tiling->groupCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -715,7 +714,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         }
     }
     // 空 axes 或全部 reduce 维为长度 1：reduceRank=0、reduceCount=1，
-    // 路径选择走 Fast，按单元素归约得到 y = x - x = 0。
+    // 路径选择走 Fast，按单元素归约计算 y = x - x。
     // 归一化后的模式判定（替代原始 axes 视角的 IsTrailingAxes / IsContinuousAxes）：
     //   至多一个 reduce 段 = 连续（contiguous 家族可用）；唯一 reduce 段位于末尾 = 尾轴。
     continuousAxes = reduceIndex <= 1;
@@ -743,7 +742,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         tiling->irregularVectorInnerCount = 1;
         for (int64_t i = lastReducePos + 1; i < normRank; ++i) {
             if (CheckedProductAppend(context, "irregular vector inner count", entries[static_cast<size_t>(i)].dim,
-                                      tiling->irregularVectorInnerCount) != GRAPH_SUCCESS) {
+                                     tiling->irregularVectorInnerCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -759,7 +758,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         int64_t reduceSuffixRank = 0;
         for (int64_t i = normRank - 1; i >= 0 && entries[static_cast<size_t>(i)].reduce; --i) {
             if (CheckedProductAppend(context, "irregular reduce suffix elements", entries[static_cast<size_t>(i)].dim,
-                                      tiling->irregularReduceSuffixElements) != GRAPH_SUCCESS) {
+                                     tiling->irregularReduceSuffixElements) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
             ++reduceSuffixRank;
@@ -768,7 +767,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         tiling->irregularReduceOuterCount = 1;
         for (int64_t i = 0; i < tiling->irregularReduceOuterRank; ++i) {
             if (CheckedProductAppend(context, "irregular reduce outer count", tiling->reduceDims[i],
-                                      tiling->irregularReduceOuterCount) != GRAPH_SUCCESS) {
+                                     tiling->irregularReduceOuterCount) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -776,7 +775,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
         for (int64_t i = tiling->irregularReduceOuterRank - 1; i >= 0; --i) {
             tiling->irregularReduceOuterIndexStrides[i] = reduceOuterStride;
             if (CheckedProductAppend(context, "irregular reduce outer stride", tiling->reduceDims[i],
-                                      reduceOuterStride) != GRAPH_SUCCESS) {
+                                     reduceOuterStride) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -830,7 +829,7 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
     // ConfigurePath 层改它会抢走 plane 的 shape）。
     // 判定：多核分片轮数 ceil(taskCount/coreNum) >= coresPerRow 时，分片不再缩短分
     // 带来并行收益（每核串行时长回到整行），改行并行省 workspace 往返与两次 SyncAll。
-    //（如 72 核 (64,200000)：C=2、128 任务 2 轮=2×行/2=整行 -> 行并行；
+    // （如 72 核 (64,200000)：C=2、128 任务 2 轮=2×行/2=整行 -> 行并行；
     //   (32,200000)：C=3、96 任务 2 轮 < 3 -> 保留多核，2/3 行时长更优。）
     if (trailing && largeCoresPerRow > 1) {
         const int64_t taskCount = tiling->groupCount * largeCoresPerRow;
@@ -872,7 +871,7 @@ static ge::graphStatus ConfigureLargePath(gert::TilingContext* context, Centrali
 }
 
 // Plane 模式可行性：行缓冲能放下一个对齐行。活节点数与 generic 一致
-//（in/out 各 depth=2 + sum），按 5 均分 UB 预算。
+// （in/out 各 depth=2 + sum），按 5 均分 UB 预算。
 static bool LargePlaneRowFits(uint64_t ubSize, size_t elementBytes, int64_t inner)
 {
     const size_t perBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
@@ -982,8 +981,8 @@ static void ApplyContiguousGenericPath(CentralizationTilingData* tiling, int64_t
     tiling->rowsPerBatch = 1;
 }
 
-static void ApplyIrregularVectorPath(CentralizationTilingData* tiling, int64_t coreNum,
-                                     size_t* workspace, uint32_t& key, uint32_t& blockDim)
+static void ApplyIrregularVectorPath(CentralizationTilingData* tiling, int64_t coreNum, size_t* workspace,
+                                     uint32_t& key, uint32_t& blockDim)
 {
     key = kGenericKey;
     tiling->largePath = 0;
@@ -995,7 +994,6 @@ static void ApplyIrregularVectorPath(CentralizationTilingData* tiling, int64_t c
     const int64_t taskCount = tiling->irregularVectorTaskCount;
     blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, taskCount)));
     workspace[0] = 0;
-
 }
 
 static bool SmallContiguousFitsUb(const CentralizationTilingData* tiling, int64_t blockElements, size_t elementBytes,
@@ -1171,7 +1169,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
             const int64_t tilesNeeded = CeilDiv(coreNum, tiling->contiguousOuterCount);
             const int64_t desired = CeilDiv(tiling->contiguousInnerCount, tilesNeeded);
             const int64_t tile = std::min<int64_t>(kGenericContiguousTileElements,
-                                                  std::max<int64_t>(minTileElements, desired));
+                                                   std::max<int64_t>(minTileElements, desired));
             tiling->contiguousInnerTileElements = tile;
             tiling->contiguousInnerTileCount = CeilDiv(tiling->contiguousInnerCount, tile);
         }
@@ -1222,8 +1220,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
                                       (tiling->largePath == 0 ||
                                        contiguousTaskCount >= std::max<int64_t>(1, coreNum / 2) || largeRowParallel) &&
                                       (contiguousFits || lcsiFits);
-    // 多段大归约（largePath=1）也走 irregular：Phase 2 行批化后优于 7020 逐元素
-    // 标量 gather（缺点是 reduce 不分片，任务数少 × rc 巨大时欠并行，留待 Plane v2）
+    // 满足向量布局和 UB 预算的多段归约可按 irregular 任务处理。
     const bool useIrregularVector = !trailing && tiling->contiguousGeneric == 0 &&
                                     ((tiling->irregularVectorInnerCount > 1 && tiling->irregularVectorTaskCount > 0) ||
                                      tiling->irregularReduceSuffixElements > 1) &&
@@ -1255,7 +1252,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
             FastUbFits(tiling, elementBytes, ubSize, fastPerBufferBytes)) {
             ApplyFastPath(tiling, coreNum, workspace, key, blockDim, fastPerBufferBytes, elementBytes);
         } else {
-            // Fast 的列宽不能切分，放不下时回退到按 reduce 分块的 LargeTrailing / Generic large。
+            // FP32 宽度超过一个向量或 Fast 缓冲区放不下时，改用分块归约。
             tiling->largePath = 1;
             tiling->ubFactor = 0; // 清理 Fast 残留配置，最终路径不消费这两个字段
             tiling->alignedReduce = 0;
@@ -1300,8 +1297,8 @@ static ge::graphStatus CentralizationTilingFunc(gert::TilingContext* context)
     int64_t totalCount = 1;
     bool trailing = true;
     bool continuousAxes = true;
-    if (BuildTilingData(context, context->GetInputShape(0)->GetStorageShape(), rank, axes, tiling, totalCount,
-                       trailing, continuousAxes) != GRAPH_SUCCESS) {
+    if (BuildTilingData(context, context->GetInputShape(0)->GetStorageShape(), rank, axes, tiling, totalCount, trailing,
+                        continuousAxes) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     uint64_t ubSize = 0;

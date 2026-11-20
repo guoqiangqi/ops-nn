@@ -305,7 +305,7 @@ __aicore__ inline void ProcessLargeContiguousSmallInner(uint32_t core, uint32_t 
 // 行批累加：一次队列周期处理多行。
 //   validElements <= V_LENGTH：寄存器驻留 Neumaier（复用 lcsi 的行级实现，sum/corr 全程在寄存器，
 //     仅批首 load / 批尾 store），槽位按批轮转——批内为补偿链，批间靠槽位折叠缩短链长；
-//   宽列（> V_LENGTH）：逐行 load/store 版本兜底（语义与原逐行路径一致，槽位按行轮转）。
+//   宽列按 V_LENGTH 分块，所有列块处理完后再轮转当前批次的累加槽。
 __aicore__ inline void AccumulateContiguousRows(LocalTensor<T>& input, LocalTensor<float>& sum, uint16_t numSlots,
                                                 int64_t sumStride, int64_t corrBase, int64_t rows,
                                                 int64_t validElements, int64_t rowStride, uint16_t& slot)
@@ -320,16 +320,16 @@ __aicore__ inline void AccumulateContiguousRows(LocalTensor<T>& input, LocalTens
     const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
     for (int64_t cc = 0; cc < colChunks; ++cc) {
         const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
-        AccumulateRowsSmallInnerKahan(input, sum, sumOffset + cc * V_LENGTH, corrBase + sumOffset + cc * V_LENGTH,
-                                      rows, chunkValid, rowStride, cc * V_LENGTH);
+        AccumulateRowsSmallInnerKahan(input, sum, sumOffset + cc * V_LENGTH, corrBase + sumOffset + cc * V_LENGTH, rows,
+                                      chunkValid, rowStride, cc * V_LENGTH);
     }
     slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
 }
 
 // 行批中心化：窄列寄存器驻留（复用 lcsi 实现），宽列按 64-lane 列块轮转。
-__aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTensor<T>& output,
-                                                LocalTensor<float>& mean, int64_t meanOffset, int64_t meanLowOffset,
-                                                int64_t rows, int64_t validElements, int64_t rowStride)
+__aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTensor<T>& output, LocalTensor<float>& mean,
+                                                int64_t meanOffset, int64_t meanLowOffset, int64_t rows,
+                                                int64_t validElements, int64_t rowStride)
 {
     if (validElements <= V_LENGTH) {
         CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset, meanLowOffset, rows, validElements, rowStride);
@@ -338,8 +338,8 @@ __aicore__ inline void CentralizeContiguousRows(LocalTensor<T>& input, LocalTens
     const int64_t colChunks = (validElements + V_LENGTH - 1) / V_LENGTH;
     for (int64_t cc = 0; cc < colChunks; ++cc) {
         const int64_t chunkValid = Min(V_LENGTH, validElements - cc * V_LENGTH);
-        CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset + cc * V_LENGTH,
-                                     meanLowOffset + cc * V_LENGTH, rows, chunkValid, rowStride, cc * V_LENGTH);
+        CentralizeRowsSmallInnerHiLo(input, output, mean, meanOffset + cc * V_LENGTH, meanLowOffset + cc * V_LENGTH,
+                                     rows, chunkValid, rowStride, cc * V_LENGTH);
     }
 }
 
@@ -363,8 +363,8 @@ __aicore__ inline void ProcessContiguousTask(int64_t outer, int64_t innerOffset,
     // GM 侧单位为字节，无对齐约束）；UB 侧 gap 由 rowStride(64 元素对齐)保证 32B 整除。
     const bool batchRows = bufferElements >= rowStride;
     constexpr int64_t kMaxAbiRows = 65535;
-    const int64_t rowsPerBatch = batchRows ? Min(Min(bufferElements / rowStride, kMaxAbiRows), tiling_->reduceCount)
-                                           : 1;
+    const int64_t rowsPerBatch = batchRows ? Min(Min(bufferElements / rowStride, kMaxAbiRows), tiling_->reduceCount) :
+                                             1;
 
     uint16_t slot = 0;
     for (int64_t reduceOffset = 0; reduceOffset < tiling_->reduceCount; reduceOffset += rowsPerBatch) {
