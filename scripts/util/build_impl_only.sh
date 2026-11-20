@@ -88,13 +88,37 @@ done
 
 # 调用方显式指定的 third_party 路径优先；未指定时回退仓库自带 third_party。
 # 注意：preprocess 的 cmake 同样会触发 cann-cmake 获取，因此这里必须尽早确定。
-CANN3RD="${CANN3RD_ARG:-${SRC_ROOT}/third_party}"
-if [[ -d "${CANN3RD}/cann-cmake" || -f "${CANN3RD}/cmake-master-058.tar.gz" ]]; then
-  echo "[impl-only] cann_3rd_lib_path=${CANN3RD} (cann-cmake: local)"
+REPO_TP="${SRC_ROOT}/third_party"
+CANN3RD="${CANN3RD_ARG:-${REPO_TP}}"
+# 调用方路径与仓库 third_party 可能"各有一半"依赖（例如 CI 路径只有
+# cann-cmake，仓库里只有 opbase/ops-tensor/lib_cache）。出现缺失时构建会
+# 回退到联网 clone（cann-cmake/opbase/ops-tensor 都有该行为）。
+# 因此这里把两者合并成"联合视图"：调用方优先，仓库补齐，构建只用一个目录。
+if [[ -n "${CANN3RD_ARG}" && "${CANN3RD_ARG}" != "${REPO_TP}" && -d "${CANN3RD_ARG}" && -d "${REPO_TP}" ]]; then
+  UNION="${SHADOW}/.cann3rd_union"
+  rm -rf "${UNION}"
+  mkdir -p "${UNION}"
+  for e in "${CANN3RD_ARG}"/*; do
+    [ -e "${e}" ] || continue
+    ln -sfn "${e}" "${UNION}/$(basename "${e}")"
+  done
+  for e in "${REPO_TP}"/*; do
+    [ -e "${e}" ] || continue
+    [ -e "${UNION}/$(basename "${e}")" ] || ln -s "${e}" "${UNION}/$(basename "${e}")"
+  done
+  CANN3RD="${UNION}"
+fi
+
+missing=""
+[[ -d "${CANN3RD}/cann-cmake" || -f "${CANN3RD}/cmake-master-058.tar.gz" ]] || missing="${missing} cann-cmake"
+[[ -d "${CANN3RD}/opbase" ]] || missing="${missing} opbase"
+[[ -d "${CANN3RD}/ops-tensor" ]] || missing="${missing} ops-tensor"
+if [[ -z "${missing}" ]]; then
+  echo "[impl-only] cann_3rd_lib_path=${CANN3RD} (deps: local)"
 else
-  echo "[impl-only][WARN] cann_3rd_lib_path=${CANN3RD} (cann-cmake: MISSING, will fetch from gitcode)"
+  echo "[impl-only][WARN] cann_3rd_lib_path=${CANN3RD} (MISSING:${missing}; will fetch from gitcode)"
   if [[ "${OPS_NN_OFFLINE:-0}" == "1" ]]; then
-    echo "[impl-only][ERROR] offline build requires \${cann_3rd_lib_path}/cann-cmake or cmake-master-058.tar.gz" >&2
+    echo "[impl-only][ERROR] offline build requires:${missing} under \${cann_3rd_lib_path}" >&2
     exit 1
   fi
 fi
