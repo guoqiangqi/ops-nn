@@ -27,30 +27,33 @@
 
 - Description: Backward propagation of the negative log-likelihood loss function.
 - Formula:
-  - reduction=mean:
+
+  Let $y_t=target[t]$. For `reduction=none`, let $g_t=gradOutput[t]$; for `reduction=mean` or `sum`, `gradOutput` is a scalar (or a single-element tensor), and let $g_t=gradOutput[0]$. For each target position $t$ and class $c$:
+
+  - `reduction=mean`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t]/totalWeight, & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 
-  - reduction=sum:
+  - `reduction=sum`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 
-  - reduction=none:
+  - `reduction=none`:
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ and } y_t\ne ignoreIndex \\
+    0, & \text{otherwise}
     \end{cases}
     $$
 

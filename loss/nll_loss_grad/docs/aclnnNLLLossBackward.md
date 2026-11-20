@@ -25,30 +25,33 @@
 
 - 接口功能：负对数似然损失函数的反向传播。
 - 计算公式：
-  - reduction=mean：
+
+  令 $y_t=target[t]$。当`reduction`为`none`时，令$g_t=gradOutput[t]$；当`reduction`为`mean`或`sum`时，$gradOutput$为标量（或单元素张量），令$g_t=gradOutput[0]$。对每个目标位置$t$和类别$c$：
+
+  - `reduction=mean`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    (-gradOutput * w_{(target(t))}) / totalweight &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t]/totalWeight, & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
-  - reduction=sum：
+  - `reduction=sum`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput * w_{(target(t))} &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
-  - reduction=none：
+  - `reduction=none`：
 
     $$
-    x\_grad_{target(t)} =\begin{cases}
-    -gradOutput_t * w_{(target(t))} &, target(t)=1 \\
-    0 &, target(t)=0
+    x\_grad_{t,c}=\begin{cases}
+    -g_t weight[y_t], & c=y_t \text{ 且 } y_t\ne ignoreIndex \\
+    0, & \text{其他情况}
     \end{cases}
     $$
 
