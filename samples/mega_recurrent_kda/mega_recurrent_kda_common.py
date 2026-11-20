@@ -873,6 +873,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
     row_capacity = 2 * TILE
+    projection_k_slice = 64
     mx_panel_rows = 32
     mxfp8_l2_cache_ctl = None
     mxfp8_raw_workspace = None
@@ -991,19 +992,20 @@ class _Core32ProjectionOperations(_Projection384Operations):
             else:
                 b = direct_b.next_write()
                 self._copy_projection_weight(b, tile_slice(w, (width, 256), (macro, kc)))
-            for ks in range(4):
+            for ks in range(PROJECTION_KC // self.projection_k_slice):
                 l0a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format='nz')
-                l0a_source_2 = tile_slice(a, (self.row_capacity, 64), (0, ks * 64 // 64))[0:self.rows, None]
+                l0a_source_2 = tile_slice(a, (self.row_capacity, self.projection_k_slice),
+                    (0, ks * self.projection_k_slice // self.projection_k_slice))[0:self.rows, None]
                 l0a = l0a[tuple(map(slice, l0a_source_2.shape))]
                 mem_copy(l0a, l0a_source_2)
                 l0b = self.l0b.next_write()
-                l0b_source_3 = tile_slice(b, (128, 64), (0, ks))
+                l0b_source_3 = tile_slice(b, (128, self.projection_k_slice), (0, ks))
                 l0b = l0b[tuple(map(slice, l0b_source_3.shape))]
                 mem_copy(l0b, l0b_source_3)
                 matmul(self.l0c0, l0a, l0b, init=kc == 0 and ks == 0)
                 if const_expr(self.column_panels == 2):
                     l0b = self.l0b.next_write()
-                    l0b_source_4 = tile_slice(b, (128, 64), (1, ks))
+                    l0b_source_4 = tile_slice(b, (128, self.projection_k_slice), (1, ks))
                     l0b = l0b[tuple(map(slice, l0b_source_4.shape))]
                     mem_copy(l0b, l0b_source_4)
                     matmul(self.l0c1, l0a, l0b, init=kc == 0 and ks == 0)
