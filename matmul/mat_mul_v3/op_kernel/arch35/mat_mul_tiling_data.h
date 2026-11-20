@@ -28,6 +28,7 @@ enum class L2CacheMode : std::uint32_t {
     A_L2_CACHE_DISABLE = 0x01,
     B_L2_CACHE_DISABLE = 0x02,
     ALL_L2_CACHE_DISABLE = 0x03,
+    C_L2_CACHE_DISABLE = 0x04,
 };
 
 #pragma pack(push, 8)

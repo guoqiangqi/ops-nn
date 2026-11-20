@@ -134,6 +134,9 @@ protected:
                 MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K);
     }
 
+    // 是否对输出C关闭L2，默认关闭；由具体模板覆写
+    virtual bool SetDisableCL2Cache() const { return false; }
+
     // 针对非全载右矩阵是否进入L2条件
     L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const
     {
@@ -492,6 +495,11 @@ protected:
         tilingData.mTailMain = runInfo_.tailInfo.mTailMain;
         tilingData.nTailMain = runInfo_.tailInfo.nTailMain;
         tilingData.l2CacheDisable = SetDisableL2cache(tilingData.mL1, tilingData.kL1, tilingData.kL1, tilingData.nL1);
+        if (SetDisableCL2Cache()) {
+            tilingData.l2CacheDisable = static_cast<L2CacheMode>(
+                static_cast<uint32_t>(tilingData.l2CacheDisable) |
+                static_cast<uint32_t>(L2CacheMode::C_L2_CACHE_DISABLE));
+        }
         auto sliceInfo = MatMulV3TilingHelper::GetSliceInfo(context_, runInfo_.baseM, args_.isATrans);
         tilingData.sliceM = sliceInfo.sliceM;
         tilingData.srcNdStride = sliceInfo.srcNdStride;
