@@ -46,7 +46,20 @@ log "start run test case, please wait ..."
 
 DOWNLOAD_FILE=$(basename "${single_tar_url}")
 echo "Starting to download file: ${DOWNLOAD_FILE}"
-wget -nv --no-clobber "${single_tar_url}"
+if [ -z "${single_tar_url:-}" ]; then
+    echo "single_tar_url is empty, no need to execute smoke test task"
+    exit 0
+fi
+wget_output=$(wget -nv --no-clobber "${single_tar_url}" 2>&1)
+wget_rc=$?
+if [ "$wget_rc" -ne 0 ]; then
+    if printf '%s' "${wget_output}" | grep -qE 'ERROR 404|404 Not Found'; then
+        echo "Package not found (HTTP 404), no need to execute smoke test task"
+        exit 0
+    fi
+    echo "ERROR: download ${single_tar_url} failed (wget exit ${wget_rc}): ${wget_output}"
+    exit 1
+fi
 
 if [ ! -f "${DOWNLOAD_FILE}" ]; then
     echo "File ${DOWNLOAD_FILE} does not exist, no need to execute smoke test task"
