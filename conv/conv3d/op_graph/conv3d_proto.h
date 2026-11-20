@@ -158,3 +158,4 @@ REG_OP(Conv3D)
 #endif // OPS_PROTO_DEF_CONV3D
 } // namespace ge
 #endif // CONV3D_PROTO_H
+            During graph shape inference, x may also have unknown rank (-2); when its rank is known, it must be 5. \n
