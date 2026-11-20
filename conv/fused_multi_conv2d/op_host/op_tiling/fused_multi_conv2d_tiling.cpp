@@ -1087,7 +1087,7 @@ struct SearchCostBounds {
 };
 
 struct SearchPreference {
-    int stagedLayers = -1;   // 允许的权重循环层数
+    int stagedLayers = -1;   // -1 表示无任何候选；>=0 仅标记存在候选（修改5 后不再作为过滤条件）
     bool allowSplit = false; // 是否允许切列
     long long cutoff = 0;    // 候选代价上界
 };
@@ -1096,6 +1096,7 @@ struct SplitBandChoice {
     int height = 0;        // 最佳行带高
     int segments = 1;      // 最佳列段数
     int chunksPerCore = 0; // 每核最多行带数
+    long long cost = -1;   // overlap-aware 成本
 };
 
 // 校验搜索输入并得到最终输出高宽；inputs 为卷积配置，outputHeight/outputWidth 接收尺寸。
@@ -1144,10 +1145,12 @@ inline RowBandChoice SearchFullWidthBands(const ConvTilingInputs& inputs, int ou
             continue;
         }
         const long long rounds = CeilDiv(probe.totalBandTasks, aicNum);
-        const long long cost = rounds * (long long)probe.intermediateRows;
+        const long long cost = CoreCostCycles(probe, static_cast<int>(rounds));
+        // v4 修改5：去掉 stagedLayers 偏好（实测单 ring ≠ 更差），改用 overlap-aware 成本排名
         const int stagedLayers = probe.weightRing1 + probe.weightRing2;
-        if (best.height == 0 || stagedLayers < best.stagedLayers ||
-            (stagedLayers == best.stagedLayers && (cost < best.cost || (cost == best.cost && hb > best.height)))) {
+        if (best.height == 0 || cost < best.cost ||
+            (cost == best.cost && (stagedLayers < best.stagedLayers ||
+                                   (stagedLayers == best.stagedLayers && hb > best.height)))) {
             best.height = hb;
             best.cost = cost;
             best.stagedLayers = stagedLayers;
@@ -1192,17 +1195,21 @@ inline SearchCostBounds CollectSearchCosts(const ConvTilingInputs& inputs, int o
 inline SearchPreference ChooseSearchPreference(const SearchCostBounds& bounds)
 {
     SearchPreference preference;
+    // 修改5：去掉 stagedLayers 最小值偏好（实测单 ring ≠ 更差），cutoff 与 allowSplit 跨全部层数取最优。
+    long long fullBest = -1;
+    long long splitBest = -1;
     for (int stage = 0; stage < 4; ++stage) {
-        if (bounds.fullWidth[stage] >= 0 || bounds.splitWidth[stage] >= 0) {
-            preference.stagedLayers = stage;
-            break;
+        if (bounds.fullWidth[stage] >= 0 && (fullBest < 0 || bounds.fullWidth[stage] < fullBest)) {
+            fullBest = bounds.fullWidth[stage];
+        }
+        if (bounds.splitWidth[stage] >= 0 && (splitBest < 0 || bounds.splitWidth[stage] < splitBest)) {
+            splitBest = bounds.splitWidth[stage];
         }
     }
-    if (preference.stagedLayers < 0) {
+    if (fullBest < 0 && splitBest < 0) {
         return preference;
     }
-    const long long fullBest = bounds.fullWidth[preference.stagedLayers];
-    const long long splitBest = bounds.splitWidth[preference.stagedLayers];
+    preference.stagedLayers = 0;
     // 切列至少降低 20% 代价才启用；随后允许 2% 区间内按任务均衡和较少切列择优。
     preference.allowSplit = splitBest >= 0 && (fullBest < 0 || splitBest * 5 <= fullBest * 4);
     long long minimumCost = fullBest >= 0 ? fullBest : -1;
@@ -1226,20 +1233,25 @@ inline SplitBandChoice SearchSplitBands(const ConvTilingInputs& inputs, int outp
         }
         for (int nw = 1; nw <= maxSegments; ++nw) {
             if (DeriveWith(inputs, hb, nw, l1Budget, probe) != RJ_OK ||
-                probe.weightRing1 + probe.weightRing2 != preference.stagedLayers ||
                 (nw > 1 && !preference.allowSplit)) {
                 continue;
             }
             const int chunksPerCore = CeilDiv(probe.totalBandTasks, MinI(aicNum, probe.totalBandTasks));
-            if (CoreCostCycles(probe, chunksPerCore) > preference.cutoff) {
+            const long long cost = CoreCostCycles(probe, chunksPerCore);
+            if (cost > preference.cutoff) {
                 continue;
             }
-            if (best.height == 0 || chunksPerCore < best.chunksPerCore ||
-                (chunksPerCore == best.chunksPerCore &&
-                 (nw < best.segments || (nw == best.segments && hb > best.height)))) {
+            // 修改5：去掉 stagedLayers 过滤（实测单 ring ≠ 更差），按 overlap-aware 成本排名，
+            // 平手依次取更少每核块数、更少列段、更高行带。
+            if (best.height == 0 || cost < best.cost ||
+                (cost == best.cost &&
+                 (chunksPerCore < best.chunksPerCore ||
+                  (chunksPerCore == best.chunksPerCore &&
+                   (nw < best.segments || (nw == best.segments && hb > best.height)))))) {
                 best.height = hb;
                 best.segments = nw;
                 best.chunksPerCore = chunksPerCore;
+                best.cost = cost;
             }
         }
     }
@@ -1258,12 +1270,7 @@ inline int PickBandGeometry(const ConvTilingInputs& inputs, int aicNum, int l1Bu
         return status;
     }
     RowBandChoice rowChoice = SearchFullWidthBands(inputs, outputHeight, aicNum, l1Budget);
-    if (rowChoice.height != 0) {
-        const long long fullWidthTasks = (long long)inputs.batchSize * (outputHeight / rowChoice.height);
-        if (fullWidthTasks >= (long long)aicNum && fullWidthTasks % (long long)aicNum == 0) {
-            return DeriveWith(inputs, rowChoice.height, 1, l1Budget, geometry);
-        }
-    }
+    // 修改5：去掉全宽均衡捷径，切列候选（nwseg>1 → key=0 GENERAL）一并参与成本排名。
     const int maxSegments = MinI(aicNum, outputWidth);
     const auto bounds = CollectSearchCosts(inputs, outputHeight, maxSegments, aicNum, l1Budget, rowChoice.firstReject);
     const auto preference = ChooseSearchPreference(bounds);
