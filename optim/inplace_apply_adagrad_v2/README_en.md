@@ -88,19 +88,12 @@ English | [简体中文](./README.md)
     <td>BOOL</td>
     <td>-</td>
   </tr>
-  <tr>
-    <td>use_locking</td>
-    <td>Attribute</td>
-    <td>Indicates whether to lock during the update. Default value: false. The current implementation does not support setting this parameter to true, and only false is supported.</td>
-    <td>BOOL</td>
-    <td>-</td>
-  </tr>
 </tbody></table>
 
 ## Constraints
 
 - Input tensors var, accum, and grad must have the same shape and data type.
-- `update_slots` and `use_locking` are optional attributes, with default values of `true` and `false` respectively. Only `use_locking=false` is supported.
+- `update_slots` is an optional attribute with a default value of `true`.
 - `lr` must be a single-element tensor, and `epsilon` must be a non-negative finite value.
 
 ## Invocation Description

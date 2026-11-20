@@ -23,7 +23,7 @@
  * in TilingData. update_slots is a bool attribute encoded in TilingKey
  * (no cache collision for discrete bool).
  *
- * 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1), use_locking(2)
+ * 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1)
  *
  * Tiling 计算流程：
  *   1. 获取平台信息（ubSize, coreNum）
@@ -61,10 +61,9 @@ constexpr uint32_t LR_INPUT_INDEX = 2;
 constexpr uint32_t GRAD_INPUT_INDEX = 3;
 constexpr const char* INPUT_NAMES[INPUT_COUNT] = {"var", "accum", "lr", "grad"};
 
-// 属性索引（对齐 CANNDEV ApplyAdagradV2D：epsilon, update_slots, use_locking）
+// 属性索引（对齐 CANNDEV ApplyAdagradV2D：epsilon, update_slots）
 constexpr uint32_t EPSILON_ATTR_INDEX = 0;
 constexpr uint32_t UPDATE_SLOTS_ATTR_INDEX = 1;
-constexpr uint32_t USE_LOCKING_ATTR_INDEX = 2;
 
 // Buffer 数量（用于 UB 空间计算）
 constexpr int64_t BITS_PER_BYTE = 8;
@@ -153,7 +152,7 @@ static ge::graphStatus ValidateDtypeAndScalar(gert::TilingContext* context, ge::
     return ge::GRAPH_SUCCESS;
 }
 
-// 读取属性（属性顺序：epsilon(0), update_slots(1), use_locking(2)）
+// 读取属性（属性顺序：epsilon(0), update_slots(1)）
 static ge::graphStatus ReadAttrs(gert::TilingContext* context, float* epsilonVal, bool* updateSlots)
 {
     const auto* attrs = context->GetAttrs();
@@ -175,12 +174,6 @@ static ge::graphStatus ReadAttrs(gert::TilingContext* context, float* epsilonVal
             *updateSlots = *usPtr;
         } else {
             *updateSlots = true;
-        }
-        const bool* lockingPtr = attrs->GetBool(USE_LOCKING_ATTR_INDEX);
-        if (lockingPtr != nullptr && *lockingPtr) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "use_locking", "true",
-                                                  "use_locking=true is unsupported by this implementation");
-            return ge::GRAPH_FAILED;
         }
     } else {
         *epsilonVal = 1e-10f;

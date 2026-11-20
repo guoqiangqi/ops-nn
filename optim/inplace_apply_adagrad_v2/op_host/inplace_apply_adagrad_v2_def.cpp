@@ -24,7 +24,7 @@
  *
  * 输入：var, accum, lr, grad（lr 为单元素 Tensor）
  * 输出：var, accum（shape/dtype 与输入一致）
- * 属性：epsilon(float), update_slots(bool), use_locking(bool)
+ * 属性：epsilon(float), update_slots(bool)
  */
 
 #include "register/op_def_registry.h"
@@ -79,10 +79,10 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
 
-        // 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1), use_locking(2)
+        // 属性顺序对齐 CANNDEV ApplyAdagradV2D：epsilon(0), update_slots(1)
         this->Attr("epsilon").Float();
         this->Attr("update_slots").AttrType(OPTIONAL).Bool(true);
-        this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
+        // use_locking 仅存在于图协议层(REG_OP),tiling/kernel 不读取,OpDef 不注册该属性
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

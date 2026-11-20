@@ -86,20 +86,13 @@
     <td>BOOL</td>
     <td>-</td>
   </tr>
-  <tr>
-    <td>use_locking</td>
-    <td>属性</td>
-    <td>是否在更新时加锁。默认false。当前实现不支持设置为true，仅支持false。</td>
-    <td>BOOL</td>
-    <td>-</td>
-  </tr>
 </tbody></table>
 
 ## 约束说明
 
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - `lr`须为单元素Tensor；`epsilon`须为非负有限值
-- `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`；仅支持`use_locking=false`
+- `update_slots`为可选属性，默认`true`
 
 ## 调用说明
 
