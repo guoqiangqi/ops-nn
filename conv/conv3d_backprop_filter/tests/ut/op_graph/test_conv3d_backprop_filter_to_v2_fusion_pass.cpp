@@ -177,9 +177,9 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, patternTest)
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
     EXPECT_TRUE(CheckNodeExists(graph, "Cast"));
     EXPECT_TRUE(CheckNodeOutputDesc(graph, "Cast", {2, 1, 4, 4, 32}, DT_FLOAT16));
-    // Cast输入desc必须继承上游y_transpose输出(NCDHW->NDHWC, perm={0,2,3,4,1}),
-    // 缺失时会退化为默认标量desc(shape=[] size=4), Cast只转换1个元素、其余输出全0
-    EXPECT_TRUE(CheckNodeInputDesc(graph, "Cast", {2, 4, 4, 32, 1}, DT_FLOAT));
+    EXPECT_TRUE(CheckNodeOutputDesc(graph, "Conv3DBackpropFilterV2", {2, 32, 1, 4, 4}, DT_FLOAT));
+    EXPECT_TRUE(CheckNodeOutputDesc(graph, "Transpose", {2, 1, 4, 4, 32}, DT_FLOAT));
+    EXPECT_TRUE(CheckNodeInputDesc(graph, "Cast", {2, 1, 4, 4, 32}, DT_FLOAT));
 }
 
 // Test 1.5: outputPaddingTransferTest - 非零output_padding经融合传递到V2节点(3D 5元直传)
