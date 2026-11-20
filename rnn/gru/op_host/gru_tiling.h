@@ -82,8 +82,7 @@ struct GruTiling {
     int64_t mCnt{0};
     int64_t nCnt{0};
 
-    // A5(Ascend950 系) fp16 h 状态 fp32 GM 暂存：向量段 h_prev 读/写走 fp32
-    // 缓冲（hiddenMM 仍按原 fp16 路径），消除状态链的一段 fp16 往返。
+    // A5 fp16 状态 GM fp32 暂存开关（soc+dtype 判定）
     bool a5Fp16HiPath{false};
 };
 
