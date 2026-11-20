@@ -69,6 +69,7 @@ TILING_DATA_FIELD_DEF(uint64_t, VOut512BAlignedSize);
 TILING_DATA_FIELD_DEF(uint64_t, VOut32BAlignedSize);
 TILING_DATA_FIELD_DEF(uint64_t, targetMaskSize);
 TILING_DATA_FIELD_DEF(uint64_t, userWorkspaceSize);
+TILING_DATA_FIELD_DEF(uint64_t, syncRegionBytes);
 TILING_DATA_FIELD_DEF(uint64_t, taskCntTotal);
 TILING_DATA_FIELD_DEF(uint32_t, aicNum);
 TILING_DATA_FIELD_DEF(uint32_t, aivNum);

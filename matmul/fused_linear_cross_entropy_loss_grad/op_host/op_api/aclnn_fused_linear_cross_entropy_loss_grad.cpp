@@ -17,6 +17,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "level0/zero_op.h"
 #include "aclnn/aclnn_base.h"
+#include "acl/acl_rt.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -358,6 +359,17 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGrad(void* workspace, uint64_t works
                                                  aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnFusedLinearCrossEntropyLossGrad);
+    // 软同步区清零 (跨调用残留防线): workspace 布局 [sysWS 16MB][userWS: sync 2048B + 数据区]
+    // kernel 自举的 magic 会跨调用残留于复用的 workspace; launch 前同 stream 清零,
+    // 防止下次调用其他核读到旧 magic 提前放行。dav3510 sysWS = 16MB。
+    if (workspace != nullptr && workspaceSize >= (16U * 1024 * 1024 + 2048U)) {
+        void* syncRegion = static_cast<uint8_t*>(workspace) + 16U * 1024 * 1024;
+        aclError memsetRet = aclrtMemsetAsync(syncRegion, 2048U, 0, 2048U, stream);
+        if (memsetRet != ACL_SUCCESS) {
+            OP_LOGE(ACL_ERROR_INTERNAL_ERROR, "aclrtMemsetAsync sync region failed, ret=%d", memsetRet);
+            return ACL_ERROR_INTERNAL_ERROR;
+        }
+    }
     // 固定写法，调用框架能力，完成计算
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
