@@ -16,3 +16,48 @@
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(fused_linear_cross_entropy_loss_grad "ascend910B1" "")
 endif()
+
+# ── A5 arch35 kernel CPU 仿真 UT（迭代一新增）────────────────────────────────
+# 不复用 AddOpTestCase：其用例 glob 会把根目录 A2/3 测试（extern "C" 符号）与 arch35 模板
+# kernel 混链，且其 gen_tiling_head_file 生成链按 BEGIN_TILING_DATA_DEF 结构设计（本算子为
+# plain struct，GET_TILING_DATA 由 UT 侧 flceg_tiling_def.h 提供——confusion_softmax_grad
+# 950 UT 同款先例）。测试 TU 直接 #include 主线 kernel 源（qbmm_v3 arch35 UT 同款模式）。
+# 接入方式：注册为 OPKERNEL_OBJECT_LIBS 全局对象 + 追加 fastOpTestSocVersions，由仓库标准
+# per-soc UT 可执行 ops_nn_op_kernel_ut_ascend950pr_9599 统一构建/运行（ENABLE_UT_EXEC 时
+# 构建后自动执行）。仅 ascend950 UT 构建接入（910b/910_93 构建零影响）；需 CANN 提供 950
+# CPU 仿真（tikicpulib::ascend950pr_9599：本地 CANN 9.1.0 与容器 CANN 9.0.1 均实测可运行；
+# 若目标 CANN 缺该 sim 库则自动跳过）。
+if (UT_TEST_ALL OR OP_KERNEL_UT)
+    list(FIND ASCEND_COMPUTE_UNIT "ascend950" FLCEG_950_UNIT_IDX)
+    if (FLCEG_950_UNIT_IDX GREATER_EQUAL 0 AND TARGET tikicpulib::ascend950pr_9599)
+        add_library(opkernel_flceg_arch35_ut OBJECT
+            ${CMAKE_CURRENT_SOURCE_DIR}/arch35/test_fused_linear_cross_entropy_loss_grad.cpp)
+        target_include_directories(opkernel_flceg_arch35_ut PRIVATE
+            ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/arch35
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel
+            ${CMAKE_CURRENT_SOURCE_DIR}/arch35
+        )
+        target_compile_options(opkernel_flceg_arch35_ut PRIVATE
+            -include ${CMAKE_CURRENT_SOURCE_DIR}/arch35/flceg_tiling_def.h
+        )
+        target_compile_definitions(opkernel_flceg_arch35_ut PRIVATE
+            DTYPE_INPUT=half
+            DTYPE_MASKED_TARGET=int64_t
+        )
+        # OBJECT 库经链接获取 tikicpulib 的接口 include/defines（3510 CPU 仿真编译环境）
+        # 与仓库 gtest 头文件路径（ut.cmake 对 opkernel 对象库同款做法）
+        target_link_libraries(opkernel_flceg_arch35_ut PRIVATE
+            tikicpulib::ascend950pr_9599
+            gtest
+        )
+        set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS opkernel_flceg_arch35_ut)
+        list(FIND fastOpTestSocVersions "ascend950pr_9599" FLCEG_950_SOC_IDX)
+        if (FLCEG_950_SOC_IDX EQUAL -1)
+            set(fastOpTestSocVersions ${fastOpTestSocVersions} ascend950pr_9599
+                CACHE STRING "fastOp Test SocVersions" FORCE)
+        endif()
+    else()
+        message(STATUS "flceg arch35 kernel ut skipped: require ascend950 compute unit + tikicpulib::ascend950pr_9599 cpu sim lib")
+    endif()
+endif()

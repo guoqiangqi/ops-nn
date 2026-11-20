@@ -1,0 +1,23 @@
+# fused_linear_cross_entropy_loss_grad 迭代一 kernel CPU 仿真 UT（本地，CANN 9.1.0，Ascend950PR_9599 sim）
+# 命令：bash build.sh -u --opkernel --ops=fused_linear_cross_entropy_loss_grad --soc=ascend950 -j8（构建后自动运行）
+# 时间：2026-11-21 03:09（UTC）
+
+[2026-11-21 03:09:02] Run fast op utest
+[2026-11-21 03:09:02] [==========] Running 5 tests from 1 test suite.
+[2026-11-21 03:09:02] [ RUN      ] FlcegArch35KernelCpuSim.vector_stage_u_materialization_golden
+[2026-11-21 03:09:04] [SUCCESS][CORE_0][pid 3835312] exit success!
+[2026-11-21 03:09:04] [       OK ] FlcegArch35KernelCpuSim.vector_stage_u_materialization_golden (1695 ms)
+[2026-11-21 03:09:04] [ RUN      ] FlcegArch35KernelCpuSim.vector_stage_u_row_tail_col_tail_mask_golden
+[2026-11-21 03:09:09] [SUCCESS][CORE_0][pid 3835616] exit success!
+[2026-11-21 03:09:09] [       OK ] FlcegArch35KernelCpuSim.vector_stage_u_row_tail_col_tail_mask_golden (5315 ms)
+[2026-11-21 03:09:09] [ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_bt0_zero_path
+[2026-11-21 03:09:10] [SUCCESS][CORE_0][pid 3835848] exit success!
+[2026-11-21 03:09:10] [       OK ] FlcegArch35KernelCpuSim.kernel_entry_bt0_zero_path (500 ms)
+[2026-11-21 03:09:10] [ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_h0_early_return
+[2026-11-21 03:09:10] [SUCCESS][CORE_0][pid 3835855] exit success!
+[2026-11-21 03:09:10] [       OK ] FlcegArch35KernelCpuSim.kernel_entry_h0_early_return (257 ms)
+[2026-11-21 03:09:10] [ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_full_highperf_dual_gemm_golden
+[2026-11-21 03:09:12] [SUCCESS][CORE_0][pid 3835862] exit success!
+[2026-11-21 03:09:12] [SUCCESS][CORE_1][pid 3835863] exit success!
+[2026-11-21 03:09:12] [       OK ] FlcegArch35KernelCpuSim.kernel_entry_full_highperf_dual_gemm_golden (2350 ms)
+[2026-11-21 03:09:12] [  PASSED  ] 5 tests.

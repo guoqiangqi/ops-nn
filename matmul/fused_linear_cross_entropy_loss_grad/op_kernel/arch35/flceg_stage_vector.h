@@ -177,16 +177,19 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
         }
     }
     // ── U 舍入物化：整 tile 单次向量 Cast（FP32→input dtype，CAST_RINT 就近舍入）→ 2D 写出 GM ──
+    // api-pipeline 完整流水线模板：Cast（V pipe 写 outTile）后必须 EnQue 建立 V→MTE3 同步点、
+    // DeQue 等 V 完成后才可发起 DataCopyPad——此前"先搬后 EnQue"的写序使 MTE3 读到未写完数据
+    // （issue_20261121：rows>1 时首行丢失的直接根因，实测 BT=8 row0 未落盘而 row1-7 正确）。
     LocalTensor<TIn> outTile = outQue_.AllocTensor<TIn>();
     AscendC::Cast(outTile, uF32, RoundMode::CAST_RINT, rows * pitch);
     inQue_.FreeTensor(uF32);
+    outQue_.EnQue(outTile);                             // 同步点：标记 V 侧生产完成
+    LocalTensor<TIn> outReady = outQue_.DeQue<TIn>();   // 同步点：等待 V 完成后再发起 MTE3
     DataCopyExtParams outParams{static_cast<uint16_t>(rows), static_cast<uint32_t>(cols * sizeof(TIn)),
         static_cast<int64_t>((pitch - cols) * sizeof(TIn) / 32),        // UB srcStride：32B 块
         static_cast<int64_t>((v_ - cols) * sizeof(TIn)), 0};            // GM dstStride：字节
-    DataCopyPad(uGm_[static_cast<int64_t>(r0) * v_ + c0], outTile, outParams);
-    outQue_.EnQue(outTile);
-    LocalTensor<TIn> done = outQue_.DeQue<TIn>();  // 等 MTE3 完成（tile 级排空：正确性优先，迭代三流水化）
-    outQue_.FreeTensor(done);
+    DataCopyPad(uGm_[static_cast<int64_t>(r0) * v_ + c0], outReady, outParams);
+    outQue_.FreeTensor(outReady);                       // tile 级 MTE3 排空后归还（TQue 管理）
 }
 
 template <typename TIn, typename TIdx>

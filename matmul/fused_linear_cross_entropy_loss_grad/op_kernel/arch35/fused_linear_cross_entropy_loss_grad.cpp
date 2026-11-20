@@ -62,6 +62,8 @@ __aicore__ inline void FlcegZeroWeightGradOut(const FlcegTilingData *__restrict 
     pipe->InitBuffer(zeroBuf, FLCEG_ZERO_BUF_BYTES);
     LocalTensor<TIn> zeroUb = zeroBuf.GetWithOffset<TIn>(FLCEG_ZERO_BUF_BYTES / sizeof(TIn), 0);
     Duplicate(zeroUb, static_cast<TIn>(0), FLCEG_ZERO_BUF_BYTES / sizeof(TIn));
+    SetFlag<HardEvent::V_MTE3>(0);
+    WaitFlag<HardEvent::V_MTE3>(0);  // V→MTE3 硬事件同步：防 MTE3 读到未写完的零块（api-pipeline 跨 pipe 纪律）
     for (int64_t off = byteStart; off < byteEnd;) {
         const uint32_t chunkBytes =
             static_cast<uint32_t>(byteEnd - off) >= FLCEG_ZERO_BUF_BYTES ? FLCEG_ZERO_BUF_BYTES
@@ -109,25 +111,6 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.dgradMm_, &tilingData.dgradT,
             gemmStage.wgradMm_, &tilingData.wgradT);
 
-        // ── AIV 诊断心跳（P-1 调试用，后续移除）：探针字段 [0]magic [1]UB 大小 [2]AIV 核号
-        //    [3]taskRation；置于 REGIST 之后、vecStage.Init 之前（区分分区未发射 vs 核内早期中止）──
-        if ASCEND_IS_AIV {
-            if (tilingData.bt > 0) {
-                TBuf<> hbBuf;
-                pipe.InitBuffer(hbBuf, 64);
-                LocalTensor<uint32_t> hb = hbBuf.GetWithOffset<uint32_t>(16, 0);
-                hb.SetValue(0, 0xC0DEC0DEu);
-                hb.SetValue(1, static_cast<uint32_t>(GetRuntimeUBSize()));
-                hb.SetValue(2, static_cast<uint32_t>(GetBlockIdx()));
-                hb.SetValue(3, static_cast<uint32_t>(GetTaskRation()));
-                GlobalTensor<uint32_t> uTail;
-                uTail.SetGlobalBuffer(reinterpret_cast<__gm__ uint32_t *>(userWorkspace));
-                const int64_t tailOff = (static_cast<int64_t>(tilingData.bt) * tilingData.v * 2 - 64) / 4;
-                DataCopyExtParams hbParams{1, 64, 0, 0, 0};
-                DataCopyPad(uTail[tailOff], hb, hbParams);
-                PipeBarrier<PIPE_ALL>();
-            }
-        }
         // ── 段2：Vector 更新链（AIV）——P 直通 softmaxOptional，U 物化 GM workspace ──
         if ASCEND_IS_AIV {
             flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;

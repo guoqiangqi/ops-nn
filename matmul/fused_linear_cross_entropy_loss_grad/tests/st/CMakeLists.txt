@@ -43,9 +43,15 @@ if(NOT USE_MOCK)
 
     set(ACLNN_HEADER_NAME aclnn_fused_linear_cross_entropy_loss_grad.h)
 
-    # 自定义算子包安装目录（ops-nn-a5 仓 VENDOR_PACKAGE_NAME=custom_nn；兼容任意 vendor 目录名）
-    file(GLOB CUST_VENDOR_INC_GLOB "${CANN_ROOT}/opp/vendors/*/op_api/include")
-    file(GLOB CUST_VENDOR_LIB_GLOB "${CANN_ROOT}/opp/vendors/*/op_api/lib")
+    # 自定义算子包安装目录（ops-nn-a5 仓 VENDOR_PACKAGE_NAME=custom_nn；兼容任意 vendor 目录名）。
+    # 兼容两种安装布局：run 包官方安装器落 ${CANN_ROOT}/vendors/<vendor>（P2-4 实测路径，
+    # CANN 9.0.x 起 opp 独立于 toolkit root）；旧布局 ${CANN_ROOT}/opp/vendors/<vendor>。
+    file(GLOB CUST_VENDOR_INC_GLOB "${CANN_ROOT}/vendors/*/op_api/include")
+    file(GLOB CUST_VENDOR_LIB_GLOB "${CANN_ROOT}/vendors/*/op_api/lib")
+    file(GLOB CUST_VENDOR_INC_GLOB2 "${CANN_ROOT}/opp/vendors/*/op_api/include")
+    file(GLOB CUST_VENDOR_LIB_GLOB2 "${CANN_ROOT}/opp/vendors/*/op_api/lib")
+    list(APPEND CUST_VENDOR_INC_GLOB ${CUST_VENDOR_INC_GLOB2})
+    list(APPEND CUST_VENDOR_LIB_GLOB ${CUST_VENDOR_LIB_GLOB2})
     set(CUSTOM_OP_INCLUDE_DIRS "")
     set(CUSTOM_OP_LIB_DIRS "")
     foreach(_inc_dir ${CUST_VENDOR_INC_GLOB})

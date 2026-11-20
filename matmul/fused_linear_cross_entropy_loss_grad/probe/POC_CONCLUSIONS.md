@@ -3,8 +3,10 @@
 > 环境：容器 w30038782（cann:9.0.1-950，Ascend950PR_958b，CANN 9.0.1 x86_64）
 > 代码基线：flceg-a5-redev 迭代一主线（op_kernel/arch35 + op_host/arch35 + def 950 块）
 > 验证时间：2026-11-20（UTC）
-> 结论状态：P-2 闭合 ✅；P-1 编译面闭合 ✅ / 运行面部分闭合 ⚠️（遗留阻塞：MIX AIV 分区不执行，
-> 见 issues/issue_20261121_mix_aiv_partition_not_executing_1.md）；P-3 机制定稿 ✅ / 端到端待 AIV 阻塞解除
+> 结论状态：P-2 闭合 ✅；P-1 编译面闭合 ✅ / 运行面闭合 ✅（2026-11-21 MIX AIV 分区阻塞解除，
+> 根因=vendors 陈旧 ration 1:1 产物 + V→MTE3 同步缺失 + BT=0 空短路，详见
+> issues/issue_20261121_mix_aiv_partition_not_executing_1.md「根因与修复」节）；P-3 机制定稿 ✅ /
+> 端到端闭合 ✅（4 用例 golden 连续 3 轮全 PASS）
 
 ---
 
@@ -32,7 +34,7 @@
 | P1-11 | MIX 任务类型 | 定稿 KERNEL_TYPE_MIX_AIC_1_2（设备实测 aic=32 / aiv=64，配比 1:2；plog `aic num: 32, aiv num: 64`） | plog op_executor InitL2Phase1Context |
 | P1-12 | 任务映射（tile/GEMM block → 核） | **定稿：轮转分块**（task t → 核 t % participants）。连续分块在小任务数下对"哪些 blockIdx 存在"敏感；轮转对任意核号范围安全 | 设计推演（多轮实测边界对齐） |
 | P1-13 | 设备 user workspace 布局 | RESERVED_WORKSPACE(3510)=16MB（kernel_utils_constants.h 实测），GetUserWorkspace = sysPtr+16MB；host 侧 SYS_WORKSPACE_BYTES=16MB 口径正确（plog `workspaceSize_:16779776 = 16MB+U+runtime 余量`） | 头文件 + 运行日志 |
-| P1-14 | **MIX AIV 分区执行** | ❌ **未闭合（阻塞）**：AIC 分区正常（GEMM 真实执行），AIV 分区在全部实验形态下不执行（详见下"阻塞问题档案"） | 心跳探针（见下） |
+| P1-14 | **MIX AIV 分区执行** | ✅ **闭合（2026-11-21）**：根因非 custom 包路径机制限制——vendors 目录滞留旧版 ration=1:1 产物（.run 打包正确但未实际安装）致 AIV 分区派发错位；重部署后暴露并修复两处次生 bug（ProcessTile V→MTE3 同步缺失致 BT=8 row0 丢失；op_api 空输入短路致 BT=0 kernel 不发射）。修复后 4 用例连续 3 轮全 PASS（详见 issue_20261121「根因与修复」节） | 终验日志（/tmp/smoke_final_{1,2,3}.log） |
 
 ### 阻塞问题档案：MIX 单 kernel 的 AIV 分区不执行（自定义算子运行时）
 
@@ -95,7 +97,7 @@ taskRation 解析（ELF ConvertTaskRation ratioValue=2 vs launch taskRation=1 �
 | P3-2 | AIV 自身 MTE3 排空 | tile 级 outQue `EnQue→DeQue` 排空（confusion_softmax_grad 先例形态）；屏障前各核写完即排空 | flceg_stage_vector.h |
 | P3-3 | barrier 语义旁证 | `SyncAll<false>` 在 AIC 分区执行时无卡死返回（说明 AIC 到达屏障）；AIV 侧未执行（P1-14 阻塞）故 AIV-AIC 交汇完整性未验证 | 多轮运行无挂死 |
 | P3-4 | flagId 保留区 | KFC 占用：`KFC_SYNC_ID=15`、`KFC_INTRA_MODE=4`（dav_c310/kfc_comm.h 实测）；自定义 CrossCore 通道规划 {8,9,10} 维持 DESIGN §3.5（本迭代未使用自定义 flag） | 容器头文件 |
-| P3-5 | 端到端编排正确性 | ❌ 未完成（受 P1-14 阻塞）——smoke 四用例（BT=8/1/13/0）中 AIC GEMM 输出真实但 U 未物化，golden 比对 FAIL；BT=0 weightGradOut 未清零（AIV 侧零路径未执行） | probe/test_flceg_a5_smoke.cpp 运行记录 |
+| P3-5 | 端到端编排正确性 | ✅ **闭合（2026-11-21）**——4 用例（BT=8/1/13/0）golden 比对全 PASS（连续 3 轮一致）：U 物化、段间 SyncAll、KFC 双 GEMM（dgrad/wgrad）、BT=0 Fill 清零全链正确 | 终验日志（/tmp/smoke_final_{1,2,3}.log）+ issue_20261121 |
 
 ## 冒烟测试基线（供后续迭代复跑）
 

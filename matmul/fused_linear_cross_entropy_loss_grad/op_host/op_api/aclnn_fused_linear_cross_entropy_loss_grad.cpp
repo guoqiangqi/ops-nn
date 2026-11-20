@@ -15,6 +15,7 @@
 #include "aclnn_fused_linear_cross_entropy_loss_grad.h"
 #include "fused_linear_cross_entropy_loss_grad.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/fill.h"
 #include "op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -290,9 +291,29 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
     auto ret = CheckParam(inputs, outputs);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空tensor处理
+    // 空tensor处理（issue_20261121 修正：空输入短路时须对非空输出 Fill 清零——BT==0 时
+    // input [0,H] 空但 weightGradOut [V,H] 非空、数学结果为全 0（对 0 行求和，spec boundary）。
+    // 原"直接短路返回"使 kernel 不发射、weightGradOut 保留宿主垃圾。host 侧 Fill 方案平台无关
+    // （950 经 arch35 tiling/kernel 与 910B 经共享 tiling 的 BT=0 下溢路径均被规避），
+    // 先例：convolution_backward CalculateConvolutionTbcBackwardWithEmpty 同款模式）
     if (input->IsEmpty() || weight->IsEmpty()) {
-        *workspaceSize = 0;
+        if (weightGradOut->Size() != 0) {
+            auto valueScalar = uniqueExecutor->AllocScalar(0);
+            CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto valueTensor = uniqueExecutor->ConvertToTensor(valueScalar, weightGradOut->GetDataType());
+            CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto fillShape = op::ToShapeVector(weightGradOut->GetViewShape());
+            aclIntArray *shapeArray = uniqueExecutor->AllocIntArray(fillShape.data(), fillShape.size());
+            CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const aclTensor *fillDims = uniqueExecutor->ConvertToTensor(fillShape.data(), fillShape.size(),
+                op::DataType::DT_INT64);
+            CHECK_RET(fillDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto weightGradZeros = l0op::Fill(fillDims, valueTensor, shapeArray, uniqueExecutor.get());
+            CHECK_RET(weightGradZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto viewCopyResult = l0op::ViewCopy(weightGradZeros, weightGradOut, uniqueExecutor.get());
+            CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }

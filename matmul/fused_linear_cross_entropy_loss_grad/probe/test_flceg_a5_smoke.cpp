@@ -367,18 +367,8 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
                     softmaxFp32[static_cast<size_t>(r * v + 1)] * g - ((t == 1 && upd != 0.0f) ? 1.0f : 0.0f),
                     softmaxFp32[static_cast<size_t>(r * v + 2)] * g - ((t == 2 && upd != 0.0f) ? 1.0f : 0.0f));
             }
-            {
-                // AIV 心跳探针：U 尾 64B（16 个 uint32；多核 last-writer-wins）
-                const size_t tail32 = static_cast<size_t>(bt * v * 2 - 64) / 4;
-                const uint32_t *hb = reinterpret_cast<const uint32_t *>(uDump.data()) + tail32;
-                printf("  [AIV heartbeat] magic=%08x ubSize=%u(0x%x) blockIdx=%u taskRation=%u\n",
-                    hb[0], hb[1], hb[1], hb[2], hb[3]);
-                if (hb[0] == 0xC0DEC0DEu) {
-                    printf("  [AIV heartbeat] *** AIV PARTITION ALIVE *** (UB budget=%uB)\n", hb[1]);
-                } else {
-                    printf("  [AIV heartbeat] *** AIV PARTITION DEAD (no marker written) ***\n");
-                }
-            }
+            // AIV 心跳探针已随 issue_20261121 攻关结束移除（U 尾写入曾污染 GEMM 输入面；
+            // 调试期证据见 issues/issue_20261121_mix_aiv_partition_not_executing_1.md 重试记录）
             printf("  [softmax raw] row0 first 3: %.6f %.6f %.6f; row1 first 3: %.6f %.6f %.6f\n",
                 softmaxFp32[0], softmaxFp32[1], softmaxFp32[2],
                 softmaxFp32[static_cast<size_t>(v)], softmaxFp32[static_cast<size_t>(v + 1)],
@@ -401,6 +391,12 @@ static CaseResult RunCase(aclrtStream stream, int64_t bt, int64_t v, int64_t h, 
     const bool passD = CompareFp16(dgradOut, dgradGolden, "inputGradOut", res.mismatchDgrad);
     const bool passW = CompareFp16(wgradOut, wgradGolden, "weightGradOut", res.mismatchWgrad);
     res.pass = passD && passW;
+    if (bt == 0) {
+        // BT=0 诊断：输出是否仍为宿主 junk 填充（0x7CFF=NaN → AIV 清零未执行的指纹）
+        printf("  [BT=0 wgrad first 8 fp16 bits]:");
+        for (int k = 0; k < 8; k++) printf(" %04x", wgradOut[static_cast<size_t>(k)]);
+        printf(" (junk-fill=7cff -> zero-path NOT executed; all-0 -> executed)\n");
+    }
 
     aclDestroyTensor(gradT);
     aclDestroyTensor(inputT);
