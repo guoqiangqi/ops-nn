@@ -36,14 +36,13 @@ The following parameters apply to the GE graph operator. C is the channel count.
 | dweight | Output | Scale gradient, with data type inferred from weight. | FLOAT32, FLOAT16, BFLOAT16 | ND |
 | dbias | Output | Bias gradient, with data type inferred from weight. | FLOAT32, FLOAT16, BFLOAT16 | ND |
 | is_training | Optional attribute | true for training and false for inference. Default: true. | BOOL | - |
-| epsilon | Optional attribute | Value added to the variance before taking the square root. Default: 1e-5. A finite positive number is recommended. | FLOAT32 | - |
+| epsilon | Optional attribute | Value added to the variance to improve numerical stability. Default: 1e-5. A small, finite positive value is recommended. | FLOAT32 | - |
 | output_mask | Optional attribute | Three booleans in the order dx, dweight, dbias. Default: `{true, true, true}`. | ListBool | - |
 
 ## Constraints
 
 - The channel axis is the second dimension in NCHW and NCDHW and the last dimension in NHWC and NDHWC.
 - Connect all required GE input tensors when building the graph. The ACLNN wrapper supplies defaults for its optional null pointers and adapts supported lower-rank and higher-rank inputs to the kernel layouts. See the [ACLNN API specification](docs/aclnnBatchNormBackward_en.md) for its shape and format requirements.
-- Tiling does not reject epsilon through a numeric range check. When used to compute a reciprocal square root, a non-positive or non-finite epsilon may result in division by zero, Inf, or NaN.
 - <term>Ascend 950PR&950DT products</term>:
   - The direct GE operator uses 4D NCHW/NHWC or 5D NCDHW/NDHWC. Training takes the saved reciprocal standard deviation as save_rstd.
   - Training supports inputs with an empty non-channel axis. When C > 0 and the reduction has zero elements, dx is empty, and enabled dweight and dbias outputs retain shape `[C]` and are set to zero. Disabled outputs are not written.

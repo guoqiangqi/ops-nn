@@ -430,7 +430,6 @@ aclnnStatus aclnnBatchNormBackward(
 
 - ACLNN接口接收具体的Tensor shape。`-1`（未知维）和`[-2]`（未知秩）属于GE图定义，应在执行前具体化。参见[图算子约束](../README.md#约束说明)。
 - 当`input`或`gradOut`是零元素Tensor时，第一段接口跳过常规参数校验。执行时会将掩码已启用且提供了非空Tensor的`gradWeight`、`gradBias`置零。
-- 第一段接口不对`eps`设置数值域拒绝检查。参与标准差倒数计算时，非正值或非有限值可能导致除零、Inf或NaN。输入张量的有限性和`runningVar`、`saveInvstd`的非负约束由调用方保证，接口不逐元素扫描张量并返回专用参数错误码。
 
 - 确定性计算：
 

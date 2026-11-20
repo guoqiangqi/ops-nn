@@ -36,14 +36,13 @@ BatchNormGradV3用于计算批归一化的输入梯度、缩放参数梯度和�
 | dweight | 输出 | 缩放参数梯度，数据类型与weight一致。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
 | dbias | 输出 | 偏置参数梯度，数据类型与weight一致。 | FLOAT32、FLOAT16、BFLOAT16 | ND |
 | is_training | 可选属性 | true表示训练，false表示推理，默认值为true。 | BOOL | - |
-| epsilon | 可选属性 | 平方根运算前加到方差上的值，默认值为1e-5。建议使用有限正数。 | FLOAT32 | - |
+| epsilon | 可选属性 | 添加到方差中的值，用于提高数值稳定性，默认值为1e-5。建议使用较小的有限正数。 | FLOAT32 | - |
 | output_mask | 可选属性 | 长度为3的布尔数组，依次对应dx、dweight、dbias，默认值为`{true, true, true}`。 | ListBool | - |
 
 ## 约束说明
 
 - NCHW、NCDHW的通道轴为第2维，NHWC、NDHWC的通道轴为最后一维。
 - 直接GE构图时需要连接所有必选输入。ACLNN包装层可填充辅助参数空指针的默认值，并将支持的低维或高维输入调整为底层布局。ACLNN的shape和格式约束见[接口文档](docs/aclnnBatchNormBackward.md)。
-- Tiling不对epsilon设置数值域拒绝检查。参与标准差倒数计算时，非正值或非有限值可能导致除零、Inf或NaN。
 - <term>Ascend 950PR&950DT系列产品</term>：
   - 直接GE调用时使用4维NCHW/NHWC或5维NCDHW/NDHWC。训练时save_rstd为前向保存的标准差倒数。
   - 训练支持非通道轴为空的输入。当C>0且归约元素数为0时，dx为空Tensor，启用的dweight、dbias保留shape为`[C]`并置零；未启用的输出不写入。

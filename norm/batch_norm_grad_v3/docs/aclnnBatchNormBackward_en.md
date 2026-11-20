@@ -432,7 +432,6 @@ aclnnStatus aclnnBatchNormBackward(
 
 - The ACLNN interface takes concrete tensor shapes. The `-1` (unknown dimension) and `[-2]` (unknown rank) markers belong to GE graph definitions. See the [graph operator constraints](../README_en.md#constraints).
 - If `input` or `gradOut` has zero elements, the first-stage API skips its normal parameter validation. The execution sets `gradWeight` and `gradBias` to zero when the corresponding mask bit is enabled and a nonempty output tensor is provided.
-- The first-stage API does not check the numeric range of `eps`. When computing a reciprocal square root, a non-positive or non-finite `eps` may lead to division by zero, Inf, or NaN. The caller is responsible for providing finite input values and non-negative `runningVar` and `saveInvstd` values. The API does not scan tensor elements or return a dedicated parameter error code for these value constraints.
 
 - Deterministic computation:
 
