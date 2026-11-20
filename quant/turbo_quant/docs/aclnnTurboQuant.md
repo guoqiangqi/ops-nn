@@ -178,15 +178,12 @@ aclnnStatus aclnnTurboQuant(
       <td>latent、centroids、y、scale、workspaceSize或executor是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>latent或centroids的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>latent的rank不为2，或centroids的shape不为[16]。</td>
-    </tr>
-    <tr>
-      <td>centroids未按严格升序排列，或含NAN/INF等非有限值。</td>
     </tr>
     <tr>
       <td>latent的shape不满足校验条件（numTokens小于-1，或headDim不为512且不为-1）。</td>
@@ -244,6 +241,7 @@ aclnnStatus aclnnTurboQuant(
 
 ## 约束说明
 
+- `centroids` 的取值约束（严格升序、不含NAN/INF等非有限值）由内核在执行期校验：违反时内核断言失败（AI Core异常），错误在任务执行/同步阶段返回，而不会在第一段接口返回。
 - 确定性计算：
   - aclnnTurboQuant默认确定性实现。
 

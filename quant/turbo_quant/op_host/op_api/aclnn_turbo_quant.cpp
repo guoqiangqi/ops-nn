@@ -14,9 +14,6 @@
  */
 #include "aclnn_turbo_quant.h"
 
-#include <cmath>
-
-#include "acl/acl_rt.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "turbo_quant.h"
@@ -93,48 +90,14 @@ static bool CheckShape(const aclTensor* latent, const aclTensor* centroids, cons
     OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE(scale, expectedScaleShape, return false);
     return true;
 }
-
-// The kernel takes the midpoint of adjacent centres as the quantization threshold, so a codebook
-// that is not strictly ascending or contains non-finite values yields indices without any error.
-static aclnnStatus CheckCentroidsValue(const aclTensor* centroids)
-{
-    const void* centroidsAddr = centroids->GetTensor()->GetAddr();
-    if (centroidsAddr == nullptr) {
-        // Metadata-only tensors carry no storage, hence no values to check.
-        return ACLNN_SUCCESS;
-    }
-    float centroidsData[TQ_N_CENT] = {0.0F};
-    auto ret = aclrtMemcpy(centroidsData, sizeof(centroidsData), centroidsAddr, sizeof(centroidsData),
-                           ACL_MEMCPY_DEVICE_TO_HOST);
-    if (ret != ACL_SUCCESS) {
-        OP_LOGE(ret, "Copy centroids from device to host failed.");
-        return ACLNN_ERR_RUNTIME_ERROR;
-    }
-    for (int64_t i = 0; i < TQ_N_CENT; ++i) {
-        if (!std::isfinite(centroidsData[i])) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The centroids[%ld] = %f is not finite.", i, centroidsData[i]);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-    for (int64_t i = 0; i + 1 < TQ_N_CENT; ++i) {
-        if (centroidsData[i] >= centroidsData[i + 1]) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "The centroids must be in strictly ascending order, but centroids[%ld] = %f is not less than "
-                    "centroids[%ld] = %f.",
-                    i, centroidsData[i], i + 1, centroidsData[i + 1]);
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-    }
-    return ACLNN_SUCCESS;
-}
 } // namespace
 
 aclnnStatus aclnnTurboQuantGetWorkspaceSize(const aclTensor* latent, const aclTensor* centroids, const aclTensor* y,
                                             const aclTensor* scale, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    // centroids carries a value-dependent precondition, so the phase-1 executor cache must be bypassed:
-    // a cache hit would replay an executor built from an earlier, possibly different, codebook.
+    // The centroids check lives in the kernel (execution stream), so a cached executor must not replay the
+    // codebook it was built with: bypass the phase-1 cache and rebuild it for every call.
     L2_DFX_PHASE_1_WITHOUT_CACHE(aclnnTurboQuant, DFX_IN(latent, centroids), DFX_OUT(y, scale));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
@@ -143,8 +106,6 @@ aclnnStatus aclnnTurboQuantGetWorkspaceSize(const aclTensor* latent, const aclTe
     CHECK_RET(CheckNotNull(latent, centroids, y, scale), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtype(latent, centroids, y, scale), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(latent, centroids, y, scale), ACLNN_ERR_PARAM_INVALID);
-    auto centroidsValueRet = CheckCentroidsValue(centroids);
-    CHECK_RET(centroidsValueRet == ACLNN_SUCCESS, centroidsValueRet);
 
     // Empty tensors carry no workload: with numTokens 0, y is [0, headDim/2] and scale is [0].
     if (latent->IsEmpty() || y->IsEmpty() || scale->IsEmpty()) {
