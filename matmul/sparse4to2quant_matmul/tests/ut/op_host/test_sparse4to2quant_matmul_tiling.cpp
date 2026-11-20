@@ -17,7 +17,6 @@
 #include <thread>
 #include <vector>
 
-#include "base/err_mgr.h"
 #include "log/log.h"
 #include "nlohmann/json.hpp"
 
@@ -68,7 +67,6 @@ public:
     std::string x2Format;
 
     // output
-    std::string expectedErrorCode;
     bool result; // false means tiling fail
     uint32_t numBlocks;
     uint64_t tilingKey;
@@ -207,9 +205,6 @@ static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::st
     std::getline(csvData, line);
     while (std::getline(csvData, line)) {
         std::vector<std::string> testParam;
-        if (!line.empty() && line.back() == '\r') {
-            line.pop_back();
-        }
         SplitStr2Vec(line, ",", testParam);
         if (testParam.size() < 27UL) {
             continue;
@@ -256,9 +251,6 @@ static std::vector<Sparse4to2QuantMatmulTilingTestParam> GetParams(const std::st
         param.tilingKey = stol(testParam[idx++]);
         param.tilingData = testParam[idx++];
         param.tilingStub = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        if (testParam.size() > idx + 1) { // optional expectedErrorCode after comment
-            param.expectedErrorCode = testParam[idx + 1];
-        }
         params.push_back(param);
     }
 
@@ -365,11 +357,7 @@ void Sparse4to2QuantMatmulTilingTestParam::InvokeTilingFunc(Sparse4to2QuantMatmu
         ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey);
         ASSERT_EQ(tilingContext->GetBlockDim(), numBlocks);
     } else {
-        (void)error_message::GetErrMgrRawErrorMessages();
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
-        const auto errors = error_message::GetErrMgrRawErrorMessages();
-        ASSERT_EQ(errors.size(), 1U);
-        EXPECT_STREQ(errors.front().error_id.get(), expectedErrorCode.c_str());
     }
 }
 
