@@ -95,13 +95,14 @@ void ExcuteTestCase(const std::vector<int64_t>& inputShape, const std::vector<in
 
     WriteFile(path + "cce_cpu_y.bin", out, outputByteSize);
     cmd = "cmp " + path + "cce_cpu_y.bin " + path + "y_golden.bin";
-    (void)system(cmd.c_str());
+    const int compareRet = system(cmd.c_str());
 
     AscendC::GmFree(input);
     AscendC::GmFree(out);
     AscendC::GmFree(argmax);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+    EXPECT_EQ(compareRet, 0) << "Output comparison failed";
 }
 
 TEST_F(max_pool_with_argmax_test, test_case_nhwc_bigc_800001)
