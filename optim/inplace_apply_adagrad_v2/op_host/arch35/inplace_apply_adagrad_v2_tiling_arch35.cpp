@@ -87,8 +87,9 @@ static ge::graphStatus QueryV2DPlatInfo(gert::TilingContext* ctx, uint64_t* ubCa
     OP_CHECK_NULL_WITH_CONTEXT(ctx, platInfo);
     auto platform = platform_ascendc::PlatformAscendC(platInfo);
     *aivCoreCnt = platform.GetCoreNumAiv();
-    if (*aivCoreCnt == 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx->GetNodeName(), "aivCoreNum", "0", "aiv core count must be positive");
+    if (*aivCoreCnt <= 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx->GetNodeName(), "aivCoreNum", std::to_string(*aivCoreCnt).c_str(),
+                                              "aiv core count must be positive");
         return ge::GRAPH_FAILED;
     }
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubCapacity);
