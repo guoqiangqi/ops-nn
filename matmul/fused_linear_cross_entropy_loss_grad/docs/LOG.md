@@ -182,3 +182,11 @@
 - **决策**: D-1 采纳——A2/3 tiling.cpp 加 3 行运行期 soc 分发桩（非 #ifdef，A2/3 行为零变化），A5 host 实现全部在新目录 op_host/arch35/（框架 tiling 单注册约束，主 Agent 确认）；D-2 max_tiling_data_size 共享 2048B（A5 ≈700B 假设成立）；D-3 def 950 块声明与 A2/3 一致的 8 签名 dtype 集。
 - **新增文件**: docs/DESIGN_PREP.md
 - **问题**: POC P-1~P-3（Matmul KFC 组合/ExtendCfgInfo/段间同步）须在分段生成前闭合，失败自动切换后备路线 B（直调 MMAD）。
+
+### 2026-11-20 1.3 方案设计（1.3a~1.3d）
+- **状态**: ✅完成
+- **Paradigm trace**: category=FusedComposite；Contraction→matmul/patterns.md、Broadcast→broadcast/patterns.md 命中；ScatterUpdate/MaskPredicate 无专属 paradigm 走通用方法论；fallback 未使用
+- **关键结论**: 5 分段并行生成（01 概述契约/02 架构/03 实现/04 质量规划/05 迭代计划）；03 分段经 impl-inspect 范式审查发现 4 条差距（2 HIGH/1 MED/1 LOW，均判定推导层留痕缺失）已由修正 Agent 闭合（合轴 DimensionCollapse 推导、场景判定=UB 内部/标量变体、决策链基线 N/A+优化候选定位、256B REPEAT 对齐分级）；组装后 validate_design + validate_completeness 全 PASS。
+- **决策**: D-1 已由主 Agent 确认（A2/3 tiling.cpp 3 行运行期分发桩 + A5 实现在 op_host/arch35/ + op_kernel/arch35/）；TilingKey=8 维持基线（mode×inDtype×idxDtype），iteration_count=3。
+- **新增文件**: docs/DESIGN.md、docs/PLAN.md、.spec-to-design/（bundles/sections）、tmp/checks/MDE_REVIEW.md
+- **问题**: validate_design 对 LaTeX \mathrm{T}} 误报模板残留 '}}'，已将公式写法微调为 weight^{T} 规避（内容无变化）。
