@@ -45,11 +45,12 @@ bool RepeatInterleaveTilingKernelNc::IsCapable()
         return false;
     }
     // 架构门控前置到 IsCapable: DoOpTiling 阶段的 GRAPH_FAILED 会中止整个 tiling 流程(不落模板),
-    // 非 dav-3510/5102 架构(如 A6)必须在此让出, 由注册表落到后续 SIMT 模板
+    // 无 NDDMA 的架构必须在此让出, 由注册表落到后续 SIMT 模板
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     const auto curArch = platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch();
-    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102) {
+    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102 && curArch != NpuArch::DAV_9201 &&
+        curArch != NpuArch::DAV_9202) {
         return false;
     }
     // BOOL 输入 NC 不支持: 让出给 SIMT 模板(BOOL 走原始字节拷贝)
@@ -152,12 +153,13 @@ ge::graphStatus RepeatInterleaveTilingKernelNc::ParseViewInfo()
 
 ge::graphStatus RepeatInterleaveTilingKernelNc::ValidateNcParams()
 {
-    // 仅 dav-3510/5102 存在 NDDMA 指令
+    // 仅 dav-3510/5102/9201/9202 存在 NDDMA 指令(IsCapable 已前置同判, 此处兜底防直调)
     auto platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     const auto curArch = platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch();
-    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102) {
-        OP_LOGE(context_->GetNodeName(), "nc: non-contiguous input is only supported on dav-3510/5102.");
+    if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102 && curArch != NpuArch::DAV_9201 &&
+        curArch != NpuArch::DAV_9202) {
+        OP_LOGE(context_->GetNodeName(), "nc: non-contiguous input is only supported on dav-3510/5102/9201/9202.");
         return ge::GRAPH_FAILED;
     }
     // repeat 轴可为任意维; CheckShape 已保证 axis 在 [0, rank) 内
