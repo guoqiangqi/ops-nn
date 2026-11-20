@@ -15,6 +15,8 @@
 
 #include "quant_batch_matmul_v4_weight_quant_mx_swat_tiling.h"
 
+#include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 
@@ -30,6 +32,34 @@ constexpr bool ALLOW_WEIGHT_L2_BYPASS = true;
 constexpr uint64_t DB_SIZE = 2UL;
 constexpr uint64_t L1_FOUR_BUFFER = 4UL;
 constexpr const char* OP_TYPE = "QuantBatchMatmulV4";
+constexpr const char* OUTPUT_L2_MODE_ENV = "QBMMV4_MXA8W4_OUTPUT_L2";
+
+bool ShouldDisableOutputL2(const gert::TilingContext* context,
+                           const qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData& tiling)
+{
+    const char* mode = std::getenv(OUTPUT_L2_MODE_ENV);
+    if (mode == nullptr || std::strcmp(mode, "normal") == 0) {
+        return false;
+    }
+    if (std::strcmp(mode, "disable") == 0) {
+        return true;
+    }
+    if (std::strcmp(mode, "auto") != 0) {
+        OP_LOGW(OP_TYPE, "Invalid %s value; using normal output L2 policy", OUTPUT_L2_MODE_ENV);
+        return false;
+    }
+
+    auto* platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    uint64_t l2Bytes = 0;
+    platform_ascendc::PlatformAscendC(platformInfo).GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Bytes);
+
+    // SWAT output is BF16 or FP16: M * N * 2 bytes > 2 * l2Bytes iff M * N > l2Bytes.
+    const uint64_t outputElements = static_cast<uint64_t>(tiling.m) * tiling.n;
+    return l2Bytes != 0 && outputElements > l2Bytes;
+}
 
 struct WeightQuantMxSwatScenario {
     ge::DataType aDtype;
@@ -140,6 +170,7 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::GetWorkspaceSize()
 
 ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::PostTiling()
 {
+    tilingData_.disableOutputL2 = ShouldDisableOutputL2(context_, tilingData_) ? 1U : 0U;
     auto status = SerializeTilingData(&tilingData_, sizeof(tilingData_), tilingData_.usedCoreNum);
     if (status != ge::GRAPH_SUCCESS) {
         return status;
@@ -168,7 +199,8 @@ void QuantBatchMatmulV4WeightQuantMxSwatTiling::DumpSwatTilingDataToLog(bool deb
        << " groupSize: " << tilingData_.groupSize << " weightNz: " << tilingData_.weightNz
        << " hasBias: " << tilingData_.hasBias << " l1BufferNum: " << tilingData_.l1BufferNum
        << " ubBufferNum: " << tilingData_.ubBufferNum << " scaleBufferNum: " << tilingData_.scaleBufferNum
-       << " disableWeightL2: " << tilingData_.disableWeightL2;
+       << " disableWeightL2: " << tilingData_.disableWeightL2
+       << " disableOutputL2: " << tilingData_.disableOutputL2;
     if (debugLevel) {
         OPS_LOG_D(inputParams_.opName, "SWAT tiling data: %s", ss.str().c_str());
     } else {
