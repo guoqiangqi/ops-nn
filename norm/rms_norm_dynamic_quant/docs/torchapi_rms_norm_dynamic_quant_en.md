@@ -109,7 +109,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>smooth_scales</td>
         <td>Tensor</td>
         <td>Optional</td>
-        <td>smoothScale tensor used in quantization, smooth_scales in the formula. The shape and dtype must be consistent with gamma.</td>
+        <td>smooth_scales tensor used in quantization and in the formula. The shape and dtype must be consistent with gamma.</td>
         <td>float16, bfloat16</td>
         <td>(D,)</td>
     </tr>
@@ -200,6 +200,7 @@ Defaults to a deterministic computation.
     import torch_npu
     import cann_ops_nn
 
+    # Eager-mode example for a direct single-operator call; x is the input and gamma contains the RMSNorm scale.
     rows, hidden = 16, 64
     x = torch.randn(rows, hidden, dtype=torch.float16).npu()
     gamma = torch.ones(hidden, dtype=torch.float16).npu()
@@ -221,6 +222,7 @@ Defaults to a deterministic computation.
     ```python
     import torch, torch_npu, cann_ops_nn
 
+    # Graph-mode example using torch.compile with the NPU backend; x is the input and gamma contains the RMSNorm scale.
     @torch.compile(backend="npu")
     def func(x, gamma):
         return cann_ops_nn.rms_norm_dynamic_quant(x, gamma)

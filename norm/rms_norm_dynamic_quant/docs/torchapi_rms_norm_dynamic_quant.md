@@ -107,7 +107,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>smooth_scales</td>
         <td>Tensor</td>
         <td>可选</td>
-        <td>量化过程中使用的smoothScale张量，公式中的smooth_scales，shape和dtype需与gamma一致。</td>
+        <td>量化过程中使用的smooth_scales张量，公式中的smooth_scales，shape和dtype需与gamma一致。</td>
         <td>float16、bfloat16</td>
         <td>(D,)</td>
     </tr>
@@ -198,6 +198,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
     import torch_npu
     import cann_ops_nn
 
+    # 单算子模式示例：直接调用接口；x是输入张量，gamma是RMSNorm缩放参数。
     rows, hidden = 16, 64
     x = torch.randn(rows, hidden, dtype=torch.float16).npu()
     gamma = torch.ones(hidden, dtype=torch.float16).npu()
@@ -219,6 +220,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
     ```python
     import torch, torch_npu, cann_ops_nn
 
+    # 图模式示例：通过torch.compile和NPU后端调用；x是输入张量，gamma是RMSNorm缩放参数。
     @torch.compile(backend="npu")
     def func(x, gamma):
         return cann_ops_nn.rms_norm_dynamic_quant(x, gamma)
