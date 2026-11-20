@@ -164,7 +164,7 @@ Mode-specific constraints:
   - x2 supports the FRACTAL_NZ format (the same as MXFP8; the view shape is unchanged, and only the physical layout differs).
   - dtype supports 1 (fp16), 27 (bf16), and 34 (HIFLOAT8). When dtype=34 (T-C), the output is HIFLOAT8, carried as torch.uint8 on the torch side; the user must interpret it as HIFLOAT8. Both ND and NZ x2 are supported.
   - group_sizes must be [0, 0, 0].
-- **HIFP4 (Ascend 960PR/DT, CANN 9.3.0+)**:
+- **HIFP4 (Ascend 960PR, CANN 9.3.0+)**:
   - x1/x2 carry 4-bit packed data as torch.uint8, and x1_dtype/x2_dtype are set to hifloat4; x1_scale/x2_scale carry data as torch.float32, and x1_scale_dtype/x2_scale_dtype are set to hifloat4_scale.
   - K must be a multiple of 64; x1_scale has shape (M, B, ceil(K/64), 1), and x2_scale has shape (B, ceil(K/64), N, 1) when perm_x2 is [0, 1, 2] or (B, N, ceil(K/64), 1) when perm_x2 is [0, 2, 1].
   - The output supports only float16/bfloat16.

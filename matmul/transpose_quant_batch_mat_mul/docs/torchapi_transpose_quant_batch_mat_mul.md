@@ -162,7 +162,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - x2支持FRACTAL_NZ格式（与MXFP8一致，x2的NZ转换为viewshape视角下shape不变，仅物理排布不同）。
   - dtype支持1（fp16）、27（bf16）、34（HIFLOAT8）；dtype=34（T-C）时输出HIFLOAT8，torch侧以torch.uint8承载，需自行按HIFLOAT8解析；x2是否NZ均支持。
   - group_sizes传[0, 0, 0]。
-- **HIFP4量化模式（仅Ascend 960PR/DT、CANN 9.3.0+）**：
+- **HIFP4量化模式（仅Ascend 960PR、CANN 9.3.0+）**：
   - x1/x2 以 torch.uint8 承载 4-bit 拼包数据，x1_dtype/x2_dtype 指定 hifloat4；x1_scale/x2_scale 以 torch.float32 承载，x1_scale_dtype/x2_scale_dtype 指定 hifloat4_scale。
   - K需为64的倍数；x1_scale shape为(M, B, ceil(K/64), 1)，x2_scale在perm_x2=[0, 1, 2]时为(B, ceil(K/64), N, 1)，perm_x2=[0, 2, 1]时为(B, N, ceil(K/64), 1)。
   - 输出仅支持float16/bfloat16。
