@@ -25,11 +25,11 @@
 
 - 接口功能：
 
-  对输入`x`执行SwiGLU激活后进行分组低比特量化，支持Block FP8、MX FP8、HiFloat8静态量化和HiFloat8动态量化。`quant_mode=5`底层封装`aclnnSwigluGroupQuantV2`，其余模式封装`aclnnSwigluGroupQuant`。
+  对输入`x`执行SwiGLU后进行分组低比特量化，支持Block FP8、MX FP8、HiFloat8静态量化和HiFloat8动态量化。`quant_mode=5`底层封装`aclnnSwigluGroupQuantV2`，其余模式封装`aclnnSwigluGroupQuant`。
 
 - 计算流程：
 
-  1. 将`x`的最后一维均分为`A`、`B`两部分，计算SwiGLU结果；mode 5使用`A * sigmoid(alpha * A) * (B + bias)`。
+  1. 将`x`的最后一维均分为`A`、`B`两部分，计算SwiGLU结果；当`quant_mode=5`时使用`A * sigmoid(alpha * A) * (B + bias)`。
   2. 当`weight`非空时，对SwiGLU结果逐token乘以`weight`，得到量化输入。
   3. 按`quant_mode`对加权后的结果量化，输出`y`和`y_scale`。
   4. 当`output_origin=True`时，额外返回weight加权前的SwiGLU结果`y_origin`；否则返回shape为`[0]`的占位Tensor。
@@ -57,12 +57,12 @@ cann_ops_nn.swiglu_group_quant(
 
 ## 参数说明
 
-| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
+| 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度（shape） |
 | --- | --- | --- | --- | --- | --- |
 | `x` | Tensor | 必选 | SwiGLU输入，最后一维会被均分为两部分。 | `torch.float16`、`torch.bfloat16`（quant_mode为2/3时额外支持`torch.float32`） | quant_mode=5仅支持2维；其他模式为2-8维（quant_mode为1时为2-7维） |
 | `weight` | Tensor | 可选 | 逐token权重，非空时乘到SwiGLU结果上，加权后的结果用于量化。 | quant_mode=5支持`torch.float16`、`torch.bfloat16`、`torch.float32`，其他模式仅支持`torch.float32` | 1-8维，元素个数等于`x`除最后一维外的元素个数 |
 | `group_index` | Tensor | 可选 | count模式分组token数。 | `torch.int64` | 1维 |
-| `scale` | Tensor | 可选 | HiFloat8静态量化使用的scale，仅quant mode为2时使用。 | `torch.float32` | 1维 |
+| `scale` | Tensor | 可选 | HiFloat8静态量化使用的scale，仅quant_mode为2时使用。 | `torch.float32` | 1维 |
 | `dst_type` | int | 可选 | 目标量化类型的torch dtype编码，默认`291`。 | - | - |
 | `quant_mode` | int | 可选 | 量化模式，支持`0`、`1`、`2`、`3`、`5`。其中`1`为原MX公式，`5`为MX V2公式。 | - | - |
 | `block_size` | int | 可选 | 量化块大小，`0`表示使用模式默认值。 | - | - |
@@ -97,7 +97,7 @@ cann_ops_nn.swiglu_group_quant(
 
 ## 返回值说明
 
-| 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
+| 参数名 | 参数类型 | 描述 | 数据类型 | 维度（shape） |
 | --- | --- | --- | --- | --- |
 | `y` | Tensor | 量化输出。 | 参见`quant_mode 与 dst_type` | `x.shape[:-1] + [D/2]` |
 | `y_scale` | Tensor | 量化scale输出。 | 参见`quant_mode 与 dst_type` | `quant_mode=0`为`x.shape[:-1] + [ceil((D/2)/128)]`；`quant_mode=1/5`为`x.shape[:-1] + [ceil(ceil((D/2)/32)/2), 2]`；`quant_mode=2`为`[0]`；`quant_mode=3`为`group_index.shape`或`[1]` |
@@ -120,9 +120,9 @@ cann_ops_nn.swiglu_group_quant(
 - `quant_mode=3`时，`group_index`可用于MoE场景的分组动态量化；`y_scale`的shape为`group_index.shape`，未传`group_index`时为`[1]`。
 - `clamp_limit`不启用时使用默认占位值`-1.0`；启用时必须大于0。`quant_mode=5`时还必须为有限值。
 - 所有支持的`quant_mode`均可通过`output_origin=True`输出weight加权前的`y_origin`。
-- group_index中的元素值须大于等于0。
+- `group_index`中的元素值须大于等于0。
 - quant_mode为0、1时，x、weight支持为空Tensor，group_index不支持单独为空Tensor；quant_mode为2、3时不支持空Tensor。
-- quant_mode=5的Torch接口支持非连续`x`和`weight`；其他模式不支持非连续Tensor。
+- 输入`x`和`weight`支持非连续Tensor；`group_index`和`scale`不支持非连续Tensor。
 
 ## 确定性计算
 

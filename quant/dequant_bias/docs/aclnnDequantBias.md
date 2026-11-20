@@ -96,7 +96,7 @@ aclnnStatus aclnnDequantBias(
       <td>INT32</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightScale（aclTensor*）</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT，BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
      <tr>
       <td>activateScaleOptional（aclTensor*）</td>
@@ -116,7 +116,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>biasOptional（aclTensor*）</td>
@@ -126,7 +126,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT，BFLOAT16，FLOAT16，INT32</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
       <tr>
       <td>outputDtype（int64_t）</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -205,7 +205,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入activateScaleOptional、biasOptional的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td>输入和输出的shape中N和M的取值不满足参数要求和约束。</td>
+    <td>输入和输出的shape中N和M的取值不满足参数要求和约束（例如M>25000）。</td>
   </tr>
 </tbody>
 </table>

@@ -165,7 +165,7 @@ bool QuantBatchMatmulV4PerGroupTiling::IsCapable()
 
 ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetPlatformInfo()
 {
-    auto compileInfoPtr = reinterpret_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
+    auto compileInfoPtr = static_cast<const QuantBatchMatmulV4CompileInfo*>(context_->GetCompileInfo());
     OP_TILING_CHECK(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compileInfoPtr is null"),
                     return ge::GRAPH_FAILED);
     compileInfo_ = *compileInfoPtr;
@@ -175,7 +175,7 @@ ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetPlatformInfo()
 
 ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetShapeAttrsInfo()
 {
-    inputParams_.opName = context_->GetNodeName();
+    inputParams_.opName = context_->GetNodeType();
     OP_LOGD(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
     OP_TILING_CHECK(AnalyzeContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "invalid context"),
@@ -621,7 +621,7 @@ uint64_t QuantBatchMatmulV4PerGroupTiling::GetTilingKey() const
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(inputParams_.antiQuantType),
                               static_cast<uint64_t>(inputParams_.hasAntiQuantOffset),
                               static_cast<uint64_t>(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ),
-                              static_cast<uint64_t>(templateType));
+                              static_cast<uint64_t>(QBMMV4_SCALE_ND), static_cast<uint64_t>(templateType));
 }
 
 ge::graphStatus QuantBatchMatmulV4PerGroupTiling::GetWorkspaceSize()
@@ -659,7 +659,7 @@ ge::graphStatus QuantBatchMatmulV4PerGroupTiling::PostTiling()
     context_->SetBlockDim(tilingData_->cubeBlockDimM * tilingData_->cubeBlockDimN);
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(tilingData_), tilingDataSize_);
+                           static_cast<const void*>(tilingData_), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;

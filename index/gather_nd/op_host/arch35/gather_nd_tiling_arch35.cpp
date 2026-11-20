@@ -16,6 +16,7 @@
 #include "log/log.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_key.h"
+#include "op_host/tiling_util.h"
 #include "util/platform_util.h"
 #include "util/math_util.h"
 #include "gather_nd_tiling_arch35.h"
@@ -250,7 +251,8 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                     ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -449,6 +451,15 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     if (isZeroShape_) {
         return DoZeroShapeOpTiling();
     } else if (rank_ == static_cast<uint64_t>(0)) {
+        auto dav5162PlatformInfo = context_->GetPlatformInfo();
+        if (dav5162PlatformInfo != nullptr &&
+            platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+            !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+                platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch())) {
+            isSimd_ = true;
+            CalcSimdTiling();
+            return ge::GRAPH_SUCCESS;
+        }
         return DoBroadCastOpTiling();
     } else if (IsGaAllLoad()) {
         isGaAllLoad_ = true;
@@ -456,11 +467,25 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     }
     if (gatherSize_ * xDtypeSize_ >= SIMD_THRES && ubSize_ >= BUFFER_NUM * INDICES_SIZE &&
         indicesNum_ >= coreNum_ / BUFFER_NUM) {
-        // 960DT部分场景使用GatherDMA增强性能
+        // 960系列(960DT/960PR)部分场景使用GatherDMA增强性能
         if (isAscend960DT_ && gatherSize_ * xDtypeSize_ <= DMA_THRES && indicesNum_ / gatherDimSize_ <= 1) {
             isDma_ = true;
             CalcSimdDmaTiling();
             return ge::GRAPH_SUCCESS;
+        }
+        isSimd_ = true;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
+    }
+    auto dav5162PlatformInfo = context_->GetPlatformInfo();
+    if (dav5162PlatformInfo != nullptr &&
+        platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch() != NpuArch::DAV_RESV &&
+        !Ops::NN::OpTiling::IsSimtSupportedNpuArch(
+            platform_ascendc::PlatformAscendC(dav5162PlatformInfo).GetCurNpuArch())) {
+        if (ubSize_ < BUFFER_NUM * INDICES_SIZE) {
+            OP_LOGE("GatherNdSimt", "ubSize_ %lu is less than %lu, not support on no-simt arch", ubSize_,
+                    BUFFER_NUM * INDICES_SIZE);
+            return ge::GRAPH_FAILED;
         }
         isSimd_ = true;
         CalcSimdTiling();

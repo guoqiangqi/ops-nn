@@ -98,7 +98,7 @@ aclnnStatus aclnnDequantBias(
       <td>INT32</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightScale (aclTensor*)</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT, BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
      <tr>
       <td>activateScaleOptional (aclTensor*)</td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>biasOptional (aclTensor*)</td>
@@ -128,7 +128,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT, BFLOAT16, FLOAT16, INT32</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
       <tr>
       <td>outputDtype (int64_t)</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -204,7 +204,7 @@ The first-phase API performs input parameter validation and returns an error in 
   <tr>
     <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
     <td rowspan="2">561002</td>
-    <td>The data type of inputs activateScaleOptional and biasOptional is not in the supported range.</td>
+    <td>The data type of inputs activateScaleOptional and biasOptional is not in the supported range(for example,M is greater than 25000).</td>
   </tr>
   <tr>
     <td>The values of N and M in the shapes of the input and output do not meet the parameter requirements and constraints.</td>

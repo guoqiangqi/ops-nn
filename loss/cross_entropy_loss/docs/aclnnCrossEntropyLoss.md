@@ -288,7 +288,7 @@ aclnnStatus aclnnCrossEntropyLoss(
       <tr>
         <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
         <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的input、target、weightOptional的shape不在支持范围内，或lossOut/zlossOut的shape与reductionOptional不自洽（reductionOptional为"none"时应与input第0维一致，否则应为[1]）。</td>
       </tr>
       <tr>
         <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
@@ -516,7 +516,7 @@ int main() {
                 LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
                 return ret);
 
-    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改]
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
 
     auto size1 = GetShapeSize(lossOutShape);
     auto size2 = GetShapeSize(logProbOutShape);
