@@ -73,6 +73,10 @@ constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
 constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
+// DAV_9201 only: unaligned inner axes raise the per-transfer cost but do not by themselves make MTE2 the bottleneck.
+// Require the MTE2 roofline to exceed MAC time by this margin before promoting multi-buffer.
+// DAV_3510/9202 keep the legacy hard-bound behavior and never read this constant.
+constexpr double MTE2_UNALIGNED_MARGIN_9201 = 1.2;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
@@ -286,6 +290,11 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
 // 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
 // 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
 void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
+
+// 性能模型输入：9201 使用平台实测规格（socSpec 已随 compileInfo 缓存），其余架构保持原 3510 常量。
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
+double GetPerfCubeFreqMhz(NpuArch npuArch, const SocSpecifyParams& socSpec);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
