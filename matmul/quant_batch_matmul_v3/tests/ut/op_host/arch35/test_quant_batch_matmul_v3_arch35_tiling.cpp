@@ -360,7 +360,7 @@ TEST(QuantBatchMatmulMxState, PingpongScaleFactorNeverGrowsAndHandlesZeroStep)
     EXPECT_EQ(factor, 1U);
 }
 
-TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnPingpongArchs)
+TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnlyOnArch35)
 {
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;
@@ -373,16 +373,17 @@ TEST(QuantBatchMatmulMxState, PingpongWritesAdjustedFactorsBackOnPingpongArchs)
     EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
     EXPECT_EQ(factorA, 16U);
     EXPECT_EQ(factorB, 8U);
-    // 9201 使能 MX L0C ping-pong 后与 3510 行为一致：legacy 尾路径同样回写收敛后的 scaleFactor。
+    // 9201 走入 ping-pong 模板，但 DeriveScaleKL1 直接返回 L1 切分得到的 scaleKL1，
+    // 不做 3510 模板配套的 scale 窗口收敛。
     tiling.compileInfo_.npuArch = NpuArch::DAV_9201;
     tiling.mxL0CPingpongEligibility_ = optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_,
                                                                              true);
     ASSERT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     factorA = 64;
     factorB = 32;
-    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 2048U);
-    EXPECT_EQ(factorA, 16U);
-    EXPECT_EQ(factorB, 8U);
+    EXPECT_EQ(tiling.DeriveScaleKL1(factorA, 1, factorB, 2, 128), 8192U);
+    EXPECT_EQ(factorA, 64U);
+    EXPECT_EQ(factorB, 32U);
 }
 
 TEST(QuantBatchMatmulMxState, UsesLegacyPingpongOnlyWhenExplicitPlanCannotFit)
@@ -469,7 +470,7 @@ TEST(QuantBatchMatmulMxState, PingpongTemplateSkipsMxfp4InputCases)
     EXPECT_TRUE(optiling::GetMxL0CPingpongEligibility(tiling.inputParams_, tiling.compileInfo_, true).legacyTail);
 }
 
-TEST(QuantBatchMatmulMxState, A6PingpongKeepsLegacyTemplateOnlyForMultiRoundCases)
+TEST(QuantBatchMatmulMxState, Dav9201PingpongKeepsLegacyTemplateOnlyForMultiRoundCases)
 {
     // 9201 保持原版走入条件：仅 mxfp8 cube bound 且每核多轮的用例走 legacy 尾路径
     // （L0C ping-pong 模板），不进入 3510 的 explicitPlan/L0 tile 规划。
@@ -484,7 +485,7 @@ TEST(QuantBatchMatmulMxState, A6PingpongKeepsLegacyTemplateOnlyForMultiRoundCase
     // 每核仅单轮：gate 收敛 legacyTail，回退常规 blaze 模板。
     tiling.mxL0CPingpongEligibility_ = eligibility;
     tiling.adaptiveWin_.totalWinCnt = 1U;
-    tiling.ApplyA6PingpongRoundGate();
+    tiling.ApplyDav9201PingpongRoundGate();
     EXPECT_FALSE(tiling.mxL0CPingpongEligibility_.legacyTail);
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
     EXPECT_EQ(tiling.GetKernelType(), static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI));
@@ -492,16 +493,16 @@ TEST(QuantBatchMatmulMxState, A6PingpongKeepsLegacyTemplateOnlyForMultiRoundCase
     // 每核多轮：保持 legacy 尾路径，走 ping-pong kernel type。
     tiling.mxL0CPingpongEligibility_ = eligibility;
     tiling.adaptiveWin_.totalWinCnt = 2U;
-    tiling.ApplyA6PingpongRoundGate();
+    tiling.ApplyDav9201PingpongRoundGate();
     EXPECT_TRUE(tiling.mxL0CPingpongEligibility_.legacyTail);
     ASSERT_TRUE(tiling.ApplyMxL0CPingpongPlan());
     EXPECT_EQ(tiling.GetKernelType(),
               static_cast<uint64_t>(optiling::QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG));
 }
 
-TEST(QuantBatchMatmulMxState, A6PingpongRequiresCubeBoundCases)
+TEST(QuantBatchMatmulMxState, Dav9201PingpongRequiresCubeBoundCases)
 {
-    // 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准在 A6 上失真）：
+    // 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准在 9201 上失真）：
     // socSpec 未填充或 memory bound 用例保守回退常规 blaze 模板。
     MxStateProbe tiling;
     tiling.inputParams_.mSize = tiling.inputParams_.nSize = 4096;

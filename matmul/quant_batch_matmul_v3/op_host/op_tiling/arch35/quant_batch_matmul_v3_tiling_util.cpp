@@ -99,7 +99,7 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     return computeCost > transferCost;
 }
 
-// 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准，在 A6 上会失真），
+// 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准，在 9201 上会失真），
 // 与 EstimateMte2Time/EstimateMmadTime 同口径。
 bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams, uint32_t aicNum)
 {
@@ -240,12 +240,12 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
 
     // 9201 保持原版走入条件：仅 mxfp8 cube bound 用例走 legacy 尾路径（L0C ping-pong 模板），
     // 不进入 3510 的 explicitPlan/L0 tile 规划。
-    const bool isA6 = npuArch == Ops::Base::DAV_9201;
+    const bool isDav9201 = npuArch == Ops::Base::DAV_9201;
 
     // The legacy tail path has additional gates and also controls the original scale window adjustment.
     if (inputParams.scaleDtype != ge::DT_FLOAT8_E8M0 ||
         (inputParams.cDtype != ge::DT_FLOAT16 && inputParams.cDtype != ge::DT_BF16)) {
-        return {!isA6, false};
+        return {!isDav9201, false};
     }
     const uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
     const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
@@ -255,11 +255,11 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
     const bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
                                     GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
     if (!isInnerAxisAligned) {
-        return {!isA6, false};
+        return {!isDav9201, false};
     }
     // 3510 沿用静态估算；9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound，
     // socSpec 未填充时保守不进。
-    if (isA6) {
+    if (isDav9201) {
         SocSpecifyParams socParams;
         if (!GetSocSpecAdjustBalanceInfo(inputParams, compileInfo, socParams)) {
             return {false, false};
