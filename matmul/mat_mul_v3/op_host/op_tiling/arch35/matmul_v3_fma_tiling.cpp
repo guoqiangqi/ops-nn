@@ -38,27 +38,15 @@ bool MatMulV3FmaTiling::IsCapable()
     if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
         return false;
     }
-    // m/n/k=1的退化场景让位TO_MUL模板(点乘/gemv专用优化, 每输出元仅数次向量操作)
-    if (args_.mValue == 1UL || args_.nValue == 1UL || args_.kValue == 1UL) {
-        return false;
-    }
-    // kernel支持A/B转置输入(TN/NT/TT): transA为A tile原生[K,M]取向 + VF广播编译期步长交换,
-    // transB为CopyIn阶段DataCopyGather两步直转; 仅支持ND布局(NZ路由至cube模板)
     if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
         return false;
     }
-    // bias经首k组C寄存器初值装载(免UB预清零), 仅支持fp32 bias
+    // 仅支持fp32 bias
     if (args_.hasBias && args_.biasType != ge::DT_FLOAT) {
         return false;
     }
     // A和B都是fp32
-    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
-        return false;
-    }
-    // 大K的n尾块transB让位: B转置输入时每k组付staging+gather转置税, N超档位上限且非整倍时尾块
-    // n-tile仍付整tile税且税率被尾块放大; K不低于baseK时MM无粒度劣势。让位后回落TO_MULTI_MUL
-    if (args_.isBTrans && args_.kValue >= FMA_BASE_K && args_.nValue > FMA_BASE_N_MAX &&
-        (args_.nValue % FMA_BASE_N_MAX) != 0UL) {
+    if (args_.aType != ge::DT_FLOAT || args_.bType != ge::DT_FLOAT) {
         return false;
     }
     return true;

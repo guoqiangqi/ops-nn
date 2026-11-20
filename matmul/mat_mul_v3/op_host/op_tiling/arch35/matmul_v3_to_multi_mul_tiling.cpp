@@ -43,7 +43,12 @@ bool MatMulV3ToVectorTiling::IsCapable()
     if (args_.hasBias) {
         return false;
     }
-    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
+    if (args_.aType != ge::DT_FLOAT || args_.bType != ge::DT_FLOAT) {
+        return false;
+    }
+    // 本模板排在FMA前, 仅承接FMA让位的NT尾块transB转置税场景(B转置时每k组付staging+gather
+    // 转置税, N超档位上限256且非整倍时尾块n-tile仍付整tile税, K不低于baseK=64时MM无粒度劣势)
+    if (args_.kValue != 1 && (args_.kValue < 64UL || args_.nValue <= 256UL || (args_.nValue % 64UL) == 0UL)) {
         return false;
     }
     return true;
