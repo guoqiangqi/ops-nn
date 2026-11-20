@@ -655,6 +655,11 @@ protected:
     // 累计一个 M 块；tile 为块的位置、长度、L0B 起始槽和 L0C 视图。
     __aicore__ inline void ComputeFirstTile(const MatrixTile& tile)
     {
+        mmadFirst1 = MakeMmadParams((uint16_t)tile.positionCount, (uint16_t)tiling.tileK1,
+                                    (uint16_t)tiling.alignedCout1, tiling.hasBias1 == 0, tiling.hasBias1 != 0,
+                                    fixShiftIn1, 0);
+        mmadSteady1 = MakeMmadParams((uint16_t)tile.positionCount, (uint16_t)tiling.tileK1,
+                                     (uint16_t)tiling.alignedCout1, false, false, fixShiftIn1, 0);
         LOAD3D_PREPARE<FmT>(load3dCtx1, tile.positionStart, tiling.tileK1, tile.positionCount);
         if (UseCoLoadL0b()) {
             ComputeFirstCoLoadTile(tile);
@@ -1264,14 +1269,16 @@ protected:
         // 硬件同步（2.7），槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
+            mmadFirst1.unitFlag = unitFlag;
             if (tiling.hasBias1 != 0) {
-                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
-                          tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
+                Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0), mmadFirst1);
                 return;
             }
+            Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], mmadFirst1);
+            return;
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK1,
-             tiling.alignedCout1, FIRST_K, fixShiftIn1, unitFlag);
+        mmadSteady1.unitFlag = unitFlag;
+        Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], mmadSteady1);
     }
 
     // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
@@ -1421,6 +1428,11 @@ protected:
     // 累计第二层一个 M 块；tile 指定块信息，runIndex 指定当前连续输出行组。
     __aicore__ inline void ComputeSecondTile(const MatrixTile& tile, int runIndex)
     {
+        mmadFirst2 = MakeMmadParams((uint16_t)tile.positionCount, (uint16_t)tiling.tileK2,
+                                    (uint16_t)tiling.alignedCout2, tiling.hasBias2 == 0, tiling.hasBias2 != 0,
+                                    fixShiftIn2, 0);
+        mmadSteady2 = MakeMmadParams((uint16_t)tile.positionCount, (uint16_t)tiling.tileK2,
+                                     (uint16_t)tiling.alignedCout2, false, false, fixShiftIn2, 0);
         LOAD3D_PREPARE<MidT>(load3dCtx2, runIndex * currentBand.mRun + tile.positionStart, tiling.tileK2,
                              tile.positionCount);
         if (UseCoLoadL0b()) {
@@ -1664,14 +1676,16 @@ protected:
         // L0C 读写由 unit flag 硬件同步（2.7）；槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
+            mmadFirst2.unitFlag = unitFlag;
             if (tiling.hasBias2 != 0) {
-                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
-                          tile.positionCount, tiling.tileK2, tiling.alignedCout2, fixShiftIn2, unitFlag);
+                Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1), mmadFirst2);
                 return;
             }
+            Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], mmadFirst2);
+            return;
         }
-        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, tiling.tileK2,
-             tiling.alignedCout2, FIRST_K, fixShiftIn2, unitFlag);
+        mmadSteady2.unitFlag = unitFlag;
+        Mmad(tile.accumulator, inputTile, weightL0B[weightElementOffset], mmadSteady2);
     }
 
     // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
@@ -1808,6 +1822,9 @@ protected:
     bool firstBandPreloaded = false;
     bool firstBandEmpty = false;
     bool firstWeightL0BPreloaded = false;
+    // MmadParams 每 M 块只构造一次；K 循环里只改 unitFlag（参考 conv2d_v2 small_case 的
+    // InitMmadParamsTool：不逐 K 块重建参数，避免每块 ~7 次标量写）。
+    MmadParams mmadFirst1, mmadSteady1, mmadFirst2, mmadSteady2;
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
