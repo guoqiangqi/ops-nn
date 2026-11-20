@@ -29,12 +29,11 @@ constexpr int64_t REPEAT_INTERLEAVE_SIMT_TILING_KEY_UB_INT64 = 304; // int64 + U
 
 BEGIN_TILING_DATA_DEF(RepeatInterleaveTilingKernelDataSimt)
 // 字段统一 int64(与 Norm 结构体同风格): R/M/totalOutSize/workspace 偏移/strides 可超 int32,
-// 小值字段(核数/线程数/rank/axis/标志位)同宽直传免转换
+// 小值字段(核数/rank/axis/标志位)同宽直传免转换
 // cumSum* 与 mergedDims: 前缀和相位消费(kernel 侧 CumSumExclusive 直接读该组字段),
 // 仅在 tensor repeats(非标量)时有效; mergedDims[1] = repeatAxisSize 为 coreSum 的 workspace 元素偏移
 TILING_DATA_FIELD_DEF(int64_t, cumSumCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreRepeatsCount);
-TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreRepeatsCount);
 TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreLoops);
 TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreLoops);
 TILING_DATA_FIELD_DEF(int64_t, cumSumNormalUbFactors);
@@ -42,16 +41,12 @@ TILING_DATA_FIELD_DEF(int64_t, cumSumNormalCoreTailUbFactors);
 TILING_DATA_FIELD_DEF(int64_t, cumSumTailCoreTailUbFactors);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_MERGED_DIM_LENGTH, mergedDims);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
-TILING_DATA_FIELD_DEF(int64_t, formerCoreOutNum);
-TILING_DATA_FIELD_DEF(int64_t, tailCoreOutNum);
-TILING_DATA_FIELD_DEF(int64_t, threadNum);
 TILING_DATA_FIELD_DEF(int64_t, rank);
 TILING_DATA_FIELD_DEF(int64_t, axis);
 TILING_DATA_FIELD_DEF(int64_t, repeatAxisSize);
 TILING_DATA_FIELD_DEF(int64_t, totalRepeatSum);
 TILING_DATA_FIELD_DEF(int64_t, totalOutSize);
 TILING_DATA_FIELD_DEF(int64_t, isRepeatScalar);
-TILING_DATA_FIELD_DEF(int64_t, repeatsCount);
 TILING_DATA_FIELD_DEF(int64_t, srcRowTabOffset);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, outStrides);
 TILING_DATA_FIELD_DEF_ARR(int64_t, REPEAT_INTERLEAVE_SIMT_MAX_DIM_NUM, xStrides);
@@ -88,7 +83,6 @@ private:
     int64_t totalOutSize_{0};
     int64_t formerCoreOutNum_{0};
     int64_t tailCoreOutNum_{0};
-    int64_t threadNum_{0};
     int64_t isRepeatScalar_{0};
     int64_t repeatsCount_{-1};
     int64_t prefixInUb_{0};

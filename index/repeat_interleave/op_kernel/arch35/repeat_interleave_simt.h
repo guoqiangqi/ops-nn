@@ -175,6 +175,9 @@ private:
     __ubuf__ SimtUDivT<IdxT>* outShiftUb_ = nullptr;
     __ubuf__ SimtUDivT<IdxT>* xStridesUb_ = nullptr;
     IdxT outBase_ = 0;
+    int64_t formerCoreOutNum_ = 0;
+    int64_t tailCoreOutNum_ = 0;
+    int64_t r0_ = 0;
     uint32_t rank_ = 0;
     uint32_t axis_ = 0;
 };
@@ -185,9 +188,17 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::Init(G
 {
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     repeatsGm_.SetGlobalBuffer((__gm__ U*)repeats);
+    // 切核参数与标量 r0 由已下发字段在核内推导: former/tail 只依赖 totalOutSize/usedCoreNum,
+    // 标量 r0 = R / M; 均每核算一次, 免占 tiling data
+    int64_t usedCoreNum = tilingData_.usedCoreNum > 0 ? tilingData_.usedCoreNum : 1;
+    formerCoreOutNum_ = (tilingData_.totalOutSize + usedCoreNum - 1) / usedCoreNum;
+    tailCoreOutNum_ = tilingData_.totalOutSize - formerCoreOutNum_ * (usedCoreNum - 1);
+    if (tilingData_.isRepeatScalar != 0 && tilingData_.repeatAxisSize > 0) {
+        r0_ = tilingData_.totalRepeatSum / tilingData_.repeatAxisSize;
+    }
     // outBase_ 作主拷贝 coreOffset 直传 VF, y 基址不烘焙核偏移
     uint32_t coreIdx = static_cast<uint32_t>(GetBlockIdx());
-    outBase_ = static_cast<IdxT>(coreIdx) * static_cast<IdxT>(tilingData_.formerCoreOutNum);
+    outBase_ = static_cast<IdxT>(coreIdx) * static_cast<IdxT>(formerCoreOutNum_);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
     // 前缀和区固定在 workspace 偏移 0(CumSumExclusive 约定), srcRowTab 紧随其后
@@ -291,9 +302,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::ScanPr
         rowScanTileCnt--;
         rowScanTailCnt = static_cast<uint16_t>(vfLen);
     }
-    ComputeSingleLoopPrefixSumVf<U, V>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, colScanCnt,
-                                       rowScanTileCnt, rowScanTailCnt, vfLenB64,
-                                       static_cast<uint16_t>(widenLoopCnt));
+    ComputeSingleLoopPrefixSumVf<U, V>(repeatsAddr, prefixAddr, tmpAddr, vfLen, rows, cols, colScanCnt, rowScanTileCnt,
+                                       rowScanTailCnt, vfLenB64, static_cast<uint16_t>(widenLoopCnt));
     inclPrefixUb_ = reinterpret_cast<__ubuf__ uint8_t*>(prefixAddr);
     DataSyncBarrier<MemDsbT::UB>(); // SIMD 扫描落 UB 后再交 SIMT 展开 VF
 }
@@ -362,9 +372,9 @@ template <typename T, typename U, typename IdxT, bool kPrefixInUb>
 __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyScalar(uint32_t coreIdx, uint32_t coreNum)
 {
     // 标量 repeats: 源行 = 输出行 ÷ r0 直算, 免前缀和/免 srcRowTab/免同步, 不区分 M==1(商恒 0)。
-    // r0 由 tiling 以 R/M 推得直接下发(repeatsCount), 免每核搬运 repeats[0];
-    // r0=0 空输出时 coreOutNum=0, 不进 VF(魔数占位 0 不被使用)
-    int64_t r0 = tilingData_.repeatsCount;
+    // r0 由 Init 以 R/M 推导, 免每核搬运 repeats[0]; r0=0 空输出时 coreOutNum=0,
+    // 不进 VF(魔数占位 0 不被使用)
+    int64_t r0 = r0_;
     SimtUDivT<IdxT> r0Magic = 0;
     SimtUDivT<IdxT> r0Shift = 0;
     if (r0 > 0) {
@@ -373,8 +383,8 @@ __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopySc
     if (coreIdx >= coreNum) { // 防御: scalar 的 blockDim==usedCoreNum, 恒不触发
         return;
     }
-    IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
-                                                 static_cast<IdxT>(tilingData_.formerCoreOutNum);
+    IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tailCoreOutNum_) :
+                                                 static_cast<IdxT>(formerCoreOutNum_);
     if (coreOutNum <= 0) {
         return;
     }
@@ -388,8 +398,8 @@ template <typename T, typename U, typename IdxT, bool kPrefixInUb>
 __aicore__ inline void RepeatInterleaveSimtImpl<T, U, IdxT, kPrefixInUb>::CopyTable(uint32_t coreIdx, uint32_t coreNum)
 {
     // tensor repeats 主拷贝: 查 srcRowTab 换源行(M 必然>1, 无广播分支); 调用前 SyncAll 已保证表就绪
-    IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tilingData_.tailCoreOutNum) :
-                                                 static_cast<IdxT>(tilingData_.formerCoreOutNum);
+    IdxT coreOutNum = (coreIdx == coreNum - 1) ? static_cast<IdxT>(tailCoreOutNum_) :
+                                                 static_cast<IdxT>(formerCoreOutNum_);
     if (coreOutNum <= 0) {
         return;
     }

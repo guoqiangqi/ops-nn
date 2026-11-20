@@ -28,7 +28,6 @@ namespace {
 constexpr int64_t INT32_MAX_BOUND = 2147483647;
 constexpr int64_t INT64_MAX_BOUND = std::numeric_limits<int64_t>::max();
 constexpr int64_t ALIGN_32 = 32;
-constexpr int64_t THREAD_NUM_MAX = 2048;
 constexpr int64_t SIMT_DCACHE_SIZE = 128 * 1024; // SIMT占用UB作DCache
 constexpr int64_t CUMSUMUB_REPEATS_THRESHOLD = 8192; // UB 路由性能经验上限: repeats 字节数小于 8K 时冗余扫描更划算
 constexpr int64_t CUMSUMUB_UB_RESERVED = 512; // UB 参数区/对齐等固定开销兜底
@@ -232,8 +231,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::DoOpTiling()
     for (int64_t k = 0; k < rank_; k++) {
         totalOutSize_ *= yShape_.GetDim(k);
     }
-    // threadNum=2048: 小M门控基准与扫描相位线程上限; kernel 侧各相位线程数按工作量自适应
-    threadNum_ = THREAD_NUM_MAX;
     if (totalOutSize_ <= 0) {
         // 空输出: 单核空跑, 保证 kernel SyncAll 语义
         usedCoreNum_ = 1;
@@ -302,7 +299,6 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
                 OP_LOGE(context_->GetNodeName(), "Tiling data capacity not enough."), return ge::GRAPH_FAILED);
     tilingDataSimt.set_cumSumCoreNum(cumSumCoreNum_);
     tilingDataSimt.set_cumSumNormalCoreRepeatsCount(cumSumNormalCoreRepeatsCount_);
-    tilingDataSimt.set_cumSumTailCoreRepeatsCount(cumSumTailCoreRepeatsCount_);
     tilingDataSimt.set_cumSumNormalCoreLoops(cumSumNormalCoreLoops_);
     tilingDataSimt.set_cumSumTailCoreLoops(cumSumTailCoreLoops_);
     tilingDataSimt.set_cumSumNormalUbFactors(cumSumNormalUbFactors_);
@@ -310,16 +306,12 @@ ge::graphStatus RepeatInterleaveTilingKernelSimt::PostTiling()
     tilingDataSimt.set_cumSumTailCoreTailUbFactors(cumSumTailCoreTailUbFactors_);
     tilingDataSimt.set_mergedDims(mergedDim_);
     tilingDataSimt.set_usedCoreNum(usedCoreNum_);
-    tilingDataSimt.set_formerCoreOutNum(formerCoreOutNum_);
-    tilingDataSimt.set_tailCoreOutNum(tailCoreOutNum_);
-    tilingDataSimt.set_threadNum(threadNum_);
     tilingDataSimt.set_rank(simtRank_);
     tilingDataSimt.set_axis(simtAxis_);
     tilingDataSimt.set_repeatAxisSize(repeatAxisSize_);
     tilingDataSimt.set_totalRepeatSum(totalRepeatSum_);
     tilingDataSimt.set_totalOutSize(totalOutSize_);
     tilingDataSimt.set_isRepeatScalar(isRepeatScalar_);
-    tilingDataSimt.set_repeatsCount(repeatsCount_);
     tilingDataSimt.set_srcRowTabOffset(srcRowTabOffset_);
     tilingDataSimt.set_outStrides(simtOutStrides_);
     tilingDataSimt.set_xStrides(simtXStrides_);
@@ -334,7 +326,6 @@ void RepeatInterleaveTilingKernelSimt::DumpSimtTilingInfo()
     info << "simt tiling: usedCoreNum: " << usedCoreNum_;
     info << ", formerCoreOutNum: " << formerCoreOutNum_;
     info << ", tailCoreOutNum: " << tailCoreOutNum_;
-    info << ", threadNum: " << threadNum_;
     info << ", origRank: " << rank_;
     info << ", origAxis: " << axis_;
     info << ", rank: " << simtRank_;

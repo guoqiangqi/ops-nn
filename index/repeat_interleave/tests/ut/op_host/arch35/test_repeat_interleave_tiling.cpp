@@ -176,7 +176,6 @@ static void ExecuteTestCase(const OpsParamInfosRepeatInterleave& opsParamInfos, 
 struct RepeatInterleaveSimtTilingMirror {
     int64_t cumSumCoreNum;
     int64_t cumSumNormalCoreRepeatsCount;
-    int64_t cumSumTailCoreRepeatsCount;
     int64_t cumSumNormalCoreLoops;
     int64_t cumSumTailCoreLoops;
     int64_t cumSumNormalUbFactors;
@@ -184,16 +183,12 @@ struct RepeatInterleaveSimtTilingMirror {
     int64_t cumSumTailCoreTailUbFactors;
     int64_t mergedDims[3];
     int64_t usedCoreNum;
-    int64_t formerCoreOutNum;
-    int64_t tailCoreOutNum;
-    int64_t threadNum;
     int64_t rank;
     int64_t axis;
     int64_t repeatAxisSize;
     int64_t totalRepeatSum;
     int64_t totalOutSize;
     int64_t isRepeatScalar;
-    int64_t repeatsCount;
     int64_t srcRowTabOffset;
     int64_t outStrides[4];
     int64_t xStrides[4];
@@ -313,7 +308,9 @@ static void ExecuteSimtViewTestCase(const std::vector<int64_t>& viewDims, const 
     EXPECT_EQ(tilingData->totalRepeatSum, expect.totalRepeatSum);
     EXPECT_EQ(tilingData->totalOutSize, expect.totalOutSize);
     EXPECT_EQ(tilingData->isRepeatScalar, expect.isRepeatScalar);
-    EXPECT_EQ(tilingData->repeatsCount, expect.repeatsCount);
+    if (expect.isRepeatScalar != 0) {
+        EXPECT_EQ(tilingData->totalRepeatSum / tilingData->repeatAxisSize, expect.repeatsCount);
+    }
     EXPECT_EQ(tilingData->mergedDims[1], expect.repeatAxisSize);
     for (size_t i = 0; i < expect.xStrides.size(); ++i) {
         EXPECT_EQ(tilingData->xStrides[i], expect.xStrides[i]);

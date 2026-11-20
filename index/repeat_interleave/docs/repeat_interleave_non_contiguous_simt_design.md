@@ -179,7 +179,7 @@ selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStor
 ### 3.4 repeats 的处理
 
 - `WithDim` 的 `repeats` 无论是否 NC 都走 `InitializeTensor`：先 `Contiguous`，0D 再 `BroadcastTo` 成 `[1]`；`IntWithDim` 走 `IntToTensor`（得到 `[1]` 的 int64 Tensor）。两条路径产生的 repeats 都是连续的。
-- `IntWithDim` 在 NC 下把 int64 repeats 窄化成 int32（`:730`），注释给出的依据是“前缀和为 int32 扫描，值 ≤ R ≤ INT32_MAX”。实际上 scalar 路径的数值由 tiling 的 `repeatsCount = R / M` 推得（见 4.4、5.8），kernel 不读取 repeats[0]；因此该 cast 对 scalar 路径不会造成数值截断，可视为冗余但无害。若后续让 scalar 路径重新读取 repeats，需要重新评估 int64 上限。
+- `IntWithDim` 在 NC 下把 int64 repeats 窄化成 int32（`:730`），注释给出的依据是“前缀和为 int32 扫描，值 ≤ R ≤ INT32_MAX”。实际上 scalar 路径的数值由 kernel `Init` 以 `r0 = R / M` 推得（见 4.4、5.8），kernel 不读取 repeats[0]；因此该 cast 对 scalar 路径不会造成数值截断，可视为冗余但无害。若后续让 scalar 路径重新读取 repeats，需要重新评估 int64 上限。
 
 ### 3.5 输出处理
 
@@ -291,7 +291,7 @@ bool RepeatInterleaveTilingKernelSimt::IsCapable()
    ```cpp
    isRepeatScalar_ = (repeatShape_.GetDimNum() == 0 || repeatShape_.GetShapeSize() <= 1) ? 1 : 0;
    ```
-4. **标量重复数**：`repeatsCount_ = yShape_[axis] / M`，其中 `M = inputShape_[axis]`；tensor repeats 置 `-1`（kernel 不消费）。
+4. **标量重复数**：tiling 侧仅计算 `repeatsCount_ = yShape_[axis] / M` 用于 dump；kernel 不再消费该字段，改由 `Init` 用 `totalRepeatSum / repeatAxisSize` 推导。
 5. **输出 strides**：`CalcOutStrides()`，输出 shape 为输入 shape 将 `axis` 维替换为 `R = yShape_[axis]`，按行主序计算：
    ```text
    outDims[k] = (k == axis) ? R : inputShape[k]
@@ -306,6 +306,7 @@ bool RepeatInterleaveTilingKernelSimt::IsCapable()
    tailCoreOutNum   = totalOutSize - formerCoreOutNum * (usedCoreNum - 1)
    ```
    空输出（`totalOutSize <= 0`）时 `usedCoreNum = 1`、前核/尾核输出量均为 0，kernel 整核空跑。
+   `formerCoreOutNum/tailCoreOutNum` 不再下发，kernel `Init` 由 `totalOutSize/usedCoreNum` 推导（见 5.4）。
 8. **宽度决策**：`CalcUseInt64()`，见 4.5。
 9. **前缀和 tiling**（tensor repeats）：`isCumSumCast_ = (repeatDtype == INT32 && useInt64_)`，再调用 Base 的 `CumSumTiling()` 计算 `cumSumCoreNum`、每个核的 repeats 数、循环次数、UB factor 等。
 10. **前缀和 GM/UB 路由**：见 4.6，得到 `prefixInUb_`。
@@ -429,7 +430,7 @@ return useInt64_ ? 302 : 301;
 - `blockDim = usedCoreNum`；
 - GM 档（tensor repeats 且 `prefixInUb == 0`）若 `cumSumCoreNum > usedCoreNum`，`blockDim = cumSumCoreNum`：多出来的扫描核只参与前缀和相位，主拷贝相位空转；
 - `SetLocalMemorySize(ubSize_)`（已扣 128KB DCache）；
-- 写入 tiling data：`cumSum*`、`mergedDims`、切核参数、`rank`、`axis`、`repeatAxisSize`、`totalRepeatSum`、`totalOutSize`、`isRepeatScalar`、`repeatsCount`、`srcRowTabOffset`、`outStrides`、`xStrides`。
+- 写入 tiling data：`cumSum*`、`mergedDims`、`usedCoreNum`、`rank`、`axis`、`repeatAxisSize`、`totalRepeatSum`、`totalOutSize`、`isRepeatScalar`、`srcRowTabOffset`、`outStrides`、`xStrides`；`formerCoreOutNum/tailCoreOutNum/repeatsCount` 由 kernel `Init` 推导，不下发。
 
 ### 4.10 tiling 层源码索引
 
@@ -509,7 +510,7 @@ SyncAll
 `repeat_interleave_simt.h:176`：
 
 - 设置 `xGm_`、`repeatsGm_`、`yGm_` 的 GlobalTensor；
-- `outBase_ = coreIdx * formerCoreOutNum`：主拷贝的核偏移直接烘焙进 VF 的循环起点，`y` 基址不做核偏移；
+- `outBase_ = coreIdx * formerCoreOutNum_`：`formerCoreOutNum_` 由 `totalOutSize/usedCoreNum` 在 `Init` 推导；主拷贝的核偏移直接烘焙进 VF 的循环起点，`y` 基址不做核偏移；
 - `prefixAddr_ = userWs`（GM 档，`CumSumExclusive` 约定偏移 0）；`srcRowTabAddr_ = userWs + srcRowTabOffset`；
 - 把 `outStrides`、`outMagic`、`outShift`、`xStrides` 分别装进 4 个 UB buffer（各 `SIMT_MAX_DIM_NUM` 个元素）；
 - 对 `k + 1 < rank` 的每一维，用 `GetUintDivMagicAndShift` 预计算 `outStrides[k]` 的魔数除参数（magic/shift），存入 UB；
@@ -614,9 +615,9 @@ for (i = gid; i < M; i += stride) { ... }
 
 `repeat_interleave_simt.h:362` 的 `CopyScalar`：
 
-- `r0 = tilingData_.repeatsCount`（tiling 用 `R / M` 推得，不需要每核 `DataCopyPad` 搬 `repeats[0]`）；
+- `r0_ = tilingData_.totalRepeatSum / tilingData_.repeatAxisSize`（`Init` 推导，不需要每核 `DataCopyPad` 搬 `repeats[0]`）；
 - 用 `GetUintDivMagicAndShift` 对 `r0` 预计算魔数；
-- 本核输出范围 `[outBase_, outBase_ + coreOutNum)`，尾核用 `tailCoreOutNum`；
+- 本核输出范围 `[outBase_, outBase_ + coreOutNum)`，尾核用 `tailCoreOutNum_`（`Init` 推导）；
 - 通过 `DispatchCopy<true>` 按 rank 选择 `RepeatInterleaveSimtCopy<T, IdxT, true, kRank>`，源行 `q / r0` 现算；
 - 不做前缀和、不建表、不调用 `SyncAll`，核间零依赖；`M == 1` 时商恒 0，也不需要特判。
 
@@ -668,7 +669,6 @@ for (i = gid; i < M; i += stride) { ... }
 |---|---|---|
 | `cumSumCoreNum` | 前缀和使用的核数 | `CumSumExclusive`、`GetWorkspaceSize`、`PostTiling` |
 | `cumSumNormalCoreRepeatsCount` | 正常核处理的 repeats 个数 | `CumSumExclusive` |
-| `cumSumTailCoreRepeatsCount` | 尾核处理的 repeats 个数 | 仅写入 tiling data，当前 kernel 未消费 |
 | `cumSumNormalCoreLoops` | 正常核循环次数 | `CumSumExclusive` |
 | `cumSumTailCoreLoops` | 尾核循环次数 | `CumSumExclusive` |
 | `cumSumNormalUbFactors` | 正常循环每趟处理的 repeats 个数 | `CumSumExclusive` |
@@ -676,19 +676,17 @@ for (i = gid; i < M; i += stride) { ... }
 | `cumSumTailCoreTailUbFactors` | 尾核尾循环个数 | `CumSumExclusive` |
 | `mergedDims[3]` | `[0]=0, [1]=M, [2]=0`；`[1]` 复用为 coreSum 元素偏移 | `CumSumExclusive::Init` |
 | `usedCoreNum` | 主拷贝核数 | `SimtImpl` |
-| `formerCoreOutNum` | 正常核输出元素数 | `SimtImpl` |
-| `tailCoreOutNum` | 尾核输出元素数 | `SimtImpl` |
-| `threadNum` | 预留的线程数（当前 kernel 未消费，使用 `SIMT_THREAD_NUM_MAX`） | 仅 dump |
 | `rank` | 连续轴合并后的内部 rank（kernel 视角） | `SimtImpl` |
 | `axis` | 合并后的 repeat 轴下标 | `SimtImpl` |
 | `repeatAxisSize` | `M = x.shape[axis]` | `SimtImpl` |
 | `totalRepeatSum` | `R = y.shape[axis]` | `SimtImpl` |
 | `totalOutSize` | 输出元素总数 | `SimtImpl` |
 | `isRepeatScalar` | 是否标量 repeats | `SimtImpl` |
-| `repeatsCount` | 标量 `r0 = R / M`；tensor 为 `-1` | `SimtImpl` |
 | `srcRowTabOffset` | `srcRowTab` 相对 user workspace 的字节偏移 | `SimtImpl` |
 | `outStrides[4]` | 合并后输出行主序 strides | `SimtImpl` |
 | `xStrides[4]` | 合并后输入视图 strides | `SimtImpl` |
+
+> `formerCoreOutNum`、`tailCoreOutNum`、`repeatsCount` 不再下发 tiling data：kernel `Init` 分别由 `totalOutSize/usedCoreNum`、`R/M` 推导。
 
 ---
 
@@ -696,7 +694,7 @@ for (i = gid; i < M; i += stride) { ... }
 
 1. **免物化**：非连续 `self` 不再 `Contiguous`，省掉一次 GM→GM 拷贝；对只读的 `repeat_interleave`，视图直接作为源是天然安全的。
 2. **免 BOOL cast**：NC 路径按原始字节拷贝，`T` 可以是 BOOL/int8 等任意 dtype，不需要 `BOOL → INT8 → BOOL`。
-3. **免每核读 repeats[0]**：标量路径的 `r0` 由 tiling 从 `R / M` 推得并直接下发，kernel 不再每核搬 `repeats[0]`。
+3. **免每核读 repeats[0]**：标量路径的 `r0` 由 kernel `Init` 从 `R / M` 推得，不再每核搬 `repeats[0]`。
 4. **标量路径免表免同步**：源行 `q / r0` 现算，不建 `srcRowTab`，不调用 `SyncAll`，核间完全独立。
 5. **魔数除法**：把逐元素的整数除法换成 `UintDiv(magic, shift)`；末维用 remainder，少一次除法。
 6. **输出均匀切核**：按 `totalOutSize` 均分，而非按 `M`/batch 切分；对“输出远大于输入”的 repeat 场景负载更均衡。
@@ -717,7 +715,7 @@ for (i = gid; i < M; i += stride) { ... }
 | 5 | `isSupportNCNonContiguousPath` 的 `axis`/`outputSize` | 未使用，属预留参数 | 可删除或标注 `[[maybe_unused]]` |
 | 6 | 视图 stride 指针为空 | Base 会退化为 `isView_ = false` 并按 storage shape 处理；对非连续视图会算错 | 确认框架对 view 一定会给 stride；否则在 Base 加告警/拒绝 |
 | 7 | GM workspace 无 32B 对齐 | prefix/coreSum 用 `DataCopyPad`，srcRowTab 用标量逐元素读写，当前不需要对齐 | 保持；若未来改成向量化读写，需要重新引入对齐 |
-| 8 | `threadNum` tiling 字段 | kernel 未消费，实际使用 `SIMT_THREAD_NUM_MAX` 常量 | 删除字段或让 kernel 消费，避免误解 |
+| 8 | tilingdata 冗余字段 | `threadNum`、`cumSumTailCoreRepeatsCount` 已从 Simt 结构体删除（kernel 未消费） | — |
 | 9 | `prefixAddr_` 声明为 `uint32_t*` | int64 key 下实际是 `int64_t*`，使用处做了 `reinterpret_cast`，仅类型声明不严谨 | 可改成 `uint8_t*` 或 `void*`，减少误导 |
 | 10 | 空输出仍计算前缀和 tiling/分配 workspace | kernel 整核空跑，功能正确；有少量 host 计算和 workspace 浪费 | 可在 tiling 提前置零 prefix 相关字段，非必须 |
 | 11 | `isCumSumCast_` 的双重设置 | `DoOpTiling` 先按 `useInt64_` 设置，`CumSumTiling` 又按 `R > INT32_MAX` 设置；正常路径两者一致。边界上，若某个非 axis 维为 0 导致 `totalOutSize == 0` 而 `R > INT32_MAX`，`isCumSumCast_` 可能为 true 但 key 仍为 int32；此时 ubFactor 按 cast 预算计算，偏保守，且空输出 kernel 整核空跑，不影响正确性 | 保持；可在注释中说明该边界 |

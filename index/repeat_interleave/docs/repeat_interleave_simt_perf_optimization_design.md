@@ -317,7 +317,7 @@ outStride[i] = outDims[i+1] * outStride[i+1]
 
 #### 2.3.3 repeat 语义保持
 
-- axis 维始终独立，`M`、`R`、`srcRowTab`、`repeatsCount` 全部不变；
+- axis 维始终独立，`M`、`R`、`srcRowTab`、标量 `r0` 全部不变；
 - 非 axis 维的合并只改变坐标分解方式，不改变 repeat 轴的源行映射；
 - size-1 维删除不改变输出元素数、不改变任何非零坐标；
 - 因此 `y[out] = x[srcOffset]` 的映射逐元素等价。
@@ -468,7 +468,7 @@ after  = mergedRank - 1
 
 - `rank / axis / xStrides / outStrides` 符合预期；
 - `repeatAxisSize == M`、`totalRepeatSum == R`；
-- `totalOutSize`、`usedCoreNum/formerCoreOutNum/tailCoreOutNum`、tiling key 不变；
+- `totalOutSize`、`usedCoreNum`（former/tail 由 kernel 推导）、tiling key 不变；
 - 覆盖：
   - 4D 连续视图 axis=0/1/2/3；
   - 4D 有间隔 stride（不可合并）；
