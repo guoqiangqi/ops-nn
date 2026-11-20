@@ -139,6 +139,13 @@ public:
         SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag.dst2src);
     }
 
+    // 整段均为D轴pad区时本段无任何MmadCompute(见AicMmadComputer::RunMmad), Compute(firstK)本应
+    // 消费的FIX_M事件token无人消费; 若不代为消费, Fixpipe2UB结尾的SetFlag<FIX_M>会紧随Init预置
+    // (或上一段SetFlag)形成无间隔wait的连续set。set/wait失配下该SET无法退休, FIX管道排不空,
+    // 尾轮kd>1子轮屏障的BAR.ALL被FIX管道永久阻塞(与flag7历史bug同类的计数失配挂死)。
+    // 此处代Compute(firstK)消费一次token, 维持每个非空段恰好一次wait+一次set的配对不变量
+    __aicore__ inline void ConsumeFixMWhenSegmentAllPad() { WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src); }
+
     template <typename SyncQueConfig>
     __aicore__ inline void Fixpipe2UB(CVSyncQue<SyncQueConfig>& syncQue, uint32_t cout, uint32_t cin,
                                       const LocalTensor<float>& outputTransformVBuf)

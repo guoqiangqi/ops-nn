@@ -508,8 +508,14 @@ public:
     }
 
     __aicore__ inline void Fixpipe2UB(InvTransformL0C2UBSyncQueue<TilingT>& syncQue, const CoutCinRange& localBlock,
-                                      const LocalTensor<float>& invBuf)
+                                      const LocalTensor<float>& invBuf, bool segmentHasValidK)
     {
+        if (unlikely(!segmentHasValidK)) {
+            // 整段pad区无任何MmadCompute: 代Compute(firstK)消费FIX_M token,
+            // 维持FIX_M事件set/wait严格交替, 避免Fixpipe2UB尾部SetFlag<FIX_M>
+            // 形成set/set失配导致SET永不退休、FIX管道排不空、屏障BAR.ALL挂死
+            winoMmad_.ConsumeFixMWhenSegmentAllPad();
+        }
         winoMmad_.Fixpipe2UB(syncQue, localBlock.coutLength, localBlock.cinLength, invBuf);
     }
 
