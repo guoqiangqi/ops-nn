@@ -64,7 +64,12 @@ if [ "$TARGET_BRANCH" = "master" ];then
             ;;
         opkernel)
             bash scripts/ci/check_kernel_ut.sh "pr_filelist.txt" "${repo_name}" "-j16" | tee output.txt
-            ret=$?
+            pipeline_status=("${PIPESTATUS[@]}")
+            ret=${pipeline_status[0]}
+            if [ "${pipeline_status[1]}" -ne 0 ]; then
+                echo "tee failed to write output.txt (status ${pipeline_status[1]})"
+                ret=1
+            fi
             ;;
     esac
 else
