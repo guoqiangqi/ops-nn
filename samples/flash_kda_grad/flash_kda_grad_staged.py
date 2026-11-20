@@ -929,14 +929,20 @@ def _initialize_backward_gradients(dA, dBias, fused_gate: dtypes.int64):
 
 class StageTwoMatmul(common.StageTwoMatmul):
 
-    def compute_saved_state_cached(self, gm_token, gm_state_high, gm_result, transpose_state: bool, reuse_token, reuse_state):
+    def compute_saved_state_cached(self, gm_token, gm_state_high, gm_result, transpose_state: bool, reuse_token, reuse_state, gm_state_residual=None):
         if not reuse_token:
             mem_copy(self.token_left_l1.next_write(), gm_token)
-        if not reuse_state:
+        if not reuse_state or gm_state_residual is not None:
             mem_copy(self.state_l1.next_write(), gm_state_high)
         mem_copy(self.token_l0a.next_write(), self.token_left_l1.next_read())
         mem_copy(self.state_l0b.next_write(), permute(self.state_l1.next_read(), (1, 0)) if transpose_state else self.state_l1.next_read())
-        matmul(self.token_result_l0c.next_write(), self.token_l0a.next_read(), self.state_l0b.next_read(), init=True)
+        result = self.token_result_l0c.next_write()
+        token = self.token_l0a.next_read()
+        matmul(result, token, self.state_l0b.next_read(), init=True)
+        if gm_state_residual is not None:
+            mem_copy(self.state_l1.next_write(), gm_state_residual)
+            mem_copy(self.state_l0b.next_write(), permute(self.state_l1.next_read(), (1, 0)) if transpose_state else self.state_l1.next_read())
+            matmul(result, token, self.state_l0b.next_read(), init=False)
         mem_copy(gm_result, self.token_result_l0c.next_read().partition(dim=0))
 
     def compute_value_state_cached(self, gm_token, gm_state_high, gm_state_residual, gm_result):
@@ -1018,9 +1024,10 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
     pre_vector = StageTwoReversePreVector(rows=32)
     post_vector = StageTwoReversePostVector(resident_dw, resident_dqg)
     state_cast = BackwardCastVector(KEY_DIM, rows=64)
-    saved_state_cast = BackwardCastVector(KEY_DIM, rows=64, split=False)
+    saved_state_cast = BackwardCastVector(KEY_DIM, rows=32)
     d_v_new_cast = ResidentBackwardCastVector(VALUE_DIM, rows=32, resident_source=resident_dr)
     block_idx = get_block_idx()
+    saved_split = gm_task_metadata[_metadata.HEADER_VALUE_HEADS] != gm_task_metadata[_metadata.HEADER_QUERY_HEADS]
     task = selected_task
     if const_expr(task_context is not None):
         gradient_slot = get_block_idx()
@@ -1070,7 +1077,10 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
                 state_chunk = _tnd_chunk_index(compact_token_start, seq_idx, chunk)
             saved_state = gm_chunk_states[state_batch, value_head, state_chunk, None, None]
             state_cast.run_split(current_state, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
-            saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
+            if saved_split:
+                saved_state_cast.run_split(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_v_new_cast.run(d_value_tile, tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_gate_last = tile_slice(d_gate_destination, (1, KEY_DIM), (gradient_slot, 0))
             cube_sync_all()
@@ -1080,9 +1090,15 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
             onchip_rewind(reset_sync_id=False)
             pre_vector.reduce_gate_last(current_state, saved_state, d_gate_last, get_subblock_id())
             matmul.compute_d_Aqk(output_tile, value_tile, resident_aqk)
-            matmul.compute_saved_state_cached(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False)
+            if saved_split:
+                matmul.compute_saved_state_cached(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                matmul.compute_saved_state_cached(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False)
             post_vector.finish_token_gradient(d_qg_tile, scale)
-            matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, True)
+            if saved_split:
+                matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, False)
+            else:
+                matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, True)
             post_vector.finish_token_gradient(d_w_tile, -1.0, dw_result=True)
             if const_expr(resident_dkg is not None):
                 matmul.compute_value_state_cached(value_tile, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dkg)
@@ -1104,7 +1120,10 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
                 state_chunk = _tnd_chunk_index(compact_token_start, seq_idx, chunk)
             saved_state = gm_chunk_states[state_batch, value_head, state_chunk, None, None]
             state_cast.run_split(current_state, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
-            saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
+            if saved_split:
+                saved_state_cast.run_split(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_v_new_cast.run(tile_slice(gm_d_v_new_scratch, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), True)
             d_gate_last = tile_slice(d_gate_destination, (1, KEY_DIM), (gradient_slot, 0))
             cube_sync_all()
@@ -1114,9 +1133,15 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
             onchip_rewind(reset_sync_id=False)
             pre_vector.reduce_gate_last(current_state, saved_state, d_gate_last, get_subblock_id())
             matmul.compute_d_Aqk(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_masked_v_new, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_aqk)
-            matmul.compute_saved_state_cached(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False)
+            if saved_split:
+                matmul.compute_saved_state_cached(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                matmul.compute_saved_state_cached(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True, True, False)
             post_vector.finish_token_gradient(tile_slice(gm_d_qg_scratch, (CHUNK_SIZE, KEY_DIM), (block_idx, 0)), scale)
-            matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, True)
+            if saved_split:
+                matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, False)
+            else:
+                matmul.compute_saved_state_cached(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dw, True, False, True)
             post_vector.finish_token_gradient(tile_slice(gm_d_w_scratch, (CHUNK_SIZE, KEY_DIM), (block_idx, 0)), -1.0, dw_result=True)
             if const_expr(resident_dkg is not None):
                 matmul.compute_value_state_cached(tile_slice(gm_masked_v_new, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), resident_dkg)

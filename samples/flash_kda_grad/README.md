@@ -50,6 +50,8 @@ AICPU 根据有效序列长度、head 数和实际设备核数计算 persistent/
 
 staged 路径通过 UB 驻留中间梯度、复用工作区和整块向量处理减少搬运；persistent 路径按每个 chunk、owner 和尾块的统一成本生成连续 minimax 分核计划，并使用流水预取、序列内 head 重排和保留高低分量的状态乘法。优化按计算属性选择适用路径，不按具体测试 shape 设置白名单。
 
+快速因果收缩对 FP32 系数和特征保留 BF16 主值、残差及交叉乘积，减少中间舍入导致的梯度误差。GQA 的共享 Q 梯度在跨 value head 归约前，对保存的 FP32 状态使用主值与残差乘积。保存状态的两份 BF16 数据放在同一内部工作区 Tensor 中；公开接口及固定大小 metadata ABI 不变。
+
 更新实现后，应使用同版本的 metadata 生成器重新生成调度快照，并重新构建部署所需的 Native/AICPU 编译产物。本轮性能及扩展精度验证采用 JIT 执行路径；Native 参数和导出收集检查不等同于 Native 二进制运行验证。
 
 重算实现位于反向目录的 [flash_kda_grad_recompute.py](flash_kda_grad_recompute.py)，不调用或导入前向实现。以 STC 的 FP32 参考计算及 `cross_check L2` 为精度标准：原始 g、beta 和已保存的 beta 激活缓存保留输入精度；`W/U` 的乘法输入和 FP32 递推状态使用 BF16 主值、残差两组 Cube 乘积补偿，最终存储的 token 缓存仍为 BF16。复用已保留的 `Akk`、归一化 Q/K 和 beta 激活缓存；padded 布局的无效 token 缓存统一清零。

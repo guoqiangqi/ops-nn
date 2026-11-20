@@ -277,6 +277,7 @@ bash "$KDA_ASSETS/run_one.sh" xpu            # 单独启动 CPU peer
 | `KDA_PC` / `KDA_RUN` | 每卡进程数 / 执行次数，均为 `1` |
 | `KDA_PROF` | `false`；设为 `true` 开启性能采集 |
 | `KDA_XPU_PORT` | `9090`，本机 CPU peer 端口 |
+| `KDA_XPU_MAX_HEADER_LINE` | `4194304`（4 MiB），新启动 CPU peer 的 HTTP 请求头单行上限；允许 CSV 中较大的显式 Tensor 属性，不改变输入数值、参考计算或精度门限 |
 | `KDA_XPU_LOG` | `$TMPDIR/kda_xpu_<端口>.log`，未设 TMPDIR 时使用 `/tmp` |
 
 默认运行、`l2`、`replay` 会检查 peer 端口，未启动时自动启动 CPU 服务。服务会保留，

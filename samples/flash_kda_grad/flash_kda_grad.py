@@ -907,7 +907,7 @@ class StageTwoMatmul:
         matmul(self.token_result_l0c.next_write(), self.token_l0a.next_read(), self.state_l0b.next_read(), init=True)
         mem_copy(gm_result, self.token_result_l0c.next_read().partition(dim=0))
 
-    def compute_token_state_split(self, gm_token, gm_state_high, gm_state_residual, gm_result):
+    def compute_token_state_split(self, gm_token, gm_state_high, gm_state_residual, gm_result, vector_result=False):
         """Accumulate BF16 high and residual state products in FP32 L0C."""
         result = self.token_result_l0c.next_write()
         mem_copy(self.token_left_l1.next_write(), gm_token)
@@ -919,7 +919,7 @@ class StageTwoMatmul:
         mem_copy(self.state_l1.next_write(), gm_state_residual)
         mem_copy(self.state_l0b.next_write(), permute(self.state_l1.next_read(), (1, 0)))
         matmul(result, token_left, self.state_l0b.next_read(), init=False)
-        mem_copy(gm_result, self.token_result_l0c.next_read())
+        mem_copy(gm_result, self.token_result_l0c.next_read().partition(dim=0) if vector_result else self.token_result_l0c.next_read())
 
     def compute_state_outer(self, gm_token_gradient, gm_saved_token, gm_result):
         mem_copy(self.token_left_l1.next_write(), gm_token_gradient)
@@ -1082,6 +1082,7 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
     saved_state_cast = BackwardCastVector(KEY_DIM, rows=16)
     d_v_new_cast = BackwardCastVector(VALUE_DIM, rows=16)
     block_idx = get_block_idx()
+    saved_split = gm_task_metadata[_metadata.HEADER_VALUE_HEADS] != gm_task_metadata[_metadata.HEADER_QUERY_HEADS]
     task = selected_task
     gradient_slot = _gradient_slot(gm_task_metadata, gm_sequence_lengths, task, selected_chunk, staged)
     seq_idx, compact_token_start, first_chunk, chunks, seq_len, value_head, flat_chunk_start = _metadata._task_info(gm_task_metadata, gm_sequence_lengths, task)
@@ -1123,12 +1124,18 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
                 state_chunk = _tnd_chunk_index(compact_token_start, seq_idx, chunk)
             saved_state = gm_chunk_states[state_batch, value_head, state_chunk, None, None]
             state_cast.run_split(current_state, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
-            saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
+            if saved_split:
+                saved_state_cast.run_split(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_v_new_cast.run(d_value_tile, tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_gate_last = tile_slice(d_gate_destination, (1, KEY_DIM), (gradient_slot, 0))
             _sync_cube_vector_handoff(0)
             pre_vector.reduce_gate_last(current_state, saved_state, d_gate_last, get_subblock_id())
-            matmul.compute_token_state(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
+            if saved_split:
+                matmul.compute_token_state_split(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)), post_vector.result.next_write(), True)
+            else:
+                matmul.compute_token_state(output_tile, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
             post_vector.finish_token_gradient(d_qg_tile, scale)
             matmul.compute_token_state_split(value_tile, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), d_kg_tile)
             matmul.compute_token_state(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
@@ -1148,12 +1155,18 @@ def _finish_track_chunk(gm_v_new, gm_chunk_states, gm_output_gradient, gm_task_m
                 state_chunk = _tnd_chunk_index(compact_token_start, seq_idx, chunk)
             saved_state = gm_chunk_states[state_batch, value_head, state_chunk, None, None]
             state_cast.run_split(current_state, tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
-            saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
+            if saved_split:
+                saved_state_cast.run_split(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)))
+            else:
+                saved_state_cast.run(saved_state, tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             d_v_new_cast.run(tile_slice(gm_d_v_new_scratch, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), True)
             d_gate_last = tile_slice(d_gate_destination, (1, KEY_DIM), (gradient_slot, 0))
             _sync_cube_vector_handoff(0)
             pre_vector.reduce_gate_last(current_state, saved_state, d_gate_last, get_subblock_id())
-            matmul.compute_token_state(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
+            if saved_split:
+                matmul.compute_token_state_split(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx + gm_saved_state_high.shape[0] // (2 * SUPPORTED_HEAD_DIM), 0)), post_vector.result.next_write(), True)
+            else:
+                matmul.compute_token_state(tile_slice(gm_masked_output_gradient, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
             post_vector.finish_token_gradient(tile_slice(gm_d_qg_scratch, (CHUNK_SIZE, KEY_DIM), (block_idx, 0)), scale)
             matmul.compute_token_state_split(tile_slice(gm_masked_v_new, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_state_residual, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_d_kg_scratch, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)))
             matmul.compute_token_state(tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (block_idx, 0)), tile_slice(gm_saved_state_high, (SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), (block_idx, 0)), post_vector.result.next_write(), True)
@@ -2822,6 +2835,7 @@ class CenteredCausalMatmul:
         self.query_beta_high = pool[4 * CHUNK_SIZE:6 * CHUNK_SIZE, None]
         self.query_beta_low = pool[6 * CHUNK_SIZE:8 * CHUNK_SIZE, None]
         self.features = (self.key_high, pool[4 * CHUNK_SIZE:5 * CHUNK_SIZE, None], pool[5 * CHUNK_SIZE:6 * CHUNK_SIZE, None])
+        self.coefficients_low = Buffer(MemLoc.L1, dtypes.bfloat16, make_layout((2 * CHUNK_SIZE, CHUNK_SIZE)))
         self.fused_coefficient_scale = False
 
     @jit
@@ -2899,7 +2913,7 @@ class CenteredCausalMatmul:
     @jit
     def _publish_coefficients(self, a, lower, valid):
         work = self.shared.value_gradient.next_write()
-        planes = tuple((reinterpret(work, offset=16384 + i * 4096, dtype=dtypes.bfloat16, data_format='nz', layout=make_layout((CHUNK_SIZE // 2, CHUNK_SIZE))) for i in range(2)))
+        planes = tuple((reinterpret(work, offset=16384 + i * 4096, dtype=dtypes.bfloat16, data_format='nz', layout=make_layout((CHUNK_SIZE // 2, CHUNK_SIZE))) for i in range(4)))
         first = get_subblock_id() * (CHUNK_SIZE // 2)
         with vf(mode='simd'):
             full = create_mask(pattern='all')
@@ -2925,13 +2939,22 @@ class CenteredCausalMatmul:
                     active = vlts(vdups(token, dtypes.int32, mask=full), valid, mask=full)
                     a_value = vselect(a_value, zero, cond_mask=active)
                     l_value = vselect(l_value, zero, cond_mask=active)
-                a_high = vcast(a_value if self.fused_coefficient_scale else vmul(a_value, scale, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
-                l_high = vcast(l_value if self.fused_coefficient_scale else vmul(l_value, scale, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                af = a_value if self.fused_coefficient_scale else vmul(a_value, scale, mask=full)
+                lf = l_value if self.fused_coefficient_scale else vmul(l_value, scale, mask=full)
+                a_high = vcast(af, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                l_high = vcast(lf, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                a_low = vcast(vsub(af, vcast(a_high, dtypes.float32, mask=full), mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                l_low = vcast(vsub(lf, vcast(l_high, dtypes.float32, mask=full), mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                self._store_bf16(planes[2], row, a_low, full)
+                self._store_bf16(planes[3], row, l_low, full)
                 self._store_bf16(planes[0], row, a_high, full)
                 self._store_bf16(planes[1], row, l_high, full)
             vmem_bar('vst_vld')
         mem_copy(tile_slice(self.coefficients, (CHUNK_SIZE // 2, CHUNK_SIZE), (get_subblock_id(), 0)), planes[0])
         mem_copy(tile_slice(self.coefficients, (CHUNK_SIZE // 2, CHUNK_SIZE), (2 + get_subblock_id(), 0)), planes[1])
+
+        mem_copy(tile_slice(self.coefficients_low, (CHUNK_SIZE // 2, CHUNK_SIZE), (get_subblock_id(), 0)), planes[2])
+        mem_copy(tile_slice(self.coefficients_low, (CHUNK_SIZE // 2, CHUNK_SIZE), (2 + get_subblock_id(), 0)), planes[3])
 
     @jit
     def _publish_features(self, valid):
@@ -2980,6 +3003,32 @@ class CenteredCausalMatmul:
             vmem_bar('vst_vld')
         for destination, source in zip(self.features, planes):
             mem_copy(tile_slice(destination, (CHUNK_SIZE // 2, 2 * D_HALF), (get_subblock_id(), 0)), source)
+        vec_sync_all()
+        with vf(mode='simd'):
+            full = create_mask(pattern='all')
+            for row in drange(CHUNK_SIZE // 2, unroll=2):
+                row_factor = vload_broadcast(self.diagonal, 0)
+                for half in (0, 1):
+                    offset = row * SUPPORTED_HEAD_DIM + half * D_HALF
+                    qi = vcast(vload_unpack(self.shared.batch_bf16[0], offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                    ki = vcast(vload_unpack(self.shared.batch_bf16[1], offset, unpack_mode=UnpackMode.B16_TO_B32), dtypes.float32, mask=full)
+                    inverse = vload(self.g, offset)
+                    forward = vload(self.forward, offset)
+                    kv = vmul(ki, inverse, mask=full)
+                    qv = vmul(qi, forward, mask=full)
+                    bv = vmul(vmul(ki, vload_broadcast(self.beta, first + row), mask=full), forward, mask=full)
+                    if const_expr(self.local_scale and not self.fused_coefficient_scale):
+                        qv = vmul(qv, row_factor, mask=full)
+                        bv = vmul(bv, row_factor, mask=full)
+                    for plane, value in ((0, kv), (1, qv), (2, bv)):
+                        high = vcast(value, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                        low = vcast(vsub(value, vcast(high, dtypes.float32, mask=full), mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN)
+                        self._store_bf16(planes[plane], row, low, full, half)
+                    if const_expr(not self.compact_features):
+                        vstore(self.q, offset, qv, full)
+            vmem_bar('vst_vld')
+        for destination, plane in ((self.key_low, 0), (self.query_beta_low[:CHUNK_SIZE, None], 1), (self.query_beta_low[CHUNK_SIZE:2 * CHUNK_SIZE, None], 2)):
+            mem_copy(tile_slice(destination, (CHUNK_SIZE // 2, SUPPORTED_HEAD_DIM), (get_subblock_id(), 0)), planes[plane])
         if const_expr(self.shared.prefetch_tokens):
             cube_sync_all()
             vec_sync_all()
@@ -3002,6 +3051,11 @@ class CenteredCausalMatmul:
         a = row_a.next_read()
         result = row_c.next_write()
         matmul(result, a, self._feature_operand(self.key_high), init=True)
+        matmul(result, a, self._feature_operand(self.key_low), init=False)
+        cube_sync_all()
+        mem_copy(row_a.next_write(), self.coefficients_low)
+        a_low = row_a.next_read()
+        matmul(result, a_low, self._feature_operand(self.key_high), init=False)
         row_output = row_c.next_read()
         query_slice = tile_slice(row_output, (CHUNK_SIZE, 2 * D_HALF), (0, 0))
         key_slice = tile_slice(row_output, (CHUNK_SIZE, 2 * D_HALF), (1, 0))
@@ -3015,6 +3069,11 @@ class CenteredCausalMatmul:
         a = col_a.next_read()
         result = col_c.next_write()
         matmul(result, a, self._feature_operand(self.query_beta_high), init=True)
+        matmul(result, a, self._feature_operand(self.query_beta_low), init=False)
+        cube_sync_all()
+        mem_copy(col_a.next_write(), permute(self.coefficients_low, (1, 0)))
+        a_low = col_a.next_read()
+        matmul(result, a_low, self._feature_operand(self.query_beta_high), init=False)
         mem_copy(self.col_result, col_c.next_read().partition(dim=0))
 
     @jit
@@ -3087,17 +3146,17 @@ class CenteredCausalMatmul:
                         qvalue = vmul(raw_q, forward, mask=full)
                         if const_expr(self.local_scale):
                             qvalue = qvalue if self.fused_coefficient_scale else vmul(qvalue, factor, mask=full)
-                        q = vcast(vcast(qvalue, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
+                        q = qvalue
                     else:
                         q = vload(self.q, offset)
                         k = vload(self.k, offset)
                     raw_forward = forward
                     raw_inverse = inverse
-                    k_inverse_high = vcast(vcast(vmul(k, raw_inverse, mask=full), dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
+                    k_inverse_high = vmul(k, raw_inverse, mask=full)
                     bk = vmul(vmul(k, cached_beta, mask=full), raw_forward, mask=full)
                     if const_expr(self.local_scale):
                         bk = bk if self.fused_coefficient_scale else vmul(bk, factor, mask=full)
-                    bk_high = vcast(vcast(bk, dtypes.bfloat16, mask=full, rounding=RoundingMode.RN), dtypes.float32, mask=full)
+                    bk_high = bk
                     dg = vsub(vadd(vmul(q, cached_q_product, mask=full), vmul(bk_high, cached_k_product, mask=full), mask=full), vmul(k_inverse_high, cached_col_product, mask=full), mask=full)
                     if const_expr(not self.local_scale):
                         dg = dg if self.fused_coefficient_scale else vmul(dg, factor, mask=full)
@@ -5560,7 +5619,7 @@ def _prepare_stage_two(*, aqk: torch.Tensor, qg: torch.Tensor, kg: torch.Tensor,
     d_w_scratch = scratch((masked_cores * CHUNK_SIZE, SUPPORTED_HEAD_DIM), torch.float32)
     state_high = scratch((masked_cores * SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), torch.bfloat16)
     state_residual = scratch((masked_cores * SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), torch.bfloat16)
-    saved_state_high = scratch((masked_cores * SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), torch.bfloat16)
+    saved_state_high = scratch((2 * masked_cores * SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), torch.bfloat16)
     arguments = (matrix_view, qg_view, kg_view, w_view, v_new_view, gate_view, state_view, output_view, terminal_gradient, metadata, sequence_lengths, logical_tokens(d_v_new), d_Aqk.view(-1, CHUNK_SIZE), logical_tokens(d_qg), logical_tokens(d_kg), logical_tokens(d_w), logical_tokens(d_gate_last), dh0, state_gradients, masked_aqk, masked_qg, masked_v_new, masked_d_output, d_v_new_output, d_kg_scratch, d_v_new_scratch, d_v_new_low, d_qg_scratch, d_w_scratch, state_high, state_residual, saved_state_high)
     dtype_map = {torch.bfloat16: dtypes.bfloat16, torch.float32: dtypes.float32, torch.int32: dtypes.int32, torch.uint32: dtypes.uint32}
     specs = tuple((_backward_tensor_spec(tensor, dtype_map[tensor.dtype]) for tensor in arguments))
@@ -5818,6 +5877,7 @@ def backward_dynamic_compile_request(beta_fp32=True, use_full_chunks=False, need
     per_core_state = fake((masked_rows * (SUPPORTED_HEAD_DIM // CHUNK_SIZE), SUPPORTED_HEAD_DIM), bf16)
     parameter_rows = dim('PARAMETER_ROWS') if deterministic else nv
     specs = [sequence(bf16, physical=matrix_p, size=matrix_l, width=CHUNK_SIZE), cache, cache, cache, cache, cache_f32, fake((state_p, nv, state_c, SUPPORTED_HEAD_DIM, SUPPORTED_HEAD_DIM), fp32), sequence(bf16, physical=output_p, size=output_l), state, metadata, sequence_lengths, compact_f32, fake((core_rows, CHUNK_SIZE), fp32), compact_f32, compact_f32, compact_f32, gate_last, state, fake((state_gradient_rows, SUPPORTED_HEAD_DIM), fp32), fake((masked_rows, CHUNK_SIZE), bf16), per_core_bf16, per_core_bf16, per_core_bf16, per_core_f32, per_core_f32, per_core_f32, per_core_bf16, per_core_f32, per_core_f32, per_core_state, per_core_state, per_core_state, qk, qk, raw_value, sequence(fp32 if beta_fp32 else bf16, physical=beta_p, size=beta_l, width=1), sequence(bf16, physical=inverse_p, size=inverse_l, width=CHUNK_SIZE), cache, cache, cache_f32, compact_f32, compact_f32, compact_f32, compact_f32, chunk_matrix, gate_last, metadata, sequence_lengths, raw_value, sequence(fp32 if beta_grad_fp32 else bf16, physical=p, size=length, width=1), sequence(fp32 if gate_fp32 else bf16, physical=p, size=length), fake((nv,), fp32), fake((nv, SUPPORTED_HEAD_DIM), fp32), rstd, rstd, qk, qk, sequence(fp32 if gate_fp32 else bf16, physical=p, size=length), fake((parameter_rows, GATE_SCALAR_TRANSFER_WIDTH * (2 if deterministic else 1)), fp32), fake((parameter_rows, SUPPORTED_HEAD_DIM), fp32)]
+    specs[31] = fake((2 * masked_rows * (SUPPORTED_HEAD_DIM // CHUNK_SIZE), SUPPORTED_HEAD_DIM), bf16)
     scratch = ((bf16, CHUNK_SIZE), (bf16, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, None), (bf16, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, None), (fp32, CHUNK_SIZE), (bf16, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, 'gate_last'), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (bf16, SUPPORTED_HEAD_DIM), (fp32, CHUNK_SIZE), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, SUPPORTED_HEAD_DIM), (fp32, None), (bf16, SUPPORTED_HEAD_DIM), (fp32 if beta_grad_fp32 else bf16, None))
     for dtype, width in scratch:
         shape = (scratch_chunks, SUPPORTED_HEAD_DIM) if width == 'gate_last' else (rows,) if width is None else (rows, width)
