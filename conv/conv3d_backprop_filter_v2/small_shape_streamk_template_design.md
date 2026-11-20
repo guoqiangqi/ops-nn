@@ -19,8 +19,8 @@
 - 准入放宽：**H/W 向 pad ∈ {0,1}、H/W 向 stride ∈ {1,2}**（D 向 pad 保持 0、stride 保持 1；
   见 §9 放宽机制）；dilation 恒 1。
 - 属性准入完全继承小shape模板（group=1、累加轴≤65536、wo≤512、
-  fp16/bf16、x/dedy/y 均为 NCDHW、baseN 为 hk*wk*16 整倍、isSplitKernelHW=false、splitWo=wo、
-  多块场景 wo|baseK——驻留批的B侧行对齐前置）。
+  fp16/bf16、x/dedy/y 均为 NCDHW、baseN 为 hk*wk*16 整倍、isSplitKernelHW=false、splitWo=wo；
+  **原"多块场景 wo|baseK"gate 已移除**，kernel 侧漂移适配见 §10）。
 
 ### 准入判定（DoOpTiling 精确 gate，位于通用链与既有小shape gate之后）
 
@@ -36,9 +36,9 @@
 - 奇数核自洽：core_num=31、totalCnt=15 时 coreStreamK=2、blockDim=30 ≤ coreNum，kernel 守卫通过；
 - 其余情形维持原小shape行为：streamkType=0 → 不切K（blockDim=totalCnt）；
   coreStreamK≠2 的 streamk 场景 → `GRAPH_PARAM_INVALID` 回退既有模板链。
-- **gate 顺序保证**：wo|baseK gate 位于模式判定之前且看到的是 HWOUT 收缩后的 baseK
-  （`DoStreamkByHWout` 将 baseK 收缩为 `CeilAlign(min(origBaseK, singleCoreK), 16)`）——
-  wo∤baseK 且多块的场景被拒，切K区间内批首 wo 对齐成立（见 §4.3）。
+- **gate 顺序保证**：模式判定看到的是 HWOUT 收缩后的 baseK
+  （`DoStreamkByHWout` 将 baseK 收缩为 `CeilAlign(min(origBaseK, singleCoreK), 16)`）；
+  wo∤baseK 场景已放开准入，切K区间内批首 wo 对齐由 kernel 侧 LCM 钳位保证（见 §10）。
 
 ### 模式判定语义
 
@@ -106,13 +106,11 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
 
 ### 4.3 与驻留批机制的正确性衔接（关键论证）
 
-1. **批首 wo 对齐不变式**：驻留批代码依赖批首 wo 对齐（`mStartPt=j*baseK` 游走公式）。
-   HWOUT 切分下批首 = `kOffset + m*residencyK`：
-   - `kOffset = j*singleCoreK`，`singleCoreK = Ceil(ho/2)*wo` → **wo 对齐** ✓；
-   - `residencyK = min(stepKa,stepKb)*baseK`（clamp）：wo|baseK 时 wo 对齐 ✓；wo∤baseK 时
-     host gate 仅豁免 `howo ≤ baseK`（全量单块）场景，此时本核 `kLenTotal ≤ singleCoreK < howo ≤ baseK`
-     → 单批 j=0、mStartPt=0 ✓。**所有准入场景批内游走公式不变**；
-   - mStartPt 语义与通用路径公式 `(batchStartK%wo) + kbIdx*baseK` 一致（批首对齐时 = j*baseK）。
+1. **批首 wo 对齐不变式**：驻留批 walk/patch 公式含漂移项后由 LCM 钳位+角落行尾钳位保证
+   （见 §10）；HWOUT 切分下批首基准 `kOffset = j*singleCoreK`（`singleCoreK = Ceil(ho/2)*wo`）
+   恒 wo 对齐 ✓；
+   - mStartPt = `(bStart%wo) + j*baseK`，与通用路径公式 `(batchStartK%wo) + kbIdx*baseK` 同源
+     （批首对齐时退化为 j*baseK；子块偏移 j*baseK 可 mid-row——walk 为扁平位置计数，任意起点合法）。
 2. **B 窗口不越界**：末批 `bStart+bKLen = kOffset+kLenTotal ≤ howo` → `srcHo+hoRows ≤ ho`，
    `+hk-1 ≤ hi`（pad=0/stride=1/dilation=1）恒成立；切分点邻域窗尾重叠仅只读；
 3. **BATCHDOUT 无 K 路径变化**：kOffset=0/kLenTotal=howo，驻留批循环与不切K完全一致，
@@ -162,8 +160,9 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
 
 - 准入域为 `totalCnt ∈ (core_num/3, core_num/2]`；更小规格（coreStreamK>2）本期不承接，
   后续如需可扩展为按 coreStreamK=N 泛化 kernel；
-- HWOUT 下 wo∤baseK 且 `howo > baseK` 的场景被既有 wo|baseK gate 拒绝（回退通用 StreamK），
-  属保守损失（即使本核K段单块可行），后续可视收益放宽该 gate 为按核K段判定；
+- **角落场景（sK*baseK < LCM(wo,16) 且 wo∤sK*baseK）MTE2 代价**：批序列在[全长批,行尾批]间交替，
+  命令数约为 LCM 钳位场景的~2×（仅 odd-wo 小 span 命中）；后续可按预算松弛度
+  （GetHiCal 非整除分支的+2行余量）放行多行漂移批进一步收敛；
 - host UT 存量期望值过期（小shape合法抢占 key 0/1→3 的用例）不在本次范围；
   切K模板可能进一步抢占部分原 key=0/1 用例为 key=4，UT/ST 期望值更新待后续统一处理。
 
@@ -204,6 +203,31 @@ return GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, 0, 0, TPL_WINOGRAD_DIS
    （通用路径生产验证同款机制）；
 5. **切K(HWOUT) 交互**：`singleCoreK=Ceil(ho/2)*wo` wo 对齐，核1 首批 `srcHo=kOffset/wo≥1`
    无顶部钳位；核0 末批不达图像底部无底部钳位——钳位只发生在全局首/末批，逻辑与切分正交。
+
+## 10. wo|baseK 准入移除与 kernel 漂移适配
+
+原 gate（`baseK % wo != 0 && ho*wo > baseK` 拒绝）保护三个驻留批不变量：walk 起点（mStartPt）、
+批覆盖行数（hoRows）、B 侧 L1 足迹。移除后 kernel 侧按下表适配（批首漂移 r = bStart%wo）：
+
+| # | 位置 | 改动 | 说明 |
+| --- | --- | --- | --- |
+| 1 | 串联类 DeriveBlock | residencyK 增加 `LCM(wo,16)` 向下钳位（`sK*baseK≥LCM` 时） | 批首恒 wo 对齐（漂移消除）且 16 对齐（A 侧布局证明 `aMax=mLen16×Ceil(residencyK,16)*16` 无 pad、≤AL1 预算；wo 倍数但非 16 倍数会引入 ≤15×mLen16 元素 pad 越预算）；钳位只缩小批足迹，L1/L0 校验结论自动保持 |
+| 2 | 串联类 Process 批循环 | 角落场景（`residencyK%wo≠0`，即 `sK*baseK<LCM` 且 `wo∤sK*baseK`）仅漂移批（bStart 非行首）钳位到行尾 | 漂移批覆盖行数恒 1（B 预算恒安全：1≤GetHiCal 下界）；行首对齐批放行全长（行数≤ceil(residencyK/wo)≤hoCal，bRows 公式已覆盖）；批序列[全长批,行尾批]交替，MTE2 代价~2×（仅 odd-wo 小 span 命中）；循环推进改为 `bStart += bKLen` |
+| 3 | MmadCompute | `mStartPt = (bStart%wo) + j*baseK` | 与通用路径 `(batchStartK%wo)+kbIdx*baseK` 公式同源；r=0 退化为原值；子块偏移 j*baseK 可 mid-row（walk 为扁平位置计数，任意起点合法——通用路径生产验证） |
+| 4 | 搬入模块 + MmadCompute | `hoRows = (bStart%wo + bKLen-1)/wo + 1` | 漂移感知的批覆盖输出行数；r=0 退化为 `(bKLen-1)/wo+1`（两模块同步修改） |
+
+**不需适配的部分及证明**：
+- A 侧（dedy 装载/布局/load2d）：按 K 位置扁平寻址天然无漂移；`bKLen≤residencyK` 恒成立
+  （BatchKLen 先钳 residencyK、行尾钳位只减），`Kpad=Ceil(bKLen,16)*16 ≤ residencyK`（16 对齐）；
+- `bRows`/`bMaxBytes_` 公式：非角落行数 ≤ ceil(residencyK/wo)（r=0）、角落 = 1——均 ≤
+  `(CeilDiv(residencyK,wo)-1)*strideH+hk` 的覆盖范围，公式不变；
+- B 侧 L1 预算：非角落 `ceil(residencyK/wo) ≤ hoCal`（divisible 分支 = kAl1Size/wo、
+  非整除分支 = floor+2，均 ≥ ceil(kAl1Size/wo) ≥ ceil(sK*baseK/wo)）；角落恒 1 行 ≤ hoCal≥1；
+- uint16 界：mStartPt < max(residencyK, 2·wo) ≤ 65520（角落 bKLen≤wo-r ⟹ r+j*baseK<wo）；
+  `nValue=bKLen ≤ residencyK ≤ SS_BATCH_K_MAX` 不变；
+- StoreOut / HWOUT-BATCHDOUT 切分 / pad-stride 机制：与漂移正交，零改动。
+
+**Host 侧**：仅删除该 gate（约 10 行），无其它改动。
 
 ## 附录：文件变更清单
 

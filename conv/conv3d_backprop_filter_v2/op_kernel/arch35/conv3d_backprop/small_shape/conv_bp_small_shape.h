@@ -95,10 +95,17 @@ public:
             const uint64_t fmapRound = (static_cast<uint64_t>(bIdx) * ctx_.cfg.cin + nIdx_ * ciBase_) * ctx_.dhwI +
                                        (oIdx + dkIdx_) * ctx_.hwI;
             // 驻留批循环：每批一次GM→L1装载（min(stepKa,stepKb)个baseK分块），尾批收缩；
-            // 切K(HWOUT)时批首从kOffset起、批界收敛到本核K区间终点（kOffset为wo对齐，
-            // 批内子块mStartPt=j*baseK游走公式对切分后区间不变）
-            for (uint32_t bStart = ctx_.kOffset; bStart < kEnd; bStart += ctx_.residencyK) {
-                const uint32_t bKLen = BatchKLen(ctx_.residencyK, bStart, kEnd);
+            // 切K(HWOUT)时批首从kOffset起、批界收敛到本核K区间终点（kOffset为wo对齐）。
+            // 角落场景（residencyK非wo对齐，即sK*baseK<LCM(wo,16)且wo∤sK*baseK）：
+            // 仅漂移批（bStart非行首）钳位到当前行尾——批覆盖行数恒1，B侧L1预算恒安全
+            // （1≤GetHiCal下界hoCal）；行首对齐批放行全长（行数≤ceil(residencyK/wo)≤hoCal，
+            // bRows公式已覆盖），批序列在[全长批,行尾批]间交替，MTE2命令数仅为简单全钳位的~1/2
+            for (uint32_t bStart = ctx_.kOffset; bStart < kEnd;) {
+                uint32_t bKLen = BatchKLen(ctx_.residencyK, bStart, kEnd);
+                if (ctx_.residencyK % ctx_.cfg.wo != 0 && bStart % ctx_.cfg.wo != 0) {
+                    const uint32_t rowTail = ctx_.cfg.wo - bStart % ctx_.cfg.wo;
+                    bKLen = (bKLen < rowTail) ? bKLen : rowTail;
+                }
                 const uint32_t nChunk = CeilDivU64(bKLen, ctx_.cfg.baseK);
                 const uint32_t l1Set = l1Seq & l1DbMask_;
                 l1Seq++;
@@ -116,6 +123,7 @@ public:
                     WaitFlag<HardEvent::M_MTE1>(l0pp); // 半区空闲（等2子块前Mmad完成）
                     MmadCompute<SrcT>(ctx_, bStart, bKLen, j, nChunk, l0pp, l1Set, isFirstMmad);
                 }
+                bStart += bKLen;
             }
         }
 
@@ -196,6 +204,18 @@ private:
         uint32_t sK = (cfg.stepKa < cfg.stepKb) ? cfg.stepKa : cfg.stepKb;
         sK = (sK < 1) ? 1 : sK;
         uint32_t residencyK = sK * cfg.baseK;
+        // LCM(wo,16)向下钳位（sK*baseK>=LCM时）：批首恒wo对齐（消除walk/patch漂移项）且16对齐
+        // （A侧布局证明aMax=mLen16×Ceil(residencyK,16)*16无pad、≤stepKa*baseK*baseM=AL1预算；
+        // wo倍数但非16倍数将引入pad越预算）；钳位只缩小批足迹，L1/L0校验结论自动保持。
+        // sK*baseK<LCM时保持原值（角落场景，批循环内按行尾钳位）
+        uint32_t gcdWo16 = SS_C0;
+        while (cfg.wo % gcdWo16 != 0) {
+            gcdWo16 >>= 1;
+        }
+        const uint32_t lcmWo16 = cfg.wo / gcdWo16 * SS_C0;
+        if (residencyK >= lcmWo16) {
+            residencyK = residencyK / lcmWo16 * lcmWo16;
+        }
         const uint32_t residencyCap = (ctx_.howo < SS_BATCH_K_MAX) ? ctx_.howo : SS_BATCH_K_MAX;
         residencyK = (residencyK > residencyCap) ? residencyCap : residencyK;
         ctx_.residencyK = residencyK;

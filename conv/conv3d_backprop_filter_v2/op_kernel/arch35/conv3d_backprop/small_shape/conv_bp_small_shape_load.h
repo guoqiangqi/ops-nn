@@ -49,9 +49,10 @@ __aicore__ inline void LoadIn(const SmallShapeCtx<SrcT>& ctx, uint64_t dyRoundOf
 
     // B(fmap)：驻留批窗口覆盖的输入行patch（一次含(hk-1)*dilation窗尾，摊薄块间窗尾重复搬运）；
     // H向行跨度=(hoRows-1)*strideH+hk（stride感知），顶部越界钳位为padList[2]虚拟零行、
-    // 底部截断到hi（padList[3]=255虚拟零行补齐），实际装载行数与GM起始行由CalBHWindow给出
+    // 底部截断到hi（padList[3]=255虚拟零行补齐），实际装载行数与GM起始行由CalBHWindow给出；
+    // hoRows为漂移感知的批覆盖输出行数（批首列偏移r=bStart%wo计入，r=0时退化为(bKLen-1)/wo+1）
     const uint32_t srcHo = bStart / ctx.cfg.wo;
-    const uint32_t hoRows = (bKLen - 1) / ctx.cfg.wo + 1; // 批覆盖的输出行数
+    const uint32_t hoRows = (bStart % ctx.cfg.wo + bKLen - 1) / ctx.cfg.wo + 1;
     const BHWindowParams bh = CalBHWindow(ctx.cfg, srcHo, hoRows);
     Dn2NzParams bParams = {};
     bParams.dnNum = 1;
