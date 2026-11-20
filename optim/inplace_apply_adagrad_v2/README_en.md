@@ -102,7 +102,6 @@ English | [简体中文](./README.md)
 - Input tensors var, accum, and grad must have the same shape and data type.
 - `update_slots` and `use_locking` are optional attributes, with default values of `true` and `false` respectively. Only `use_locking=false` is supported.
 - `lr` must be a single-element tensor, and `epsilon` must be a non-negative finite value.
-- Data format: ND only.
 
 ## Invocation Description
 
