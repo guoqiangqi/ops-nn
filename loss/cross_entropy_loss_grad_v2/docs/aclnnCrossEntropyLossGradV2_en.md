@@ -38,3 +38,5 @@ FP32 pointwise math with a single final output cast. The operator consumes suppl
 Gradients need not be bitwise equal to the original log_prob-based gradient: that path first rounds log_prob to input dtype. This version instead uses FP32 LSE. The forward loss compatibility rule is not a gradient bitwise claim.
 
 [Forward design and validation](../../cross_entropy_loss_v2/docs/design.md)
+
+Forward loss follows the logits dtype; this explicit backward interface still takes FP32 grad_loss and LSE. Use torch.ones_like(lse) for unit upstream gradients.

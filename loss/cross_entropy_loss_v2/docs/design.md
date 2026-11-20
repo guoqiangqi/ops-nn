@@ -16,8 +16,9 @@
   不沿用早期 V2 固定 16384 列的分块策略。
 - 大 C 的目标 log-probability 仍按 `(target_logit-max)-log(sum)` 计算；不能改写成
   `target_logit-(max+log(sum))` 后声称逐位相同。
-- BF16/FP16 输入的 loss 保留旧输出舍入，再转 FP32；FP32 输入不额外舍入。
+- loss 与 logits 类型相同。BF16/FP16 输入只在末尾舍入一次并直接写出，不再转回 FP32；FP32 输入直接写出。
 - 原头文件仅将三处 `private` 改为 `protected`，供 V2 继承复用；旧实例代码不改。
+- 显式反向 grad_loss 与 LSE 仍为 FP32，不随前向 loss 类型改变。
 - 梯度按 `exp(logits-lse)-one_hot` 计算，FP32 乘上游后最终转回输入类型。
   旧反向先保存低精度 log_prob，两者不承诺梯度逐位一致。
 - 对特殊非有限 logits 和不同 CANN 编译器，不承诺跨版本逐位一致。
@@ -25,7 +26,7 @@
 
 ## 内存
 
-前向只返回两个 `[N]` FP32 张量，OpDef/IR/ACLNN 均没有 log_prob 输出槽位。
+前向返回 `[N]` loss（与 logits 同类型）及 `[N]` FP32 LSE，OpDef/IR/ACLNN 均没有 log_prob 输出槽位。
 没有完整 `[N,C]` log_prob GM 分配。全载分支局部 UB scratch 保持有界，不能把它称为完整 GM 输出。
 反向读调用者提供的 logits/LSE，并逐块写 dlogits；允许精确原地覆盖完整 logits。
 节省的辅助输出大小为 `N*C*sizeof(input_dtype)`；完整训练峰值还取决于调用者是否重算 logits。
@@ -54,8 +55,8 @@ ST 使用 `CE_TEST_DEVICE` 选择单卡，默认 0；`CE_TORCH_PACKAGE` 可选�
 | 类别 | 覆盖 |
 |---|---|
 | CPU oracle | 均匀分布、有限差分、空输入、忽略行、旧 loss 舍入 |
-| InferShape/InferType | 正常/动态维度、未知 rank、行数/类型错误 |
-| Tiling | 全载、大 C、尾块、空输入、原 tiling 参数对照 |
+| InferShape/InferType | 正常/动态维度、未知 rank、行数/类型错误、loss 随 logits、LSE 固定 FP32 |
+| Tiling | 全载、大 C、尾块、空输入、原 tiling 参数对照、错误 loss 类型拒绝 |
 | Kernel 仿真 | 同输入/tiling 的新旧前向逐位对照，给定 LSE 原地反向 |
 | NPU 数值 | 三种 logits 类型、两种标签类型、全载/大词表、固定 seed |
 | NPU 接口 | 空输入、C=1、负/大标签、忽略 NaN 上游、out、原地、非默认 stream |

@@ -24,18 +24,6 @@ using AscendC::Reg::StoreAlign;
 #include "../../../cross_entropy_loss/op_kernel/arch35/cross_entropy_loss_full_load.h"
 #endif
 namespace CrossEntropyLoss {
-// Preserve the original loss output rounding, widened to the public FP32 output.
-// Separate scratch is necessary: an in-place FP32->BF16->FP32 conversion overlaps.
-template <typename T>
-__aicore__ inline void RoundLegacyLoss(LocalTensor<float>& loss, LocalTensor<float>& scratch, int32_t count)
-{
-    if constexpr (sizeof(T) == 2) {
-        auto packed = scratch.template ReinterpretCast<T>();
-        AscendC::Cast(packed, loss, RoundMode::CAST_RINT, count);
-        PipeBarrier<PIPE_V>();
-        AscendC::Cast(loss, packed, RoundMode::CAST_NONE, count);
-    }
-}
 // Large-C path reuses the original maximum and binary-tree sum, with the SAME tiling.
 // Only the target log-probability is formed, preserving (x-max)-log(sum) evaluation order.
 template <typename T, typename Id>
@@ -47,7 +35,7 @@ public:
                                 const CrossEntropyLossRegBaseTilingData* data, TPipe* pipe)
     {
         Base::Init(input, target, nullptr, loss, nullptr, nullptr, nullptr, nullptr, data, pipe);
-        loss_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(loss));
+        loss_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(loss));
         lse_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(lse));
     }
     __aicore__ inline void Process()
@@ -82,8 +70,6 @@ private:
                                      LocalTensor<float>& tmp)
     {
         auto cache = this->cacheUb_.template Get<float>();
-        // outQueue is already included in the original UB budget; no new tile buffer is needed.
-        auto scratch = this->outQueue_.template AllocTensor<float>();
         auto selected = this->inputQueue_.template AllocTensor<T>();
         const bool ignored = label == this->tilingData_->ignoreIndex;
         const bool valid = label >= 0 && label < this->c_;
@@ -98,19 +84,30 @@ private:
             AscendC::Duplicate(tmp, ignored ? 0.0f : __builtin_nanf(""), 1);
         }
         this->inputQueue_.FreeTensor(selected);
-        RoundLegacyLoss<T>(tmp, scratch, 1);
+        LocalTensor<T> output;
+        if constexpr (sizeof(T) == 2) {
+            output = this->outQueue_.template AllocTensor<T>();
+            AscendC::Cast(output, tmp, RoundMode::CAST_RINT, 1);
+            this->outQueue_.EnQue(output);
+            output = this->outQueue_.template DeQue<T>();
+        } else {
+            output = tmp.template ReinterpretCast<T>();
+        }
         PipeBarrier<PIPE_V>();
         AscendC::Ln(sum, cache[this->cacheStart_ * ONE_BLOCK_NUM_B32], 1);
         AscendC::Add(sum, max, sum, 1);
         VToMte3();
-        DataCopyPad(loss_[row], tmp, DataCopyExtParams{1, sizeof(float), 0, 0, 0});
+        DataCopyPad(loss_[row], output, DataCopyExtParams{1, sizeof(T), 0, 0, 0});
         DataCopyPad(lse_[row], sum, DataCopyExtParams{1, sizeof(float), 0, 0, 0});
         auto event = static_cast<event_t>(this->pipe_->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(event);
         WaitFlag<HardEvent::MTE3_V>(event);
-        this->outQueue_.FreeTensor(scratch);
+        if constexpr (sizeof(T) == 2) {
+            this->outQueue_.FreeTensor(output);
+        }
     }
-    GlobalTensor<float> loss_, lse_;
+    GlobalTensor<T> loss_;
+    GlobalTensor<float> lse_;
 };
 // Full-row path shares all original reduction and pointwise routines. Its row log-probabilities
 // remain bounded UB scratch; no [N,C] tensor is allocated or written in global memory.
@@ -123,7 +120,7 @@ public:
                                 const CrossEntropyLossRegBaseTilingData* data, TPipe* pipe)
     {
         Base::Init(input, target, nullptr, loss, nullptr, nullptr, nullptr, nullptr, data, pipe);
-        loss_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(loss));
+        loss_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(loss));
         lse_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(lse));
     }
     __aicore__ inline void Process()
@@ -177,17 +174,29 @@ private:
         this->targetInQueue_.FreeTensor(labels);
         this->VfComputeLossOut(rows, t->C, t->cOnceNum, loss, weight);
         this->VfComputeNone(rows, loss, scratch);
-        RoundLegacyLoss<T>(loss, scratch, rows);
+        LocalTensor<T> output;
+        if constexpr (sizeof(T) == 2) {
+            output = this->lossQueue_.template AllocTensor<T>();
+            AscendC::Cast(output, loss, RoundMode::CAST_RINT, rows);
+            this->lossQueue_.EnQue(output);
+            output = this->lossQueue_.template DeQue<T>();
+        } else {
+            output = loss.template ReinterpretCast<T>();
+        }
         AscendC::Ln(sum, sum, rows);
         AscendC::Add(max, max, sum, rows);
         this->VToMTE3();
-        DataCopyPad(loss_[offset], loss, DataCopyExtParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
+        DataCopyPad(loss_[offset], output, DataCopyExtParams{1, static_cast<uint32_t>(rows * sizeof(T)), 0, 0, 0});
         DataCopyPad(lse_[offset], max, DataCopyExtParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0});
         auto event = static_cast<event_t>(this->pipe_->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(event);
         WaitFlag<HardEvent::MTE3_V>(event);
+        if constexpr (sizeof(T) == 2) {
+            this->lossQueue_.FreeTensor(output);
+        }
     }
-    GlobalTensor<float> loss_, lse_;
+    GlobalTensor<T> loss_;
+    GlobalTensor<float> lse_;
 };
 } // namespace CrossEntropyLoss
 #endif

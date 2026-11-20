@@ -1,6 +1,6 @@
 # aclnnCrossEntropyLossV2
 
-计算未归约硬标签交叉熵，输出 FP32 loss 和逐行 LSE，不输出完整 log_prob。
+计算未归约硬标签交叉熵，loss 类型与 logits 相同，逐行 LSE 为 FP32，不输出完整 log_prob。
 
 ## 构建与调用
 
@@ -25,3 +25,5 @@ dlogits = cross_entropy_loss_grad_v2(logits, target, grad_loss, lse)
 - [ACLNN API](docs/aclnnCrossEntropyLossV2.md)
 - [Design and tests](docs/design.md)
 - [C++ example](examples/test_aclnn_cross_entropy_loss_v2.cpp)
+
+显式反向的 `grad_loss` 仍要求 FP32 `[N]`；全 1 上游梯度可用 `torch.ones_like(lse)` 创建，其类型不随 loss 输出改变。

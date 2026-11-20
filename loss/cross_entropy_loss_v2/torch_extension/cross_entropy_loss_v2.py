@@ -37,13 +37,17 @@ class CrossEntropyLossV2OpBuilder(OpBuilder):
         def meta(input, target, *, ignore_index=-100):
             _check(input, target)
             return (
-                input.new_empty((input.shape[0],), dtype=torch.float32),
+                input.new_empty((input.shape[0],)),
                 input.new_empty((input.shape[0],), dtype=torch.float32),
             )
 
         @impl(get_as_library(), "cross_entropy_loss_v2_out", "Meta")
         def meta_out(input, target, loss, lse, *, ignore_index=-100):
             _check(input, target)
+            for output, dtype in ((loss, input.dtype), (lse, torch.float32)):
+                torch._check(output.dim() == 1)
+                torch._check(output.shape[0] == input.shape[0])
+                torch._check(output.dtype == dtype)
 
 
 builder = CrossEntropyLossV2OpBuilder()

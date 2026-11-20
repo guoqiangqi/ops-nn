@@ -30,7 +30,7 @@
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -146,7 +146,7 @@
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -204,7 +204,7 @@
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
           "shape": [
@@ -320,7 +320,7 @@
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [

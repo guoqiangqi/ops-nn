@@ -25,3 +25,5 @@ This API provides explicit forward/backward calls. It does not retain or recompu
 - [ACLNN API](docs/aclnnCrossEntropyLossGradV2_en.md)
 - [Design and tests](../cross_entropy_loss_v2/docs/design.md)
 - [C++ forward/backward example](../cross_entropy_loss_v2/examples/test_aclnn_cross_entropy_loss_v2.cpp)
+
+Forward loss follows the logits dtype; this explicit backward interface still takes FP32 grad_loss and LSE. Use torch.ones_like(lse) for unit upstream gradients.

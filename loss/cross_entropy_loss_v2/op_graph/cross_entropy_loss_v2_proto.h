@@ -14,7 +14,7 @@ namespace ge {
 REG_OP(CrossEntropyLossV2)
     .INPUT(input, TensorType({DT_BF16, DT_FLOAT, DT_FLOAT16}))
     .INPUT(target, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(loss, TensorType({DT_FLOAT}))
+    .OUTPUT(loss, TensorType({DT_BF16, DT_FLOAT, DT_FLOAT16}))
     .OUTPUT(lse, TensorType({DT_FLOAT}))
     .ATTR(ignore_index, Int, -100)
     .OP_END_FACTORY_REG(CrossEntropyLossV2)

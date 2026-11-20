@@ -15,7 +15,8 @@
 #include "../../../../cross_entropy_loss/op_kernel/arch35/cross_entropy_loss_tiling_data.h"
 
 namespace {
-void CheckTiling(int64_t rows, int64_t columns, uint64_t expectedSchedule)
+void CheckTiling(int64_t rows, int64_t columns, uint64_t expectedSchedule, ge::DataType lossType = ge::DT_BF16,
+                 ge::graphStatus expected = ge::GRAPH_SUCCESS)
 {
     fe::PlatFormInfos platform;
     std::map<std::string, std::string> soc, core, instructions;
@@ -45,7 +46,7 @@ void CheckTiling(int64_t rows, int64_t columns, uint64_t expectedSchedule)
                       .PlatformInfo(reinterpret_cast<char*>(&platform))
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, lossType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"ignore_index", Ops::NN::AnyValue::CreateFrom<int64_t>(-100)}})
                       .TilingData(rawData.get())
@@ -55,7 +56,9 @@ void CheckTiling(int64_t rows, int64_t columns, uint64_t expectedSchedule)
     ASSERT_NE(context, nullptr);
     auto* implementation = gert::OpImplRegistry::GetInstance().GetOpImpl("CrossEntropyLossV2");
     ASSERT_NE(implementation, nullptr);
-    ASSERT_EQ(implementation->tiling(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(implementation->tiling(context), expected);
+    if (expected != ge::GRAPH_SUCCESS)
+        return;
     const auto* data = context->GetTilingData<CrossEntropyLossRegBaseTilingData>();
     ASSERT_NE(data, nullptr);
     EXPECT_EQ(data->realCoreNum * data->frontCoreNSize + data->frontCoreNum, rows);
@@ -77,3 +80,5 @@ TEST(CrossEntropyLossV2Tiling, PackedShapeAndTails)
     CheckTiling(65, 16385, 0);
     CheckTiling(0, 7, 1);
 }
+
+TEST(CrossEntropyLossV2Tiling, RejectsLossDtypeMismatch) { CheckTiling(3, 7, 2, ge::DT_FLOAT, ge::GRAPH_FAILED); }

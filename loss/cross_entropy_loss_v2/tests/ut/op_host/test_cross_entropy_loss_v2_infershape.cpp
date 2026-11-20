@@ -60,7 +60,8 @@ TEST(CrossEntropyLossV2InferType, OutputTypesAndRejectInvalidTypes)
             auto* ctx = holder.GetContext<gert::InferDataTypeContext>();
             EXPECT_EQ(ops::CeLseV2::InferType<false>(ctx), valid ? ge::GRAPH_SUCCESS : ge::GRAPH_FAILED);
             if (valid) {
-                EXPECT_EQ(ctx->GetOutputDataType(0), ge::DT_FLOAT);
+                EXPECT_EQ(ctx->GetOutputDataType(0), inputType);
+                EXPECT_EQ(ctx->GetOutputDataType(1), ge::DT_FLOAT);
             }
         }
     }

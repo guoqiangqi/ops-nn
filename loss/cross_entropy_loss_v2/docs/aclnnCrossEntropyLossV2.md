@@ -1,12 +1,12 @@
 # aclnnCrossEntropyLossV2
 
-计算未归约硬标签交叉熵，输出 FP32 loss 和逐行 LSE，不输出完整 log_prob。
+计算未归约硬标签交叉熵，loss 类型与 logits 相同，逐行 LSE 为 FP32，不输出完整 log_prob。
 
 | 参数 | 形状 | 类型 | 说明 |
 |---|---|---|---|
 | input | [N,C] | BF16 / FP16 / FP32 | logits |
 | target | [N] | INT32 / INT64 | hard labels / 硬标签 |
-| loss | [N] | FP32 | per-row loss / 逐行损失 |
+| loss | [N] | same as input / 同 input | per-row loss / 逐行损失 |
 | lse | [N] | FP32 | logsumexp(input, dim=1) |
 
 ```cpp
@@ -32,10 +32,10 @@ max = row_max(float(input))
 sum = row_sum(exp(float(input) - max))
 lse = max + log(sum)
 raw_loss = -((float(input[target]) - max) - log(sum))
-loss = float(cast_input_dtype(raw_loss))
+loss = cast_input_dtype(raw_loss)
 ```
 
-保留原算子的整行／C 轴分块归约和减法次序。BF16／FP16 输入时，特意保留原 loss 的最终舍入，再扩成 FP32；不能宣称 loss 比原版有更高有效精度。LSE 保持 FP32。
+保留原算子的整行／C 轴分块归约和减法次序。loss 只在最后转换为 logits 类型并直接写出，与原 CE 的输出类型及舍入保持一致，不再转回 FP32。LSE 独立保持 FP32。
 
 没有 log_prob 输出描述、空占位输出或完整 GM 分配。整行 kernel 仍可使用有界 UB 局部 log-probability 临时量。原 kernel 两个头文件仅修改三处访问限定符，不改旧计算或 ABI。
 

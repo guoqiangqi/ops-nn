@@ -1,6 +1,6 @@
 # aclnnCrossEntropyLossV2
 
-Unreduced hard-label cross entropy with FP32 loss and row LSE, without a dense log-probability output.
+Unreduced hard-label cross entropy with loss in the logits dtype and FP32 row LSE, without a dense log-probability output.
 
 ## Build and use
 
@@ -25,3 +25,5 @@ This API provides explicit forward/backward calls. It does not retain or recompu
 - [ACLNN API](docs/aclnnCrossEntropyLossV2_en.md)
 - [Design and tests](docs/design.md)
 - [C++ example](examples/test_aclnn_cross_entropy_loss_v2.cpp)
+
+The explicit backward `grad_loss` input remains FP32 `[N]`; for a unit upstream gradient, use `torch.ones_like(lse)`, independently of the loss output dtype.

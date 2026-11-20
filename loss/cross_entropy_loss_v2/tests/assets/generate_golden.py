@@ -60,7 +60,7 @@ def main():
     manifest = {
         "seed": 42,
         "endianness": "little",
-        "oracle": "CPU float64; loss cast to input dtype then FP32",
+        "oracle": "CPU float64; loss cast once to input dtype",
         "cases": cases,
     }
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

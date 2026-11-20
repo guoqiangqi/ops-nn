@@ -62,7 +62,7 @@ ge::graphStatus InferType(gert::InferDataTypeContext* ctx)
                     OP_LOGE(ctx, "grad_loss and lse must be FP32"), return ge::GRAPH_FAILED);
         return ctx->SetOutputDataType(0, x);
     }
-    ctx->SetOutputDataType(0, ge::DT_FLOAT);
+    ctx->SetOutputDataType(0, x);
     return ctx->SetOutputDataType(1, ge::DT_FLOAT);
 }
 } // namespace ops::CeLseV2

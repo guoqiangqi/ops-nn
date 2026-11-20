@@ -38,3 +38,5 @@ x_grad = cast_input_dtype((p - one_hot(target)) * grad_loss[:, None])
 梯度不承诺与旧版逐位一致：旧版先把 log_prob 舍入成输入类型，再用于反向；V2 改用 FP32 LSE。前向 loss 兼容规则不能推导为梯度逐位一致。
 
 [Forward design and validation](../../cross_entropy_loss_v2/docs/design.md)
+
+前向 loss 类型随 logits；本显式反向接口的 grad_loss 和 LSE 仍为 FP32。全 1 上游梯度应使用 torch.ones_like(lse)。

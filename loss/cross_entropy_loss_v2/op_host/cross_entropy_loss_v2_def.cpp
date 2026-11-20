@@ -32,7 +32,7 @@ public:
             .Format(formats)
             .UnknownShapeFormat(formats)
             .AutoContiguous();
-        this->Output("loss").ParamType(REQUIRED).DataType(floatType).Format(formats).UnknownShapeFormat(formats);
+        this->Output("loss").ParamType(REQUIRED).DataType(xType).Format(formats).UnknownShapeFormat(formats);
         this->Output("lse").ParamType(REQUIRED).DataType(floatType).Format(formats).UnknownShapeFormat(formats);
         this->Attr("ignore_index").AttrType(OPTIONAL).Int(-100);
         OpAICoreConfig config;

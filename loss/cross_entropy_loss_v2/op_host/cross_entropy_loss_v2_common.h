@@ -59,15 +59,16 @@ inline ge::graphStatus CheckMatrix(gert::TilingContext* context, uint32_t inputI
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus CheckVector(gert::TilingContext* context, uint32_t index, int64_t rows, bool output)
+inline ge::graphStatus CheckVector(gert::TilingContext* context, uint32_t index, int64_t rows, bool output,
+                                   ge::DataType dtype = ge::DT_FLOAT)
 {
     const auto* shape = output ? context->GetOutputShape(index) : context->GetInputShape(index);
     const auto* desc = output ? context->GetOutputDesc(index) : context->GetInputDesc(index);
     OP_CHECK_NULL_WITH_CONTEXT(context, shape);
     OP_CHECK_NULL_WITH_CONTEXT(context, desc);
     const auto& value = shape->GetStorageShape();
-    OP_CHECK_IF(value.GetDimNum() != 1 || value.GetDim(0) != rows || desc->GetDataType() != ge::DT_FLOAT,
-                OP_LOGE(context, "loss/LSE/upstream must be matching FP32 vectors"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(value.GetDimNum() != 1 || value.GetDim(0) != rows || desc->GetDataType() != dtype,
+                OP_LOGE(context, "vector must have matching rows and the expected dtype"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -32,7 +32,7 @@ def main():
     x = torch.randn(args.rows, args.columns, dtype=torch.bfloat16, device="npu")
     target = torch.randint(args.columns, (args.rows,), device="npu")
     loss, lse = f.cross_entropy_loss_v2(x, target)
-    grad = torch.ones_like(loss)
+    grad = torch.ones_like(lse)
     dx = torch.empty_like(x)
 
     def measure(fn):
@@ -73,7 +73,7 @@ def main():
     )
     native, *_ = torch_npu.npu_cross_entropy_loss(x, target, reduction="none")
     result["loss_bitwise_equal"] = torch.equal(
-        loss.cpu().view(torch.int32), native.float().cpu().view(torch.int32)
+        loss.cpu().view(torch.uint8), native.cpu().view(torch.uint8)
     )
     print(json.dumps(result, indent=2))
 

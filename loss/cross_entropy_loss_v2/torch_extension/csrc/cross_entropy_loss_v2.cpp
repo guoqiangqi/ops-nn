@@ -13,7 +13,7 @@ void cross_entropy_loss_v2_out(const at::Tensor& x, const at::Tensor& target, at
                                int64_t ignore)
 {
     ce_v2::CheckInput(x, target);
-    ce_v2::CheckVector(x, loss);
+    ce_v2::CheckVector(x, loss, x.scalar_type());
     ce_v2::CheckVector(x, lse);
     for (const auto* out : {&loss, &lse}) {
         at::assert_no_overlap(*out, x);
@@ -26,8 +26,8 @@ void cross_entropy_loss_v2_out(const at::Tensor& x, const at::Tensor& target, at
 std::tuple<at::Tensor, at::Tensor> cross_entropy_loss_v2(const at::Tensor& x, const at::Tensor& target, int64_t ignore)
 {
     ce_v2::CheckInput(x, target);
-    auto loss = at::empty({x.size(0)}, x.options().dtype(at::kFloat));
-    auto lse = at::empty_like(loss);
+    auto loss = at::empty({x.size(0)}, x.options());
+    auto lse = at::empty({x.size(0)}, x.options().dtype(at::kFloat));
     cross_entropy_loss_v2_out(x, target, loss, lse, ignore);
     return {loss, lse};
 }

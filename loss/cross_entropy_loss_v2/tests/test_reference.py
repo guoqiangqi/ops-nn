@@ -41,7 +41,7 @@ def test_reference_finite_difference():
     torch.testing.assert_close(actual, (grad * p).sum(), atol=1e-8, rtol=1e-8)
 
 
-def test_reference_empty_and_legacy_rounding():
+def test_reference_empty_and_output_dtype():
     assert (
         golden.reference(torch.empty(0, 7), torch.empty(0, dtype=torch.long))[0].numel()
         == 0
@@ -49,4 +49,5 @@ def test_reference_empty_and_legacy_rounding():
     loss, _ = golden.reference(
         torch.zeros(1, 7, dtype=torch.bfloat16), torch.tensor([0])
     )
-    assert torch.equal(loss, torch.tensor([7.0]).log().bfloat16().float())
+    assert loss.dtype == torch.bfloat16
+    assert torch.equal(loss, torch.tensor([7.0]).log().bfloat16())

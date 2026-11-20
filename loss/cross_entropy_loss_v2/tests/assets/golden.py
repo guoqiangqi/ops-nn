@@ -20,8 +20,8 @@ def reference(logits, target, grad_loss=None, ignore_index=-100):
     loss = lse - x.gather(1, safe[:, None]).squeeze(1) if x.shape[0] else lse.clone()
     loss[ignored] = 0
     loss[~valid & ~ignored] = float("nan")
-    # Original CE returns loss in logits dtype. V2 widens those same values to FP32.
-    loss = loss.to(logits.dtype).float()
+    # Match the original CE output dtype and final rounding, without widening.
+    loss = loss.to(logits.dtype)
     if grad_loss is None:
         return loss, lse.float()
     dx = torch.exp(x - lse[:, None])

@@ -286,9 +286,10 @@ ge::graphStatus ForwardTiling::Run()
     const auto& x = context_->GetInputShape(0)->GetStorageShape();
     BaseTiling_.N = x.GetDim(0);
     BaseTiling_.C = x.GetDim(1);
-    OP_CHECK_IF(CheckVector(context_, 0, BaseTiling_.N, true) != ge::GRAPH_SUCCESS ||
-                    CheckVector(context_, 1, BaseTiling_.N, true) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "loss/lse must be FP32 [N]"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        CheckVector(context_, 0, BaseTiling_.N, true, context_->GetInputDesc(0)->GetDataType()) != ge::GRAPH_SUCCESS ||
+            CheckVector(context_, 1, BaseTiling_.N, true) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_, "loss must match input dtype; lse must be FP32; both must be [N]"), return ge::GRAPH_FAILED);
     BaseTiling_.realCoreNum = BaseTiling_.N == 0 ? 1 : std::min(BaseTiling_.N, cores);
     BaseTiling_.frontCoreNSize = BaseTiling_.N / BaseTiling_.realCoreNum;
     BaseTiling_.frontCoreNum = BaseTiling_.N % BaseTiling_.realCoreNum;

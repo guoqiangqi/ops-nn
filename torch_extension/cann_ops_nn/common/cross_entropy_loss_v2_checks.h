@@ -26,11 +26,11 @@ inline void CheckInput(const at::Tensor& x, const at::Tensor& target)
                     (target.scalar_type() == at::kInt || target.scalar_type() == at::kLong),
                 "target must be matching INT32/INT64 [N]");
 }
-inline void CheckVector(const at::Tensor& x, const at::Tensor& v)
+inline void CheckVector(const at::Tensor& x, const at::Tensor& v, at::ScalarType dtype = at::kFloat)
 {
-    TORCH_CHECK(v.device() == x.device() && v.scalar_type() == at::kFloat && v.is_contiguous() && v.dim() == 1 &&
+    TORCH_CHECK(v.device() == x.device() && v.scalar_type() == dtype && v.is_contiguous() && v.dim() == 1 &&
                     v.size(0) == x.size(0),
-                "loss/LSE/upstream must be matching FP32 [N]");
+                "vector must have matching rows/device and the expected dtype");
 }
 inline void CheckGradient(const at::Tensor& x, const at::Tensor& out)
 {

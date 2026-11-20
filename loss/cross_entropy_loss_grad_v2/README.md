@@ -25,3 +25,5 @@ dlogits = cross_entropy_loss_grad_v2(logits, target, grad_loss, lse)
 - [ACLNN API](docs/aclnnCrossEntropyLossGradV2.md)
 - [Design and tests](../cross_entropy_loss_v2/docs/design.md)
 - [C++ forward/backward example](../cross_entropy_loss_v2/examples/test_aclnn_cross_entropy_loss_v2.cpp)
+
+前向 loss 类型随 logits；本显式反向接口的 grad_loss 和 LSE 仍为 FP32。全 1 上游梯度应使用 torch.ones_like(lse)。

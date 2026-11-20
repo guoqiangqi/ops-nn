@@ -1,12 +1,12 @@
 # aclnnCrossEntropyLossV2
 
-Unreduced hard-label cross entropy with FP32 loss and row LSE, without a dense log-probability output.
+Unreduced hard-label cross entropy with loss in the logits dtype and FP32 row LSE, without a dense log-probability output.
 
 | Parameter | Shape | Type | Description |
 |---|---|---|---|
 | input | [N,C] | BF16 / FP16 / FP32 | logits |
 | target | [N] | INT32 / INT64 | hard labels / 硬标签 |
-| loss | [N] | FP32 | per-row loss / 逐行损失 |
+| loss | [N] | same as input / 同 input | per-row loss / 逐行损失 |
 | lse | [N] | FP32 | logsumexp(input, dim=1) |
 
 ```cpp
@@ -32,10 +32,10 @@ max = row_max(float(input))
 sum = row_sum(exp(float(input) - max))
 lse = max + log(sum)
 raw_loss = -((float(input[target]) - max) - log(sum))
-loss = float(cast_input_dtype(raw_loss))
+loss = cast_input_dtype(raw_loss)
 ```
 
-The original full-row or split-C reduction and subtraction order are preserved. For FP16/BF16 logits, the original final loss rounding is intentionally retained before widening to FP32. Thus output precision is not claimed to exceed the original loss precision. LSE remains FP32.
+The original full-row or split-C reduction and subtraction order are preserved. Loss is cast once to the logits dtype and written directly, matching the original CE output type and rounding. It is not widened back to FP32. LSE remains independently FP32.
 
 There is no log_prob output descriptor, empty placeholder or global-memory allocation. Full-row kernels may use bounded UB-local log-probability scratch. The two original kernel headers only change three access specifiers, without changing original arithmetic or ABI.
 
