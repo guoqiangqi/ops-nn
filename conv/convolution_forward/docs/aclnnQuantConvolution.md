@@ -1,26 +1,24 @@
 # aclnnQuantConvolution
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -34,7 +32,7 @@
   \text{output}(N_i, C_{\text{out}_j}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}) = \left[\sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{input}(N_i, k)\right] \times \text{scale}(C_{\text{out}_j}) + \text{bias}(C_{\text{out}_j})
   $$
 
-  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1））而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
 
   $$
   D_{\text{out}}=[(D + 2 \times padding[0] - dilation[0] \times (K_d - 1) - 1 ) / stride[0]] + 1 \\
@@ -143,8 +141,8 @@ aclnnStatus aclnnQuantConvolution(
   <td>stride（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积扫描步长。</td>
-  <td><ul><li>2d场景下数组长度=2，3d场景下数组长度=3。</li><li>strideH和strideW应在 [1,63] 范围内。</li><li>conv3d场景下strideD应在 [1,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td><ul><li>2D场景下数组长度=2，3D场景下数组长度=3。</li><li>strideH和strideW应在 [1,63] 范围内。</li><li>conv3d场景下strideD应在 [1,1000000] 范围内。</li></ul></td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -154,7 +152,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>输入</td>
   <td>对input的填充。</td>
   <td><ul><li>值应≥0。</li><li>paddingH和paddingW应在 [0,255] 范围内。</li><li>conv3d场景下paddingD应在 [0,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -163,8 +161,8 @@ aclnnStatus aclnnQuantConvolution(
   <td>dilation（aclIntArray*）</td>
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
-  <td><ul><li>2d场景下数组长度=2，3d场景下数组长度=3。</li><li>值应>0。</li><li>dilationH和dilationW应在 [1,255] 范围内。</li><li>conv3d场景下dilationD应在 [1,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td><ul><li>2D场景下数组长度=2，3D场景下数组长度=3。</li><li>值应>0。</li><li>dilationH和dilationW应在 [1,255] 范围内。</li><li>conv3d场景下dilationD应在 [1,1000000] 范围内。</li></ul></td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -184,7 +182,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>输入</td>
   <td>预留参数。表示转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下，忽略该属性配置。目前暂不支持，传入空指针nullptr即可。</td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -192,7 +190,7 @@ aclnnStatus aclnnQuantConvolution(
   <tr>
   <td>groups（int64_t）</td>
   <td>输入</td>
-  <td>表示从输入通道到输出通道的块链接个数。</td>
+  <td>表示从输入通道到输出通道的块连接个数。</td>
   <td>值≥1，且满足groups*weight的C维度=input的C维度。</td>
   <td>INT64</td>
   <td>-</td>
@@ -348,7 +346,7 @@ aclnnStatus aclnnQuantConvolution(
     <tr>
      <th>约束类型</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
    </tr>
    </thead>
@@ -407,7 +405,7 @@ aclnnStatus aclnnQuantConvolution(
         <ul>
           <li>算子仅支持在推理场景下调用。</li>
           <li>仅支持正向三维卷积。</li>
-          <li>input, weight, bias, scale中每一组tensor的每一维大小都应小于1000000。</li>
+          <li>input、weight、bias、scale中每一组tensor的每一维大小都应小于1000000。</li>
         </ul>
      </td>
    </tr>
@@ -420,7 +418,7 @@ aclnnStatus aclnnQuantConvolution(
 
 不同产品型号请参考使用不同的main函数。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -535,7 +533,6 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   std::vector<int64_t> shapeResult = {2, 2, 32, 32, 32};
   std::vector<int64_t> convStrides;
   std::vector<int64_t> convPads;
-  std::vector<int64_t> convOutPads;
   std::vector<int64_t> convDilations;
 
   void* deviceDataA = nullptr;
@@ -556,7 +553,6 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   std::vector<uint16_t> outputData(GetShapeSize(shapeResult), 1);
   convStrides = {1, 1, 1};
   convPads = {1, 1, 1};
-  convOutPads = {1, 1, 1};
   convDilations = {1, 1, 1};
   aclDataType inputDtype = dtypesInfo[0];
   aclDataType weightDtype = dtypesInfo[1];
@@ -599,9 +595,6 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   aclIntArray *pads = aclCreateIntArray(convPads.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> padsPtr(pads, aclDestroyIntArray);
   CHECK_FREE_RET(pads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-  aclIntArray *outPads = aclCreateIntArray(convOutPads.data(), 3);
-  std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> outPadsPtr(outPads, aclDestroyIntArray);
-  CHECK_FREE_RET(outPads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   aclIntArray *dilations = aclCreateIntArray(convDilations.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> dilationsPtr(dilations, aclDestroyIntArray);
   CHECK_FREE_RET(dilations != nullptr, return ACL_ERROR_INTERNAL_ERROR);
@@ -611,7 +604,7 @@ int aclnnQuantConvolutionTest(int32_t deviceId, aclrtStream& stream, std::vector
   aclOpExecutor* executor;
   // 调用aclnnConvolution第一段接口
   ret = aclnnQuantConvolutionGetWorkspaceSize(input, weight, bias, scale, nullptr, strides, pads, dilations,
-                                              false, outPads, 1, 0, nullptr, result, &workspaceSize, &executor);
+                                              false, nullptr, 1, 0, nullptr, result, &workspaceSize, &executor);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantConvolutionGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;

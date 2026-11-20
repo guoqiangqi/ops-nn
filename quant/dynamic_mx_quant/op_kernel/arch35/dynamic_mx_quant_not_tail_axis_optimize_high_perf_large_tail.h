@@ -42,12 +42,12 @@ private:
     __aicore__ inline void CopyOut(int64_t yOffset, int64_t scaleOutOffset, int64_t blockCount, int64_t dataLen);
     __aicore__ inline void CopyIn(int64_t offset, int64_t blockCount, int64_t dataLen);
     __aicore__ inline void ComputeAll(int64_t blockCount, int64_t dataLen);
-    __aicore__ inline void ComputeScaleCuBlas(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-                                              __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint16_t* tmpAddr);
+    __aicore__ inline void ComputeScaleCeilAlg(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                               __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint16_t* tmpAddr);
     __aicore__ inline void ComputeScaleOcp(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                            __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint16_t* tmpAddr);
-    __aicore__ inline void ComputeScaleCuBlasOptimize(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-                                                      __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint16_t* tmpAddr);
+    __aicore__ inline void ComputeScaleCeilAlgOptimize(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
+                                                       __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint16_t* tmpAddr);
     __aicore__ inline void ComputeYVf(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
                                       __ubuf__ uint16_t* tmpAddr, __ubuf__ uint8_t* yAddr);
     __aicore__ inline void ComputeYFromHalf(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
@@ -255,16 +255,16 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
         xOffset = blockSize_ * dataLen16Align_;
     }
     int64_t yOffset = blockSize_ * dataLen64Align_ / DIGIT_TWO;
-    if constexpr ((IsSame<yDtype, float8_e4m3_t>::value) || (IsSame<yDtype, float8_e5m2_t>::value)) {
+    if constexpr ((IsSame<yDtype, fp8_e4m3fn_t>::value) || (IsSame<yDtype, fp8_e5m2_t>::value)) {
         yOffset = blockSize_ * dataLen32Align_;
     }
     int64_t scaleUbOffset = dataLen32Align_;
     int64_t tmpOffset = dataLen16Align_;
     for (int64_t i = 0; i < calcBlockLoop; i++) {
         if constexpr (calcMode == MODE_THREE || calcMode == MODE_ONE) {
-            ComputeScaleCuBlas(dataLen, static_cast<uint16_t>(blockSize_), xAddr, mxTmpScaleAddr, tmpAddr);
+            ComputeScaleCeilAlg(dataLen, static_cast<uint16_t>(blockSize_), xAddr, mxTmpScaleAddr, tmpAddr);
         } else if constexpr (calcMode == MODE_TWO) {
-            ComputeScaleCuBlasOptimize(dataLen, static_cast<uint16_t>(blockSize_), xAddr, mxTmpScaleAddr, tmpAddr);
+            ComputeScaleCeilAlgOptimize(dataLen, static_cast<uint16_t>(blockSize_), xAddr, mxTmpScaleAddr, tmpAddr);
         } else {
             ComputeScaleOcp(dataLen, static_cast<uint16_t>(blockSize_), xAddr, mxTmpScaleAddr, tmpAddr);
         }
@@ -275,9 +275,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
         tmpAddr = tmpAddr + tmpOffset;
     }
     if constexpr (calcMode == MODE_THREE || calcMode == MODE_ONE) {
-        ComputeScaleCuBlas(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr, mxTmpScaleAddr, tmpAddr);
+        ComputeScaleCeilAlg(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr, mxTmpScaleAddr, tmpAddr);
     } else if constexpr (calcMode == MODE_TWO) {
-        ComputeScaleCuBlasOptimize(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr, mxTmpScaleAddr, tmpAddr);
+        ComputeScaleCeilAlgOptimize(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr, mxTmpScaleAddr, tmpAddr);
     } else {
         ComputeScaleOcp(dataLen, static_cast<uint16_t>(calcBlockTail), xAddr, mxTmpScaleAddr, tmpAddr);
     }
@@ -342,7 +342,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void
-DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlas(
+DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCeilAlg(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
 {
@@ -528,7 +528,7 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void
-DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCuBlasOptimize(
+DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleCeilAlgOptimize(
     uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScaleAddr,
     __ubuf__ uint16_t* tmpAddr)
 {
@@ -580,8 +580,8 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
             Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
         static constexpr Reg::CastTrait castTraitFp32toBF16One = {
             Reg::RegLayout::ONE, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
-        static constexpr Reg::CastTrait castTraitCublsHalf2Bf16 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
-                                                                   Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTraitCeilAlgHalf2Bf16 = {Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
+                                                                     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
         Reg::Duplicate(maxEleU16, BF16_MAX_EXP);
         Reg::Duplicate(maxEleU32, FP32_MX_MAX_EXP);
@@ -614,9 +614,9 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
                 Reg::And(x0AbsU16, x0U16, absForXU16, pregAll16);
                 Reg::And(x1AbsU16, x1U16, absForXU16, pregAll16);
                 if constexpr (IsSame<xDtype, half>::value) {
-                    Reg::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
+                    Reg::Cast<bfloat16_t, xDtype, castTraitCeilAlgHalf2Bf16>(
                         (Reg::RegTensor<bfloat16_t>&)x0AbsU16, (Reg::RegTensor<float16_t>&)x0AbsU16, pregAll16);
-                    Reg::Cast<bfloat16_t, xDtype, castTraitCublsHalf2Bf16>(
+                    Reg::Cast<bfloat16_t, xDtype, castTraitCeilAlgHalf2Bf16>(
                         (Reg::RegTensor<bfloat16_t>&)x1AbsU16, (Reg::RegTensor<float16_t>&)x1AbsU16, pregAll16);
                 }
                 Reg::Max(x1AbsU16, x1AbsU16, x0AbsU16, pregAll16);
@@ -812,7 +812,12 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
         Reg::RegTensor<yDtype> yOneFP8;
         Reg::RegTensor<yDtype> yZeroFP4;
 
-        Reg::MaskReg pregAll8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+        // Limit packed stores to the output row stride so tail rows do not overlap.
+        uint32_t storeMaskLen = dataLen32Align_ * DIGIT_TWO;
+        if constexpr (IsSame<yDtype, fp4x2_e2m1_t>::value || IsSame<yDtype, fp4x2_e1m2_t>::value) {
+            storeMaskLen = dataLen64Align_ * DIGIT_TWO;
+        }
+        Reg::MaskReg yStoreMask = Reg::UpdateMask<uint8_t>(storeMaskLen);
         Reg::MaskReg pregAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
@@ -861,8 +866,8 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
                 Reg::Cast<yDtype, bfloat16_t, castTraitBf16toFp4>(yZeroFP4, (Reg::RegTensor<bfloat16_t>&)x0BF16,
                                                                   pregAll16);
 
-                Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(yAddr + (j * dataLen64Align_ / DIGIT_TWO),
-                                                                         (Reg::RegTensor<uint8_t>&)yZeroFP4, pregAll8);
+                Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
+                    yAddr + (j * dataLen64Align_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)yZeroFP4, yStoreMask);
             } else {
                 Reg::Cast<yDtype, float, castTraitFp32toYdtype>(yZeroFP8, (Reg::RegTensor<float>&)x0FP32, pregAll32);
                 Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>((Reg::RegTensor<uint16_t>&)yZeroFP8,
@@ -876,7 +881,7 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
                                 (Reg::RegTensor<uint16_t>&)yZeroFP8, (Reg::RegTensor<uint16_t>&)yOneFP8);
 
                 Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK_B16>(yAddr + (j * dataLen32Align_),
-                                                                        (Reg::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+                                                                        (Reg::RegTensor<uint8_t>&)yZeroFP8, yStoreMask);
             }
         }
     }
@@ -948,7 +953,12 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
         Reg::RegTensor<yDtype> yOneFP8;
         Reg::RegTensor<yDtype> yZeroFP4;
 
-        Reg::MaskReg pregAll8 = Reg::CreateMask<uint8_t, Reg::MaskPattern::ALL>();
+        // Limit packed stores to the output row stride so tail rows do not overlap.
+        uint32_t storeMaskLen = dataLen32Align_ * DIGIT_TWO;
+        if constexpr (IsSame<yDtype, fp4x2_e2m1_t>::value || IsSame<yDtype, fp4x2_e1m2_t>::value) {
+            storeMaskLen = dataLen64Align_ * DIGIT_TWO;
+        }
+        Reg::MaskReg yStoreMask = Reg::UpdateMask<uint8_t>(storeMaskLen);
         Reg::MaskReg pregAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
         Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
 
@@ -975,8 +985,8 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
                 Reg::Mul(valueBF16, x, (Reg::RegTensor<bfloat16_t>&)reversedShareExpBF16, pregAll16);
                 Reg::Cast<yDtype, bfloat16_t, castTraitBf16toFp4>(yZeroFP4, valueBF16, pregAll16);
 
-                Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(yAddr + (j * dataLen64Align_ / DIGIT_TWO),
-                                                                         (Reg::RegTensor<uint8_t>&)yZeroFP4, pregAll8);
+                Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(
+                    yAddr + (j * dataLen64Align_ / DIGIT_TWO), (Reg::RegTensor<uint8_t>&)yZeroFP4, yStoreMask);
             } else {
                 Reg::Cast<float, xDtype, castTraitXdtypetoFp32Zero>(x0FP32, x, pregAll16);
                 Reg::Cast<float, xDtype, castTraitXdtypetoFp32One>(x1FP32, x, pregAll16);
@@ -995,7 +1005,7 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
                                 (Reg::RegTensor<uint16_t>&)yZeroFP8, (Reg::RegTensor<uint16_t>&)yOneFP8);
 
                 Reg::StoreAlign<uint8_t, Reg::StoreDist::DIST_PACK_B16>(yAddr + (j * dataLen32Align_),
-                                                                        (Reg::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+                                                                        (Reg::RegTensor<uint8_t>&)yZeroFP8, yStoreMask);
             }
         }
     }
@@ -1079,7 +1089,7 @@ template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t c
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::Init(
     GM_ADDR x, GM_ADDR y, GM_ADDR mxScale)
 {
-#if (__NPU_ARCH__ == 3510)
+#if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
 #endif
     // init block params

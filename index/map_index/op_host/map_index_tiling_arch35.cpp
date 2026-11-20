@@ -49,7 +49,6 @@ T inline CeilDivide(T num1, T num2)
 
 static ge::graphStatus CheckDtype(const gert::TilingContext* context, MapIndexTilingParam& tilingParam)
 {
-    OP_LOGD(context->GetNodeName(), "CheckDtype begin.");
     auto inputXPtr = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputXPtr);
     auto xDtype = inputXPtr->GetDataType();
@@ -94,7 +93,6 @@ static ge::graphStatus CheckDtype(const gert::TilingContext* context, MapIndexTi
 
 static ge::graphStatus CheckShape(const gert::TilingContext* context, MapIndexTilingParam& tilingParam)
 {
-    OP_LOGD(context->GetNodeName(), "CheckShape begin.");
     auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
@@ -118,7 +116,7 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, MapIndexTi
     OP_CHECK_IF(xShape.GetDimNum() != 1,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(xShape.GetDimNum()), "1"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(xShape.GetDim(0) > X_MAX_DIM0,
+    OP_CHECK_IF(xShape.GetDim(0) < 1 || xShape.GetDim(0) > X_MAX_DIM0,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xShape.GetDim(0)),
                                                          "The shape dim of x must be within the range [1, 24000]"),
                 return ge::GRAPH_FAILED);
@@ -131,16 +129,18 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, MapIndexTi
     OP_CHECK_IF(dataSeqShape.GetDim(0) % xShape.GetDim(0) != 0,
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "data_seq", std::to_string(dataSeqShape.GetDim(0)),
-                    "Shape[0] of data_seq must be exactly divisible by shape[0] of x"),
+                    "Shape[0] of data_seq must be exactly divisible by shape[0] of x, but x length is " +
+                        std::to_string(xShape.GetDim(0))),
                 return ge::GRAPH_FAILED);
 
     tilingParam.Dim0Size = dataSeqShape.GetDim(0) / xShape.GetDim(0);
 
-    OP_CHECK_IF(tilingParam.Dim0Size > DATA_SEQ_MAX_DIM0,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_seq_len",
-                                                      std::to_string(tilingParam.Dim0Size),
-                                                      "The value of data_seq_len must be less than 256"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        tilingParam.Dim0Size > DATA_SEQ_MAX_DIM0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "data_seq_len / x_len", std::to_string(tilingParam.Dim0Size),
+            "The value of data_seq_len / x_len must be less than or equal to " + std::to_string(DATA_SEQ_MAX_DIM0)),
+        return ge::GRAPH_FAILED);
 
     if (tilingParam.hasLevelIndex) {
         auto levelIndexShapePtr = context->GetOptionalInputShape(LEVEL_INDEX_INDEX);
@@ -162,8 +162,6 @@ static ge::graphStatus CheckShape(const gert::TilingContext* context, MapIndexTi
 
 static ge::graphStatus CheckAttr(const gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "checkAttr begin.");
-
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
@@ -177,17 +175,18 @@ static ge::graphStatus CheckAttr(const gert::TilingContext* context)
 
 static ge::graphStatus GetPlatInfo(const gert::TilingContext* context, MapIndexTilingParam& tilingParam)
 {
-    OP_LOGD(context->GetNodeName(), "GetPlatInfo begin.");
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParam.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParam.totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((tilingParam.totalCoreNum <= 0),
+                OP_LOGE(context->GetNodeName(), "Failed to get core num, coreNum: %ld.", tilingParam.totalCoreNum),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParam.ubSize = static_cast<int64_t>(ubSize) - RESERVED_UB_SIZE;
-    OP_CHECK_IF((tilingParam.ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((tilingParam.ubSize <= 0),
+                OP_LOGE(context->GetNodeName(), "Failed to get ub size, ubSize: %ld.", tilingParam.ubSize),
                 return ge::GRAPH_FAILED);
     tilingParam.vfLen = Ops::Base::GetVRegSize(context);
     tilingParam.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -196,7 +195,6 @@ static ge::graphStatus GetPlatInfo(const gert::TilingContext* context, MapIndexT
 
 static ge::graphStatus DoTiling(const gert::TilingContext* context, MapIndexTilingParam& tilingParam)
 {
-    OP_LOGD(context->GetNodeName(), "DoTiling begin.");
     tilingParam.normalCoreProcessNum = CeilDivide(tilingParam.Dim0Size, tilingParam.totalCoreNum);
     tilingParam.usedCoreNum = CeilDivide(tilingParam.Dim0Size, tilingParam.normalCoreProcessNum);
     tilingParam.tailCoreProcessNum = tilingParam.Dim0Size -
@@ -229,7 +227,6 @@ static ge::graphStatus DoTiling(const gert::TilingContext* context, MapIndexTili
 inline static ge::graphStatus SetTilingData(gert::TilingContext* context, const MapIndexTilingParam& tilingParam,
                                             MapIndexTilingData& tilingData)
 {
-    OP_LOGD(context->GetNodeName(), "SetTilingData begin.");
     tilingData.set_totalCoreNum(tilingParam.totalCoreNum);
     tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
     tilingData.set_normalCoreProcessNum(tilingParam.normalCoreProcessNum);
@@ -268,8 +265,6 @@ inline static void PrintTilingData(const gert::TilingContext* context, MapIndexT
 
 ge::graphStatus Tiling4MapIndex(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Tiling4MapIndex running begin.");
-
     MapIndexTilingParam tilingParam;
 
     OP_CHECK_IF(CheckDtype(context, tilingParam) != ge::GRAPH_SUCCESS,
@@ -289,17 +284,13 @@ ge::graphStatus Tiling4MapIndex(gert::TilingContext* context)
 
     MapIndexTilingData tilingData;
     OP_CHECK_IF(SetTilingData(context, tilingParam, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetContext fail."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "SetContext failed."), return ge::GRAPH_FAILED);
 
     PrintTilingData(context, tilingData);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4MapIndex(gert::TilingParseContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "TilingPrepare4MapIndex entering.");
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepare4MapIndex(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 IMPL_OP_OPTILING(MapIndex).Tiling(Tiling4MapIndex).TilingParse<MapIndexCompileInfo>(TilingPrepare4MapIndex);
 } // namespace optiling

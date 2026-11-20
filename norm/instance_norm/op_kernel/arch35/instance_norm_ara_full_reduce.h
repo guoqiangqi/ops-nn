@@ -21,13 +21,13 @@
 #include "instance_norm_common.h"
 namespace InstanceNormOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 
 constexpr int64_t SCALE_COEF_TWO = 2;
 constexpr int64_t SCALE_COEF_FOUR = 4;
@@ -430,7 +430,7 @@ public:
             uint32_t sreg0 = curTileA0Len;
             for (uint16_t k = 0; k < aLoopCount; k++) {
                 pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, 0.0f, pregLoop);
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
                     Muls(xmuls, xld, n, pregLoop);
@@ -465,7 +465,7 @@ public:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
@@ -512,7 +512,7 @@ public:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
@@ -589,7 +589,7 @@ public:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = curTileA0Len;
@@ -709,7 +709,7 @@ public:
             uint32_t sreg0 = curTileA0Len;
             for (uint16_t k = 0; k < aLoopCount; k++) {
                 pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, 0.0f, pregLoop);
                 LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
@@ -977,7 +977,7 @@ public:
             MaskReg cmpRegInf;
             MaskReg pregLoop;
 
-            Duplicate(one, 1.0, pregMain);
+            Duplicate(one, 1.0f, pregMain);
             uint32_t sreg0 = static_cast<uint32_t>(curTileA0Len);
             for (uint16_t a = 0; a < aLoop; a++) {
                 pregLoop = UpdateMask<float>(sreg0);
@@ -1076,11 +1076,11 @@ public:
             RegTensor<float> input_rstd;
             RegTensor<T_M> output_mean;
             RegTensor<T_M> output_rstd;
-            MicroAPI::MaskReg pregLoop;
+            Reg::MaskReg pregLoop;
             for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = MicroAPI::UpdateMask<float>(castCount);
-                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_FP32 * i);
-                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(input_rstd, varianceInAddr + VL_FP32 * i);
+                pregLoop = Reg::UpdateMask<float>(castCount);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_FP32 * i);
+                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, varianceInAddr + VL_FP32 * i);
                 Cast<T_M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
                 Cast<T_M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
                 StoreAlign<T_M, StoreDist::DIST_PACK_B32>(((__ubuf__ T_M*)meanOutAddr + i * VL_MEAN), output_mean,

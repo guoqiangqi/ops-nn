@@ -20,9 +20,10 @@
  * 覆盖矩阵：两 TilingKey（RANK_4 / RANK_8）× 三 dtype（fp16/fp32/bf16）
  *   + scale/batch_variance 沿 C 广播
  *   + 边界：空 tensor（某维 0）、单核小 shape、多核大 shape
- *   + 负例：dtype、format、输出描述、grads rank、scale/variance rank 与 C 长度不匹配。
+ *   + GEIR 兼容：format 元数据不在 tiling 侧拦截
+ *   + 负例：dtype、输出描述、grads rank/dim、scale/variance rank 与 C 长度不匹配。
  *
- * TilingKey 由 ASCENDC_TPL_SEL_PARAM(RANK) 生成，数值编码不硬编码；本 UT 通过
+ * TilingKey 由 ASCENDC_TPL_SEL_PARAM(RANK) 生成，数值编码不使用固定值；本 UT 通过
  * "同组一致、跨组相异" 的关系断言验证两档 RANK Key 正确分流：
  *   - grads rank 2~4（有效 rank<=4）→ RANK_4
  *   - grads rank 5（有效 rank 5，映射 R=8）→ RANK_8
@@ -62,8 +63,8 @@ static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
     return ss;
 }
 
-// Ascend950 Vector 分支的 grads/x_backprop 支持 NCHW/NHWC；scale/batch_variance 固定为一维 FP32 ND。
-// scaleLen/varLen 默认取 grads format 对应的 C 轴；负例可显式改写以触发校验。
+// scale/batch_variance 为一维 FP32。format 仅用于确定 grads 的逻辑 C 轴，不在 tiling 侧拦截。
+// scaleLen/varLen 默认取 grads format 对应的 C 轴；负例可显式改写以触发 dim 校验。
 static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType gradsDtype, ge::graphStatus expectStatus,
                        TilingInfo& info, int64_t scaleLenOverride = -1, int64_t varLenOverride = -1,
                        int64_t scaleRankOverride = 1, int64_t varRankOverride = 1,
@@ -74,7 +75,7 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
                        ge::Format gradsOriginFormat = ge::FORMAT_NCHW,
                        ge::Format scaleOriginFormat = ge::FORMAT_RESERVED,
                        ge::Format varOriginFormat = ge::FORMAT_RESERVED,
-                       ge::Format outputOriginFormat = ge::FORMAT_RESERVED)
+                       ge::Format outputOriginFormat = ge::FORMAT_RESERVED, float epsilon = kEpsilon)
 {
     int64_t channels = 1;
     if (gradsShape.size() >= 2) {
@@ -112,7 +113,7 @@ static bool RunOneCase(const std::vector<int64_t>& gradsShape, ge::DataType grad
     };
     // 属性：epsilon(0)
     std::vector<gert::TilingContextPara::OpAttr> attrs = {
-        {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(kEpsilon)},
+        {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(epsilon)},
     };
 
     // GetShapeInfo/DoTilingAndSet 直接读取该 compileInfo（UT 不跑 TilingParse）
@@ -219,6 +220,21 @@ TEST_F(BNInferGradTilingTest, Broadcast_NhwcChannelScaleVariance)
                            ge::FORMAT_RESERVED, ge::FORMAT_NHWC));
 }
 
+TEST_F(BNInferGradTilingTest, Broadcast_NchwChannelInputsWithFeatureFormatMetadata)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW));
+}
+
+TEST_F(BNInferGradTilingTest, Broadcast_NhwcChannelInputsWithFeatureFormatMetadata)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 3, 4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC, ge::FORMAT_NHWC, {}, ge::DT_UNDEFINED,
+                           ge::FORMAT_RESERVED, ge::FORMAT_NHWC));
+}
+
 // ---------------------------------------------------------------------------
 // 边界：空 tensor（某维为 0）→ is_empty，total_tiles=0，block_dim 保底 1，SUCCESS
 // ---------------------------------------------------------------------------
@@ -246,6 +262,39 @@ TEST_F(BNInferGradTilingTest, LargeShape_MultiCore)
     EXPECT_GE(info.blockNum, 1u);
 }
 
+// epsilon 专项包装：其余参数取合法默认（fp32、NCHW、rank1 scale/var）
+static bool RunOneCaseEpsilon(const std::vector<int64_t>& gradsShape, float epsilon, ge::graphStatus expectStatus,
+                              TilingInfo& info)
+{
+    return RunOneCase(gradsShape, ge::DT_FLOAT, expectStatus, info, /*scaleLen*/ -1, /*varLen*/ -1, /*scaleRank*/ 1,
+                      /*varRank*/ 1, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {},
+                      ge::DT_UNDEFINED, ge::FORMAT_RESERVED, ge::FORMAT_NCHW, ge::FORMAT_RESERVED, ge::FORMAT_RESERVED,
+                      ge::FORMAT_RESERVED, epsilon);
+}
+
+// ---------------------------------------------------------------------------
+// 负例：epsilon 非有限（NaN / +inf）应被拒绝（tiling 要求 epsilon 有限且 >0；
+// NaN<=0 与 +inf<=0 均为 false，仅比较大小会放行）
+// ---------------------------------------------------------------------------
+TEST_F(BNInferGradTilingTest, Reject_EpsilonNaN)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCaseEpsilon({2, 8, 4, 4}, std::numeric_limits<float>::quiet_NaN(), ge::GRAPH_FAILED, info));
+}
+
+TEST_F(BNInferGradTilingTest, Reject_EpsilonPositiveInf)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCaseEpsilon({2, 8, 4, 4}, std::numeric_limits<float>::infinity(), ge::GRAPH_FAILED, info));
+}
+
+// 正例对照：合法 epsilon 仍通过
+TEST_F(BNInferGradTilingTest, Accept_EpsilonFinitePositive)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCaseEpsilon({2, 8, 4, 4}, 1e-5f, ge::GRAPH_SUCCESS, info));
+}
+
 // ---------------------------------------------------------------------------
 // 负例：grads rank<2 应被拒绝（GetShapeInfo grads_rank<2 校验）
 // ---------------------------------------------------------------------------
@@ -263,6 +312,18 @@ TEST_F(BNInferGradTilingTest, Reject_GradsRankTooLarge)
 {
     TilingInfo info;
     ASSERT_FALSE(RunOneCase({2, 4, 2, 3, 2, 2}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(BNInferGradTilingTest, Reject_GradsDimNegative)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 8, -1}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+}
+
+TEST_F(BNInferGradTilingTest, Reject_GradsDimTooLarge)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({2, 8, 2147483648LL}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
 }
 
 // ---------------------------------------------------------------------------
@@ -324,25 +385,25 @@ TEST_F(BNInferGradTilingTest, Reject_VarianceDtypeUnsupported)
     ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT16));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_Nc1hwc0FormatOnAscend950)
+TEST_F(BNInferGradTilingTest, Accept_Nc1hwc0FormatMetadata)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::FORMAT_NC1HWC0));
+    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
+                           ge::FORMAT_NC1HWC0));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_ScaleFormatNotNd)
+TEST_F(BNInferGradTilingTest, Accept_ScaleFeatureFormatMismatch)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
-                            ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NHWC));
+    ASSERT_TRUE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NHWC));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_VarianceFormatNotNd)
+TEST_F(BNInferGradTilingTest, Accept_VarianceFeatureFormatMismatch)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT,
-                            ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_NHWC));
+    ASSERT_TRUE(RunOneCase({2, 8, 4, 4}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT,
+                           ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_NHWC));
 }
 
 TEST_F(BNInferGradTilingTest, Reject_OutputShapeMismatch)
@@ -359,11 +420,11 @@ TEST_F(BNInferGradTilingTest, Reject_OutputDtypeMismatch)
                             ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_FLOAT16));
 }
 
-TEST_F(BNInferGradTilingTest, Reject_OutputFormatUnsupported)
+TEST_F(BNInferGradTilingTest, Accept_OutputFormatMetadata)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_FAILED, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
-                            ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_UNDEFINED, ge::FORMAT_NC1HWC0));
+    ASSERT_TRUE(RunOneCase({4, 8}, ge::DT_FLOAT, ge::GRAPH_SUCCESS, info, -1, -1, 1, 1, ge::DT_FLOAT, ge::DT_FLOAT,
+                           ge::FORMAT_NCHW, ge::FORMAT_ND, ge::FORMAT_ND, {}, ge::DT_UNDEFINED, ge::FORMAT_NC1HWC0));
 }
 
 } // namespace BNInferGradTilingUT

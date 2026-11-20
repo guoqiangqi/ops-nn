@@ -16,12 +16,13 @@
 #ifndef CONV_BP_FUNC_H
 #define CONV_BP_FUNC_H
 
+#include "conv_bp_compute.h"
 #include "conv_bp_config_base.h"
 #include "conv_bp_util.h"
 #include "kernel_operator.h"
 #include "../conv3d_backprop_filter_v2_tiling_data.h"
 #if __CCE_AICORE__ == 220
-#include "conv_bp_sub_func.h"
+#include "conv_bp_filter_sub_func.h"
 #endif
 
 DECLARE_CHECK_IMPL(Init);
@@ -189,220 +190,6 @@ __aicore__ inline void InitTque(Intf* self)
 }
 
 template <class Intf>
-__aicore__ inline void CalcParamsL12L0b(Intf* self, uint64_t kPos)
-{
-    // load3dStepK
-    self->ctx.load3dB_.kExtension = self->ctx.baseUseN_;
-    // posK
-    uint32_t localN = ShiftDivChannelSize<Intf>(self->ctx.tiling_->baseN, self->ctx.tiling_->channelSize);
-    uint32_t localUseN = ShiftDivChannelSize<Intf>(self->ctx.baseUseN_, self->ctx.tiling_->channelSize);
-    uint32_t kStartLocal = RemainderOfHkWk(self->ctx.curNL1Idx_ * localN, self->ctx.hwK_) +
-                           RemainderStepN(self->ctx.curNL0Idx_, self->ctx.tiling_->stepN) * localN;
-    self->ctx.load3dB_.kStartPt = kStartLocal * self->ctx.tiling_->channelSize;
-    self->ctx.load3dB_.channelSize = CeilHkWk(kStartLocal + localUseN, self->ctx.hwK_) * self->ctx.tiling_->channelSize;
-}
-
-template <class Intf>
-__aicore__ inline void CalcParamsL12L0a(Intf* self, uint64_t kPos)
-{
-    uint32_t alignedBaseUseM = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-    self->ctx.load3dA_.kExtension = alignedBaseUseM;
-    self->ctx.load3dA_.channelSize = alignedBaseUseM;
-}
-
-template <class Intf>
-__aicore__ inline void LoadL12L0b(Intf* self, const LocalTensor<typename Intf::SrcT>& l1BMatrix,
-                                  LocalTensor<typename Intf::SrcT>& l0b)
-{
-    static constexpr IsResetLoad3dConfig LOAD3D_CONFIG_220 = {false, true};
-    SetFmatrix(self->ctx.load3dB_.l1H, self->ctx.load3dB_.l1W, self->ctx.load3dB_.padList, FmatrixMode::FMATRIX_RIGHT);
-    LoadData<typename Intf::SrcT, LOAD3D_CONFIG_220>(l0b, l1BMatrix, self->ctx.load3dB_);
-}
-
-template <class Intf>
-__aicore__ inline void FreeA1Tensor(Intf* self, bool a1PingPongFlag)
-{
-    if (a1PingPongFlag) {
-        self->ctx.a1Ping_.FreeTensor(self->ctx.cacheA1BufPing_);
-#ifdef ASCENDC_CPU_DEBUG
-        self->ctx.cacheA1BufPing_.SetSize(0);
-#endif
-    } else {
-        self->ctx.a1Pong_.FreeTensor(self->ctx.cacheA1BufPong_);
-#ifdef ASCENDC_CPU_DEBUG
-        self->ctx.cacheA1BufPong_.SetSize(0);
-#endif
-    }
-}
-
-template <class Intf>
-__aicore__ inline void FreeB1Tensor(Intf* self, bool b1PingPongFlag)
-{
-    if (b1PingPongFlag) {
-        self->ctx.b1Ping_.FreeTensor(self->ctx.cacheB1BufPing_);
-#ifdef ASCENDC_CPU_DEBUG
-        self->ctx.cacheB1BufPing_.SetSize(0);
-#endif
-    } else {
-        self->ctx.b1Pong_.FreeTensor(self->ctx.cacheB1BufPong_);
-#ifdef ASCENDC_CPU_DEBUG
-        self->ctx.cacheB1BufPong_.SetSize(0);
-#endif
-    }
-}
-
-template <class Intf>
-__aicore__ inline void Compute(Intf* self, Out2L1ScalarParams& out2L1Params)
-{
-    CalcParamsL12L0b<Intf>(self, 0);
-    CalcParamsL12L0a<Intf>(self, 0);
-    CalcParamsMmad<Intf>(self, 0);
-    LocalTensor<typename Intf::SrcT> l0a;
-    LocalTensor<typename Intf::SrcT> l0b;
-    LocalTensor<typename Intf::L0cT> l0c;
-    uint32_t curML0IdxModstepKaMulBaseM = RemainderStepM(self->ctx.curML0Idx_, self->ctx.tiling_->stepM) *
-                                          self->ctx.tiling_->baseM;
-    constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
-    constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
-    CalOut2L1ScalarParams(self, out2L1Params);
-
-    if (self->ctx.l0cPingPongFlag_) {
-        l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-    } else {
-        l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-    }
-
-    bool a1PingPongFlag = true;
-    bool b1PingPongFlag = true;
-    bool isAL1PingPong = self->ctx.tiling_->al1Pbuffer > 1;
-    bool isBL1PingPong = self->ctx.tiling_->bl1Pbuffer > 1;
-    uint32_t kaIdx = 0;
-    uint32_t kbIdx = 0;
-    uint64_t kaStepIdx = 0;
-    uint64_t kbStepIdx = 0;
-    uint64_t curMKL1Idx = self->ctx.stepKaRound * DivStepM(self->ctx.curML1Idx_, self->ctx.tiling_->stepM);
-    uint64_t curNKL1Idx = self->ctx.stepKbRound * DivStepN(self->ctx.curNL1Idx_, self->ctx.tiling_->stepN);
-
-    for (uint64_t k = 0; k < self->ctx.kIter_; k++) {
-        bool isLastKIter = k + 1 == self->ctx.kIter_;
-        bool isLastStepKa = kaIdx + 1 == self->ctx.tiling_->stepKa;
-        bool isLastStepKb = kbIdx + 1 == self->ctx.tiling_->stepKb;
-        bool isLoadA1 = kaIdx == 0;
-        bool isLoadB1 = kbIdx == 0;
-        self->ctx.baseUseK_ = isLastKIter ? self->ctx.tailK_ : self->ctx.tiling_->baseK;
-
-        /*
-        通过M*K的奇偶判断load到L1A ping还是L1A pong, BL1同理
-                    kL1Idx=0  kL1Idx=1 kL1Idx=2
-                    ----------------------------
-        mL1Idx=0    |  ping  |  pong  |  ping  |
-                    ----------------------------
-        mL1Idx=1    |  pong  |  ping  |  pong  |
-                    ----------------------------
-        mL1Idx=2    |  ping  |  pong  |  ping  |
-                    ----------------------------
-        */
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
-        }
-        ConvolutionBackpropFunc::LoadToB1<Intf, typename Intf::SrcT>(self, b1PingPongFlag, k, out2L1Params, isLoadB1,
-                                                                     kbStepIdx);
-
-        if (self->ctx.tiling_->al1Pbuffer > 1) {
-            a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
-        }
-        ConvolutionBackpropFunc::LoadToA1<Intf, typename Intf::SrcT>(self, a1PingPongFlag, k, out2L1Params, isLoadA1,
-                                                                     kaStepIdx);
-
-        WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
-
-        uint32_t alignedBaseUseK = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0) *
-                                   self->ctx.tiling_->k0;
-        l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();
-        if (self->ctx.l0aPingPongFlag_) {
-            l0b = l0b[l0bPingPongAddr];
-        }
-        // posM
-        self->ctx.load3dB_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.tiling_->wo +
-                                      kbIdx * self->ctx.tiling_->baseK;
-        // load3dStepM
-        self->ctx.load3dB_.mExtension = alignedBaseUseK;
-        if (unlikely(out2L1Params.isLoad2L1B && isLoadB1)) {
-            if (b1PingPongFlag) {
-                self->ctx.cacheB1BufPing_ = self->ctx.b1Ping_.template DeQue<typename Intf::SrcT>();
-            } else {
-                self->ctx.cacheB1BufPong_ = self->ctx.b1Pong_.template DeQue<typename Intf::SrcT>();
-            }
-        }
-
-        if (b1PingPongFlag) {
-            self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPing;
-            self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPing;
-            LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPing_, l0b);
-        } else {
-            self->ctx.load3dB_.l1H = self->ctx.bL1HiCopyLenPong;
-            self->ctx.load3dB_.padList[2] = self->ctx.bL1PadUpPong;
-            LoadL12L0b<Intf>(self, self->ctx.cacheB1BufPong_, l0b);
-        }
-
-        if (out2L1Params.isFreeBL1 && (isLastStepKb || isLastKIter)) {
-            FreeB1Tensor(self, b1PingPongFlag);
-        }
-
-        l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();
-        if (self->ctx.l0aPingPongFlag_) {
-            l0a = l0a[l0aPingPongAddr];
-        }
-        uint32_t mOffset = curML0IdxModstepKaMulBaseM * self->ctx.curLoadKal1_;
-        self->ctx.srcL12L0aOffset_ = kaIdx * self->ctx.tiling_->baseK * self->ctx.tiling_->channelSize + mOffset;
-        self->ctx.load3dA_.mExtension = alignedBaseUseK;
-        if (unlikely(out2L1Params.isLoad2L1A && isLoadA1)) {
-            if (a1PingPongFlag) {
-                self->ctx.cacheA1BufPing_ = self->ctx.a1Ping_.template DeQue<typename Intf::SrcT>();
-            } else {
-                self->ctx.cacheA1BufPong_ = self->ctx.a1Pong_.template DeQue<typename Intf::SrcT>();
-            }
-        }
-
-        if (a1PingPongFlag) {
-            LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPing_, k, l0a, out2L1Params, kaStepIdx);
-        } else {
-            LoadL12L0a<Intf>(self, self->ctx.cacheA1BufPong_, k, l0a, out2L1Params, kaStepIdx);
-        }
-
-        if (out2L1Params.isFreeAL1 && (isLastStepKa || isLastKIter)) {
-            FreeA1Tensor(self, a1PingPongFlag);
-        }
-
-        SetFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
-        WaitFlag<HardEvent::MTE1_M>(self->ctx.l0aPingPongFlag_);
-        self->ctx.mmad_.cmatrixInitVal = k == 0;
-        self->ctx.mmad_.k = self->ctx.baseUseK_;
-        MmadLocal<Intf>(self, l0a, l0b, l0c);
-        SetFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
-
-        self->ctx.l0aPingPongFlag_ ^= self->ctx.useL0PingPong_;
-        if (isLastStepKa) {
-            ++kaStepIdx;
-            kaIdx = 0;
-        } else {
-            ++kaIdx;
-        }
-        if (isLastStepKb) {
-            ++kbStepIdx;
-            kbIdx = 0;
-        } else {
-            ++kbIdx;
-        }
-    }
-
-    if (self->ctx.l0cPingPongFlag_) {
-        self->ctx.l0cPing_.EnQue(l0c);
-    } else {
-        self->ctx.l0cPong_.EnQue(l0c);
-    }
-}
-template <class Intf>
 __aicore__ inline void UpdateIdxAndStep(Intf* self)
 {
     self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
@@ -467,6 +254,97 @@ struct SetSingleShape {
     }
 };
 
+template <class Intf>
+__aicore__ inline void UpdateFirstIterParams(Intf* self, Out2L1ScalarParams& params,
+                                             bool kIterCeilStepKaGreaterAl1Pbuffer,
+                                             bool kIterCeilStepKbGreaterBl1Pbuffer)
+{
+    self->ctx.curML0Idx_ = 0;
+    self->ctx.curNL0Idx_ = 0;
+    self->ctx.curML1Idx_ = 0;
+    self->ctx.curNL1Idx_ = 0;
+    self->ctx.isFirstIter_ = false;
+    self->ctx.curStepM_ = self->ctx.mIter_ > self->ctx.tiling_->stepM ? self->ctx.tiling_->stepM : self->ctx.mIter_;
+    self->ctx.curStepN_ = self->ctx.nIter_ > self->ctx.tiling_->stepN ? self->ctx.tiling_->stepN : self->ctx.nIter_;
+    bool isLastNLoop = self->ctx.nIter_ == 1;
+    bool isLastMLoop = self->ctx.mIter_ == 1;
+    bool isNLastStep = isLastNLoop || self->ctx.tiling_->stepN == 1;
+    bool isMLastStep = isLastMLoop || self->ctx.tiling_->stepM == 1;
+    params.isLoad2L1A = true;
+    params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer || (self->ctx.tiling_->iterateOrder && isMLastStep) || // OrderN
+                       (!(self->ctx.tiling_->iterateOrder) && isLastNLoop && isMLastStep);                     // OrderM
+    params.isLoad2L1B = true;
+    params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer ||
+                       (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) || // OrderN
+                       (!(self->ctx.tiling_->iterateOrder) && isNLastStep);               // OrderM
+}
+
+template <class Intf>
+__aicore__ inline bool UpdateIterateOrderN(Intf* self, Out2L1ScalarParams& params)
+{
+    if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
+        self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
+        if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
+            self->ctx.curML1Idx_ += self->ctx.curStepM_;
+            if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                return false;
+            }
+            if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
+                self->ctx.curML1Idx_ = 0;
+                self->ctx.curNL1Idx_ += self->ctx.curStepN_;
+            }
+            UpdateIdxAndStep<Intf>(self);
+            if (self->ctx.curML0Idx_ == 0) {
+                params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
+            }
+        }
+        params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
+    }
+    if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
+        self->ctx.curML0Idx_ == self->ctx.curML1Idx_ + self->ctx.curStepM_ - 1) {
+        params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
+    }
+    if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) &&
+        (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
+         self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_ + self->ctx.curStepN_ - 1)) {
+        params.isFreeBL1 = true; // OrderN, N轴最后一次循环，需要释放BL1
+    }
+    return true;
+}
+
+template <class Intf>
+__aicore__ inline bool UpdateIterateOrderM(Intf* self, Out2L1ScalarParams& params)
+{
+    if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
+        self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
+        if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
+            self->ctx.curNL1Idx_ += self->ctx.curStepN_;
+            if (self->ctx.curML0Idx_ >= self->ctx.mIter_ && self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
+                return false;
+            }
+            if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
+                self->ctx.curNL1Idx_ = 0;
+                self->ctx.curML1Idx_ += self->ctx.curStepM_;
+            }
+            UpdateIdxAndStep<Intf>(self);
+            if (self->ctx.curNL0Idx_ == 0) {
+                params.isLoad2L1A = true; // OrderM, M轴循环结束，需要置换AL1
+            }
+        }
+        params.isLoad2L1B = true; // OrderM, N轴循环结束，需要置换BL1
+    }
+    if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) &&
+        (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
+         self->ctx.curML0Idx_ == self->ctx.curML1Idx_ + self->ctx.curStepM_ - 1)) {
+        params.isFreeAL1 = true; // OrderM, M轴最后一次循环，需要释放AL1
+    }
+    if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
+        self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_ + self->ctx.curStepN_ - 1) {
+        params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
+    }
+    return true;
+}
+
 template <class Intf, bool sync>
 struct Iterate {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
@@ -508,82 +386,15 @@ struct Iterate {
         out2L1Params.isLoad2L1B = kIterCeilStepKbGreaterBl1Pbuffer;
         out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer;
         if (unlikely(self->ctx.isFirstIter_)) {
-            self->ctx.curML0Idx_ = 0;
-            self->ctx.curNL0Idx_ = 0;
-            self->ctx.curML1Idx_ = 0;
-            self->ctx.curNL1Idx_ = 0;
-            self->ctx.isFirstIter_ = false;
-            self->ctx.curStepM_ = self->ctx.mIter_ > self->ctx.tiling_->stepM ? self->ctx.tiling_->stepM :
-                                                                                self->ctx.mIter_;
-            self->ctx.curStepN_ = self->ctx.nIter_ > self->ctx.tiling_->stepN ? self->ctx.tiling_->stepN :
-                                                                                self->ctx.nIter_;
-            bool isLastNLoop = self->ctx.nIter_ == 1;
-            bool isLastMLoop = self->ctx.mIter_ == 1;
-            bool isNLastStep = isLastNLoop || self->ctx.tiling_->stepN == 1;
-            bool isMLastStep = isLastMLoop || self->ctx.tiling_->stepM == 1;
-            out2L1Params.isLoad2L1A = true;
-            out2L1Params.isFreeAL1 = kIterCeilStepKaGreaterAl1Pbuffer ||
-                                     (self->ctx.tiling_->iterateOrder && isMLastStep) ||                 // OrderN
-                                     (!(self->ctx.tiling_->iterateOrder) && isLastNLoop && isMLastStep); // OrderM
-            out2L1Params.isLoad2L1B = true;
-            out2L1Params.isFreeBL1 = kIterCeilStepKbGreaterBl1Pbuffer ||
-                                     (self->ctx.tiling_->iterateOrder && isLastMLoop && isNLastStep) || // OrderN
-                                     (!(self->ctx.tiling_->iterateOrder) && isNLastStep);               // OrderM
+            UpdateFirstIterParams<Intf>(self, out2L1Params, kIterCeilStepKaGreaterAl1Pbuffer,
+                                        kIterCeilStepKbGreaterBl1Pbuffer);
         } else if (likely(self->ctx.tiling_->iterateOrder == static_cast<int>(IterateOrder::ORDER_N))) {
-            if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
-                self->ctx.curML0Idx_ = self->ctx.curML1Idx_;
-                if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
-                    self->ctx.curML1Idx_ += self->ctx.curStepM_;
-                    if (self->ctx.curNL0Idx_ >= self->ctx.nIter_ && self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        return false;
-                    }
-                    if (self->ctx.curML1Idx_ >= self->ctx.mIter_) {
-                        self->ctx.curML1Idx_ = 0;
-                        self->ctx.curNL1Idx_ += self->ctx.curStepN_;
-                    }
-                    UpdateIdxAndStep<Intf>(self);
-                    if (self->ctx.curML0Idx_ == 0) {
-                        out2L1Params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
-                    }
-                }
-                out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
-            }
-            if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
-                self->ctx.curML0Idx_ == self->ctx.curML1Idx_ + self->ctx.curStepM_ - 1) {
-                out2L1Params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
-            }
-            if (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) &&
-                (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
-                 self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_ + self->ctx.curStepN_ - 1)) {
-                out2L1Params.isFreeBL1 = true; // OrderN, N轴最后一次循环，需要释放BL1
+            if (!UpdateIterateOrderN<Intf>(self, out2L1Params)) {
+                return false;
             }
         } else { // order_M
-            if (++self->ctx.curNL0Idx_ >= self->ctx.curNL1Idx_ + self->ctx.curStepN_) {
-                self->ctx.curNL0Idx_ = self->ctx.curNL1Idx_;
-                if (++self->ctx.curML0Idx_ >= self->ctx.curML1Idx_ + self->ctx.curStepM_) {
-                    self->ctx.curNL1Idx_ += self->ctx.curStepN_;
-                    if (self->ctx.curML0Idx_ >= self->ctx.mIter_ && self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                        return false;
-                    }
-                    if (self->ctx.curNL1Idx_ >= self->ctx.nIter_) {
-                        self->ctx.curNL1Idx_ = 0;
-                        self->ctx.curML1Idx_ += self->ctx.curStepM_;
-                    }
-                    UpdateIdxAndStep<Intf>(self);
-                    if (self->ctx.curNL0Idx_ == 0) {
-                        out2L1Params.isLoad2L1A = true; // OrderM, M轴循环结束，需要置换AL1
-                    }
-                }
-                out2L1Params.isLoad2L1B = true; // OrderM, N轴循环结束，需要置换BL1
-            }
-            if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) &&
-                (unlikely(self->ctx.curML0Idx_ == self->ctx.mIter_ - 1) ||
-                 self->ctx.curML0Idx_ == self->ctx.curML1Idx_ + self->ctx.curStepM_ - 1)) {
-                out2L1Params.isFreeAL1 = true; // OrderM, M轴最后一次循环，需要释放AL1
-            }
-            if (unlikely(self->ctx.curNL0Idx_ == self->ctx.nIter_ - 1) ||
-                self->ctx.curNL0Idx_ == self->ctx.curNL1Idx_ + self->ctx.curStepN_ - 1) {
-                out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
+            if (!UpdateIterateOrderM<Intf>(self, out2L1Params)) {
+                return false;
             }
         }
         self->ctx.baseUseM_ = (self->ctx.curML0Idx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ :

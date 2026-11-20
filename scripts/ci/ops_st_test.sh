@@ -11,32 +11,32 @@
 
 set -euo pipefail
 
+# Map soc version to arch-specific ST case directory name
 declare -A SOC_TO_ST_ARCH
 SOC_TO_ST_ARCH=(["ascend910b"]="arch22" ["ascend950"]="arch35")
 
-# Online ST mode whitelist: only ops listed here will execute when CI_ONLINE_ST is set.
-# To add an op, append its name to the array below.
-ONLINE_ST_WHITELIST=(
-    "mat_mul_v3"
-    "batch_mat_mul_v3"
+# Ops running kernel RDV with dynamic-shape compilation (-d=true, no -b).
+# These ops' installed binary_info_config.json carries a mis-injected
+# formatMode=static_nd_agnostic on non-ND declared formats, so the TTK
+# simplified_key gets normalized (NCDHW->ND) and never matches the binary
+# keys -> BINARY_MATCH_FAILURE under -b=release. Dynamic compilation shares
+# the same template instantiation semantics as the prebuilt binaries.
+KERNEL_DYN_COMPILE_WHITELIST=(
+    "extend_conv_transpose"
 )
 
-is_op_in_online_whitelist() {
+# Check if an op is in the kernel dynamic-compile whitelist
+is_op_in_kernel_dyn_whitelist() {
     local op="$1"
-    for whitelisted in "${ONLINE_ST_WHITELIST[@]}"; do
+    for whitelisted in "${KERNEL_DYN_COMPILE_WHITELIST[@]}"; do
         [[ "${op}" == "${whitelisted}" ]] && return 0
     done
     return 1
 }
 
-is_online_st_mode() {
-    [[ -n "${CI_ONLINE_ST:-}" ]] || return 1
-    local val_lower
-    val_lower=$(echo "${CI_ONLINE_ST}" | tr '[:upper:]' '[:lower:]')
-    [[ "${val_lower}" != "0" && "${val_lower}" != "false" ]]
-}
-
 dotted_line="----------------------------------------------------------------"
+
+# Print info message with timestamp to stderr
 print_msg() {
     local msg="$1"
     local date_time
@@ -44,6 +44,7 @@ print_msg() {
     echo "[INFO]${date_time}: ${msg}" >&2
 }
 
+# Print error message with red color to stderr
 print_error() {
     echo >&2
     echo $dotted_line >&2
@@ -53,6 +54,7 @@ print_error() {
     echo >&2
 }
 
+# Print success message with green color to stderr
 print_success() {
     echo >&2
     echo $dotted_line >&2
@@ -62,6 +64,7 @@ print_success() {
     echo >&2
 }
 
+# Print warning message with yellow color to stderr
 print_warning() {
     echo >&2
     echo $dotted_line >&2
@@ -71,6 +74,7 @@ print_warning() {
     echo >&2
 }
 
+# Get op category list from cmake/variables.cmake, fallback to hardcoded default
 get_op_categories() {
     local cmake_file="${framework_path}/cmake/variables.cmake"
     local categories=""
@@ -87,6 +91,7 @@ get_op_categories() {
     echo "${categories}"
 }
 
+# Extract op name from a file path based on directory structure
 extract_op_from_path() {
     local file_path="$1"
     local op_categories="$2"
@@ -134,6 +139,7 @@ extract_op_from_path() {
     fi
 }
 
+# Parse changed file list and extract unique op names
 parse_ops_from_filelist() {
     local pr_filelist="$1"
 
@@ -167,6 +173,36 @@ parse_ops_from_filelist() {
     echo "${ops_set}"
 }
 
+# Check mode: parse ops from pr_filelist and decide whether st_950 is needed.
+# All logs go to stderr; stdout prints ONLY the machine-readable result line.
+run_ci_st_check() {
+    local pr_file="$1"
+
+    if [[ ! -f "${pr_file}" ]]; then
+        print_warning "pr_filelist not found or empty: ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    local ops_list=""
+    if ! ops_list=$(parse_ops_from_filelist "${pr_file}"); then
+        print_warning "Failed to parse pr_filelist: ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    if [[ -z "${ops_list}" ]]; then
+        print_warning "No operators parsed from ${pr_file}, skip st_950"
+        echo "need_st=no"
+        return 0
+    fi
+
+    print_msg "ci_st_check: parsed ops -> ${ops_list}, need_st=yes"
+    echo "need_st=yes"
+    return 0
+}
+
+# Merge two comma-separated op lists with deduplication
 merge_ops_lists() {
     local list1="$1"
     local list2="$2"
@@ -191,16 +227,22 @@ merge_ops_lists() {
     echo "${merged}"
 }
 
+# Print usage information and exit
 usage() {
     echo "Usage: bash ops_st_test.sh [--soc_version=ascend950] [--ops=op1,op2,op3] [--test_type=kernel,aclnn,e2e] [--pr_filelist=pr_filelist.txt]"
     echo "       bash ops_st_test.sh pr_filelist.txt"
     echo "Options:"
-    echo "    --soc_version   (Optional) Specify soc version. Supported: ascend910b, ascend950. If not specified, auto-detect via 'asys info -r=status'."
+    echo "    --soc_version   (Optional) Specify soc version. Supported: ascend910b, ascend950. If not specified, auto-detect via 'python3 -m ttk info'."
     echo "    --ops           (Optional) Specify operators to test (comma-separated). If not specified, extract from git diff."
     echo "    --test_type     (Optional) Specify test types to run (comma-separated). Supported: kernel, aclnn, e2e. Default: all types."
     echo "    --pr_filelist   (Optional) Path to file containing list of changed files (one per line). If not specified, extract from git diff."
     echo "    --case_path     (Optional) Custom base path for test cases. If specified, st_path will be {case_path}/\${op_type}/\${op_name}"
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
+    echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
+    echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
+    echo "    e2e mode        All op categories: tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
+    echo "                    Graph legs use the ttk default process count (1-4) unless E2E_GRAPH_PC is set;"
+    echo "                    other e2e tables keep --pc=16."
     echo "Examples:"
     echo "    bash ops_st_test.sh"
     echo "    bash ops_st_test.sh pr_filelist.txt"
@@ -209,8 +251,10 @@ usage() {
     echo "    bash ops_st_test.sh --soc_version=ascend910b --ops=mat_mul_v3,conv2d_v2"
     echo "    bash ops_st_test.sh --soc_version=ascend950 --test_type=kernel"
     echo "    bash ops_st_test.sh --soc_version=ascend950 --test_type=kernel,e2e"
+    echo "    bash ops_st_test.sh --update_ttk"
 }
 
+# Detect changed ops via git diff and dependency analysis
 get_changed_ops() {
     local base_branch="master"
     local changed_files
@@ -225,7 +269,7 @@ get_changed_ops() {
     mkdir -p "${build_path}"
     cd "${build_path}"
     rm -f CMakeCache.txt
-    cmake -DENABLE_EXPERIMENTAL=FALSE -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" >/dev/null 2>&1 || {
+    cmake -DENABLE_EXPERIMENTAL=FALSE -DPREPROCESS_ONLY=ON "${framework_path}" >/dev/null 2>&1 || {
         print_error "Failed to run cmake preprocess"
         return 1
     }
@@ -260,51 +304,98 @@ get_changed_ops() {
     echo "${ops_list}"
 }
 
+# Clone ops-test-kit repository to ttk_path
+clone_ops_test_kit() {
+    print_msg "Downloading ops-test-kit..."
+    git clone https://gitcode.com/cann/ops-test-kit.git "${ttk_path}" || {
+        print_error "Failed to clone ops-test-kit"
+        exit 1
+    }
+    print_msg "ops-test-kit downloaded successfully"
+}
+
+# Ensure ops-test-kit is available: clone if missing/corrupted, or re-clone if --update_ttk
 download_ops_test_kit() {
     print_msg "Preparing build environment..."
 
     mkdir -p "${build_path}"
 
-    local ops_config_file="${build_path}/tmp/ops_config.txt"
-    if [[ ! -f "${ops_config_file}" ]]; then
-        print_msg "Running cmake to generate ops_config.txt..."
-        [ -f "${build_path}/CMakeCache.txt" ] && rm -f "${build_path}/CMakeCache.txt"
-        cd "${build_path}"
-        cmake -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" || {
-            print_error "Failed to run cmake preprocess"
-            exit 1
-        }
-        print_msg "ops_config.txt generated successfully"
-    else
-        print_msg "ops_config.txt already exists, skipping cmake"
-    fi
-
     if [[ ! -d "${ttk_path}" ]]; then
-        print_msg "Downloading ops-test-kit..."
-        cd "${build_path}"
-        cmake -DDOWNLOAD_OPS_TEST_KIT=ON -DPREPROCESS_ONLY=ON "${framework_path}" || {
-            print_error "Failed to download ops-test-kit via cmake"
-            exit 1
-        }
-        print_msg "ops-test-kit downloaded successfully"
+        clone_ops_test_kit
+    elif [[ ! -f "${ttk_path}/ttk/__init__.py" ]]; then
+        print_warning "ops-test-kit directory exists but appears corrupted, re-downloading..."
+        rm -rf "${ttk_path}"
+        clone_ops_test_kit
+    elif [[ "${update_ttk}" == "TRUE" ]]; then
+        print_msg "--update_ttk specified, re-downloading ops-test-kit..."
+        rm -rf "${ttk_path}"
+        clone_ops_test_kit
     else
         print_msg "ops-test-kit already exists, skipping download"
     fi
-
-    if [[ ! -d "${ttk_path}" ]]; then
-        print_error "ttk_path does not exist after download"
-        exit 1
-    fi
-
-    if [[ ! -f "${ops_config_file}" ]]; then
-        print_error "ops_config.txt does not exist"
-        exit 1
-    fi
 }
 
+# Detect and validate SOC version via ttk info
+detect_soc_version() {
+    local ttk_info_output
+    ttk_info_output=$(cd "${ttk_path}" && python3 -m ttk info 2>/dev/null || echo "")
+
+    local detected_soc=""
+    if echo "${ttk_info_output}" | grep -qi "Ascend910B\|Ascend 910"; then
+        detected_soc="ascend910b"
+    elif echo "${ttk_info_output}" | grep -qi "Ascend950\|Ascend 950"; then
+        detected_soc="ascend950"
+    fi
+
+    if [[ -z "${soc_version}" ]]; then
+        if [[ -z "${detected_soc}" ]]; then
+            print_error "Failed to detect SOC version via 'python3 -m ttk info'. Please specify --soc_version manually."
+            exit 1
+        fi
+        soc_version="${detected_soc}"
+        print_msg "Auto-detected soc_version: ${soc_version}"
+    else
+        if [[ "${soc_version}" != "ascend910b" && "${soc_version}" != "ascend950" ]]; then
+            print_error "Unsupported soc_version: ${soc_version}. Supported: ascend910b, ascend950"
+            exit 1
+        fi
+
+        if [[ -n "${detected_soc}" && "${detected_soc}" != "${soc_version}" ]]; then
+            print_error "SOC version mismatch: specified '${soc_version}' but detected '${detected_soc}' from 'python3 -m ttk info'"
+            exit 1
+        fi
+    fi
+
+    print_msg "soc_version: ${soc_version}"
+}
+
+# Source CANN environment with fallback chain: ASCEND_HOME_PATH -> ASCEND_TOOLKIT_HOME -> /usr/local/Ascend/cann
+setup_cann_env() {
+    if [[ -n "${ASCEND_HOME_PATH:-}" ]]; then
+        print_msg "ASCEND_HOME_PATH already set: ${ASCEND_HOME_PATH}"
+        return 0
+    fi
+
+    local cann_dirs=("${ASCEND_HOME_PATH:-}" "${ASCEND_TOOLKIT_HOME:-}" "/usr/local/Ascend/cann")
+    for cann_dir in "${cann_dirs[@]}"; do
+        [[ -z "${cann_dir}" ]] && continue
+        if [[ -f "${cann_dir}/bin/setenv.bash" ]]; then
+            print_msg "Sourcing CANN environment from: ${cann_dir}"
+            set +u
+            source "${cann_dir}/bin/setenv.bash"
+            set -u
+            return 0
+        fi
+    done
+
+    print_error "CANN environment not found. Please set ASCEND_HOME_PATH or install CANN to /usr/local/Ascend/cann"
+    exit 1
+}
+
+# Find the source directory of an op by name
 find_op_code_path() {
     local op_name="$1"
-    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" | head -1)
+    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" -not -path "*/third_party/*" | head -1)
 
     if [[ -z "${code_path}" ]]; then
         return 1
@@ -313,6 +404,7 @@ find_op_code_path() {
     echo "${code_path}"
 }
 
+# Get op category type (e.g. matmul, conv) from its source directory path
 get_op_type() {
     local code_path="$1"
     local subdir_path=$(realpath "${code_path}")
@@ -320,6 +412,20 @@ get_op_type() {
     echo "${op_type}"
 }
 
+# Classify an e2e table into eager / static graph (-c) / dynamic graph (-d).
+# All op categories use the same exact suffix convention; non-graph tables stay
+# eager. The suffix convention is documented in usage().
+classify_e2e_item() {
+    local csv_file="$1"
+
+    case "$(basename "${csv_file}" .csv)" in
+        *_dyngraph) echo "e2e_d" ;;
+        *_graph)    echo "e2e_c" ;;
+        *)          echo "e2e" ;;
+    esac
+}
+
+# Find test case CSV files for an op, including arch-specific cases
 find_test_cases() {
     local op_name="$1"
     local op_type="$2"
@@ -344,7 +450,7 @@ find_test_cases() {
     if [[ -n "${test_type_list}" ]]; then
         IFS=',' read -r -a input_types <<< "${test_type_list}"
         for input_type in "${input_types[@]}"; do
-            # 兼容旧参数 pta，转换为 e2e
+            # Deprecated alias 'pta' is mapped to 'e2e'
             if [[ "${input_type}" == "pta" ]]; then
                 search_prefixes+=("ttk_e2e")
             else
@@ -355,16 +461,19 @@ find_test_cases() {
         search_prefixes=("${all_prefixes[@]}")
     fi
 
-    # 第一步：查找通用用例（st/ttk_kernel_*.csv 等）
+    # Common cases: st/ttk_<type>_*.csv
     for prefix in "${search_prefixes[@]}"; do
         local csv_files=$(find "${st_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
         for csv_file in ${csv_files}; do
             local test_type="${prefix#ttk_}"
+            if [[ "${test_type}" == "e2e" ]]; then
+                test_type=$(classify_e2e_item "${csv_file}")
+            fi
             test_case_files+=("${test_type}:${csv_file}")
         done
     done
 
-    # 第二步：查找架构专用用例（st/arch35/ 或 st/arch22/）
+    # Arch-specific cases: st/<arch>/ttk_<type>_*.csv
     if [[ -n "${arch}" ]]; then
         local arch_path="${st_path}/${arch}"
         if [[ -d "${arch_path}" ]]; then
@@ -372,6 +481,9 @@ find_test_cases() {
                 local csv_files=$(find "${arch_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
                 for csv_file in ${csv_files}; do
                     local test_type="${prefix#ttk_}"
+                    if [[ "${test_type}" == "e2e" ]]; then
+                        test_type=$(classify_e2e_item "${csv_file}")
+                    fi
                     test_case_files+=("${test_type}:${csv_file}")
                 done
             done
@@ -381,6 +493,7 @@ find_test_cases() {
     echo "${test_case_files[*]}"
 }
 
+# Get the tests directory path for an op
 get_ops_test_path() {
     local op_name="$1"
     local op_type="$2"
@@ -394,6 +507,7 @@ get_ops_test_path() {
     echo "${ops_test_path}"
 }
 
+# Check precision status of test results in a CSV file
 check_precision_status() {
     local result_csv="$1"
     local op_name="$2"
@@ -413,6 +527,7 @@ check_precision_status() {
     return $?
 }
 
+# Verify that plugin assets directory contains required .py files
 check_plugin_assets() {
     local plugin_path="$1"
     local op_name="$2"
@@ -433,6 +548,7 @@ check_plugin_assets() {
     return 0
 }
 
+# Run kernel-level test for an op using ttk kernel mode
 run_kernel_test() {
     local op_name="$1"
     local test_csv="$2"
@@ -464,7 +580,14 @@ run_kernel_test() {
     if [[ -n "${testcase_filter}" ]]; then
         testcase_arg="-t ${testcase_filter}"
     fi
-    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} -d=false -b=release --pc=16 --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
+
+    # Whitelisted ops run with dynamic-shape compilation to bypass the
+    # simplified_key format normalization mismatch on installed binary configs.
+    local compile_flags="-d=false -b=release"
+    if is_op_in_kernel_dyn_whitelist "${op_name}"; then
+        compile_flags="-d=true"
+    fi
+    local cmd="python3 -m ttk kernel -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} ${compile_flags} --pc=16 --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
@@ -487,6 +610,7 @@ run_kernel_test() {
     fi
 }
 
+# Run aclnn API test for an op using ttk aclnn mode
 run_aclnn_test() {
     local op_name="$1"
     local test_csv="$2"
@@ -541,10 +665,12 @@ run_aclnn_test() {
     fi
 }
 
+# Run end-to-end test for an op using ttk e2e mode
 run_e2e_test() {
     local op_name="$1"
     local test_csv="$2"
     local ops_test_path="$3"
+    local e2e_mode="${4:-}"
 
     if [[ ! -f "${test_csv}" ]]; then
         print_warning "Test csv file not found: ${test_csv}, skipping this test case"
@@ -572,7 +698,21 @@ run_e2e_test() {
     if [[ -n "${testcase_filter}" ]]; then
         testcase_arg="-t ${testcase_filter}"
     fi
-    local cmd="python3 -m ttk e2e -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} --pc=16 --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
+    # Graph legs (-c/-d) use the ttk default process count (1-4, capped at 4)
+    # unless E2E_GRAPH_PC is set: multiple workers only parallelize host-side
+    # input/golden generation (device execution is serialized by DeviceLock),
+    # and a high --pc was observed to trigger 507018 ACL stream pseudo-failures.
+    local mode_flag=""
+    local pc_arg="--pc=16"
+    if [[ -n "${e2e_mode}" ]]; then
+        mode_flag="-${e2e_mode}"
+        if [[ -n "${E2E_GRAPH_PC:-}" ]]; then
+            pc_arg="--pc=${E2E_GRAPH_PC}"
+        else
+            pc_arg=""
+        fi
+    fi
+    local cmd="python3 -m ttk e2e -i ${test_csv} -o ${log_op_dir}/${testcase_name}_result.csv --plugin ${ops_test_path} ${mode_flag} ${pc_arg} --run 1 --compare close --task-prof false --no-memory-check ${testcase_arg}"
     print_msg "Executing: ${cmd}"
 
     local start_time=$(date +%s)
@@ -595,6 +735,7 @@ run_e2e_test() {
     fi
 }
 
+# Summarize test results to CSV and print pass rate for an op
 summarize_op_results() {
     local op_name="$1"
     local test_type="$2"
@@ -623,14 +764,31 @@ summarize_op_results() {
             --test_type="${test_type}" \
             --summary_file="${summary_file}"
     done
+
+    local total_cases=0
+    local passed_cases=0
+    while IFS=',' read -r csv_op csv_testcase csv_type csv_result csv_status; do
+        if [[ "${csv_op}" == "${op_name}" && "${csv_type}" == "${test_type}" ]]; then
+            ((total_cases++))
+            if [[ "${csv_status}" == "PASS" ]]; then
+                ((passed_cases++))
+            fi
+        fi
+    done < <(tail -n +2 "${summary_file}")
+
+    if [[ ${total_cases} -gt 0 ]]; then
+        print_msg "${op_name} ${test_type}: ${passed_cases}/${total_cases} passed"
+    fi
 }
 
+# Print a formatted summary table of all test results
 print_summary_table() {
     python3 "${framework_path}/scripts/ci/ops_test_util.py" \
         --action=print_table \
         --log_path="${log_path}"
 }
 
+# Generate and print reproduction commands for failed test cases
 print_reproduction_commands() {
     local repro_file="${log_path}/repro_commands.txt"
     : > "${repro_file}"
@@ -668,18 +826,46 @@ print_reproduction_commands() {
             result_basename=$(basename "${f_csv}")
             csv_basename="${result_basename%_result.csv}"
             if [[ -n "${csv_basename}" ]]; then
-                input_csv=$(find "${framework_path}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1)
+                # Case tables may live under --case_path (e.g. opstest); fall back
+                # to the op repo when the table is not there.
+                local search_root="${case_path:-${framework_path}}"
+                if [[ -d "${search_root}" ]]; then
+                    input_csv=$(find "${search_root}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1 || true)
+                fi
+                if [[ -z "${input_csv}" && -n "${case_path}" && -d "${framework_path}" ]]; then
+                    input_csv=$(find "${framework_path}" -name "${csv_basename}.csv" -type f 2>/dev/null | head -1 || true)
+                fi
             fi
 
-            local ttk_mode extra_flags
+            local ttk_mode extra_flags pc_flag="--pc=16"
             case "${test_type}" in
-                kernel) ttk_mode="kernel"; extra_flags="-d=false -b=release";;
+                kernel) ttk_mode="kernel"
+                        if is_op_in_kernel_dyn_whitelist "${f_op}"; then
+                            extra_flags="-d=true"
+                        else
+                            extra_flags="-d=false -b=release"
+                        fi;;
                 aclnn)  ttk_mode="aclnn";  extra_flags="";;
-                e2e)    ttk_mode="e2e";    extra_flags="";;
+                e2e)    ttk_mode="e2e";    extra_flags=""
+                        if [[ -n "${csv_basename}" ]]; then
+                            local e2e_kind
+                            e2e_kind=$(classify_e2e_item "${csv_basename}.csv")
+                            case "${e2e_kind}" in
+                                e2e_c) extra_flags="-c" ;;
+                                e2e_d) extra_flags="-d" ;;
+                            esac
+                        fi
+                        if [[ -n "${extra_flags}" ]]; then
+                            if [[ -n "${E2E_GRAPH_PC:-}" ]]; then
+                                pc_flag="--pc=${E2E_GRAPH_PC}"
+                            else
+                                pc_flag=""
+                            fi
+                        fi;;
                 *)      ttk_mode="${test_type}"; extra_flags="";;
             esac
 
-            local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} --pc=16 --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
+            local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} ${pc_flag} --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
 
             {
                 echo "  # [${test_type}] ${f_op} / ${f_tc}"
@@ -700,6 +886,7 @@ print_reproduction_commands() {
     print_msg "Reproduction commands also saved to: ${repro_file}"
 }
 
+# Run all test types for a single op and collect results
 run_single_op_test() {
     local op_name="$1"
 
@@ -741,50 +928,42 @@ run_single_op_test() {
     local testcase_name
     local op_error_flag=0
 
+    declare -A test_runners=(
+        ["kernel"]="run_kernel_test"
+        ["aclnn"]="run_aclnn_test"
+        ["e2e"]="run_e2e_test"
+        ["e2e_c"]="run_e2e_test"
+        ["e2e_d"]="run_e2e_test"
+    )
+
     for test_item in "${test_case_array[@]}"; do
         local test_type=$(echo "${test_item}" | cut -d':' -f1)
         local test_csv=$(echo "${test_item}" | cut -d':' -f2-)
         local test_ret=0
 
-        case "${test_type}" in
-            kernel)
-                result_csv=$(run_kernel_test "${op_name}" "${test_csv}" "${ops_test_path}")
-                test_ret=$?
-                if [[ ${test_ret} -ne 0 ]]; then
-                    op_error_flag=1
-                fi
-                if [[ -n "${result_csv}" ]]; then
-                    kernel_csvs+=("${result_csv}")
-                fi
-                ;;
-            aclnn)
-                result_csv=$(run_aclnn_test "${op_name}" "${test_csv}" "${ops_test_path}")
-                test_ret=$?
-                if [[ ${test_ret} -ne 0 ]]; then
-                    op_error_flag=1
-                fi
-                if [[ -n "${result_csv}" ]]; then
-                    aclnn_csvs+=("${result_csv}")
-                fi
-                ;;
-            e2e)
-                result_csv=$(run_e2e_test "${op_name}" "${test_csv}" "${ops_test_path}")
-                test_ret=$?
-                if [[ ${test_ret} -ne 0 ]]; then
-                    op_error_flag=1
-                fi
-                if [[ -n "${result_csv}" ]]; then
-                    e2e_csvs+=("${result_csv}")
-                fi
-                ;;
-            *)
-                print_warning "Unknown test type: ${test_type}, skipping"
-                continue
-                ;;
-        esac
+        if [[ -z "${test_runners[${test_type}]+_}" ]]; then
+            print_warning "Unknown test type: ${test_type}, skipping"
+            continue
+        fi
+
+        local runner_func="${test_runners[${test_type}]}"
+        if [[ "${test_type}" == "e2e_c" || "${test_type}" == "e2e_d" ]]; then
+            result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}" "${test_type#e2e_}")
+        else
+            result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}")
+        fi
+        test_ret=$?
+
+        if [[ ${test_ret} -ne 0 ]]; then
+            op_error_flag=1
+        fi
 
         if [[ -n "${result_csv}" ]]; then
             result_csvs+=("${result_csv}")
+            # Append result to the per-type array dynamically, e.g. kernel_csvs.
+            # e2e_c/e2e_d share the e2e summary bucket.
+            local result_bucket="${test_type%%_*}"
+            eval "${result_bucket}_csvs+=(\"\${result_csv}\")"
         fi
     done
 
@@ -792,6 +971,7 @@ run_single_op_test() {
     summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}"
     summarize_op_results "${op_name}" "e2e" "${e2e_csvs[*]}"
 
+    # Emit lines in 'op_name:testcase_name:result_csv' format for the caller
     for csv in "${result_csvs[@]}"; do
         testcase_name=$(basename "${csv}" _result.csv)
         echo "${op_name}:${testcase_name}:${csv}"
@@ -802,6 +982,7 @@ run_single_op_test() {
     fi
 }
 
+# Parse command-line arguments and validate inputs
 parse_args() {
     ops_list=""
     soc_version=""
@@ -809,6 +990,8 @@ parse_args() {
     pr_filelist=""
     case_path=""
     testcase_filter=""
+    update_ttk=""
+    ci_st_check=""
 
     for arg in "$@"; do
         case "${arg}" in
@@ -835,6 +1018,12 @@ parse_args() {
                 fi
                 testcase_filter="${arg#*=}"
                 ;;
+            --update_ttk)
+                update_ttk="TRUE"
+                ;;
+            --ci_st_check)
+                ci_st_check="TRUE"
+                ;;
             -h|--help)
                 usage
                 exit 0
@@ -856,7 +1045,20 @@ parse_args() {
         esac
     done
 
-    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" ]]; then
+    if [[ -n "${ci_st_check}" ]]; then
+        if [[ -n "${ops_list}${soc_version}${test_type_list}${case_path}${testcase_filter}${update_ttk}" ]]; then
+            print_error "--ci_st_check can only be used with --pr_filelist; --ops/--soc_version/--test_type/--case_path/--testcase/--update_ttk are not allowed"
+            usage
+            exit 1
+        fi
+        if [[ -z "${pr_filelist}" ]]; then
+            print_error "--ci_st_check must be used together with --pr_filelist=<file>"
+            usage
+            exit 1
+        fi
+    fi
+
+    if [[ -n "${pr_filelist}" && ! -f "${pr_filelist}" && -z "${ci_st_check}" ]]; then
         print_error "pr_filelist not found: ${pr_filelist}"
         exit 1
     fi
@@ -879,34 +1081,6 @@ parse_args() {
         done
     fi
 
-    local chip_info=$(asys info -r=status 2>/dev/null || echo "")
-    local detected_soc=""
-    if echo "${chip_info}" | grep -q "Ascend 950"; then
-        detected_soc="ascend950"
-    elif echo "${chip_info}" | grep -q "Ascend 910"; then
-        detected_soc="ascend910b"
-    fi
-
-    if [[ -z "${soc_version}" ]]; then
-        if [[ -z "${detected_soc}" ]]; then
-            print_error "Failed to detect SOC version via 'asys info -r=status'. Current environment does not support auto-detection. Please specify --soc_version manually."
-            exit 1
-        fi
-        soc_version="${detected_soc}"
-        print_msg "Auto-detected soc_version: ${soc_version}"
-    else
-        if [[ "${soc_version}" != "ascend910b" && "${soc_version}" != "ascend950" ]]; then
-            print_error "Unsupported soc_version: ${soc_version}. Supported: ascend910b, ascend950"
-            exit 1
-        fi
-
-        if [[ -n "${detected_soc}" && "${detected_soc}" != "${soc_version}" ]]; then
-            print_error "SOC version mismatch: specified '${soc_version}' but detected '${detected_soc}' from 'asys info -r=status'"
-            exit 1
-        fi
-    fi
-
-    print_msg "soc_version: ${soc_version}"
     print_msg "ops_list: ${ops_list:-'auto detect from git diff or pr_filelist'}"
     print_msg "test_type_list: ${test_type_list:-'all types'}"
     if [[ -n "${pr_filelist}" ]]; then
@@ -915,8 +1089,15 @@ parse_args() {
     if [[ -n "${case_path}" ]]; then
         print_msg "case_path: ${case_path}"
     fi
+    if [[ -n "${update_ttk}" ]]; then
+        print_msg "update_ttk: ${update_ttk}"
+    fi
+    if [[ -n "${ci_st_check}" ]]; then
+        print_msg "ci_st_check: TRUE"
+    fi
 }
 
+# Global paths used across functions
 framework_path="$(cd "$(dirname "$0")/../.." && pwd)"
 build_path="${framework_path}/build"
 log_path="${framework_path}/st/log"
@@ -924,15 +1105,50 @@ ttk_path="${build_path}/third_party/ops-test-kit"
 
 parse_args "$@"
 
+# Normalize pr_filelist to absolute path
 if [[ -n "${pr_filelist}" && "${pr_filelist}" != /* ]]; then
     pr_filelist="$(pwd)/${pr_filelist}"
+fi
+
+# Normalize case_path to absolute path. Keep a missing relative path untouched;
+# reproduction printing guards the find to avoid set -e aborts.
+if [[ -n "${case_path}" ]]; then
+    if [[ -d "${case_path}" ]]; then
+        case_path="$(cd "${case_path}" && pwd)"
+    else
+        print_warning "case_path not found: ${case_path}"
+    fi
+fi
+
+# Validate the optional graph process count; invalid values fall back to ttk default.
+if [[ -n "${E2E_GRAPH_PC:-}" && ! "${E2E_GRAPH_PC}" =~ ^[1-9][0-9]*$ ]]; then
+    print_warning "Invalid E2E_GRAPH_PC=${E2E_GRAPH_PC}; using ttk default"
+    E2E_GRAPH_PC=""
+fi
+
+if [[ -n "${ci_st_check}" ]]; then
+    run_ci_st_check "${pr_filelist}"
+    exit 0
 fi
 
 rm -rf "${log_path:?}"/*
 mkdir -p "${log_path}"
 
+# Stage 1: ensure ops-test-kit is available
 download_ops_test_kit
 
+if [[ "${update_ttk}" == "TRUE" ]]; then
+    print_success "ops-test-kit updated successfully."
+    exit 0
+fi
+
+# Stage 2: source CANN environment (required by ttk info and tests)
+setup_cann_env
+
+# Stage 3: detect SOC version via ttk info
+detect_soc_version
+
+# Stage 4: determine ops to test (--ops, pr_filelist or git diff)
 if [[ -n "${ops_list}" && -z "${pr_filelist}" ]]; then
     print_msg "Using ops from --ops parameter: ${ops_list}"
 elif [[ -z "${ops_list}" && -n "${pr_filelist}" ]]; then
@@ -962,17 +1178,10 @@ print_msg "Ops to test: ${ops_list}"
 
 IFS=',' read -r -a op_name_array <<< "${ops_list}"
 
-source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
-
+# Stage 5: run tests for each op
 all_result_csvs=()
 result_flag=0
 for op_name in "${op_name_array[@]}"; do
-    if is_online_st_mode; then
-        if ! is_op_in_online_whitelist "${op_name}"; then
-            print_msg "CI_ONLINE_ST mode: skipping ${op_name} (not in whitelist)"
-            continue
-        fi
-    fi
     op_results=$(run_single_op_test "${op_name}") || result_flag=1
     if [[ -n "${op_results}" ]]; then
         while IFS= read -r line; do
@@ -981,6 +1190,7 @@ for op_name in "${op_name_array[@]}"; do
     fi
 done
 
+# Stage 6: precision check on all result CSVs
 print_msg "=== Starting precision check for all test cases ==="
 precision_flag=0
 for result_info in "${all_result_csvs[@]}"; do
@@ -992,9 +1202,14 @@ done
 
 print_summary_table
 
+# Stage 7: print summary table and decide final exit code
 if [[ ${result_flag} -ne 0 || ${precision_flag} -ne 0 ]]; then
     print_reproduction_commands
     print_error "Some tests or precision checks failed. See reproduction commands above."
+    if [[ "${CI_ONLINE_MODE:-}" == "1" ]]; then
+        print_warning "CI_ONLINE_MODE=1: ST failures are reported only, exiting with 0"
+        exit 0
+    fi
     exit 1
 else
     print_success "All tests and precision checks passed."

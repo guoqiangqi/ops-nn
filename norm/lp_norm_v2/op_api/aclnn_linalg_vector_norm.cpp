@@ -24,7 +24,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/level2_base_caculation.h"
+#include "op_api/level2_base_caculation_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_linalg_vector_norm.h"
 
@@ -343,8 +343,8 @@ aclnnStatus aclnnLinalgVectorNormGetWorkspaceSize(const aclTensor* self, const a
         auto castOut = l0op::Cast(updateOut, out->GetDataType(), uniqueExecutor.get());
         CHECK_RET(castOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        auto viewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
-        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto linalgViewCopyResult = l0op::ViewCopy(castOut, out, uniqueExecutor.get());
+        CHECK_RET(linalgViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

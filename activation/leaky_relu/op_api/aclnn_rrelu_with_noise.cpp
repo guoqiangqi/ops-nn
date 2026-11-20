@@ -36,6 +36,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -70,7 +71,7 @@ static const std::initializer_list<op::DataType> SCALAR_DTYPE_SUPPORT_LIST = {
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_DTYPE_SUPPORT_LIST;
@@ -95,7 +96,8 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* noise, const
 
 static bool CheckFormatValid(const aclTensor* self, const aclTensor* noise, const aclTensor* out)
 {
-    const size_t max_support_dim = 32;
+    // 框架gert::Shape::kMaxDimNum为25（定长数组），超过25维的shape会被截断，numel计算错误并静默产出错误结果，故维度上限为25
+    const size_t max_support_dim = 25;
 
     OP_CHECK_MAX_DIM(self, max_support_dim, return false);
     OP_CHECK_MAX_DIM(noise, max_support_dim, return false);
@@ -156,8 +158,8 @@ static aclnnStatus GenerateUniformRandom(const aclTensor* selfReshapeOut, const 
                                          const aclScalar* upper, int64_t seed, int64_t offset,
                                          const aclTensor** computeOut, aclOpExecutor* executor)
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
+    auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (curArch == Ops::Base::DAV_2201) {
         auto inputShape = op::ToShapeVector(selfReshapeOut->GetViewShape());
         auto inputShapeArray = executor->AllocIntArray(inputShape.data(), inputShape.size());
         CHECK_RET(inputShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);

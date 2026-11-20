@@ -1,26 +1,24 @@
 # aclnnDequantBias
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/dequant_bias)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -94,41 +92,41 @@ aclnnStatus aclnnDequantBias(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作的输入tensor，公式中的A。</td>
-    <td><ul><li>支持空Tensor。</li><li>shape为[M，N]。</li></ul></td>
+    <td><ul><li>支持空Tensor（空输入返回空输出）。</li><li>shape为[M，N]。</li></ul></td>
       <td>INT32</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>weightScale（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作输入N维度上乘法的权重，公式中的输入weight_scale。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
+      <td><ul><li>支持空Tensor（x为空时weightScale可为空）。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
       <td>FLOAT，BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
      <tr>
       <td>activateScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作输入M维度上乘法的权重，公式中的输入activate_scale。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[M]，长度与x的M维长度一致。</li></ul></td>
+      <td><ul><li>shape为[M]，长度与x的M维长度一致。</li><li>可选输入：传入空Tensor视为不参与计算（与传空指针等价），传入时shape须为[M]。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>表示反量化操作输入N维度上加法的权重，公式中的输入bias。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape为[N]，长度与x的N维长度一致。</li></ul></td>
+      <td><ul><li>shape为[N]，长度与x的N维长度一致。</li><li>可选输入：传入空Tensor视为不参与计算（与传空指针等价），传入时shape须为[N]。</li></ul></td>
       <td>FLOAT，BFLOAT16，FLOAT16，INT32</td>
       <td>ND</td>
       <td>1</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
       <tr>
       <td>outputDtype（int64_t）</td>
@@ -148,7 +146,7 @@ aclnnStatus aclnnDequantBias(
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>2</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -202,12 +200,12 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>输入x、weightScale或输出out的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-    <td rowspan="3">561002</td>
+    <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
+    <td rowspan="2">561002</td>
     <td>输入activateScaleOptional、biasOptional的数据类型不在支持的范围内。</td>
   </tr>
   <tr>
-    <td>输入和输出的shape中N和M的取值不满足参数要求和约束。</td>
+    <td>输入和输出的shape中N和M的取值不满足参数要求和约束（例如M>25000）。</td>
   </tr>
 </tbody>
 </table>
@@ -294,12 +292,12 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 
 void PrintOutResult(std::vector<int64_t> &shape, void** deviceAddr) {
   auto size = GetShapeSize(shape);
-  std::vector<int8_t> resultData(size, 0);
+  std::vector<int16_t> resultData(size, 0);
   auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]),
                          *deviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
   for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("mean result[%ld] is: %d\n", i, resultData[i]);
+    LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
   }
 }
 
@@ -351,10 +349,10 @@ int main() {
   std::vector<int64_t> activationShape = {40};
   std::vector<int64_t> biasShape = {256};
 
-  std::vector<int16_t> inputHostData(40*256, 1);
-  std::vector<int32_t> weightHostData(256, 2);
-  std::vector<int32_t> activationHostData(40, 2);
-  std::vector<int32_t> biasHostData(256, 2);
+  std::vector<int32_t> inputHostData(40*256, 1);
+  std::vector<float> weightHostData(256, 2.0f);
+  std::vector<float> activationHostData(40, 2.0f);
+  std::vector<float> biasHostData(256, 2.0f);
 
   void* inputDeviceAddr = nullptr;
   void* weightDeviceAddr = nullptr;
@@ -385,13 +383,13 @@ int main() {
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT16, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
   // 调用aclnnDequantBias第一段接口
   ret = aclnnDequantBiasGetWorkspaceSize(input, weight, activation, bias,
-      true, y, &workspaceSize, &executor);
+      1, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnDequantBiasGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
   // 根据第一段接口计算出的workspaceSize申请device内存

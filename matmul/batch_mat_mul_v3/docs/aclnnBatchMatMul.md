@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -123,7 +123,10 @@ aclnnStatus aclnnBatchMatMul(
         <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li></ul>
+        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+        <li>4：USE_FP32_ADD，支持将输入转换为FLOAT32累加。</li>
+        <li>-1：FP16FP32_KEEP_DTYPE，内部保留值，对外不保证。</li></ul>
+        除上述取值外，其余取值返回错误码161002。
       </td>
       <td>INT8</td>
       <td>-</td>
@@ -153,13 +156,17 @@ aclnnStatus aclnnBatchMatMul(
   </tbody></table>
 
   <!-- npu="950,A3,910b" id7 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型是FLOAT32，会转换为FLOAT16计算；当输入为其他数据类型时不做处理；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理。
   <!-- end id7 -->
+  <!-- npu="910b" id12 -->
+  - <term>Atlas A2系列产品</term>：
+    - cubeMathType=4，会路由为KEEP_DTYPE处理。
+  <!-- end id12 -->
   <!-- npu="910,310p" id8 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
@@ -202,6 +209,9 @@ aclnnStatus aclnnBatchMatMul(
     </tr>
     <tr>
       <td>self的最后一维和mat2的倒数第二维不相等。</td>
+    </tr>
+    <tr>
+      <td>self和mat2的batch维不相等，且两者均不为1。</td>
     </tr>
   </tbody>
   </table>
@@ -253,15 +263,15 @@ aclnnStatus aclnnBatchMatMul(
 - 确定性计算
 
   <!-- npu="910,310p" id9 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnBatchMatMul默认确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchMatMul默认确定性实现。
 
   <!-- end id10 -->
 
 <!-- npu="950" id11 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：
+- <term>Ascend 950PR&950DT系列产品</term>：
   - 当self和mat2的数据类型同为FLOAT16或同为BFLOAT16，且out的数据类型为FLOAT32时，乘加结果使用FLOAT32累加，并将最终结果以FLOAT32写入out。
 
 <!-- end id11 -->

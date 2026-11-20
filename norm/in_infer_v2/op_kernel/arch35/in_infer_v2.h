@@ -10,7 +10,7 @@
 
 /*!
  * \file in_infer_v2.h
- * \brief INInferV2 arch35(regbase/MicroAPI) kernel
+ * \brief INInferV2 arch35(regbase/Reg) kernel
  *        y              = (x - mean) * (gamma / sqrt(variance + epsilon)) + beta   （gamma/beta 可选）
  *                         无 gamma/beta 时 y = (x - mean) / sqrt(variance + epsilon)
  *        batch_mean     = mean / batch_variance = variance                    （透传拷贝）
@@ -22,7 +22,7 @@
  *          一次性 MTE2 搬入 UB，主循环内 DIST_BRC_B32 广播进寄存器，零重复 GM 访存；
  *        - scale = gamma/sqrt(var+eps)（nogb 时为 sqrt(var+eps)）按 64-plane chunk
  *          一次向量化预计算进 TBuf（64 lane 全利用），tile 前导仅 2 次广播 load，
- *          主循环每 VL 仅 Sub→Mul→Add 3 条 VF 指令（无 gamma/beta 时 Sub→Div 2 条），
+ *          主循环每 VL 仅 Sub→MulDstAdd 2 条 VF 指令（无 gamma/beta 时 Sub→Div 2 条），
  *          寄存器直通、无中间 tensor 物化，纯带宽 bound；
  *        - x/y 双缓冲队列深度 2，MTE2↔V↔MTE3 满流水；
  *        - batch_mean/batch_variance 由 plane 归属核（rIdx==0）对本核连续 stats 段
@@ -40,27 +40,27 @@
 
 namespace INInferV2Ops {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
-constexpr AscendC::MicroAPI::CastTrait castTraitB16ToFp32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitB16ToFp32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
 
-constexpr AscendC::MicroAPI::CastTrait castTraitFp32ToB16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp32ToB16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
@@ -112,19 +112,20 @@ public:
             planeStart_ = tl_->formerCoreNum * tl_->formerUnits + (ncIdx - tl_->formerCoreNum) * tl_->latterUnits;
         }
         rStart_ = rIdx_ * tl_->innerPerCore;
-        int64_t rEnd = rStart_ + tl_->innerPerCore;
-        if (rEnd > tl_->innerSize) {
-            rEnd = tl_->innerSize;
-        }
-        myR_ = (rEnd > rStart_) ? (rEnd - rStart_) : 0;
-        // batch_mean/batch_variance 透传拷贝：仅 plane 归属核（rIdx==0）执行，全程恰好一次
-        copyBatchMean_ = (rIdx_ == 0 && tl_->hasBatchMean != 0);
-        copyBatchVar_ = (rIdx_ == 0 && tl_->hasBatchVar != 0);
+        // 用剩余量截断，避免 innerSize 接近 INT64_MAX 时 rStart+innerPerCore
+        // 在最后一个 R 分片发生有符号加法溢出。
+        int64_t remainingR = (rStart_ < tl_->innerSize) ? (tl_->innerSize - rStart_) : 0;
+        myR_ = (remainingR < tl_->innerPerCore) ? remainingR : tl_->innerPerCore;
+        // OPTIONAL statistics can keep IR descriptors while their unused GM is null.
+        // Instance flags alone do not establish allocation; copy only on the owning core.
+        // y is REQUIRED, including in graphs that expose only statistics.
+        copyBatchMean_ = (rIdx_ == 0 && tl_->hasBatchMean != 0 && batchMean != nullptr);
+        copyBatchVar_ = (rIdx_ == 0 && tl_->hasBatchVar != 0 && batchVar != nullptr);
         epsilon_ = tl_->epsilon;
 
-        int64_t gmLen = tl_->units * tl_->innerSize;
-        xGm_.SetGlobalBuffer((__gm__ T*)x, gmLen);
-        yGm_.SetGlobalBuffer((__gm__ T*)y, gmLen);
+        int64_t totalElements = tl_->units * tl_->innerSize;
+        xGm_.SetGlobalBuffer((__gm__ T*)x, totalElements);
+        yGm_.SetGlobalBuffer((__gm__ T*)y, totalElements);
         meanGm_.SetGlobalBuffer((__gm__ float*)mean, tl_->units);
         varGm_.SetGlobalBuffer((__gm__ float*)variance, tl_->units);
         batchMeanGm_.SetGlobalBuffer((__gm__ float*)batchMean, tl_->units);
@@ -157,7 +158,7 @@ public:
             BulkCopyStats(varGm_, batchVarGm_, planeStart_, planeStart_ + planeNum_);
         }
 
-        for (int64_t p0 = 0; p0 < planeNum_; p0 += CHUNK_PLANES) {
+        for (int64_t p0 = 0; p0 < planeNum_;) {
             int64_t cnt = (planeNum_ - p0) < CHUNK_PLANES ? (planeNum_ - p0) : CHUNK_PLANES;
             // 统计量 staging：本 chunk 全部 plane 的 mean/var(/gamma/beta) 一次 MTE2 搬入
             LocalTensor<float> meanUb = StageStat(meanQue_, meanGm_, p0, cnt);
@@ -191,6 +192,7 @@ public:
                 gammaQue_.FreeTensor(gammaUb);
                 betaQue_.FreeTensor(betaUb);
             }
+            p0 += cnt; // 恰好推进到 planeNum_，不让尾轮固定步长越过 INT64_MAX
         }
     }
 
@@ -211,10 +213,14 @@ private:
     // 向量化预计算到 scaleBuf_（TBuf，同 V pipe 程序序，无需事件）；tile 前导仅 2 次广播 load
     __aicore__ inline void PrecomputeScale(__ubuf__ float* varAddr, __ubuf__ float* gammaAddr, int64_t cnt)
     {
+        // Scale error is amplified when the affine result nearly cancels beta.
+        static constexpr AscendC::Reg::DivSpecificMode scaleDivMode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
+        static constexpr AscendC::Reg::SqrtSpecificMode scaleSqrtMode = {AscendC::Reg::MaskMergeMode::ZEROING, true};
         __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleBuf_.Get<float>().GetPhyAddr();
         __VEC_SCOPE__
         {
-            RegTensor<float> vReg, sReg;
+            RegTensor<float> vReg;
+            RegTensor<float> sReg;
             // 尾 chunk（cnt<64）staging 尾段 [cnt,64) 无有效数据：DIST_NORM 无掩码 load
             // 会带进无效 lane，全程 UpdateMask 屏蔽（计算与写回均不参与），
             // 与主循环尾块同一契约（规则 3/4）；scaleBuf_ 尾段永远不会被 bcast 读取（j<cnt）
@@ -225,8 +231,8 @@ private:
                 DataCopy<float, LoadDist::DIST_NORM>(gReg, gammaAddr);
                 DataCopy<float, LoadDist::DIST_NORM>(vReg, varAddr);
                 Adds(vReg, vReg, epsilon_, validMask);
-                Sqrt(vReg, vReg, validMask);
-                Div(sReg, gReg, vReg, validMask);
+                Sqrt<float, &scaleSqrtMode>(vReg, vReg, validMask);
+                Div<float, &scaleDivMode>(sReg, gReg, vReg, validMask);
             } else {
                 DataCopy<float, LoadDist::DIST_NORM>(vReg, varAddr);
                 Adds(vReg, vReg, epsilon_, validMask);
@@ -245,7 +251,7 @@ private:
         // fp16 下 bulkChunk = ubTileSize/2，tiling 保证 ubTileSize ≥ 2*VL，故 bulkChunk ≥ VL 不为 0
         int64_t bulkChunk = tl_->ubTileSize * static_cast<int64_t>(sizeof(T)) / static_cast<int64_t>(sizeof(float));
         bulkChunk = bulkChunk / static_cast<int64_t>(VL_FP32) * static_cast<int64_t>(VL_FP32);
-        for (int64_t off = elemStart; off < elemEnd; off += bulkChunk) {
+        for (int64_t off = elemStart; off < elemEnd;) {
             int64_t cnt = (elemEnd - off) < bulkChunk ? (elemEnd - off) : bulkChunk;
             LocalTensor<float> inUb = xQue_.AllocTensor<float>();
             DataCopyExtParams cpIn{1, static_cast<uint32_t>(cnt * sizeof(float)), 0, 0, 0};
@@ -261,6 +267,7 @@ private:
             DataCopyPad(dstGm[off], outUb, cpIn);
             yQue_.FreeTensor(outUb);
             xQue_.FreeTensor(inUb);
+            off += cnt; // 尾轮恰好到 elemEnd，避免固定步长越界
         }
     }
 
@@ -296,7 +303,7 @@ private:
     {
         int64_t gmBase = p * tl_->innerSize + rStart_;
         int64_t ubTile = tl_->ubTileSize;
-        for (int64_t off = 0; off < myR_; off += ubTile) {
+        for (int64_t off = 0; off < myR_;) {
             int64_t remain = myR_ - off;
             int64_t extent = remain < ubTile ? remain : ubTile;
             LocalTensor<T> xUb = xQue_.AllocTensor<T>();
@@ -314,6 +321,7 @@ private:
             DataCopyPad(yGm_[gmBase + off], yUb, cpIn);
             yQue_.FreeTensor(yUb);
             xQue_.FreeTensor(xUb);
+            off += extent; // 尾轮恰好到 myR_，避免固定步长越界
         }
     }
 
@@ -328,7 +336,11 @@ private:
         uint32_t tailCount = static_cast<uint32_t>(extent) - fullLoops * VL_FP32;
         __VEC_SCOPE__
         {
-            RegTensor<float> meanReg, sqrtReg, betaReg, xReg, yReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> sqrtReg;
+            RegTensor<float> betaReg;
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
             MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
             __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleBuf_.Get<float>().GetPhyAddr();
             // tile 前导：mean 与预计算的 scale（gb）/ sqrt（nogb）广播进寄存器
@@ -342,8 +354,7 @@ private:
                 LoadXToFp32(xAddr, xReg, fullMask, offset);
                 Sub(yReg, xReg, meanReg, fullMask);
                 if constexpr (hasGammaBeta) {
-                    Mul(yReg, yReg, sqrtReg, fullMask);
-                    Add(yReg, yReg, betaReg, fullMask);
+                    Reg::MulDstAdd(yReg, sqrtReg, betaReg, fullMask);
                 } else {
                     Div(yReg, yReg, sqrtReg, fullMask);
                 }
@@ -356,8 +367,7 @@ private:
                 LoadXToFp32(xAddr, xReg, tailMask, offset);
                 Sub(yReg, xReg, meanReg, tailMask);
                 if constexpr (hasGammaBeta) {
-                    Mul(yReg, yReg, sqrtReg, tailMask);
-                    Add(yReg, yReg, betaReg, tailMask);
+                    Reg::MulDstAdd(yReg, sqrtReg, betaReg, tailMask);
                 } else {
                     Div(yReg, yReg, sqrtReg, tailMask);
                 }

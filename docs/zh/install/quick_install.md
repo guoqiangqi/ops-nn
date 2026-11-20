@@ -21,15 +21,15 @@
 
 对于无昇腾设备的开发者，可直接使用CANNLab云开发环境，即“**一站式开发平台**”，该平台为您提供在线可直接运行的昇腾环境，环境中已安装必备的驱动、软件包和依赖，无需手动安装。
 
-> **说明**：环境默认安装最新版本CANN包，源码下载时注意与软件配套。更多关于开发平台的介绍请参考[CANNLab指导](https://gitcode.com/org/cann/discussions/54)。
+> **说明**：环境默认安装最新版本CANN包，源码下载时注意与软件配套。更多关于开发平台的介绍请参考[CANNLab指导](https://gitcode.com/cann/cann-learning-hub/blob/master/docs/CANNLab_env_experience_guide.md)。
 
 1. 进入开源项目，单击“`CANNLab`”按钮，使用已认证过的华为云账号登录。若未注册或认证，请根据页面提示进行注册和认证。
 
-   <img src="../figures/cloudIDE.png" alt="云平台"  width="750px" height="85px">
+   <img src="../figures/cloud_ide.png" alt="云平台"  width="750px" height="85px">
 
 2. 根据页面提示创建NPU环境并配置规格，启动云开发环境后，单击“`连接 > WebIDE`”进入一站式开发平台。当前开源项目资源默认在`/mnt/workspace/gitCode`目录。
 
-   <img src="../figures/webIDE.png" alt="云平台"  width="1000px" height="150px">
+   <img src="../figures/web_ide.png" alt="云平台"  width="1000px" height="150px">
 
 ### 方式2：Docker部署
 
@@ -53,14 +53,14 @@
     - 步骤1：以root用户登录宿主机。确保宿主机已安装Docker引擎（版本1.11.2及以上），使用`docker --version`检查Docker版本，若没有，请参考[Docker官方安装指南](https://docs.docker.com/engine/install/)。
     - 步骤2：从[昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub/detail/17da20d1c2b6493cb38765adeba85884)拉取已预集成CANN软件包及`ops-nn`所需依赖的镜像。
 
-    示例如下，请自行替换CANN版本号、芯片系列、操作系统、python版本等信息，各字段支持的取值可在上述昇腾镜像仓库页面查询。
+      示例如下，请自行替换CANN版本号、芯片系列、操作系统、python版本等信息，各字段支持的取值可在上述昇腾镜像仓库页面查询。
 
-        ```bash
-        # 以cann:9.1.0-beta.1版本为例
-        docker pull swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel
-        ```
+      ```bash
+      # 以cann:9.1.0-beta.1版本为例
+      docker pull swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel
+      ```
 
-    > **说明**：镜像标签格式为`<CANN版本>-<芯片系列>-<操作系统>-<Python版本>-devel`。带`-devel`后缀的镜像为算子开发镜像，内含算子开发编译依赖。
+      > **说明**：镜像标签格式为`<CANN版本>-<芯片系列>-<操作系统>-<Python版本>-devel`。带`-devel`后缀的镜像为算子开发镜像，内含算子开发编译依赖。
 
 3. **运行Docker**
 
@@ -85,7 +85,7 @@
     | `-v /usr/local/Ascend/driver/version.info:/usr/local/Ascend/driver/version.info` | 挂载驱动版本信息文件。 | - |
     | `-v /etc/ascend_install.info:/etc/ascend_install.info` | 挂载CANN软件安装信息文件。 | - |
     | `-it` | `-i`（交互式）和`-t`（分配伪终端）的组合参数。 | - |
-    | `swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel` | 指定要运行的Docker镜像。 |请确保此镜像名和标签（tag）与你通过`docker pull`拉取的镜像完全一致。 |
+    | `swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.1.0-beta.1-910b-ubuntu22.04-py3.12-devel` | 指定要运行的Docker镜像。 | 请确保此镜像名和标签（tag）与您通过`docker pull`拉取的镜像完全一致。 |
     | `bash` | 容器启动后立即执行的命令。 | - |
 
 ### 方式3：手动安装
@@ -94,44 +94,13 @@
 
 #### 安装软件
 
-- **场景1：体验master版本能力或基于master版本进行开发**
+- **场景1：基于CANN weekly版本体验最新master能力或开发**
 
-    1. **安装驱动（运行态依赖）**
+    请参考《[CANN快速安装](https://www.hiascend.com/cann/download?versionId=794&ids=d803%2Ch0501%2Ch0601%2Ch0703&currentTab=1)》，选择`Weekly版本`，并根据产品系列、CPU架构、操作系统等下载对应包，最后参考页面提供的命令完成安装。
 
-        驱动是运行态依赖，若仅编译算子，可以不安装。使用`npu-smi info`检查是否有NPU相关信息，若没有，请参考《[CANN快速安装](https://www.hiascend.com/cann/download)》完成驱动安装：
+- **场景2：基于CANN 稳定版本体验分支能力或开发**
 
-        - 步骤1：在页面中选择自己的产品系列、CPU架构、操作系统，安装方式选择“在线安装（Yum）”。
-        - 步骤2：按照页面指引依次完成“配置用户属组”、“安装依赖&配源”、“安装NPU驱动”三个环节。
-        - 步骤3：执行`npu-smi info`，若能正常显示NPU设备信息，则说明驱动安装成功。
-
-    2. **安装CANN包**
-
-        请单击[下载链接](https://ascend.devcloud.huaweicloud.com/artifactory/cann-run-mirror/software/master/)，选择最新时间版本，并根据产品型号和环境架构下载对应包。安装命令如下，更多指导参考《[CANN快速安装](https://www.hiascend.com/cann/download)》。
-
-        - 安装CANN toolkit包
-
-           ```bash
-           bash ./Ascend-cann-toolkit_${cann_version}_linux-${arch}.run --install --install-path=${install_path}
-           ```
-
-        - 安装CANN ops包（运行态依赖）
-
-            ops包是运行态依赖，若仅编译算子，可不安装此包。
-
-           ```bash
-           bash ./Ascend-cann-${soc_name}-ops_${cann_version}_linux-${arch}.run --install --install-path=${install_path}
-           ```
-
-        变量含义说明：
-
-        - \$\{cann\_version\}：表示CANN包版本号。
-        - \$\{arch\}：表示CPU架构，可通过`uname -m`查询，例如aarch64、x86_64。
-        - \$\{soc\_name\}：表示NPU型号名称。
-        - \$\{install\_path\}：表示指定安装路径，ops包需与toolkit包安装在相同路径，root用户默认安装在`/usr/local/Ascend`目录。
-
-- **场景2：体验已发布版本能力或基于已发布版本进行开发**
-
-    请参考《[CANN快速安装](https://www.hiascend.com/cann/download)》，选择版本（仅支持CANN 8.5.0及后续版本），并根据产品系列、CPU架构、操作系统等下载对应包，最后参考页面提供的命令完成安装。
+    请参考《[CANN快速安装](https://www.hiascend.com/cann/download)》，选择`稳定版本`（仅支持CANN 8.5.0及后续版本），并根据产品系列、CPU架构、操作系统等下载对应包，最后参考页面提供的命令完成安装。
 
 #### 安装基础依赖
 
@@ -150,24 +119,32 @@
 
 1. 下载源码。
 
-    下载与CANN版本配套的分支源码，命令如下，\$\{tag\_version\}替换为分支标签名。
+    下载与CANN版本配套的分支源码，命令如下，`${tag_version}`替换为分支标签名。
 
     ```bash
-    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git
+    git clone -b ${tag_version} https://gitcode.com/cann/ops-nn.git && cd ops-nn
     ```
 
 2. 安装依赖。
 
-    先通过项目根目录install\_deps.sh一键安装上述依赖，命令如下，若遇到不支持的系统，请参考该文件自行适配。
+    先通过项目根目录`install_deps.sh`一键安装上述依赖，命令如下，若遇到不支持的系统，请参考该文件自行适配。
 
     ```bash
     bash install_deps.sh
     ```
 
-    安装完后，再通过项目根目录requirements.txt继续安装python三方库依赖，命令如下。
+    再根据使用场景安装Python三方库依赖：
+
+    - 仅编译项目时，安装项目根目录`requirements.txt`中的依赖。
 
     ```bash
     pip3 install -r requirements.txt
+    ```
+
+    - 执行UT用例时，`tensorflow==2.20.0`要求Python >= 3.9，请安装`tests/requirements.txt`中的依赖。该文件已包含项目根目录`requirements.txt`中的依赖约束，无需重复执行上述命令。
+
+    ```bash
+    pip3 install -r tests/requirements.txt
     ```
 
 ## 环境验证
@@ -185,14 +162,19 @@
 
     ```bash
     # 查看CANN toolkit包版本信息（默认路径安装）
-    cat /usr/local/Ascend/cann/${arch}-linux/ascend_toolkit_install.info # docker和手动安装场景
-    cat /home/developer/Ascend/cann/${arch}-linux/ascend_toolkit_install.info # CANNLab场景
+    # docker和手动安装场景：
+    cat /usr/local/Ascend/cann/${arch}-linux/ascend_toolkit_install.info
+    # CANNLab场景：
+    cat /home/developer/Ascend/cann/${arch}-linux/ascend_toolkit_install.info
+
     # 查看CANN ops包版本信息（默认路径安装）
-    cat /usr/local/Ascend/cann/${arch}-linux/ascend_ops_install.info # docker和手动安装场景
-    cat /home/developer/Ascend/cann/${arch}-linux/ascend_ops_install.info # CANNLab场景
+    # docker和手动安装场景：
+    cat /usr/local/Ascend/cann/${arch}-linux/ascend_ops_install.info
+    # CANNLab场景：
+    cat /home/developer/Ascend/cann/${arch}-linux/ascend_ops_install.info
     ```
 
-    其中\$\{arch\}可通过`uname -m`查询当前架构，如aarch64、x86_64。
+    其中`${arch}`可通过`uname -m`查询当前架构，如aarch64、x86_64。
 
 ## 环境变量配置
 

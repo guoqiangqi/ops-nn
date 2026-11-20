@@ -47,7 +47,6 @@ constexpr uint32_t INPUT_X_FOUR_DIM = 4;
 constexpr uint32_t INPUT_TARGET_IDX = 2;
 constexpr int64_t TILING_OFFSET = 10;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
-constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr uint64_t MAGIC_AND_SPECIAL_CONSTANT = 128;
 
@@ -199,7 +198,7 @@ uint64_t NLLLossGradSimtTiling::GetTilingKey() const { return tilingKey_; }
 ge::graphStatus NLLLossGradSimtTiling::GetWorkspaceSize()
 {
     size_t* workspace = context_->GetWorkspaceSizes(1);
-    workspace[0] = ASCENDC_TOOLS_WORKSPACE;
+    workspace[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -244,12 +243,14 @@ ge::graphStatus TilingPrepareNLLLossGradForAscendC(gert::TilingParseContext* con
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compile_info->core_num = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compile_info->core_num <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((compile_info->core_num <= 0),
+                OP_LOGE(context->GetNodeName(), "core_num must be positive, but got %ld", compile_info->core_num),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compile_info->ub_size = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compile_info->ub_size <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((compile_info->ub_size <= 0),
+                OP_LOGE(context->GetNodeName(), "ub_size must be positive, but got %ld", compile_info->ub_size),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

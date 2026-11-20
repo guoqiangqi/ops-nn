@@ -194,7 +194,7 @@ static bool IndexPutWithSortBetter(const aclTensor* selfRef, const aclTensorList
             sliceSize *= static_cast<int64_t>(selfShape.GetDim(i));
         }
     }
-    OP_LOGD("IndexPutWitSort Op indicesNums %ld, sliceSize %ld", indicesNums, sliceSize);
+    OP_LOGD("IndexPutWithSort Op indicesNums %ld, sliceSize %ld", indicesNums, sliceSize);
     if (sliceSize > INT32_MAX_LIMIT) {
         OP_LOGD("IndexPutWithSort Op not support sliceSize greater than %ld!", INT32_MAX_LIMIT);
         return false;
@@ -275,7 +275,8 @@ const aclTensor* IndexPutWithSort(const aclTensor* self, const aclTensor* linear
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexPutWithSort, OP_INPUT(self, linearIndex, posIdx, values),
                                            OP_OUTPUT(out), OP_ATTR(sliceSize, accumulate));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPutWithSortAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "IndexPutWithSortAiCore ADD_TO_LAUNCHER_LIST_AICORE failed. ret: %d.", ret),
              return nullptr);
     return out;
 }

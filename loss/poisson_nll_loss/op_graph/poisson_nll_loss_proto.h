@@ -25,9 +25,9 @@ namespace ge {
  *
  * @par Inputs:
  * Two inputs, including:
- * @li input: A Tensor of predicted values. Must be one of the following types: float16, float32.
+ * @li input_x: A Tensor of predicted values. Must be one of the following types: float16, float32.
  * @li target: A Tensor of target values. Must be one of the following types: float16, float32.
- *             Must have the same shape as input or be broadcastable.
+ *             Must have the same shape as input_x.
  *
  * @par Attributes:
  * @li log_input: An optional bool. If True, the loss is computed as exp(input) - target * input.
@@ -38,12 +38,14 @@ namespace ge {
  *                Defaults to "mean".
  *
  * @par Outputs:
- * @li output: A Tensor. Has the same type as input.
- *             Shape depends on reduction: (1,) for "mean"/"sum", same as input for "none".
+ * @li loss: A Tensor. Has the same type as input_x.
+ *             Shape depends on reduction: a scalar (rank 0) for "mean"/"sum", same as input_x for "none".
  *
  * @par Third-party framework compatibility
  * Compatible with PyTorch operator PoissonNLLLoss.
  */
+#ifndef OPS_PROTO_DEF_POISSONNLLLOSS
+#define OPS_PROTO_DEF_POISSONNLLLOSS
 REG_OP(PoissonNllLoss)
     .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(target, TensorType({DT_FLOAT16, DT_FLOAT}))
@@ -53,6 +55,7 @@ REG_OP(PoissonNllLoss)
     .ATTR(eps, Float, 1e-8)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(PoissonNllLoss)
+#endif // OPS_PROTO_DEF_POISSONNLLLOSS
 
 } // namespace ge
 

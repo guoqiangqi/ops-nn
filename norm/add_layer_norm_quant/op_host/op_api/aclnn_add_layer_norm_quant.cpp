@@ -52,12 +52,12 @@ static inline bool CheckPlatform()
     return true;
 }
 
-static inline bool CheckOptInputDtype(const aclTensor* tensorPtr, op::DataType dtype)
+static inline bool CheckOptInputDtype(const aclTensor* quantTensor, op::DataType quantDtype)
 {
-    if (tensorPtr == nullptr) {
+    if (quantTensor == nullptr) {
         return true;
     }
-    OP_CHECK_DTYPE_NOT_MATCH(tensorPtr, dtype, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(quantTensor, quantDtype, return false);
     return true;
 }
 
@@ -380,6 +380,7 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
     bool additionalOutput, bool divMode, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* outScales1Out,
     aclTensor* outScales2Out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnAddLayerNormQuantGetWorkspaceSize");
 
     L2_DFX_PHASE_1(aclnnAddLayerNormQuant,
@@ -396,12 +397,13 @@ aclnnStatus aclnnAddLayerNormQuantGetWorkspaceSize(
                            zeroPoints2Optional, y1Out, y2Out, xOut, outScales1Out, outScales2Out, quantMode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
+    bool isDynQuant = IsDynamicQuant(quantMode);
+    bool regbaseEmptySkip = (isDynQuant && outScales1Out->IsEmpty()) || ((!isDynQuant) && x1->IsEmpty());
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty() || outScales1Out->IsEmpty() ||
                           outScales2Out->IsEmpty();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if ((hasEmptyTensor && (!Ops::NN::AclnnUtil::IsRegbase(curArch))) ||
-        (outScales1Out->IsEmpty() && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
+        (regbaseEmptySkip && Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         OP_LOGW("Got empty tensor in aclnnAddLayerNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);

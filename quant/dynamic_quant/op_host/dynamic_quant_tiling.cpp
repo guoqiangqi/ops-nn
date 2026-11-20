@@ -12,6 +12,7 @@
  * \brief
  */
 #include "dynamic_quant_tiling.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "dynamic_quant_tiling_310P.h"
 #include "dynamic_quant_tiling_310P.h"
 #include "dynamic_quant_tiling_arch35.h"
@@ -228,23 +229,39 @@ ge::graphStatus DynamicQuantTiling::CheckOpInputShape(const gert::TilingContext*
 ge::graphStatus DynamicQuantTiling::CheckSmoothShape(const gert::TilingContext* context, int64_t xDimLast)
 {
     auto groupShape = context->GetOptionalInputShape(GROUP_INDEX);
-    if (groupShape != nullptr) {
+    bool hasGroupIndex = (groupShape != nullptr);
+    if (hasGroupIndex) {
         size_t groupDimNum = groupShape->GetStorageShape().GetDimNum();
-        groupNum = groupShape->GetStorageShape().GetDim(groupDimNum > 0U ? groupDimNum - 1U : 0U);
+        int64_t groupNumTmp = 0;
+        if (groupDimNum > 0U) {
+            groupNumTmp = groupShape->GetStorageShape().GetDim(groupDimNum - 1U);
+        }
+        OP_CHECK_IF(
+            groupNumTmp < 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNumTmp),
+                                                  "The value of groupNum must be greater than or equal to 0"),
+            return ge::GRAPH_FAILED);
+        groupNum = static_cast<uint32_t>(groupNumTmp);
         OP_CHECK_IF((groupNum > MAX_EXPERT_NUM),
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNum),
                                                           "The value of groupNum must be less than or equal to 1024"),
                     return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            (groupNum == 0U),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "group_index", std::to_string(groupNum),
+                                                  "The value of expert num in group_index must be within the "
+                                                  "range [1, 1024] when group_index is provided"),
+            return ge::GRAPH_FAILED);
     }
 
     auto smoothShape = context->GetOptionalInputShape(SMOOTH_INDEX);
     size_t smoothDimNum = smoothShape->GetStorageShape().GetDimNum();
     // 针对moe场景下的校验
-    if (groupNum >= 1U) {
+    if (hasGroupIndex) {
         OP_CHECK_IF((smoothDimNum != MOE_SMOOTH_NUM),
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum),
-                        "When groupNum is more than 0, the shape dim of smooth_scales must be equal to 2"),
+                        "When group_index is provided, the shape dim of smooth_scales must be equal to 2"),
                     return ge::GRAPH_FAILED);
         int64_t smoothDimFirst = smoothShape->GetStorageShape().GetDim(0);
         if (groupNum != static_cast<uint32_t>(smoothDimFirst)) {
@@ -596,7 +613,6 @@ bool DynamicQuantTiling::CheckMultiRowPreconditions(const gert::TilingContext* c
     }
 
     maxUbLen = std::min(maxUbLen, static_cast<uint32_t>(COMPARE_INT * ONE_REPEAT_ELE)); // 限制单个指令repeat的次数
-
     // 仅尾轴8的倍数对齐场景走入分支
     if (rowLen < MIN_ROW_LENGTH_THRESHOLD || rowLen > maxUbLen || rowLen % ALIGEN_EIGHT != 0) {
         return false;
@@ -748,19 +764,22 @@ static ge::graphStatus TilingForDynamicQuant(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     switch (ascendcPlatform.GetCurNpuArch()) {
-        case NpuArch::DAV_2201:
-        case NpuArch::DAV_3003:
-        case NpuArch::DAV_3113:
+        case Ops::Base::DAV_2201:
             static thread_local DynamicQuantTiling tiling;
             ret = tiling.RunFusionKernelTiling(context);
             return ret;
-        case NpuArch::DAV_1001:
-        case NpuArch::DAV_2002:
+        case Ops::Base::DAV_3003:
+        case Ops::Base::DAV_3113:
+            static thread_local DynamicQuantRegbaseTiling tilingRegbase;
+            ret = tilingRegbase.RunFusionKernelTiling(context);
+            return ret;
+        case Ops::Base::DAV_1001:
+        case Ops::Base::DAV_2002:
             static thread_local DynamicQuantTiling310P tiling310P;
             ret = tiling310P.RunFusionKernelTiling(context);
             return ret;
         default:
-            OP_LOGE(context, "DynamicQuan only supports Atlas 800I A2/A3 or  Atlas 300I Duo.");
+            OP_LOGE(context, "DynamicQuant only supports Atlas 800I A2/A3 or  Atlas 300I Duo.");
             return ge::GRAPH_FAILED;
     }
 }

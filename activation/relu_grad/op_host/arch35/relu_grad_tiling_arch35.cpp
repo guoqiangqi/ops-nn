@@ -67,14 +67,16 @@ ge::graphStatus ReluGradTiling::DoOpTiling()
     } else if (inputDtype == ge::DT_INT64) {
         BroadcastBaseTiling<ReluGradDag<int64_t>::OpDag> brcBaseTiling(context_);
         status = brcBaseTiling.DoTiling();
-        tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), RELU_GRAD_TPL_INT32);
+        tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), RELU_GRAD_TPL_INT64);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype),
                                   "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_UINT8, DT_INT32, DT_INT64");
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(status != ge::GRAPH_SUCCESS, OP_LOGE(context_, "BroadcastBaseTiling do tiling failed."),
+    OP_CHECK_IF(status != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "BroadcastBaseTiling do tiling failed, input dtype: %s.",
+                        ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -98,7 +100,6 @@ static ge::graphStatus TilingForReluGrad(gert::TilingContext* context)
     }
     auto compileInfo = context->GetCompileInfo<BroadcastCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    OP_LOGD("ReluGradTiling", "Enter new ReluGradTiling");
     ReluGradTiling tiling(context);
     return tiling.DoTiling();
 }

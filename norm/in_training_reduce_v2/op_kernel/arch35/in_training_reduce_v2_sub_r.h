@@ -10,16 +10,16 @@
 
 /*!
  * \file in_training_reduce_v2_sub_r.h
- * \brief sub-R 分块路径（DESIGN §6.3 路 A）：R 超单次 UB 容量时按 rFactor 分块搬入，
- *        每块归约得 Σx/Σx² 分块部分和，再做固定顺序树归约。
- *        部分和缓存按 chunksPerGroup 分组：每组折叠一次，结果写入 carry 槽参与下一组折叠，
- *        因此 UB 占用与 R 无关，R 不设上限。numGroups==1 时退化为改造前的单次全折叠。
+ * \brief sub-R 分块路径：R 超单次 UB 容量时按 rFactor 分块搬入，
+ *        每块归约得 Σx/Σx² 的高低双分量部分和，再做固定顺序补偿树归约。
+ *        部分和缓存按 chunksPerGroup 分组：每组折叠一次，高低两分量写入 carry 槽参与下一组折叠，
+ *        避免全量部分和缓存限制 R；numGroups==1 时只需一次组内折叠。
  */
 
 #ifndef IN_TRAINING_REDUCE_V2_SUB_R_H_
 #define IN_TRAINING_REDUCE_V2_SUB_R_H_
 
-#include "in_training_reduce_v2_common.h"
+#include "in_training_reduce_v2_precision.h"
 
 namespace INTrainingReduceV2Ops {
 using namespace AscendC;
@@ -41,9 +41,9 @@ public:
                                 TBuf<TPosition::VECCALC>& sqPartialBuf, TQue<QuePosition::VECIN, 1>& inQueueX,
                                 TQue<QuePosition::VECOUT, 1>& outQueueSum, TQue<QuePosition::VECOUT, 1>& outQueueSq,
                                 GlobalTensor<T_X>& xGm, GlobalTensor<T_SUM>& sumGm, GlobalTensor<T_SUM>& sqGm,
-                                uint64_t numN, uint64_t numC, uint64_t numR, uint32_t rFactor, uint64_t numChunks,
-                                uint32_t tailLen, uint64_t perCoreCnt, uint32_t chunksPerGroup, uint64_t numGroups,
-                                uint32_t tailChunks, int64_t blockIdx)
+                                int64_t totalRows, int64_t numR, uint32_t rFactor, int64_t numChunks, uint32_t tailLen,
+                                int64_t perCoreCnt, uint32_t chunksPerGroup, int64_t numGroups, uint32_t tailChunks,
+                                int64_t blockIdx)
     {
         pipe_ = &pipe;
         sumPartialBuf_ = &sumPartialBuf;
@@ -54,9 +54,9 @@ public:
         xGm_ = &xGm;
         sumGm_ = &sumGm;
         sqGm_ = &sqGm;
-        numN_ = numN;
-        numC_ = numC;
+        totalRows_ = totalRows;
         numR_ = numR;
+        GetSumScale<T_X>(static_cast<uint64_t>(numR_), sumScale_, sumRestore_);
         rFactor_ = rFactor;
         numChunks_ = numChunks;
         tailLen_ = tailLen;
@@ -65,31 +65,32 @@ public:
         numGroups_ = numGroups;
         tailChunks_ = tailChunks;
         blockIdx_ = blockIdx;
+        uint64_t slots = chunksPerGroup + (numGroups > 1 ? 1UL : 0UL);
+        correctionStride_ = (slots + VL_FP32 - 1) / VL_FP32 * VL_FP32;
     }
 
     __aicore__ inline void Process()
     {
-        // 先各自提升到 64 位再相乘：numN_ * numC_ 若用 32 位乘法，回绕后再 cast 已经晚了。
-        uint64_t totalRows = numN_ * numC_;
-        uint64_t startRow = static_cast<uint64_t>(blockIdx_) * perCoreCnt_;
-        uint64_t endRow = static_cast<uint64_t>(blockIdx_ + 1) * perCoreCnt_;
-        if (endRow > totalRows) {
-            endRow = totalRows;
+        int64_t startRow = blockIdx_ * perCoreCnt_;
+        if (startRow >= totalRows_) {
+            return;
         }
+        int64_t remaining = totalRows_ - startRow;
+        int64_t endRow = startRow + (perCoreCnt_ < remaining ? perCoreCnt_ : remaining);
 
         LocalTensor<float> sumPartial = sumPartialBuf_->Get<float>();
         LocalTensor<float> sqPartial = sqPartialBuf_->Get<float>();
-        __local_mem__ float* sumPartUb = (__local_mem__ float*)sumPartial.GetPhyAddr();
-        __local_mem__ float* sqPartUb = (__local_mem__ float*)sqPartial.GetPhyAddr();
+        __ubuf__ float* sumPartUb = (__ubuf__ float*)sumPartial.GetPhyAddr();
+        __ubuf__ float* sqPartUb = (__ubuf__ float*)sqPartial.GetPhyAddr();
 
-        for (uint64_t row = startRow; row < endRow; ++row) {
-            uint64_t rowBase = row * numR_;
-            uint64_t chunkBase = 0;
-            for (uint64_t g = 0; g < numGroups_; ++g) {
+        for (int64_t row = startRow; row < endRow; ++row) {
+            int64_t rowBase = row * numR_;
+            int64_t chunkBase = 0;
+            for (int64_t g = 0; g < numGroups_; ++g) {
                 bool isLastGroup = (g + 1 == numGroups_);
                 uint32_t chunksInGroup = isLastGroup ? tailChunks_ : chunksPerGroup_;
                 for (uint32_t c = 0; c < chunksInGroup; ++c) {
-                    uint64_t chunkIdx = chunkBase + c;
+                    int64_t chunkIdx = chunkBase + static_cast<int64_t>(c);
                     uint32_t count = (chunkIdx + 1 == numChunks_) ? tailLen_ : rFactor_;
                     CopyInChunkSubR(rowBase + chunkIdx * rFactor_, count);
                     LocalTensor<T_X> xLocal = inQueueX_->DeQue<T_X>();
@@ -101,8 +102,8 @@ public:
                 if (isLastGroup) {
                     LocalTensor<T_SUM> sumLocal = outQueueSum_->AllocTensor<T_SUM>();
                     LocalTensor<T_SUM> sqLocal = outQueueSq_->AllocTensor<T_SUM>();
-                    FoldGroupSubR(sumPartUb, sqPartUb, (__local_mem__ float*)sumLocal.GetPhyAddr(),
-                                  (__local_mem__ float*)sqLocal.GetPhyAddr(), foldCnt);
+                    FoldGroupSubR<true>(sumPartUb, sqPartUb, (__ubuf__ float*)sumLocal.GetPhyAddr(),
+                                        (__ubuf__ float*)sqLocal.GetPhyAddr(), foldCnt);
                     outQueueSum_->EnQue<T_SUM>(sumLocal);
                     outQueueSq_->EnQue<T_SUM>(sqLocal);
                     CopyOutRowSubR(row);
@@ -110,15 +111,15 @@ public:
                     // carry 落在"下一组 chunk 数"这一格，恰好紧跟下一组将写入的 [0, chunksNext)，
                     // 既不会被下一组覆盖，也保证折叠区间连续。
                     uint32_t chunksNext = (g + 2 == numGroups_) ? tailChunks_ : chunksPerGroup_;
-                    FoldGroupSubR(sumPartUb, sqPartUb, sumPartUb + chunksNext, sqPartUb + chunksNext, foldCnt);
+                    FoldGroupSubR<false>(sumPartUb, sqPartUb, sumPartUb + chunksNext, sqPartUb + chunksNext, foldCnt);
                 }
-                chunkBase += chunksInGroup;
+                chunkBase += static_cast<int64_t>(chunksInGroup);
             }
         }
     }
 
 private:
-    __aicore__ inline void CopyInChunkSubR(uint64_t gmOffset, uint32_t count)
+    __aicore__ inline void CopyInChunkSubR(int64_t gmOffset, uint32_t count)
     {
         LocalTensor<T_X> xLocal = inQueueX_->AllocTensor<T_X>();
         DataCopyExtParams extParams{
@@ -134,25 +135,28 @@ private:
         inQueueX_->EnQue(xLocal);
     }
 
-    __aicore__ inline void ReduceChunkSubR(LocalTensor<T_X>& xLocal, __local_mem__ float* sumPartUb,
-                                           __local_mem__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
+    __aicore__ inline void ReduceChunkSubR(const LocalTensor<T_X>& xLocal, __ubuf__ float* sumPartUb,
+                                           __ubuf__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
     {
-        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         uint32_t numSeg = (count + VL_FP32 - 1) / VL_FP32;
+        const float scale = sumScale_;
         __VEC_SCOPE__
         {
             RegTensor<float> xReg;
             RegTensor<float> sqReg;
             RegTensor<float> sumAccReg;
             RegTensor<float> sqAccReg;
-            RegTensor<float> sumScalar;
-            RegTensor<float> sqScalar;
+            RegTensor<float> sumLow;
+            RegTensor<float> sqLow;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             Duplicate(sumAccReg, static_cast<float>(0.0), pregFull);
             Duplicate(sqAccReg, static_cast<float>(0.0), pregFull);
+            Duplicate(sumLow, 0.0f, pregFull);
+            Duplicate(sqLow, 0.0f, pregFull);
 
             uint32_t sreg = count;
             uint16_t numSeg16 = static_cast<uint16_t>(numSeg);
@@ -160,32 +164,38 @@ private:
                 MaskReg pregSeg = UpdateMask<float>(sreg);
                 LoadTensorForDtypeTIn<T_X>(xUb, xReg, pregSeg, s * VL_FP32);
                 ShiftLefts((RegTensor<uint32_t>&)xReg, (RegTensor<uint32_t>&)xReg, static_cast<int16_t>(0), pregSeg);
-                Add(sumAccReg, sumAccReg, xReg, pregFull); // Σx：累进原始 x
-                Mul(sqReg, xReg, xReg, pregFull);          // HIGH-1：先逐元素平方
-                Add(sqAccReg, sqAccReg, sqReg, pregFull);  // Σx²：累进已平方值
+                Mul(sqReg, xReg, xReg, pregFull); // HIGH-1：先逐元素平方
+                ScaleSumValue<T_X>(xReg, scale, pregFull);
+                AccumulateWithError(sumAccReg, sumLow, xReg, pregFull);
+                AccumulateWithError(sqAccReg, sqLow, sqReg, pregFull); // Σx²：累进已平方值
             }
-            ReduceSum(sumScalar, sumAccReg, pregFull);
-            ReduceSum(sqScalar, sqAccReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumPartUb + chunkIdx, sumScalar, pregOne);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqPartUb + chunkIdx, sqScalar, pregOne);
+            ReduceWithError(sumAccReg, sumLow, pregFull);
+            ReduceWithError(sqAccReg, sqLow, pregFull);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumPartUb + chunkIdx, sumAccReg, pregOne);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqPartUb + chunkIdx, sqAccReg, pregOne);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumPartUb + correctionStride_ + chunkIdx, sumLow,
+                                                               pregOne);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqPartUb + correctionStride_ + chunkIdx, sqLow, pregOne);
         }
     }
 
-    // 折叠一组部分和：把 sumPartUb[0, nChunks) 归约成一个标量写到 sumDst。
+    // 折叠一组部分和：分别归并 [0, nChunks) 的主值及 correctionStride_ 后的低位。
     // nChunks 已含上一组的 carry 格（若有），故 carry 与本组 chunk 一起走同一次树形折叠，
-    // 而不是额外做一次标量顺序加。numGroups==1 时本函数与改造前的 FinalizeRowSubR 完全等价。
-    __aicore__ inline void FoldGroupSubR(__local_mem__ float* sumPartUb, __local_mem__ float* sqPartUb,
-                                         __local_mem__ float* sumDst, __local_mem__ float* sqDst, uint32_t nChunks)
+    // 而不是额外做一次标量顺序加。仅最终输出时合并高低两分量，组间 carry 保留两分量。
+    template <bool FINAL_OUTPUT>
+    __aicore__ inline void FoldGroupSubR(__ubuf__ float* sumPartUb, __ubuf__ float* sqPartUb, __ubuf__ float* sumDst,
+                                         __ubuf__ float* sqDst, uint32_t nChunks)
     {
         uint32_t numSeg = (nChunks + VL_FP32 - 1) / VL_FP32;
+        const float restore = sumRestore_;
         __VEC_SCOPE__
         {
             RegTensor<float> sumReg;
             RegTensor<float> sqReg;
             RegTensor<float> sumAccReg;
             RegTensor<float> sqAccReg;
-            RegTensor<float> sumScalar;
-            RegTensor<float> sqScalar;
+            RegTensor<float> sumLow;
+            RegTensor<float> sqLow;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -193,6 +203,8 @@ private:
 
             Duplicate(sumAccReg, static_cast<float>(0.0), pregFull);
             Duplicate(sqAccReg, static_cast<float>(0.0), pregFull);
+            Duplicate(sumLow, 0.0f, pregFull);
+            Duplicate(sqLow, 0.0f, pregFull);
 
             uint32_t sreg = nChunks;
             uint16_t numSeg16 = static_cast<uint16_t>(numSeg);
@@ -203,17 +215,32 @@ private:
                 ShiftLefts((RegTensor<uint32_t>&)sumReg, (RegTensor<uint32_t>&)sumReg, static_cast<int16_t>(0),
                            pregSeg);
                 ShiftLefts((RegTensor<uint32_t>&)sqReg, (RegTensor<uint32_t>&)sqReg, static_cast<int16_t>(0), pregSeg);
-                Add(sumAccReg, sumAccReg, sumReg, pregFull);
-                Add(sqAccReg, sqAccReg, sqReg, pregFull);
+                AccumulateWithError(sumAccReg, sumLow, sumReg, pregFull);
+                AccumulateWithError(sqAccReg, sqLow, sqReg, pregFull);
+                DataCopy<float, LoadDist::DIST_NORM>(sumReg, sumPartUb + correctionStride_ + s * VL_FP32);
+                DataCopy<float, LoadDist::DIST_NORM>(sqReg, sqPartUb + correctionStride_ + s * VL_FP32);
+                ShiftLefts((RegTensor<uint32_t>&)sumReg, (RegTensor<uint32_t>&)sumReg, static_cast<int16_t>(0),
+                           pregSeg);
+                ShiftLefts((RegTensor<uint32_t>&)sqReg, (RegTensor<uint32_t>&)sqReg, static_cast<int16_t>(0), pregSeg);
+                Add(sumLow, sumLow, sumReg, pregFull);
+                Add(sqLow, sqLow, sqReg, pregFull);
             }
-            ReduceSum(sumScalar, sumAccReg, pregFull);
-            ReduceSum(sqScalar, sqAccReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumDst, sumScalar, pregOne);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqDst, sqScalar, pregOne);
+            ReduceWithError(sumAccReg, sumLow, pregFull);
+            ReduceWithError(sqAccReg, sqLow, pregFull);
+            if constexpr (FINAL_OUTPUT) {
+                Add(sumAccReg, sumAccReg, sumLow, pregOne);
+                ScaleSumValue<T_X>(sumAccReg, restore, pregOne);
+                Add(sqAccReg, sqAccReg, sqLow, pregOne);
+            } else {
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumDst + correctionStride_, sumLow, pregOne);
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqDst + correctionStride_, sqLow, pregOne);
+            }
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumDst, sumAccReg, pregOne);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqDst, sqAccReg, pregOne);
         }
     }
 
-    __aicore__ inline void CopyOutRowSubR(uint64_t row)
+    __aicore__ inline void CopyOutRowSubR(int64_t row)
     {
         LocalTensor<T_SUM> sumLocal = outQueueSum_->DeQue<T_SUM>();
         LocalTensor<T_SUM> sqLocal = outQueueSq_->DeQue<T_SUM>();
@@ -235,17 +262,19 @@ private:
     GlobalTensor<T_X>* xGm_{nullptr};
     GlobalTensor<T_SUM>* sumGm_{nullptr};
     GlobalTensor<T_SUM>* sqGm_{nullptr};
-    uint64_t numN_{0};
-    uint64_t numC_{0};
-    uint64_t numR_{0};
+    int64_t totalRows_{0};
+    int64_t numR_{0};
+    float sumScale_{1.0f};
+    float sumRestore_{1.0f};
     uint32_t rFactor_{0};
-    uint64_t numChunks_{0};
+    int64_t numChunks_{0};
     uint32_t tailLen_{0};
-    uint64_t perCoreCnt_{0};
+    int64_t perCoreCnt_{0};
     uint32_t chunksPerGroup_{0};
-    uint64_t numGroups_{0};
+    int64_t numGroups_{0};
     uint32_t tailChunks_{0};
     int64_t blockIdx_{0};
+    uint32_t correctionStride_{0};
 };
 } // namespace INTrainingReduceV2Ops
 #endif // IN_TRAINING_REDUCE_V2_SUB_R_H_

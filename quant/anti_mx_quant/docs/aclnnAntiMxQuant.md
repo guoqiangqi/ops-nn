@@ -1,26 +1,24 @@
 # aclnnAntiMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/anti_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -33,7 +31,7 @@
   X_{dq} = X_q \times 2^{sf - bias}
   $$
 
-  - 其中$sf$是缩放因子，由输入mxscale提供；$bias$是指数位的偏移，对于FLOAT8_E8M0格式，$bias=127$；$X_q$是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
+  - 其中 $sf$ 是缩放因子，由输入mxscale提供；$bias$ 是指数位的偏移，对于FLOAT8_E8M0格式，$bias = 127$ ；$X_q$ 是量化得到的FLOAT4/FLOAT8张量；$X_{dq}$ 是反量化得到的FLOAT16/BFLOAT16/FLOAT32张量。
 
 ## 函数原型
 
@@ -87,7 +85,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>x (aclTensor*)</td>
       <td>输入</td>
       <td>表示算子输入的量化Tensor。对应公式中的Xq。</td>
-      <td>支持空Tensor。</td>
+      <td><ul><li>支持空Tensor。</li><li>x为空Tensor时，y与mxscale也须为空Tensor。</li></ul></td>
       <td>FLOAT4_E2M1、FLOAT4_E1M2、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
       <td>ND</td>
       <td>1-7，需要和DynamicMxQuant的输出保持一致</td>
@@ -97,7 +95,7 @@ aclnnStatus aclnnAntiMxQuant(
       <td>mxscale (aclTensor*)</td>
       <td>输入</td>
       <td>调用DynamicMxQuant计算得到的量化尺度。对应公式中的sf。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需满足约束说明中的公式。</li></ul></td>
+      <td><ul><li>仅当x为空Tensor时允许为空Tensor，其余情况不支持空Tensor（shape中含0维），返回161002。</li><li>shape需满足约束说明中的公式。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>2-8，需要和DynamicMxQuant的输出保持一致</td>
@@ -127,11 +125,11 @@ aclnnStatus aclnnAntiMxQuant(
       <td>y (aclTensor*)</td>
       <td>输出</td>
       <td>表示反量化后的输出Tensor。对应公式中的Xdq。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape维度与x保持一致。</li><li>数据类型需与dstType对应。</li></ul></td>
+      <td><ul><li>仅当x为空Tensor时允许为空Tensor，其余情况不支持空Tensor。</li><li>shape需与x完全一致。</li><li>数据类型需与dstType对应。</li></ul></td>
       <td>FLOAT16、BFLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>FLOAT8支持非连续，FLOAT4不支持非连续</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
@@ -181,8 +179,8 @@ aclnnStatus aclnnAntiMxQuant(
   <tr>
   </tr>
   <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x、mxscale、y的数据类型不在支持的范围之内。</td>
   </tr>
   <tr>
@@ -198,7 +196,10 @@ aclnnStatus aclnnAntiMxQuant(
     <td>y的数据类型和dstType不符合对应关系。</td>
   </tr>
   <tr>
-    <td rowspan="1">ACLNN_ERR_PARAM_NULLPTR</td>
+    <td>仅x、mxscale、y中的部分输入为空Tensor。</td>
+  </tr>
+  <tr>
+    <td rowspan="1">ACLNN_ERR_RUNTIME_ERROR</td>
     <td rowspan="1">361001</td>
     <td>当前平台不在支持的平台范围内。</td>
   </tr>
@@ -254,10 +255,11 @@ aclnnStatus aclnnAntiMxQuant(
 - 关于x、mxscale的shape约束说明如下：
   - 如果输入x的数据类型是float4_e2m1或float4_e1m2，x.shape[-1]必须是偶数。
   - axis_change = axis if axis >= 0 else axis + rank(x)。
-  - mxscale.shape[axis_change] = (ceil(x.shape[axis], 32) + 2 - 1) / 2。
+  - mxscale.shape[axis_change] = (ceil(x.shape[axis] / 32) + 2 - 1) / 2。
   - mxscale.shape[-1] = 2。
   - rank(mxscale) = rank(x) + 1。
   - 其它维度与输入x一致。
+- 空Tensor约束：仅支持x、y、mxscale同时为空Tensor的场景，此时接口返回成功且workspaceSize为0；仅部分输入为空Tensor（如mxscale的shape含0维而x非空）属于非法入参，返回161002。
 
 ## 调用示例
 

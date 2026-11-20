@@ -1,26 +1,24 @@
 # aclnnHardswishBackwardV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/hard_swish_grad_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -42,6 +40,9 @@
   1, & self_{i} \ge 3
   \end{cases}
   $$
+
+  对于非有限值，算子按比较、选择和乘法运算执行：`self`为NaN时，两次比较结果均为false，`gradSelf`取1；
+  当`gradOutput`为正负Inf且`gradSelf`为0时，输出遵循IEEE 754乘法语义，结果为NaN。
 
 ## 函数原型
 
@@ -93,11 +94,11 @@ aclnnStatus aclnnHardswishBackwardV2(
     <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入张量，公式中的输入gradOutput。</td>
+      <td>表示输入张量，公式中的gradOutput。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>1-8</td>
+      <td>ND、NCHW、NHWC</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -106,8 +107,8 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>输入数据。公式中的self。</td>
       <td><ul><li>支持空Tensor。</li><li>shape需要与gradOutput、out相同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>1-8</td>
+      <td>ND、NCHW、NHWC</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -116,8 +117,8 @@ aclnnStatus aclnnHardswishBackwardV2(
       <td>表示输出张量，公式中的out。</td>
       <td>-</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
-      <td>ND</td>
-      <td>1-8</td>
+      <td>ND、NCHW、NHWC</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
        <tr>
@@ -144,7 +145,7 @@ aclnnStatus aclnnHardswishBackwardV2(
   </table>
 
    <!-- npu="910" id7 -->
-   - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
    <!-- end id7 -->
 
 - **返回值：**
@@ -234,6 +235,8 @@ aclnnStatus aclnnHardswishBackwardV2(
 
 - 确定性计算：
   - aclnnHardswishBackwardV2默认确定性实现。
+
+- gradOutput、self、out的数据格式需保持一致，支持ND、NCHW、NHWC。
 
 ## 调用示例
 
@@ -342,7 +345,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnHardswishBackwardV2第二段接口
   ret = aclnnHardswishBackwardV2(workspaceAddr, workspaceSize, executor, stream);

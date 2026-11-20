@@ -11,8 +11,9 @@
 #include "matmul_emu_split_weight_tiling.h"
 #include "matmul_emu_split_weight_tiling_key.h"
 #include "error_util.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include <cmath>
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 static constexpr uint32_t INDEX_X = 0;
@@ -29,16 +30,31 @@ static constexpr uint64_t DATA_SIZE_FP32 = 4UL;
 static constexpr uint64_t DB_SIZE = 2UL;
 static constexpr uint64_t BASIC_BLOCK_SIZE_16 = 16UL;
 static constexpr uint64_t HARDCODED_BASE_M = 256UL;
-static constexpr uint64_t HARDCODED_BASE_N = 112;
+// Arch3510: UB 248KB(半区124KB)下 fp32 256×N 的 16 对齐最大值
+static constexpr uint64_t HARDCODED_BASE_N_950 = 112UL;
+// Arch9201/Arch9202: UB 384KB(半区192KB)不再受限, 取 L0C DB 半区(128KB)恰好容纳的 256×128
+static constexpr uint64_t HARDCODED_BASE_N_960 = 128UL;
 static constexpr uint64_t NUM_TWO = 2UL;
 static constexpr uint64_t NUM_FOUR = 4UL;
+static constexpr uint64_t AIV_PER_AIC_950 = 2UL; // Arch3510: AIC:AIV = 1:2
+static constexpr uint64_t AIV_PER_AIC_960 = 1UL; // Arch9201/Arch9202: AIC:AIV = 1:1
 static constexpr float EXPECTED_SCALE = 0.00390625f;
 } // namespace
 
 namespace optiling {
 namespace matmul_emu_split_weight {
 
-bool MatmulEmuSplitWeightTiling::IsCapable() { return true; }
+bool MatmulEmuSplitWeightTiling::IsCapable()
+{
+    // 3510: AIC:AIV = 1:2; 9201/9202: AIC:AIV = 1:1
+    if (aicNum_ == 0 || aivNum_ != aicNum_ * aivPerAic_) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "MatmulEmuSplitWeight is only supported for aicNum:aivNum=1:%lu, aicNum=%lu, aivNum=%lu",
+                              aivPerAic_, aicNum_, aivNum_);
+        return false;
+    }
+    return true;
+}
 
 ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
 {
@@ -46,13 +62,18 @@ ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
     OP_TILING_CHECK(platformInfo == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "platformInfo is null"),
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto socVersion = ascendcPlatform.GetSocVersion();
-    OP_TILING_CHECK(socVersion != platform_ascendc::SocVersion::ASCEND950,
-                    CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "MatmulEmuSplitWeight only supports Ascend950, current socVersion is %d",
-                                          static_cast<int32_t>(socVersion)),
-                    return ge::GRAPH_FAILED);
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    OP_TILING_CHECK(
+        npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
+                              "MatmulEmuSplitWeight only supports Ascend950, Ascend350, Ascend960DT and Ascend960PR, "
+                              "current npuArch is %u",
+                              static_cast<uint32_t>(npuArch)),
+        return ge::GRAPH_FAILED);
+    aivPerAic_ = (npuArch == NpuArch::DAV_3510) ? AIV_PER_AIC_950 : AIV_PER_AIC_960;
+    baseNCap_ = (npuArch == NpuArch::DAV_3510) ? HARDCODED_BASE_N_950 : HARDCODED_BASE_N_960;
     aicNum_ = ascendcPlatform.GetCoreNumAic();
+    aivNum_ = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size_);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, l0aSize_);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, l0bSize_);
@@ -72,7 +93,10 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ExtractAttrs()
     const int32_t* yDtypePtr = attrs->GetAttrPointer<int32_t>(INDEX_ATTR_Y_DTYPE);
     yDtype_ = (yDtypePtr != nullptr) ? *yDtypePtr : Y_DTYPE_FP32;
 
-    scale_ = *(attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE));
+    const float* scalePtr = attrs->GetAttrPointer<float>(INDEX_ATTR_W_LOW_SCALE);
+    OP_TILING_CHECK(scalePtr == nullptr, CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "wLowScale attr is null"),
+                    return ge::GRAPH_FAILED);
+    scale_ = *scalePtr;
 
     const bool* transXPtr = attrs->GetAttrPointer<bool>(INDEX_ATTR_TRANS_X);
     transX_ = (transXPtr != nullptr) ? *transXPtr : false;
@@ -99,7 +123,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ExtractShape()
 
 // ====== Validate phases ======
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype() const
 {
     ge::DataType dtypeX = context_->GetInputDesc(INDEX_X)->GetDataType();
     ge::DataType dtypeWHigh = context_->GetInputDesc(INDEX_W_HIGH)->GetDataType();
@@ -117,7 +141,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat() const
 {
     auto formatX = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_X)->GetStorageFormat());
     auto formatWHigh = ge::GetPrimaryFormat(context_->GetInputDesc(INDEX_W_HIGH)->GetStorageFormat());
@@ -134,7 +158,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateFormat()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape() const
 {
     auto xShape = context_->GetInputShape(INDEX_X)->GetOriginShape();
     auto wHighShape = context_->GetInputShape(INDEX_W_HIGH)->GetOriginShape();
@@ -165,7 +189,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateShape()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MatmulEmuSplitWeightTiling::ValidateAttrs()
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateAttrs() const
 {
     OP_TILING_CHECK(yDtype_ != Y_DTYPE_FP32,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "y_dtype only supports 0 (FP32), got %d", yDtype_),
@@ -177,10 +201,30 @@ ge::graphStatus MatmulEmuSplitWeightTiling::ValidateAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
+// ====== Input null-check ======
+
+ge::graphStatus MatmulEmuSplitWeightTiling::ValidateInputsNotNull()
+{
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(INDEX_X));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_X));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(INDEX_W_HIGH));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_W_HIGH));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(INDEX_W_LOW));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(INDEX_W_LOW));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(INDEX_Y));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(INDEX_Y));
+    return ge::GRAPH_SUCCESS;
+}
+
 // ====== GetShapeAttrsInfo: orchestrates extract + validate phases ======
 
 ge::graphStatus MatmulEmuSplitWeightTiling::GetShapeAttrsInfo()
 {
+    if (ValidateInputsNotNull() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     if (ExtractAttrs() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -210,10 +254,17 @@ void MatmulEmuSplitWeightTiling::CalcBaseMN()
     uint64_t nAlign = ops::CeilAlign(n_, BASIC_BLOCK_SIZE_16);
 
     baseM_ = std::min(mAlign, HARDCODED_BASE_M);
-    baseN_ = std::min(nAlign, HARDCODED_BASE_N);
+    // N方向均分: tile数由上限值决定, 各tile宽度向上16对齐均分(有效列不足时尾tile收缩),
+    // 避免大小条带经核间奇偶聚簇后造成负载不均(如192按贪心切成[112,80]时偶数核恒取大条带)
+    uint64_t nTileNum = ops::CeilDiv(nAlign, baseNCap_);
+    if (nTileNum <= 1UL) {
+        baseN_ = std::min(nAlign, baseNCap_);
+    } else {
+        baseN_ = ops::CeilAlign(ops::CeilDiv(nAlign, nTileNum), BASIC_BLOCK_SIZE_16);
+    }
 
     uint64_t mTileNum = ops::CeilDiv(m_, baseM_);
-    uint64_t nTileNum = ops::CeilDiv(n_, baseN_);
+    nTileNum = ops::CeilDiv(n_, baseN_);
     if (mTileNum * nTileNum < aicNum_) {
         CalcBasicBlock();
     }

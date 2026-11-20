@@ -20,7 +20,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 #include "sync_batch_norm_gather_stats.h"
 #include "opdev/platform.h"
 #include "aclnn_sync_batch_norm_gather_stats.h"
@@ -256,6 +256,7 @@ aclnnStatus aclnnSyncBatchNormGatherStatsGetWorkspaceSize(const aclTensor* total
                                                           aclTensor* batchMean, aclTensor* batchInvstd,
                                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnSyncBatchNormGatherStats,
                    DFX_IN(totalSum, totalSquareSum, sampleCount, mean, variance, momentum, eps),
                    DFX_OUT(batchMean, batchInvstd));

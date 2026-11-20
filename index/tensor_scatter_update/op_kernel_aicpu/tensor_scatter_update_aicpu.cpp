@@ -9,6 +9,7 @@
  */
 
 #include "tensor_scatter_update_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <atomic>
 #include <complex>
@@ -61,7 +62,7 @@ inline void GetOuterShape(const CpuKernelContextInfo& info, uint64_t* x_outer_sh
     }
 }
 
-inline void GetBatchStrides(uint64_t* outer_shape, uint64_t index_depth, uint64_t* batch_strides)
+inline void GetBatchStrides(const uint64_t* outer_shape, uint64_t index_depth, uint64_t* batch_strides)
 {
     batch_strides[index_depth - 1] = 1;
     for (int64_t i = static_cast<int64_t>(index_depth) - 2; i >= 0; --i) {
@@ -132,7 +133,8 @@ uint32_t InitializeOutput(const CpuKernelContextInfo& info)
     const size_t per_core_size = static_cast<size_t>(total_nums / max_thread_num) * sizeof(T);
     const size_t last_core_size = static_cast<size_t>(total_nums % max_thread_num) * sizeof(T) + per_core_size;
 
-    auto shard_copy = [&](uint64_t start, uint64_t end) {
+    auto shard_copy = [x_data, output_data, total_nums, max_thread_num, per_core_size, last_core_size, &work_ret](
+                          uint64_t start, uint64_t end) {
         for (uint64_t i = start; i < end; ++i) {
             const size_t core_size = (i == (max_thread_num - 1)) ? last_core_size : per_core_size;
             const uint64_t ptr_offset = i * (total_nums / max_thread_num);
@@ -191,23 +193,30 @@ uint32_t UpdateOutput(const CpuKernelContextInfo& info)
     GetBatchStrides(outer_shape, info.index_depth, batch_strides);
 
     const UpdateOutputArgs<T, Index> args = {indices_data, batch_strides, output_data, updates_data, inner_shape_nums};
-    uint32_t ret = KERNEL_STATUS_OK;
-    auto shard_copy = [&](uint64_t start, uint64_t end) {
-        if (ret != KERNEL_STATUS_OK) {
+    // work_ret is shared by all ParallelFor workers, so it must be atomic. The loop body keeps the per-update
+    // status in a local variable to avoid storing to the shared cache line on every iteration.
+    std::atomic<uint32_t> work_ret(KERNEL_STATUS_OK);
+    auto shard_copy = [&info, &args, &work_ret](uint64_t start, uint64_t end) {
+        if (work_ret != KERNEL_STATUS_OK) {
             return;
         }
         for (uint64_t i = start; i < end; ++i) {
-            ret = UpdateOneOutput(info, args, i);
-            if (ret != KERNEL_STATUS_OK) {
+            const uint32_t one_ret = UpdateOneOutput(info, args, i);
+            if (one_ret != KERNEL_STATUS_OK) {
+                work_ret = one_ret;
                 return;
             }
         }
     };
 
     if (info.updates_nums > kSplitSize) {
-        ret = CpuKernelUtils::ParallelFor(*info.ctx, info.num_updates, 1, shard_copy);
-        if (ret != KERNEL_STATUS_OK) {
+        // ParallelFor returns KERNEL_STATUS_OK whenever dispatch succeeds, so its result must not overwrite the
+        // status reported by the workers.
+        const uint32_t shard_ret = CpuKernelUtils::ParallelFor(*info.ctx, info.num_updates, 1, shard_copy);
+        if (shard_ret != KERNEL_STATUS_OK) {
+            // Dispatch itself failed, so no worker ran and work_ret is still KERNEL_STATUS_OK.
             KERNEL_LOG_ERROR("Update output data failed!");
+            work_ret = shard_ret;
         }
     } else {
         shard_copy(0, info.num_updates);
@@ -215,7 +224,7 @@ uint32_t UpdateOutput(const CpuKernelContextInfo& info)
 
     delete[] outer_shape;
     delete[] batch_strides;
-    return ret;
+    return work_ret;
 }
 
 template <typename T, typename Index>
@@ -288,7 +297,7 @@ uint32_t IndicesCompute(const CpuKernelContextInfo& info)
     }
 }
 
-uint32_t TensorScatterUpdateCpukernel::GetInputAndCheck(const CpuKernelContextInfo& info)
+uint32_t TensorScatterUpdateCpukernel::GetInputAndCheck(const CpuKernelContextInfo& info) const
 {
     KERNEL_CHECK_FALSE((info.indices_dims >= kMinIndicesDims), KERNEL_STATUS_PARAM_INVALID,
                        "indices must be at least rank %u but is rank %lu", kMinIndicesDims, info.indices_dims);
@@ -366,5 +375,5 @@ uint32_t TensorScatterUpdateCpukernel::Compute(CpuKernelContext& ctx)
     return KERNEL_STATUS_OK;
 }
 
-REGISTER_CPU_KERNEL(kTensorScatterUpdate, TensorScatterUpdateCpukernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kTensorScatterUpdate, TensorScatterUpdateCpukernel);
 } // namespace aicpu

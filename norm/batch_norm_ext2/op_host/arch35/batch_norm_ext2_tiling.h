@@ -25,7 +25,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_util.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -247,6 +247,7 @@ constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
 
 static const int32_t INDEX_EPSILON = 0;
+static const int32_t INDEX_DATA_FORMAT = 1;
 static const int32_t INDEX_IS_TRAINING = 2;
 static const int32_t INDEX_EXPONENTIAL_AVG_FACTOR = 3;
 constexpr float DEFAULT_EPSILON = 1e-4;
@@ -313,6 +314,7 @@ protected:
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::Format xFormat_{ge::FORMAT_RESERVED};
+    ge::Format dataFormat_{ge::FORMAT_RESERVED};
 };
 
 class BatchNormExt2TilingInferBase : public BatchNormExt2TilingBase {

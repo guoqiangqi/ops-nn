@@ -1,26 +1,24 @@
 # aclnnIndexPutImpl
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/index_put_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -132,8 +130,8 @@ aclnnStatus aclnnIndexPutImpl(
       <tr>
         <td>unsafe</td>
         <td>输入</td>
-        <td>检查索引是否在有效范围内标志位。</td>
-        <td><ul><li>unsafe为True时，索引越界会直接报错退出执行；</li><li>当unsafe为False时，如果出现了索引越界，就可能出现运行时异常。</li></ul></td>
+        <td>是否跳过索引越界检查的标志位。</td>
+        <td><ul><li>unsafe为True时，不检查索引是否越界；</li><li>unsafe为False时，检查索引是否越界。</li></ul></td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -162,10 +160,10 @@ aclnnStatus aclnnIndexPutImpl(
     </tbody></table>
 
     <!-- npu="910" id7 -->
-    - <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
     <!-- end id7 -->
     <!-- npu="950" id8 -->
-    - <term>Ascend 950PR/Ascend 950DT</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
+    - <term>Ascend 950PR&950DT系列产品</term>：当accumulate为False，且indices有重复索引值的时候，结果不保序。
     <!-- end id8 -->
 
 * **返回值**
@@ -191,8 +189,8 @@ aclnnStatus aclnnIndexPutImpl(
       <td>传入的selfRef、indices、values是空指针时。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>selfRef、values、indices的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -255,7 +253,7 @@ aclnnStatus aclnnIndexPutImpl(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - 输入参数selfRef, indices, values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
@@ -383,16 +381,16 @@ int main() {
   // 3.调用CANN算子库API，需要修改为具体的算子接口
   // 调用aclnnIndexPutImpl第一段接口
   ret = aclnnIndexPutImplGetWorkspaceSize(self, indexTensorList, value, true, false, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSizefailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnIndexPutImpl第二段接口
   ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplfailed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImpl failed. ERROR: %d\n", ret); return ret);
 
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);

@@ -21,6 +21,7 @@
 #include "../../common/arch35/conv_instr.h"
 #include "conv3d_v2_config.h"
 #include "conv3d_v2_dequant_impl.h"
+#include "conv3d_v2_weight_5hd_impl.h"
 #include "conv3d_v2_util.h"
 #include "conv3d_v2_instr.h"
 #include "../conv3d_v2_tiling_data.h"
@@ -79,6 +80,8 @@ struct Init {
     static __aicore__ inline void call(Intf* self, const void* __restrict tiling)
     {
         self->ctx.convTilingData = (Ops::NN::Conv3dV2::Conv3DV2TilingDataV2*)tiling;
+        // IterOrder removed from tilingkey: read from tilingData at runtime
+        self->iterateMFirstRT = (self->ctx.convTilingData->iterateMNOrder == 0);
         self->ctx.ddr2l1LoopBatch = self->ctx.convTilingData->singleCoreBatch;
         if ASCEND_IS_AIC_CONV {
             InitTilingData(self, tiling);
@@ -111,6 +114,10 @@ struct Init {
             InitHf32Mode<Intf>(self);
             InitSubApiParams<Intf>(self);
 
+            if constexpr (Intf::weight5HDFlag) {
+                self->ctx.weight5HDProcessTools.Weight5HDInitKValue(self);
+            }
+
             if constexpr (Intf::groupOptFlag) {
                 self->ctx.ciPerGroup = self->ctx.convTilingData->orgCi / self->ctx.convTilingData->groups;
                 self->ctx.singleGroupOpt = self->ctx.convTilingData->singleCoreGroupOpt;
@@ -122,6 +129,8 @@ struct Init {
                 OptGroupVecInit<Intf>(self);
             } else if constexpr (Intf::isDeQuantFlag) {
                 DeQuantVecInit<Intf>(self);
+            } else if constexpr (Intf::weight5HDFlag) {
+                self->ctx.weight5HDProcessTools.Weight5HDVecInit(self);
             }
         }
     }
@@ -272,6 +281,7 @@ struct SetOptGroupParams {
         self->ctx.singleCoreCi = singleGroups * self->ctx.ciPerGroup;
 
         if ASCEND_IS_AIC_CONV {
+            Init<Intf, ImplType>::InitL1LoadParams(self);
             InitKDirectionValue<Intf>(self);
             if constexpr (Intf::groupOptFlag) {
                 OptGroupCalcBL1LoadTimes<Intf>(self);

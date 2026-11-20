@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,13 +12,16 @@
  * \file test_aclnn_quant_matmul_reduce_sum_weight_nz.cpp
  * \brief
  */
+#include <cmath>
+#include <cstdint>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <vector>
 
 #include "acl/acl.h"
-#include "aclnnop/aclnn_trans_matmul_weight.h"
 #include "aclnnop/aclnn_quant_matmul_reduce_sum.h"
+#include "aclnnop/aclnn_trans_matmul_weight.h"
 
 #define CHECK_RET(cond, return_expr) \
     do {                             \
@@ -47,6 +50,30 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
         shapeSize *= i;
     }
     return shapeSize;
+}
+
+float Bfloat16ToFloat(uint16_t value)
+{
+    constexpr uint16_t SIGN_MASK = 0x8000U;
+    constexpr uint16_t EXPONENT_MASK = 0x7F80U;
+    constexpr uint16_t MANTISSA_MASK = 0x007FU;
+    constexpr int32_t EXPONENT_BIAS = 127;
+    constexpr int32_t MANTISSA_BITS = 7;
+
+    const bool isNegative = (value & SIGN_MASK) != 0U;
+    const uint16_t exponent = (value & EXPONENT_MASK) >> MANTISSA_BITS;
+    const uint16_t mantissa = value & MANTISSA_MASK;
+    float result = 0.0F;
+    if (exponent == 0xFFU) {
+        result = mantissa == 0U ? std::numeric_limits<float>::infinity() : std::numeric_limits<float>::quiet_NaN();
+    } else if (exponent == 0U) {
+        // BF16 subnormal: mantissa * 2^(1 - bias - mantissa_bits).
+        result = std::ldexp(static_cast<float>(mantissa), 1 - EXPONENT_BIAS - MANTISSA_BITS);
+    } else {
+        const float significand = 1.0F + static_cast<float>(mantissa) / (1U << MANTISSA_BITS);
+        result = std::ldexp(significand, static_cast<int32_t>(exponent) - EXPONENT_BIAS);
+    }
+    return isNegative ? -result : result;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
@@ -119,10 +146,39 @@ int CreateAclTensorX2(const std::vector<T>& hostData, const std::vector<int64_t>
     std::vector<int64_t> storageShape;
     storageShape.push_back(GetShapeSize(shape));
 
-    // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_FRACTAL_NZ,
+    // 先按ND声明，供aclnnTransMatmulWeight原地转换成NZ亲和排布。
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                               storageShape.data(), storageShape.size(), *deviceAddr);
     return 0;
+}
+
+int TransNdWeightToNz(aclTensor* weightNd, aclrtStream stream, void* deviceAddr, const std::vector<int64_t>& shape,
+                      aclDataType dataType, aclTensor** weightNz)
+{
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    auto ret = aclnnTransMatmulWeightGetWorkspaceSize(weightNd, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeightGetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+    void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspacePtr(nullptr, aclrtFree);
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate trans workspace failed. ERROR: %d\n", ret); return ret);
+        workspacePtr.reset(workspaceAddr);
+    }
+    ret = aclnnTransMatmulWeight(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransMatmulWeight failed. ERROR: %d\n", ret); return ret);
+
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+        strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
+    }
+    std::vector<int64_t> storageShape{GetShapeSize(shape)};
+    *weightNz = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0,
+                                aclFormat::ACL_FORMAT_FRACTAL_NZ, storageShape.data(), storageShape.size(), deviceAddr);
+    CHECK_RET(*weightNz != nullptr, LOG_PRINT("create NZ weight tensor failed.\n"); return 1);
+    return ACL_SUCCESS;
 }
 
 int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
@@ -148,11 +204,19 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> x2Shape = {b, k, n};
     void* x2DeviceAddr = nullptr;
     aclTensor* x2 = nullptr;
-    std::vector<int8_t> x2HostData(b * k * n, 1);
-    ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2HPTensorPtr(x2, aclDestroyTensor);
+    std::vector<int8_t> x2HostData(static_cast<size_t>(b * k * n));
+    for (size_t i = 0; i < x2HostData.size(); ++i) {
+        x2HostData[i] = static_cast<int8_t>(static_cast<int>(i % 7) - 3);
+    }
+    aclTensor* x2Nd = nullptr;
+    ret = CreateAclTensorX2(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_INT8, &x2Nd);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NdTensorPtr(x2Nd, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2HPDeviceAddrPtr(x2DeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = TransNdWeightToNz(x2Nd, stream, x2DeviceAddr, x2Shape, aclDataType::ACL_INT8, &x2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2HPTensorPtr(x2, aclDestroyTensor);
+    x2NdTensorPtr.reset();
     // 创建x1Scale aclTensor
     std::vector<int64_t> x1ScaleShape = {b, m};
     void* x1ScaleDeviceAddr = nullptr;
@@ -166,7 +230,8 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> x2ScaleShape = {n};
     void* x2ScaleDeviceAddr = nullptr;
     aclTensor* x2Scale = nullptr;
-    std::vector<uint16_t> x2ScaleHostData(n, 1); // 实际上是bfloat16半精度方式
+    constexpr uint16_t bf16One = 0x3F80U;
+    std::vector<uint16_t> x2ScaleHostData(n, bf16One); // BF16数值1.0的位表示
     ret = CreateAclTensor(x2ScaleHostData, x2ScaleShape, &x2ScaleDeviceAddr, aclDataType::ACL_BF16, &x2Scale);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2ScaleTensorPtr(x2Scale, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> x2ScaleDeviceAddrPtr(x2ScaleDeviceAddr, aclrtFree);
@@ -175,7 +240,7 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
     std::vector<int64_t> outShape = {m, n};
     void* outDeviceAddr = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> outHostData(m * n, 1); // 实际上是bfloat16半精度方式
+    std::vector<uint16_t> outHostData(m * n, 0); // BF16数值0.0的位表示
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_BF16, &out);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
@@ -216,13 +281,13 @@ int aclnnQuantMatmulWeightNzTest(int32_t deviceId, aclrtStream& stream)
 
     // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(outShape);
-    std::vector<uint16_t> resultData(
-        size, 0); // C语言中无法直接打印bfloat16的数据，需要用uint16读出来，自行通过二进制转成fp16
+    // C++无法直接打印BF16，先用uint16_t读取其位表示，再将BF16转换为FP32。
+    std::vector<uint16_t> resultData(size, 0);
     ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
                       size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
     for (int64_t i = 0; i < 5; i++) {
-        LOG_PRINT("result[%ld] is: %u\n", i, resultData[i]);
+        LOG_PRINT("result[%ld] is: %f\n", i, Bfloat16ToFloat(resultData[i]));
     }
     return ACL_SUCCESS;
 }

@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -41,7 +41,7 @@
 
 ```Cpp
 aclnnStatus aclnnForeachDivListInplaceGetWorkspaceSize(
-  const aclTensorList *x1,
+  aclTensorList       *x1Ref,
   const aclTensorList *x2,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
@@ -82,20 +82,20 @@ aclnnStatus aclnnForeachDivListInplace(
       </tr></thead>
     <tbody>
     <tr>
-      <td>x1（aclTensorList*）</td>
+      <td>x1Ref（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示除法运算的第一个输入和输出张量列表，对应公式中的`x1`。</td>
       <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示除法运算的第二个输入张量列表，对应公式中的`x2`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`的数据类型、数据格式和shape一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1Ref`的数据类型、数据格式和shape一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -146,32 +146,32 @@ aclnnStatus aclnnForeachDivListInplace(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的x1、x2是空指针。</td>
+      <td>传入的x1Ref、x2是空指针。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>x1、x2的数据类型不在支持的范围之内。</td>
+      <td>x1Ref、x2的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x1、x2的数据类型不一致。</td>
+      <td>x1Ref、x2的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x1、x2中存在空指针Tensor。</td>
+      <td>x1Ref、x2中存在空指针Tensor。</td>
     </tr>
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="4">561002</td>
-      <td>x1、x2的shape不满足约束。</td>
+      <td>x1Ref、x2的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>x1或x2中的Tensor的数据类型不一致。</td>
+      <td>x1Ref或x2中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
-      <td>x1或x2中的Tensor维度超过8维。</td>
+      <td>x1Ref或x2中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x1、x2的Tensor数量不一致。</td>
+      <td>x1Ref、x2的Tensor数量不一致。</td>
     </tr>
   </tbody></table>
 

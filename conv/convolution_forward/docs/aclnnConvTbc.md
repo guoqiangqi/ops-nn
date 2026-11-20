@@ -1,36 +1,34 @@
 # aclnnConvTbc
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：实现输入输出维度为 **T**（时间或空间维度）、**B**（批次）、**C**（通道）的一维卷积。
 - 计算公式：
-  假定输入（self）的shape是($H_{\text{in}},N,C_{\text{in}}$)，输出（out）的shape是($H_{\text{out}},N,C_{\text{out}}$)，那输出将被表示为：
+  假定输入（self）的shape是($H_{\text{in}},N,C_{\text{in}}$)，输出（output）的shape是($H_{\text{out}},N,C_{\text{out}}$)，那输出将被表示为：
 
   $$
-  out_{N_i,C_{out j}} = bias(C_{out j}) + \sum_{k = 0}^{C_{in} - 1} weight(k, C_{out j}) \cdot self(N_i, k)
+  output_{N_i,C_{out j}} = bias(C_{out j}) + \sum_{k = 0}^{C_{in} - 1} weight(k, C_{out j}) \cdot self(N_i, k)
   $$
 
   其中$N$表示批次大小（batch size），$C$表示通道数，$H$代表时间或空间维度。
@@ -45,7 +43,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(
     const aclTensor       *weight,
     const aclTensor       *bias,
     const int64_t          pad,
-    aclTensor             *out,
+    aclTensor             *output,
     int8_t                 cubeMathType,
     uint64_t              *workspaceSize,
     aclOpExecutor         **executor)
@@ -78,7 +76,12 @@ aclnnStatus aclnnConvTbc(
   <td>self（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的self，表示卷积输入。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。<li>shape为（N,C<sub>in</sub>,H<sub>in</sub>）。</li></li><li>N≥0，C≥1，H≥0。</li></ul></td>
+  <td><ul>
+  <li>支持空Tensor。</li>
+  <li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li>
+  <li>shape为（H<sub>in</sub>,N,C<sub>in</sub>）。</li>
+  <li>H≥0，N≥0，C<sub>in</sub>≥1。</li>
+  </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -88,7 +91,12 @@ aclnnStatus aclnnConvTbc(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的weight，表示卷积权重。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li><li>shape为（C<sub>out</sub>,C<sub>in</sub>,K）。</li><li>所有维度≥1。</li></ul></td>
+  <td><ul>
+  <li>支持空Tensor。</li>
+  <li>数据类型与self的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li>
+  <li>shape为（K,C<sub>in</sub>,C<sub>out</sub>）。</li>
+  <li>所有维度≥1。</li>
+  </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -98,7 +106,10 @@ aclnnStatus aclnnConvTbc(
   <td>bias（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的bias，表示卷积偏置。</td>
-  <td><ul><li>数据类型与self、weight一致。</li><li>一维且与weight第一维相等，不允许传入空指针。</li></ul></td>
+  <td><ul>
+  <li>数据类型与self、weight一致。</li>
+  <li>一维，长度等于输出通道数C<sub>out</sub>(即weight的第三个维度)，不允许传入空指针。</li>
+  </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
   <td>1</td>
@@ -115,10 +126,15 @@ aclnnStatus aclnnConvTbc(
   <td style="text-align:center">-</td>
   </tr>
   <tr>
-  <td>out（aclTensor*）</td>
+  <td>output（aclTensor*）</td>
   <td>输出</td>
-  <td>公式中的out，表示卷积输出。</td>
-  <td><ul><li>支持空Tensor。</li><li>数据类型与self一致。</li><li>shape为（N,C<sub>out</sub>,H<sub>out</sub>）。</li><li>通道数等于weight第一维，其他维度≥0。</li></ul></td>
+  <td>表示卷积输出。</td>
+  <td><ul>
+  <li>支持空Tensor。</li>
+  <li>数据类型与self一致。</li>
+  <li>shape为（H<sub>out</sub>,N,C<sub>out</sub>）。</li>
+  <li>通道数等于输出通道数C<sub>out</sub>(即weight的第三个维度)，其他维度≥0。</li>
+  </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
   <td>3</td>
@@ -128,7 +144,12 @@ aclnnStatus aclnnConvTbc(
   <td>cubeMathType（int8_t）</td>
   <td>输入</td>
   <td>用于判断Cube单元应该使用哪种计算逻辑进行运算。</td>
-  <td><ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul><ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许FLOAT降低精度计算，提升性能。</li></ul><ul><li> 2（USE_FP16）：使用FLOAT16精度进行计算。</li></ul><ul><li> 3（USE_HF32）：使用HFLOAT32（混合精度）进行计算。</li></ul></td>
+  <td>
+  <ul><li> 0（KEEP_DTYPE）：保持输入数据类型进行计算。</li></ul>
+  <ul><li> 1（ALLOW_FP32_DOWN_PRECISION）：允许FLOAT降低精度计算，提升性能。</li></ul>
+  <ul><li> 2（USE_FP16）：使用FLOAT16精度进行计算。</li></ul>
+  <ul><li> 3（USE_HF32）：使用HFLOAT32（混合精度）进行计算。</li></ul>
+  </td>
   <td>INT8</td>
   <td>-</td>
   <td>-</td>
@@ -181,16 +202,16 @@ aclnnStatus aclnnConvTbc(
   <tr>
   <td rowspan="9" align="left">ACLNN_ERR_PARAM_INVALID</td>
   <td rowspan="9" align="left">161002</td>
-  <td align="left">self、weight、bias、out的数据类型和格式不在支持的范围内。</td>
+  <td align="left">self、weight、bias、output的数据类型和格式不在支持的范围内。</td>
   </tr>
-  <tr><td align="left">self、weight、out数据类型不一致。</td></tr>
-  <tr><td align="left">out的shape不满足infershape结果。</td></tr>
-  <tr><td align="left">out的shape中存在小于0的情况。</td></tr>
+  <tr><td align="left">self、weight、output数据类型不一致。</td></tr>
+  <tr><td align="left">output的shape不满足infershape结果。</td></tr>
+  <tr><td align="left">output的shape中存在小于0的情况。</td></tr>
   <tr><td align="left">self的dim不为3。</td></tr>
   <tr><td align="left">weight的dim不为3。</td></tr>
   <tr><td align="left">bias的dim不为1。</td></tr>
   <tr><td align="left">self的第二个维度值不等于weight的第二个维度值。</td></tr>
-  <tr><td align="left">bias的值不等于weight的第一个维度。</td></tr>
+  <tr><td align="left">bias的长度不等于weight的输出通道数C<sub>out</sub>(即weight的第三个维度)。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
@@ -253,10 +274,10 @@ aclnnStatus aclnnConvTbc(
     <tr>
      <th>约束类型</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
      <!-- npu="950" id8 -->
-     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <th><term>Ascend 950PR&950DT系列产品</term></th>
      <!-- end id8 -->
    </tr>
    </thead>
@@ -271,8 +292,8 @@ aclnnStatus aclnnConvTbc(
      </td>
      <td>
         <ul>
-           <li>self、weight支持N、C维度大于等于0，支持L维度大于等于0（等于0的场景仅在out推导的L维度也等于0时支持）。</li>
-           <li>weight支持N维度大于等于0（等于0的场景仅在bias的N维度和out的C维度也等于0时支持），C维度大小的支持情况与self的C维度一致，L维度的大小应该在 [1,255] 的范围内。</li>
+           <li>self、weight支持N、C维度大于等于0，支持L维度大于等于0（等于0的场景仅在output推导的L维度也等于0时支持）。</li>
+           <li>weight支持N维度大于等于0（等于0的场景仅在bias的N维度和output的C维度也等于0时支持），C维度大小的支持情况与self的C维度一致，L维度的大小应该在 [1,255] 的范围内。</li>
         </ul>
      </td>
    </tr>
@@ -286,9 +307,9 @@ aclnnStatus aclnnConvTbc(
      </td>
    </tr>
    <tr>
-     <th scope="row">out</th>
+     <th scope="row">output</th>
      <td>
-        out支持N、C、L维度大于等于0（等于0的场景仅在self的N或C或L维度等于0时支持）。
+        output支持N、C、L维度大于等于0（等于0的场景仅在self的N或C或L维度等于0时支持）。
      </td>
      <td>
         <ul>
@@ -322,7 +343,7 @@ aclnnStatus aclnnConvTbc(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```Cpp
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
@@ -449,7 +470,7 @@ int aclnnConvTbcTest(int32_t deviceId, aclrtStream& stream)
   std::unique_ptr<void, aclError (*)(void *)> deviceDataResultPtr(deviceDataResult, aclrtFree);
   CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnConvTbc第一段接口

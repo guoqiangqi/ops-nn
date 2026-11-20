@@ -17,6 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "op_kernel/platform_util.h"
 
 namespace LayerNormGrad {
 using namespace AscendC;
@@ -24,8 +25,8 @@ using AscendC::Reg::LoadAlign;
 using AscendC::Reg::Move;
 using AscendC::Reg::StoreAlign;
 
-constexpr static int64_t BLOCK_SIZE = 32;
-
+constexpr static int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
+constexpr static int64_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
 namespace Arith {
 /**
  * Computes the minimum of two 64-bit integers (aicore)
@@ -151,7 +152,7 @@ namespace CalcOp {
 __aicore__ inline void VectorAdd(const LocalTensor<float>& dstTensor, const LocalTensor<float>& src0Tensor,
                                  const LocalTensor<float>& src1Tensor, const int64_t count)
 {
-    constexpr static int64_t VREG_SIZE = 256;
+    constexpr static int64_t VREG_SIZE = VECTOR_LENGTH;
     constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
     uint16_t loopTimes = Arith::CeilDiv(static_cast<int64_t>(count * sizeof(float)), static_cast<int64_t>(VREG_SIZE));
     __VEC_SCOPE__
@@ -160,14 +161,18 @@ __aicore__ inline void VectorAdd(const LocalTensor<float>& dstTensor, const Loca
         __ubuf__ float* src0 = (__ubuf__ float*)src0Tensor.GetPhyAddr();
         __ubuf__ float* src1 = (__ubuf__ float*)src1Tensor.GetPhyAddr();
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg, cReg;
-        AscendC::MicroAPI::MaskReg pMask;
+        AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+        AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < loopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
             LoadAlign(aReg, (__ubuf__ float*)src0 + i * VL_FP32);
             LoadAlign(bReg, (__ubuf__ float*)src1 + i * VL_FP32);
-            Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, aReg, bReg, pMask);
+#else
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+#endif
             StoreAlign((__ubuf__ float*)dst + i * VL_FP32, aReg, pMask);
         }
     }
@@ -202,7 +207,7 @@ __aicore__ inline int64_t GetCacheID(const int64_t idx)
 __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                    const int64_t cacheID, const int64_t stride, const int64_t count)
 {
-    constexpr static int64_t VREG_SIZE = 256;
+    constexpr static int64_t VREG_SIZE = VECTOR_LENGTH;
     constexpr static int64_t VL_FP32 = VREG_SIZE / sizeof(float);
     uint16_t outerLoopTimes = Arith::CeilDiv(count * sizeof(float), VREG_SIZE);
     uint16_t innerLoopTimes = cacheID;
@@ -214,14 +219,14 @@ __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const Lo
         __ubuf__ float* cah = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheID * stride;
         __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
         uint32_t sreg = static_cast<uint32_t>(count);
-        AscendC::MicroAPI::RegTensor<float> aReg, bReg;
-        AscendC::MicroAPI::MaskReg pMask;
+        AscendC::Reg::RegTensor<float> aReg, bReg;
+        AscendC::Reg::MaskReg pMask;
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
             LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
             for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                 LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
             StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
         }

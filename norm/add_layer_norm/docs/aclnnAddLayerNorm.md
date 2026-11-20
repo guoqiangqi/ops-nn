@@ -1,26 +1,24 @@
 # aclnnAddLayerNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -101,7 +99,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>x1（aclTensor*）</td>
       <td>输入</td>
       <td>表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`x1`。</td>
-      <td><ul><li>支持空Tensor。</li><li>不支持输入的某一维的值为0。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -181,7 +179,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>meanOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输出LayerNorm计算过程中（x1 + x2 + biasOptional）的结果的均值。对应公式中的`E(x)`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li><li>当输入`x1`为空tensor时，`meanOut`也必须为空tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -191,7 +189,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>rstdOut（aclTensor*）</td>
       <td>输出</td>
       <td>表示输出LayerNorm计算过程中`rstd`的结果。对应公式中的`rstd`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li><li>当输入`x1`为空tensor时，`rstdOut`也必须为空tensor。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape需要与`x1`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`x1`前几维的维度相同，后面的维度为1，总维度与`x1`维度相同，前几维指`x1`的维度减去gamma的维度，表示不需要norm的维度）。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -231,7 +229,7 @@ aclnnStatus aclnnAddLayerNorm(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
     - 参数`x1`、`x2`、`beta`、`gamma`、`biasOptional`、`yOut`、`xOut`的数据类型不支持BFLOAT16。
     - 参数`meanOut`、`rstdOut`在当前产品使用场景下无效。
   <!-- end id7 -->
@@ -280,7 +278,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>x1的维数小于gamma。</td>
     </tr>
     <tr>
-      <td>（x1、gamma、meanOut）的任意一个维度等于0。</td>
+      <td>tiling阶段遇到当前产品不支持的空Tensor场景。</td>
     </tr>
     <tr>
       <td>（x1、x2、yOut、xOut）的shape不是完全相同的shape。</td>
@@ -292,7 +290,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>（meanOut、rstdOut）的shape不是完全相同的shape。</td>
     </tr>
     <tr>
-      <td>gamma的维度和x的需要作norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
+      <td>gamma的维度和x的需要做norm的维度不相同，或meanOut的维度和x的不需要norm的维度不相同，或meanOut的需要norm的维度不为1。</td>
     </tr>
   </tbody></table>
 
@@ -341,20 +339,22 @@ aclnnStatus aclnnAddLayerNorm(
 
 ## 约束说明
 
+- 空Tensor支持：支持空进空出；<term>Ascend 950PR&950DT系列产品</term>支持空入非空出。
+
 - **功能维度**
   - 数据类型支持
 
     <!-- npu="310p" id8 -->
-    - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
+    - <term>Atlas推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16。
     <!-- end id8 -->
     <!-- npu="A3,910b" id9 -->
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、beta、gamma、biasOptional支持FLOAT32、FLOAT16、BFLOAT16。
     <!-- end id9 -->
     - rstdOut、meanOut支持：FLOAT32。
   - 数据格式支持：ND。
 
   <!-- npu="310p" id10 -->
-  - <term>Atlas 推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32 Bytes。
+  - <term>Atlas推理系列产品</term>：x1、x2、beta、gamma、biasOptional五个输入的尾轴长度必须大于等于32 Bytes。
   <!-- end id10 -->
 
 - **未支持类型说明**
@@ -365,7 +365,7 @@ aclnnStatus aclnnAddLayerNorm(
 - **各产品支持数据类型说明**
 
   <!-- npu="A3,910b" id11 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |
@@ -381,7 +381,7 @@ aclnnStatus aclnnAddLayerNorm(
   <!-- end id11 -->
 
   <!-- npu="310p" id12 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
 
     | x1数据类型 | x2数据类型 | gamma数据类型 | beta数据类型 | biasOptional数据类型 | yOut数据类型 | meanOut数据类型 | rstdOut数据类型 | xOut数据类型 |
     | -------- | -------- | ------------- | ------------- | ----------- | --------- | --------- | --------- | :-------- |

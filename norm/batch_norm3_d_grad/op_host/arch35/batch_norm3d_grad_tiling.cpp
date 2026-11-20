@@ -41,8 +41,7 @@ static constexpr int64_t BASIC_FACTOR = 64;
 
 static std::vector<std::array<ge::DataType, INPUT_NUM>> validInputDtype = {
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT}};
 
 ge::graphStatus BatchNorm3DGradTilingBase::GetPlatformInfo()
 {
@@ -435,7 +434,7 @@ bool BatchNorm3DGradRARFullLoadTilingBase::IsCapable()
     if ((onceProcUbNeed + reservUbSizeForAlign) * DOUBLE_BUFFER + binaryAddUbNeed > static_cast<int64_t>(ubSize)) {
         OP_LOGD(context_,
                 "shape: %ld_%ld_%ld onceUbNeed: %ld bigger than "
-                "ub: %ld resserve: %ld binaryAdd %ld core: %d, not all load template",
+                "ub: %ld reserve: %ld binaryAdd %ld core: %d, not all load template",
                 r0Dim, aDim, r1Dim, onceProcUbNeed, ubSize, reservUbSizeForAlign, binaryAddUbNeed, coreNum);
         return false;
     }

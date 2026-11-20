@@ -1,26 +1,24 @@
 # aclnnMxToBlockMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/mx_to_block_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -31,13 +29,13 @@
 
   $$
   \begin{aligned}
-  scale_{fp8} &= max(mxscale_{fp4\_block}) / MAX\_OFFSET \\
+  scale_{fp8} &= max(mxscale_{fp4\_block}) / 2^{MAX\_OFFSET} \\
   offset &= mxscale_{fp4\_block} / scale_{fp8} \\
   x_{fp8} &= x_{fp4} \times offset
   \end{aligned}
   $$
 
-  - 其中$mxscale_{fp4\_block}$是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$是输入和输出数据类型之间的最大偏移量；$x_{fp4}$是量化得到的FLOAT4张量；$x_{fp8}$是转换得到的FLOAT8张量。
+  - 其中 $mxscale_{fp4\_block}$ 是输入mxscale提供的FP8_E8M0缩放系数；$MAX\_OFFSET$ 是输入和输出数据类型之间的指数偏移量；$x_{fp4}$ 是量化得到的FLOAT4张量；$x_{fp8}$ 是转换得到的FLOAT8张量。
 
   - MAX_OFFSET对照表：
 
@@ -222,7 +220,7 @@ aclnnStatus aclnnMxToBlockMxQuant(
     <td>y的数据类型和dstType不符合对应关系。</td>
   </tr>
   <tr>
-    <td rowspan="1">ACLNN_ERR_PARAM_NULLPTR</td>
+    <td rowspan="1">ACLNN_ERR_RUNTIME_ERROR</td>
     <td rowspan="1">361001</td>
     <td>当前平台不在支持的平台范围内。</td>
   </tr>

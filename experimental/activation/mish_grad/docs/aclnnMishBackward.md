@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -12,8 +12,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)
-，必须先调用“aclnnMishBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnMishBackward”接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnMishBackwardGetWorkspaceSize”接口获取入参并根据计算流程计算所需workspace大小，再调用“aclnnMishBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMishBackwardGetWorkspaceSize(
@@ -134,8 +133,8 @@ aclnnStatus aclnnMishBackward(
       <td>传入的gradOutput、self或gradInput是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>gradOutput、self或gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -27,7 +27,7 @@
 
 - 输入输出shape：
   - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D *H)（batchFirst=false）或(B, T, D* H)（batchFirst=true），最终隐状态 hy 的shape为(L * D, B, H)。
-  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D *H)，最终隐状态 hy 的shape为(L* D, B, H)。当前暂不支持该模式。
+  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D *H)，最终隐状态 hy 的shape为(L* D, B, H)。
 
 - 计算公式：
 
@@ -95,11 +95,11 @@ aclnnStatus aclnnGRU(
 
 - **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1650px"><colgroup>
   <col style="width: 170px">
   <col style="width: 120px">
   <col style="width: 271px">
-  <col style="width: 330px">
+  <col style="width: 430px">
   <col style="width: 223px">
   <col style="width: 101px">
   <col style="width: 190px">
@@ -120,8 +120,10 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>input（aclTensor*）</td>
       <td>输入</td>
-      <td>表示输入的序列数据，对应公式中的 $x_t$。</td>
-      <td><ul><li>不支持空Tensor。</li><li>定长模式：shape为(T, B, I)或(batchFirst=true时为(B, T, I))。</li><li>不定长模式（batchSizes非nullptr）：shape为(sum(batch_size), I)。</li></ul></td>
+      <td>GRU的输入序列，对应公式中的x。</td>
+      <td><ul>
+      <li>若传入有效batchSizes，为[sum(batch_size), input_size];</li>
+      <li>若传入空指针batchSizes，为[time_step, batch_size, input_size] 或 [batch_size, time_step, input_size]（batchFirst=true时）</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
@@ -130,37 +132,38 @@ aclnnStatus aclnnGRU(
     <tr>
       <td>params（aclTensorList*）</td>
       <td>输入</td>
-      <td>表示权重和偏置参数列表，每个元素对应公式中的 $W_{ir}$、$W_{iz}$、$W_{in}$、$W_{hr}$、$W_{hz}$、$W_{hn}$ 及对应的偏置。</td>
-      <td><ul><li>不支持空Tensor。</li><li>列表长度 = 2 * bScale * dScale * numLayers，其中 bScale = hasBias ? 2 : 1，dScale = bidirection ? 2 : 1。</li><li>排列顺序：先层后方向，每组内依次为 $W_{ih}$、$W_{hh}$、$b_{ih}$（有偏置时）、$b_{hh}$（有偏置时）。</li><li>$W_{ih}$ 形状为 $[3H, I]$（首层）或 $[3H, D*H]$（非首层），$W_{hh}$ 形状为 $[3H, H]$，偏置形状为 $[3H]$。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td>GRU每层的权重和偏置张量列表，对应公式中的w与b。</td>
+      <td><ul><li>bidirection为True时 `D = 2`，否则 `D = 1`，hasBias为True时 `B = 2`，否则 `B = 1`。列表长度为 2 * B * D * num_layers（2为每层每方向的权重个数W_ih、W_hh）。</li><li>当bidirection和hasBias均为True时排布为：[weight_ih_0, weight_hh_0, bias_ih_0, bias_hh_0, weight_ih_reverse_0, weight_hh_reverse_0, bias_ih_reverse_0, bias_hh_reverse_0]。</li>
+      <li>hasBias为False时无bias项；bidirection为False时无reverse项。</li><li>多层时逐层排布。</li><li>数据类型与input一致。</li><li>weight_ih: [3*hidden_size, cur_input_size]（首层cur_input_size=input_size，非首层cur_input_size=D*hidden_size）<br>weight_hh: [3*hidden_size, hidden_size]<br>bias_ih: [3*hidden_size]<br>bias_hh: [3*hidden_size]</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>2（权重）、1（偏置）</td>
+      <td>/</td>
       <td>√</td>
     </tr>
     <tr>
       <td>hx（aclTensor*）</td>
       <td>可选输入</td>
-      <td>表示初始隐状态，对应公式中的 $h_0$。</td>
-      <td><ul><li>可选参数，传入空指针表示不使用该参数，此时初始隐状态为零向量。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td>GRU每层的初始隐藏状态。对应0时刻的h(t-1)。</td>
+      <td><ul><li>可选参数，传入空指针表示不使用该参数，此时初始隐状态为零向量。</li><li>多层双向时每个tensor数据沿第0维按先双向后逐层排布。</li><li>数据类型与input一致。</li><li>[numLayers * D, batch_size, hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>3 (L*D, B, H)</td>
+      <td>3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>batchSizes（aclTensor*）</td>
       <td>可选输入</td>
-      <td>表示不定长序列的batch大小数组，对应PackedSequence模式。</td>
-      <td><ul><li>可选参数，传入空指针表示使用定长模式。</li><li>传入非空指针时，进入PackedSequence模式，input形状必须为2D (sum(batch_size), I)。当前暂不支持传入非空指针。</li></ul></td>
+      <td>变长GRU输入序列各个时刻的有效序列batch数，对应PackedSequence模式。</td>
+      <td><ul><li>可选参数，传入空指针表示使用定长模式。</li><li>传入有效batchSizes时进入PackedSequence模式，input形状必须为2D [sum(batch_size), input_size]。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
-      <td>1 (T)</td>
+      <td>1</td>
       <td>√</td>
     </tr>
     <tr>
       <td>hasBias（bool）</td>
       <td>输入</td>
-      <td>表示是否使用偏置，对应公式中的 $b_{ir}$、$b_{iz}$、$b_{in}$、$b_{hr}$、$b_{hz}$、$b_{hn}$。</td>
+      <td>表示是否有偏置b，对应公式中的 $b_{ir}$、$b_{iz}$、$b_{in}$、$b_{hr}$、$b_{hz}$、$b_{hn}$。</td>
       <td>hasBias为True，则params列表包含偏置参数，否则不包含。</td>
       <td>-</td>
       <td>-</td>
@@ -221,8 +224,8 @@ aclnnStatus aclnnGRU(
       <td>output（aclTensor*）</td>
       <td>输出</td>
       <td>表示所有时间步的输出，对应公式中的 $h_t$。</td>
-      <td><ul><li>不支持空Tensor。</li><li>定长模式：shape为(T, B, D*H)或(batchFirst=true时为(B, T, D*H))。</li><li>不定长模式：shape为(sum(batch_size), D*H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>若传入有效batchSizes，为[sum(batch_size), hidden_size * D];</li><li>若传入空指针batchSizes，为[time_step, batch_size, hidden_size * D] 或 [batch_size, time_step, hidden_size * D]（batchFirst=true时）</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -231,18 +234,18 @@ aclnnStatus aclnnGRU(
       <td>hy（aclTensor*）</td>
       <td>输出</td>
       <td>表示最后一层所有方向的最终隐状态，对应公式中最后时刻的 $h_t$。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape为(L*D, B, H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td>shape为[numLayers * D, batch_size, hidden_size]。</td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
-      <td>3 (L*D, B, H)</td>
+      <td>3</td>
       <td>√</td>
     </tr>
     <tr>
       <td>rOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的重置门输出，对应公式中的 $r_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>每个元素的shape：定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -251,8 +254,8 @@ aclnnStatus aclnnGRU(
       <td>zOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的更新门输出，对应公式中的 $z_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>每个元素的shape：定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -261,8 +264,8 @@ aclnnStatus aclnnGRU(
       <td>nOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的新门输出，对应公式中的 $n_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>每个元素的shape：定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -271,8 +274,8 @@ aclnnStatus aclnnGRU(
       <td>hnOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的隐状态-新门输出 $W_{hn} h_{(t-1)} + b_{hn}$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>每个元素的shape：定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -281,8 +284,8 @@ aclnnStatus aclnnGRU(
       <td>hOut（aclTensorList*）</td>
       <td>可选输出</td>
       <td>表示训练模式下的隐状态输出，即各时间步的 $h_t$。</td>
-      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>每个元素的shape：定长模式为(T, B, H)，不定长模式为(sum(batch_size), H)。</li></ul></td>
-      <td>数据类型与input保持一致。</td>
+      <td><ul><li>训练模式下必传，推理模式下传入空指针。</li><li>列表长度 = dScale * numLayers。</li><li>定长模式：列表中每个shape为[time_step, batch_size, hidden_size];</li><li>不定长模式：列表中每个shape为[sum(batch_size), hidden_size]。</li></ul></td>
+      <td>FLOAT32、FLOAT16</td>
       <td>ND</td>
       <td>2-3</td>
       <td>√</td>
@@ -335,9 +338,9 @@ aclnnStatus aclnnGRU(
       <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
-      <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）。</td>
+      <td rowspan="10">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="10">161002</td>
+      <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）；batchSizes数据类型不是INT64。</td>
     </tr>
     <tr>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不一致。</td>
@@ -349,7 +352,10 @@ aclnnStatus aclnnGRU(
       <td>训练模式下rOut、zOut、nOut、hnOut、hOut列表长度不正确（应为 dScale * numLayers）。</td>
     </tr>
     <tr>
-      <td>input维度不是2维或3维。</td>
+      <td>input维度与模式不匹配：batchSizes为空指针时input必须为3维，batchSizes非空指针时input必须为2维。</td>
+    </tr>
+    <tr>
+      <td>input的序列长度T小于等于0。</td>
     </tr>
     <tr>
       <td>params中权重维度不是2维，或偏置维度不是1维。</td>
@@ -361,7 +367,7 @@ aclnnStatus aclnnGRU(
       <td>params中权重或偏置的shape不符合预期：$W_{ih}$ 首层应为 $[3H, I]$、非首层 $[3H, D*H]$，$W_{hh}$ 应为 $[3H, H]$，偏置应为 $[3H]$。</td>
     </tr>
     <tr>
-      <td>batchSizes不是空指针，当前暂不支持不定长模式。</td>
+      <td>不定长模式下batchSizes为非空指针但元素数为0、batch数不大于0、input第0维sum(batch_size)超过time_step*batch_size，或bidirection为True时output最后一维不是偶数。</td>
     </tr>
   </tbody></table>
 
@@ -412,8 +418,8 @@ aclnnStatus aclnnGRU(
 
 - 确定性计算：
 
-  <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnGRU默认确定性实现。
+  <!-- npu="A3,910b,950" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：aclnnGRU默认确定性实现。
 
   <!-- end id7 -->
 

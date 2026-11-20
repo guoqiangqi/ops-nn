@@ -1,26 +1,24 @@
 # aclnnGroupedDynamicMxQuant
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/quant/grouped_dynamic_mx_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -35,12 +33,12 @@
   $$
   mxscale\_pre = 2^{shared\_exp}  \tag{2}
   $$
-  - 这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y，计算公式为下面公式(3)。
+  - 这组数每一个除以mxscale_pre，根据round_mode转换到对应的dst_type，得到量化结果y，计算公式为下面公式(3)。
   $$
   P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize \tag{3}
   $$
 
-  ​ 量化后的$P_i$按对应的$x_i$的位置组成输出y，mxscale_pre按对应的groupIndex分组，分组内第一个维度pad为偶数，组成输出mxscale。
+   量化后的$P_i$按对应的$x_i$的位置组成输出y，mxscale_pre按对应的groupIndex分组，分组内第一个维度pad为偶数，组成输出mxscale。
 
   - emax: 对应数据类型的最大正则数的指数位。
 
@@ -114,7 +112,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
       <td>输入</td>
       <td>量化分组的起始索引。</td>
       <td><ul><li>不支持空Tensor。</li><li>索引要求大于等于0，且非递减，并且最后一个数需要与x的第一个维度大小相等。</li></ul></td>
-      <td>INT32</td>
+      <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
       <td>√</td>
@@ -163,7 +161,7 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
       <td>mxscale (aclTensor*)</td>
       <td>输出</td>
       <td>公式中的mxscale_pre组成的输出mxscale，每个分组对应的量化尺度。</td>
-      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupedIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize∗2)+g),n,2]。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>假设x的shape为 [m,n]，groupIndex的shape为 [g]，则mxscale的shape为 [(m/(blocksize∗2)+g),n,2]。</li></ul></td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
@@ -218,15 +216,12 @@ aclnnStatus aclnnGroupedDynamicMxQuant(
     <td>传入的roundMode是空指针。</td>
   </tr>
   <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x、groupIndex、y、mxscale的数据类型不在支持的范围之内。</td>
   </tr>
   <tr>
     <td>x、y和mxscale的shape不满足校验条件。</td>
-  </tr>
-  <tr>
-    <td>approximate、quantMode、roundMode、dstType不在支持的范围之内。</td>
   </tr>
   <tr>
     <td>x、groupIndex、y和mxscale的维度不在支持的范围之内。</td>
@@ -383,21 +378,21 @@ int aclnnGroupedDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
 
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> xShape = {8, 1};
-    std::vector<int64_t> groupedIndexShape = {2};
+    std::vector<int64_t> groupIndexShape = {2};
     std::vector<int64_t> yOutShape = {8, 1};
     std::vector<int64_t> mxscaleOutShape = {2, 1, 2};
     void* xDeviceAddr = nullptr;
-    void* groupedIndexDeviceAddr = nullptr;
+    void* groupIndexDeviceAddr = nullptr;
     void* yOutDeviceAddr = nullptr;
     void* mxscaleOutDeviceAddr = nullptr;
     aclTensor* x = nullptr;
-    aclTensor* groupedIndex = nullptr;
+    aclTensor* groupIndex = nullptr;
     aclTensor* yOut = nullptr;
     aclTensor* mxscaleOut = nullptr;
     //对应BF16的值(0, 8, 64, 512)
     std::vector<uint16_t> xHostData = {{0}, {16640}, {17024}, {17408}, {0}, {16640}, {17024}, {17408}};
 
-    std::vector<uint32_t> groupedIndexHostData = {4,8};
+    std::vector<uint32_t> groupIndexHostData = {4,8};
     //对应float8_e4m3的值(0, 4, 32, 256)
     std::vector<uint8_t> yOutHostData = {{0}, {72}, {96}, {120}, {0}, {72}, {96}, {120}};
     //对应float8_e8m0的值(2)
@@ -410,10 +405,10 @@ int aclnnGroupedDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建groudedIndex aclTensor
-    ret = CreateAclTensor(groupedIndexHostData, groupedIndexShape, &groupedIndexDeviceAddr, aclDataType::ACL_INT32, &groupedIndex);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupedIndexTensorPtr(groupedIndex, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> groupedIndexDeviceAddrPtr(groupedIndexDeviceAddr, aclrtFree);
+    // 创建groupedIndex aclTensor
+    ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT32, &groupIndex);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> groupIndexTensorPtr(groupIndex, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> groupIndexDeviceAddrPtr(groupIndexDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 创建yOut aclTensor
     ret = CreateAclTensor(yOutHostData, yOutShape, &yOutDeviceAddr, aclDataType::ACL_FLOAT8_E4M3FN, &yOut);
@@ -426,12 +421,12 @@ int aclnnGroupedDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     std::unique_ptr<void, aclError (*)(void*)> mxscaleOutDeviceAddrPtr(mxscaleOutDeviceAddr, aclrtFree);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 调用CANN算子库API，需要修改为具体的Api名称
+    // 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
     // 调用aclnnGroupedDynamicMxQuant第一段接口
-    ret = aclnnGroupedDynamicMxQuantGetWorkspaceSize(x, groupedIndex, roundModeOptional, dstType, blocksize, yOut, mxscaleOut, &workspaceSize, &executor);
+    ret = aclnnGroupedDynamicMxQuantGetWorkspaceSize(x, groupIndex, roundModeOptional, dstType, blocksize, yOut, mxscaleOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGroupedDynamicMxQuantGetWorkspaceSize failed. ERROR: %d\n", ret);
             return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
@@ -453,7 +448,7 @@ int aclnnGroupedDynamicMxQuantTest(int32_t deviceId, aclrtStream& stream)
     // 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
     auto size = GetShapeSize(yOutShape);
     std::vector<uint8_t> yOutData(
-        size, 0);  // C语言中无法直接打印fp4的数据，需要用uint8读出来，自行通过二进制转成fp4
+        size, 0);  // C语言中无法直接打印fp8的数据，需要用uint8读出来，自行通过二进制转成fp8
     ret = aclrtMemcpy(yOutData.data(), yOutData.size() * sizeof(yOutData[0]), yOutDeviceAddr,
                     size * sizeof(yOutData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy yOut from device to host failed. ERROR: %d\n", ret);

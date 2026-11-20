@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -85,8 +85,8 @@ aclnnStatus aclnnAddmv(
       <td>self</td>
       <td>输入</td>
       <td>需要和后续乘法结果相加的1维向量。</td>
-      <td><ul><li>数据类型需要与mat@vec构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系。</a></li>
-      <li>shape在alpha不为0时需要与mat@vec满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系。</a></li>
+      <td><ul><li>数据类型需要与mat@vec构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>。</li>
+      <li>shape在alpha不为0时需要与mat@vec满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
       <li>alpha为0时需要与mat@vec相同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>ND</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnAddmv(
       <td>mat</td>
       <td>输入</td>
       <td>和vec进行乘法运算的2维矩阵。</td>
-      <td><ul><li>数据类型需要与self构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系。</a></li>
+      <td><ul><li>数据类型需要与self构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>。</li>
       <li>shape需要与vec满足乘法关系。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>ND</td>
@@ -108,7 +108,7 @@ aclnnStatus aclnnAddmv(
       <td>vec</td>
       <td>输入</td>
       <td>和mat进行乘法运算的1维向量。</td>
-      <td><ul><li>数据类型需要与self构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系。</a></li>
+      <td><ul><li>数据类型需要与self构成<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>。</li>
       <li>shape需要与mat满足乘法关系。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE、BOOL</td>
       <td>ND</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnAddmv(
       <td>out</td>
       <td>输出</td>
       <td>指定的1维输出向量。</td>
-      <td><ul><li>数据类型需要是self, mat, vec, alpha, beta<a href="../../../docs/zh/context/deduction_relationship.md">推导后的数据类型。</a></li>
+      <td><ul><li>数据类型需要是self, mat, vec, alpha, beta<a href="../../../docs/zh/context/deduction_relationship.md">推导后的数据类型</a>。</li>
       <li>shape与mat和vec的乘积相同。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT、INT32、INT64、INT16、INT8、UINT8、DOUBLE</td>
       <td>ND</td>
@@ -184,14 +184,14 @@ aclnnStatus aclnnAddmv(
   </tbody></table>
 
   <!-- npu="950,A3,910b" id7 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
     - cubeMathType=2，当输入数据类型为BFLOAT16时不支持该选项；
     - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
 
   <!-- end id7 -->
   <!-- npu="910,310p" id8 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 不支持BFLOAT16数据类型；
     - 当输入数据类型为FLOAT32时不支持cubeMathType=0；
     - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为FLOAT16计算，当输入为其他数据类型时不做处理；
@@ -287,10 +287,10 @@ aclnnStatus aclnnAddmv(
 - 确定性说明：
 
   <!-- npu="910,310p" id9 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnAddmv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnAddmv默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnAddmv默认确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnAddmv默认确定性实现。
 
   <!-- end id10 -->
 
@@ -407,7 +407,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnAddmv第一段接口

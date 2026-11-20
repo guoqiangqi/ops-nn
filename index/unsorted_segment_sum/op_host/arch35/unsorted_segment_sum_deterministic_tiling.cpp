@@ -19,26 +19,18 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "unsorted_segment_sum_deterministic_tiling.h"
 
 namespace optiling {
+using namespace UnsortedSegmentSum;
 static constexpr uint32_t DCACHE_SIZE = 32 * 1024;
-static constexpr uint64_t TEMPLATE_DETERM = 3000;
 static constexpr uint32_t FLOAT_BYTES = 4;
 static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t NUMBER_THREE = 3;
 static constexpr uint32_t NUMBER_KB = 1024;
 static constexpr uint32_t BIG_INNERDIM_THRESHOLD = 30;
 static constexpr uint32_t SMALL_INNERDIM_THRESHOLD = 10000;
-
-static const std::map<ge::DataType, uint32_t> dataTypeMap = {{ge::DT_FLOAT, 0}, {ge::DT_FLOAT16, 1}, {ge::DT_BF16, 2},
-                                                             {ge::DT_INT32, 3}, {ge::DT_INT64, 4},   {ge::DT_UINT32, 5},
-                                                             {ge::DT_UINT64, 6}};
-
-static const std::map<ge::DataType, uint32_t> indexTypeMap = {
-    {ge::DT_INT32, 100},
-    {ge::DT_INT64, 200},
-};
 
 static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
 
@@ -47,7 +39,9 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
         determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() &&
-        !(innerDim_ > BIG_INNERDIM_THRESHOLD) && !(innerDim_ == 1 && inputOuterDim_ < SMALL_INNERDIM_THRESHOLD)) {
+        !(innerDim_ > BIG_INNERDIM_THRESHOLD) &&
+        // 960 无 deterministic small innerdim 模板，该场景仍由本模板承接
+        (IsArch92Platform() || !(innerDim_ == 1 && inputOuterDim_ < SMALL_INNERDIM_THRESHOLD))) {
         return true;
     }
     return false;
@@ -55,20 +49,31 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
 
 uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TEMPLATE_DETERM + indexTypeMap.find(idType_)->second + dataTypeMap.find(dataType_)->second;
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_DETERM, USS_CAST_NONE);
     return tilingKey;
+}
+
+ge::graphStatus UnsortedSegmentSumDetermTiling::GetWorkspaceSize()
+{
+    // deterministic kernel 以 workspace 基址作为 user 区使用，需保留 sys workspace 偏移
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + usrWorkspaceSize_;
+    return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumDetermTiling::SetTilingData()
 {
-    tilingData_.set_inputOuterDim(inputOuterDim_);
-    tilingData_.set_outputOuterDim(outputOuterDim_);
-    tilingData_.set_innerDim(innerDim_);
-    tilingData_.set_tmpBufferSize(sortSharedBufSize_);
-    tilingData_.set_rowsNumInUB(rowsNumInUB_);
-    tilingData_.set_normalCoreProcessNum(normalCoreProcessNum_);
-    tilingData_.set_tailCoreProcessNum(tailCoreProcessNum_);
-    tilingData_.set_usedCoreNum(usedCoreNum_);
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
+    tilingData->inputOuterDim = inputOuterDim_;
+    tilingData->outputOuterDim = outputOuterDim_;
+    tilingData->innerDim = innerDim_;
+    tilingData->tmpBufferSize = sortSharedBufSize_;
+    tilingData->rowsNumInUB = rowsNumInUB_;
+    tilingData->normalCoreProcessNum = normalCoreProcessNum_;
+    tilingData->tailCoreProcessNum = tailCoreProcessNum_;
+    tilingData->usedCoreNum = usedCoreNum_;
 }
 
 int64_t UnsortedSegmentSumDetermTiling::FindMaxRowsInUb()
@@ -113,11 +118,12 @@ int64_t UnsortedSegmentSumDetermTiling::GetSortTmpSize(int64_t rowsNum)
 
 ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 {
-    OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling is begin");
+    OP_LOGI(context_->GetNodeName(), "Deterministic Mode tiling begins");
     ubSize_ -= DCACHE_SIZE;
     int64_t rowsNumInUB = FindMaxRowsInUb();
     if (rowsNumInUB <= 0) {
-        OP_LOGW(context_->GetNodeName(), "InnerDim is too large, current module does not support !!!");
+        OP_LOGW(context_->GetNodeName(), "InnerDim is too large (ubSize is %lu), current module does not support.",
+                ubSize_);
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -130,11 +136,17 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
         usedCoreNum_ = Ops::Base::CeilDiv(inputOuterDim_, normalCoreProcessNum_);
         tailCoreProcessNum_ = inputOuterDim_ - (usedCoreNum_ - 1) * normalCoreProcessNum_;
     }
-    uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
-    uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;
-    usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
-                        DOUBLE * NUMBER_KB + NUMBER_KB + usedCoreNum_ * perCoreSortedIdBytes + NUMBER_KB +
-                        usedCoreNum_ * perCoreSortedIndexBytes;
+    if (IsArch92Platform()) {
+        // 960 kernel 的 deterministic 实现不使用 per-core sortedId/sortedIndex workspace，公式更小
+        usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
+                            DOUBLE * NUMBER_KB;
+    } else {
+        uint64_t perCoreSortedIdBytes = (normalCoreProcessNum_ * idTypeBytes_ + 31) / 32 * 32;
+        uint64_t perCoreSortedIndexBytes = (normalCoreProcessNum_ * sizeof(uint32_t) + 31) / 32 * 32;
+        usrWorkspaceSize_ = outputOuterDim_ * innerDim_ * sizeof(int32_t) * DOUBLE + outputOuterDim_ * sizeof(int64_t) +
+                            DOUBLE * NUMBER_KB + NUMBER_KB + usedCoreNum_ * perCoreSortedIdBytes + NUMBER_KB +
+                            usedCoreNum_ * perCoreSortedIndexBytes;
+    }
     sortSharedBufSize_ = GetSortTmpSize(rowsNumInUB);
     rowsNumInUB_ = rowsNumInUB;
     SetTilingData();
@@ -143,37 +155,38 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 
 ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
 {
-    context_->SetBlockDim(static_cast<uint32_t>(totalCoreNum_));
+    context_->SetTilingKey(GetTilingKey());
+    if (IsArch92Platform()) {
+        // 960 kernel 仅按实际使用的核数启动
+        context_->SetBlockDim(usedCoreNum_);
+    } else {
+        context_->SetBlockDim(static_cast<uint32_t>(totalCoreNum_));
+    }
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-                OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %ld failed.", ubSize_),
+                OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize ubSize = %lu failed.", ubSize_),
                 return ge::GRAPH_FAILED);
-    if (tilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity()) {
-        return ge::GRAPH_FAILED;
-    }
-
-    tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumDetermTiling::DumpTilingInfo()
 {
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
-    info << ", inputOuterDim: " << tilingData_.get_inputOuterDim();
-    info << ", outputOuterDim: " << tilingData_.get_outputOuterDim();
-    info << ", innerDim: " << tilingData_.get_innerDim();
-    info << ", tmpBufferSize: " << tilingData_.get_tmpBufferSize();
-    info << ", rowsNumInUB: " << tilingData_.get_rowsNumInUB();
-    info << ", normalCoreProcessNum: " << tilingData_.get_normalCoreProcessNum();
-    info << ", tailCoreProcessNum: " << tilingData_.get_tailCoreProcessNum();
-    info << ", usedCoreNum: " << tilingData_.get_usedCoreNum();
+    info << ", inputOuterDim: " << tilingData->inputOuterDim;
+    info << ", outputOuterDim: " << tilingData->outputOuterDim;
+    info << ", innerDim: " << tilingData->innerDim;
+    info << ", tmpBufferSize: " << tilingData->tmpBufferSize;
+    info << ", rowsNumInUB: " << tilingData->rowsNumInUB;
+    info << ", normalCoreProcessNum: " << tilingData->normalCoreProcessNum;
+    info << ", tailCoreProcessNum: " << tilingData->tailCoreProcessNum;
+    info << ", usedCoreNum: " << tilingData->usedCoreNum;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(UnsortedSegmentSum, UnsortedSegmentSumDetermTiling, 0);
+REGISTER_TILING_TEMPLATE("UnsortedSegmentSum", UnsortedSegmentSumDetermTiling, 0);
 
 } // namespace optiling

@@ -24,7 +24,8 @@ extern "C" __global__ __aicore__ void logit(GM_ADDR input, GM_ADDR output, GM_AD
 
     GM_ADDR userWs = nullptr;
 
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003) || \
+    (defined(__NPU_ARCH__) && __NPU_ARCH__ == 9201)
     if (TILING_KEY_IS(1)) {
         LogitND<half> op;
         op.Init(input, output, userWs, &tilingData);
@@ -39,6 +40,19 @@ extern "C" __global__ __aicore__ void logit(GM_ADDR input, GM_ADDR output, GM_AD
         op.Init(input, output, userWs, &tilingData);
         op.Process();
 #endif
+        // 增加int16 int8 uint8
+    } else if (TILING_KEY_IS(10)) {
+        NsLogit::KernelLogit<int16_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(11)) {
+        NsLogit::KernelLogit<int8_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(12)) {
+        NsLogit::KernelLogit<uint8_t> op;
+        op.Init(input, output, userWs, &tilingData);
+        op.Process();
     }
 #else
 #endif

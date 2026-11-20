@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -26,11 +26,11 @@
 - 接口功能：在Swish门控线性单元激活函数前后添加dequant和quant操作，实现x的DequantSwigluQuant计算。本接口相较于[aclnnDequantSwigluQuant](aclnnDequantSwigluQuant.md)有两类新增参数：
 
   <!-- npu="950" id9 -->
-  1）新增了三个<term>Ascend 950PR/Ascend 950DT</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
+  1）新增了三个<term>Ascend 950PR&950DT系列产品</term>上使用的输入参数：dstType、roundModeOptional、activateDim。
   <!-- end id9 -->
 
   <!-- npu="950,A3,910b" id8 -->
-  2）在<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>和<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR/Ascend 950DT</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
+  2）在<term>Atlas A3系列产品</term>和<term>Atlas A2系列产品</term>上，新增了四个参数用于GPT-OSS使用的变体SwiGLU：swigluMode、clampLimit、gluAlpha和gluBias；在<term>Ascend 950PR&950DT系列产品</term>上使用该接口时，需要给这四个参数设置默认值。请根据实际情况选择合适的接口。
   <!-- end id8 -->
 
 - swigluMode为0时的计算公式：
@@ -107,7 +107,7 @@
 
   与swigluMode为1的区别在于x\_glu与x\_linear的切分方式：swigluMode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swigluMode为0的切分方式一致）；swigluMode为1时为奇偶索引交错切分。
 
-- swigluMode为3时的计算公式（Step3.5模型变体SwiGLU，使用clampLimit）：
+- swigluMode为3时的计算公式（变体SwiGLU，使用clampLimit）：
 
   $$
   dequantOut_i = Dequant(x_i)
@@ -209,7 +209,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li></ul></td>
+      <td><ul><li>shape为[X1,X2,...Xn,2H]，shape不超过8维，不小于2维。</li><li>输入x对应activateDim的维度需要是2的倍数。</li><li>当groupIndexOptional不为空指针时，x的数据类型仅支持BFLOAT16、INT32。</li></ul></td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -219,7 +219,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>weightScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>weight的反量化scale。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针。当groupIndexOptional为空指针时，shape为[2H]，[1, 2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[2H]或[groupNum, 2H]，且取值2H和x最后一维保持一致。</li><li>可选参数，支持传空指针；当输入x的数据类型为INT32时必选，不能传空指针。当groupIndexOptional为空指针时，shape为[2H]，[1, 2H]；当groupIndexOptional不为空指针时，shape为[groupNum, 2H]。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
@@ -249,7 +249,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale，公式中的quantScaleOptional。</td>
-      <td><ul><li>当quantModeOptional为static时，shape为1维，值为1，shape表示为shape[1]。</li><li>当quantModeOptional为dynamic时，shape为1维或2维，shape表示为[H], [2H]或[groupNum, H]。</li><li>当groupIndexOptional为空指针且activateDim为尾轴时，shape为[H]。</li><li>当groupIndexOptional不为空指针且activateDim为尾轴时，shape为[groupNum, H]。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针；当quantModeOptional为static时必须输入。</li><li>shape支持1维或2维，具体约束见下方各产品说明。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -259,7 +259,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td><ul><li>quant_mode为动态时不需要quantOffset输入，静态量化中quantOffset必须输入，且数据类型与shape同quantScale。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针；仅在quantModeOptional为static时支持，dynamic时传入非空指针会报错。</li><li>shape支持1维或2维，具体约束见下方各产品说明。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -318,8 +318,8 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <tr>
       <td>activateDim（int64_t）</td>
       <td>输入</td>
-      <td>表示进行swish计算时，选择的指定切分轴。</td>
-      <td><ul><li>activateDim的取值范围是：[-xDim, xDim - 1]（其中xDim指输入x的维度）。</li><li>当activateDim对应的不是x的尾轴时，不允许输入groupIndexOptional。</li><li>当activateDim对应的不是x的尾轴时，quantModeOptional仅支持static。</li></ul></td>
+      <td>表示进行swish计算时，选择的切分轴。</td>
+      <td><ul><li>activateDim的取值范围是：[-xDim, xDim - 1]（其中xDim指输入x的维度）。</li><li>当activateDim对应的不是x的尾轴时，不允许输入groupIndexOptional。</li><li>当activateDim对应的不是x的尾轴时，quantModeOptional仅支持dynamic。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -329,7 +329,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <td>swigluMode（int64_t）</td>
       <td>输入</td>
       <td>表示swiglu的计算模式。</td>
-      <td><ul><li>取值范围为：[0, 1, 2]，默认是0。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种（GPT-OSS变体），使用奇偶分块方式，并支持clampLimit、gluAlpha激活系数以及gluBias偏差。</li><li>2：计算方式与1相同（同为变体swiglu，支持clampLimit、gluAlpha、gluBias），区别在于使用连续前后半分块方式（与0的切分方式一致），而非奇偶分块。</li></ul></td>
+      <td><ul><li>取值范围为：[0，1，2，3]，默认是0。</li><li>0：表示传统swiglu计算方式。</li><li>1：表示swiglu的变种（GPT-OSS变体），使用奇偶分块方式，并支持clampLimit、gluAlpha激活系数以及gluBias偏差。</li><li>2：计算方式与1相同（同为变体swiglu，支持clampLimit、gluAlpha、gluBias），区别在于使用连续前后半分块方式（与0的切分方式一致），而非奇偶分块。</li><li>3：变体swiglu，切分方式与0和2相同采用连续前后半分块方式，计算方式与2区别在于clamp在silu之后，不支持gluAlpha、gluBias。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -409,14 +409,34 @@ aclnnStatus aclnnDequantSwigluQuantV2(
   </table>
 
   <!-- npu="A3,910b" id7 -->
-  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
     - x参数中，仅支持输入为2维，数据类型为INT32、BFLOAT16。
-    - quantScaleOptional参数中，当quantModeOptional为static时，shape表示为[groupNum]或[groupNum, H]，当quantModeOptional为dynamic时，shape表示为[groupNum]或[groupNum, H]。
-    - groupIndexOptional参数中，仅支持输入为1维[groupNum]，不支持空指针。
+    - quantScaleOptional参数中，shape的校验规则由groupIndexOptional是否为空和quantModeOptional的取值共同决定（H为x最后一维的一半，即y的最后一维）：
+      - groupIndexOptional为空指针时（此时quantModeOptional仅支持dynamic）：可传空指针；非空时shape为[H]或[1, H]。
+      - groupIndexOptional不为空指针时（groupNum为groupIndexOptional的第0维）：
+        - static：必须输入，shape为[groupNum]（每组一个量化参数）或[groupNum, H]（每组逐channel），quantOffsetOptional需采用相同的shape规则。
+        - dynamic：可传空指针；非空时shape为[H]或[1, H]（groupNum为1时），或[groupNum, H]（groupNum大于1时，第0维必须等于groupNum）。
+    - quantOffsetOptional参数中，其约束同样由groupIndexOptional是否为空和quantModeOptional的取值决定（H为x最后一维的一半，即y的最后一维）：
+      - groupIndexOptional为空指针时：必须传空指针。
+      - groupIndexOptional不为空指针时（groupNum为groupIndexOptional的第0维）：
+        - static：必须输入，数据类型和shape需与quantScaleOptional一致。
+        - dynamic：必须传空指针。
+    - groupIndexOptional参数中，仅支持INT64。可选参数，支持传空指针。shape支持1维或2维：1维为[groupNum]，每个元素表示该组的token数；2维为[groupNum, 2]，每行表示[realGroupIdx, count]。当x为BFLOAT16时仅支持1维；2维不支持与biasOptional或非0的swigluMode同时使用。
+    - biasOptional参数中，当groupIndexOptional为空指针且swigluMode不为0时，不允许输入biasOptional，必须传入空指针。
     - dstType参数中，仅支持输入为2-INT8。
     - roundModeOptional参数中，仅支持输入为空指针或“rint”。
     - activateDim参数中，仅支持-1。
   <!-- end id7 -->
+  <!-- npu="950" id11 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+    - quantScaleOptional参数中，数据类型需为FLOAT，shape支持1维或2维；quantModeOptional为static时必须输入，为dynamic时可传空指针（H为y的最后一维）：
+      - groupIndexOptional为空指针时：static下shape为[1]或[H]；dynamic下shape为[H]或[1, H]。
+      - groupIndexOptional不为空指针时（groupNum为groupIndexOptional的第0维）：static下第0维必须为groupNum，shape为[groupNum]或[groupNum, H]（2维时最后一维为H或1）；dynamic下shape必须为[groupNum, H]。
+    - quantOffsetOptional参数中，数据类型需为FLOAT，shape支持1维或2维，仅在quantModeOptional为static时支持（dynamic下传入非空指针会报错），可选：
+      - groupIndexOptional为空指针时：shape为[1]或[H]。
+      - groupIndexOptional不为空指针时（groupNum为groupIndexOptional的第0维）：第0维必须为groupNum，shape为[groupNum]或[groupNum, H]（2维时最后一维为H或1）。
+      - quantScaleOptional和quantOffsetOptional同时存在时，两者的元素总数必须相同。
+  <!-- end id11 -->
 
 - **返回值：**
 
@@ -440,15 +460,20 @@ aclnnStatus aclnnDequantSwigluQuantV2(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td><ul><li>传入的x、yOut或scaleOut是空指针。</li><li>当x的数据类型为int32时，weightScaleOptional是空指针。</li><li>当quantModeOptional为static时，quantScaleOptional是空指针。</li></ul></td>
+      <td>必选参数x、yOut、scaleOut为空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
-      <td>输入或输出的数据类型不在支持的范围内。</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>输入或输出的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td>输入或输出的参数维度不在支持的范围内。</td>
+      <td rowspan="10">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="10">561002</td>
+      <td>当x的数据类型为int32时，weightScaleOptional是空指针。</td>
+    </tr>
+    <tr>
+      <td>当groupIndexOptional不为空指针且quantModeOptional为static时，quantScaleOptional是空指针。</td>
     </tr>
     <tr>
       <td>quantModeOptional不在指定的取值范围内。</td>
@@ -456,15 +481,23 @@ aclnnStatus aclnnDequantSwigluQuantV2(
     <tr>
       <td>dstType不在指定的取值范围内。</td>
     </tr>
-     <tr>
+    <tr>
       <td>roundModeOptional不在指定的取值范围内。</td>
     </tr>
     <tr>
       <td>activateDim不在指定的取值范围内。</td>
     </tr>
     <tr>
-      <td>weightScaleOptional、activationScaleOptional、biasOptional、quantScaleOptional、
-                                           groupIndexOptional的shape与x不满足约束。</td>
+      <td>weightScaleOptional、activationScaleOptional、biasOptional、quantScaleOptional、groupIndexOptional的shape与x不满足约束。</td>
+    </tr>
+    <tr>
+      <td>x的维度小于2，或x的最后一维不是2的倍数。</td>
+    </tr>
+    <tr>
+      <td>yOut或scaleOut的shape与x推导结果不一致（例如yOut的最后一维不是x最后一维的一半）。</td>
+    </tr>
+    <tr>
+      <td>x的数据类型为FLOAT16且groupIndexOptional不为空指针。</td>
     </tr>
   </tbody></table>
 
@@ -515,7 +548,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - 确定性计算：
   - aclnnDequantSwigluQuantV2默认确定性实现。
 
-- 输入x对应activateDim的维度需要是2的倍数，且x的维数必须大于1维。
+- 输入x对应activateDim的维度需要是2的倍数，且x的维度必须大于1维。
 - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，传入空指针。
 - 当输入x的数据类型不为INT32时，biasOptional不允许输入，传入空指针。
@@ -524,10 +557,10 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - groupIndexOptional所有元素之和不能大于输入x除尾轴之外的剩余轴的乘积。
 - 输出yOut和scaleOut超出groupIndexOptional所有元素之和的部分未进行清理处理，该部分内存为垃圾数据。
 <!-- npu="A3,910b" id10 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - 当groupIndexOptional输入时，算子支持的输入张量的内存大小有上限，x的尾轴不超过7232。
   - x的最后一维必须能被64整除。
-  - quant_mode为dynamic时，quant_offset必须为空。
+  - quantModeOptional为dynamic时，quantOffsetOptional必须为空。
 <!-- end id10 -->
 
 ## 调用示例
@@ -641,13 +674,13 @@ int main() {
                                     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
                                     23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
                                     43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
-  std::vector<float> weightScaleData = {1.0};
-  std::vector<float> activationScaleData = {1.0};
-  std::vector<float> biasData = {1.0};
+  std::vector<float> weightScaleData(64, 1.0);
+  std::vector<float> activationScaleData(2, 1.0);
+  std::vector<float> biasData(64, 1.0);
   std::vector<int64_t> groupIndexData = {1};
-  std::vector<float> scaleHostData = {1};
+  std::vector<float> scaleHostData(32, 1);
   std::vector<float> offsetHostData = {1};
-  std::vector<int8_t> outHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  std::vector<int8_t> outHostData(64, 0);
   std::vector<float> scaleOutHostData = {0, 0};
 
   bool activateLeft = true;
@@ -655,14 +688,15 @@ int main() {
   int64_t activateDim = -1;
   int64_t swigluMode = 1;
   float clampLimit = 7.0;
-  float gluAlpha = 1.0;
-  float gluBias = 1.702;
+  float gluAlpha = 1.702;
+  float gluBias = 1.0;
 
   // 创建x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT32, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建weightScale
+  // 创建weightScale aclTensor
   ret = CreateAclTensor(weightScaleData, weightScaleShape, &weightScaleDeviceAddr, aclDataType::ACL_FLOAT, &weightScale);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
   // 创建activationScale
   ret = CreateAclTensor(activationScaleData, activationScaleShape, &activationScaleDeviceAddr, aclDataType::ACL_FLOAT, &activationScale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -684,7 +718,7 @@ int main() {
   // 创建scaleOut aclTensor
   ret = CreateAclTensor(scaleOutHostData, scaleOutShape, &scaleOutDeviceAddr, aclDataType::ACL_FLOAT, &scaleOut);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnDequantSwigluQuantV2第一段接口
@@ -707,7 +741,7 @@ int main() {
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
   auto size = GetShapeSize(outShape);
   std::vector<int8_t> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);

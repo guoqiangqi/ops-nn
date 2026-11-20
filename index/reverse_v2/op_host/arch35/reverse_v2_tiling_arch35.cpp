@@ -43,7 +43,6 @@ constexpr uint64_t TILING_NOT_REVERSE_DIM = 10;
 
 constexpr int64_t MAX_INT32_NUM = 2147483647;
 constexpr int64_t RESERVED_UB_SIZE = static_cast<int64_t>(9) * 1024;
-constexpr uint64_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint64_t>(16) * 1024 * 1024;
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
 constexpr int64_t SIMD_THRESHOLD = 128;
@@ -298,7 +297,7 @@ void ReverseV2Tiling::DoSimdTiling()
 {
     dimNum_ = inputShape_.size();
     int64_t reverseDimNum = reversedDims_.size();
-    //判断输入轴是否有效
+    // 判断输入轴是否有效
     if (reverseDimNum < 1 || dimNum_ < TWO_DIMS) {
         isSimd_ = false;
         return;
@@ -386,7 +385,7 @@ uint64_t ReverseV2Tiling::GetTilingKey() const { return tilingKey_; }
 
 ge::graphStatus ReverseV2Tiling::GetWorkspaceSize()
 {
-    workspaceSize_ = ASCENDC_TOOLS_WORKSPACE;
+    workspaceSize_ = 0; // 模板均不读写 workspace，显式置 0
     return ge::GRAPH_SUCCESS;
 }
 
@@ -622,7 +621,7 @@ static ge::graphStatus ReverseV2ToTensorMoveTilingForAscendC(gert::TilingContext
     workspaces[0] = WORKSPACE_SIZE;
 
     PrintTilingData4ReverseV2(context, tilingData);
-    OP_LOGD(context->GetNodeName(), "ReverseV2ToTensorMoveTilingForAscendC running END ops-nn cang.");
+    OP_LOGD(context->GetNodeName(), "ReverseV2ToTensorMoveTilingForAscendC running END.");
     return ge::GRAPH_SUCCESS;
 }
 

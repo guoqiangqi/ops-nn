@@ -16,7 +16,7 @@
 #define CONV_BACKPROP_INPUT_CONTEXT_UTILS_H
 
 #include "exe_graph/runtime/tiling_context.h"
-#include "tbe_tiling_api.h"
+#include "conv/common/op_host/op_tiling/conv3d_op_type_v2.h"
 
 namespace Ops {
 namespace NN {
@@ -88,8 +88,10 @@ struct Conv3dBpInputV2RunInfo {
     int32_t b_dtype_bytes = 2;
     int32_t c_dtype_bytes = 2;
     int32_t initOutputFlag = 0;
-    uint8_t enRelu = 0;
-    uint8_t quantMode = 0;
+    uint8_t enRelu0 = 0;
+    uint8_t enRelu1 = 0;
+    uint8_t quantMode0 = 0;
+    uint8_t quantMode1 = 0;
     int8_t offsetX = 0;
     uint8_t fixedShiftVal = 0;
 
@@ -107,6 +109,8 @@ enum class QuantMode : std::uint8_t {
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType);
 bool IsSocVersionFuse(const gert::TilingContext* context);
+bool IsArchAfter35(const gert::TilingContext* context);
+bool IsArch51(const gert::TilingContext* context);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

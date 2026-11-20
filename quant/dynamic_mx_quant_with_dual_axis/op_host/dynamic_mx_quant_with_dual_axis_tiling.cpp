@@ -13,6 +13,8 @@
  * \brief
  */
 
+#include <cmath>
+
 #include "dynamic_mx_quant_with_dual_axis_tiling.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
@@ -118,7 +120,7 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
                                                       "The value of scale_alg must be 0, 1, or 2"),
                 return ge::GRAPH_FAILED);
 
-    // scaleAlg=1 仅支持 FP8 类型 (CuBALS Scale算法)
+    // scaleAlg=1 仅支持 FP8 类型 (Ceil rounding algorithm)
     OP_CHECK_IF(tilingParams.scaleAlg == 1 && yDtype == ge::DT_FLOAT4_E2M1,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context_->GetNodeName(), "scale_alg", std::to_string(tilingParams.scaleAlg),
@@ -142,6 +144,17 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetAttr()
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_DTYPE_MAX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrDstTypeMax);
     tilingParams.dstTypeMax = static_cast<float>(*attrDstTypeMax);
+
+    OP_CHECK_IF(!std::isfinite(tilingParams.dstTypeMax),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type_max",
+                                                      std::to_string(tilingParams.dstTypeMax),
+                                                      "The value of dst_type_max must be finite"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingParams.dstTypeMax != 0.0 && (yDtype != ge::DT_FLOAT4_E2M1 || tilingParams.scaleAlg != 2),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type_max",
+                                                      std::to_string(tilingParams.dstTypeMax),
+                                                      "A non-zero dst_type_max requires FLOAT4_E2M1 and scale_alg=2"),
+                return ge::GRAPH_FAILED);
 
     if (tilingParams.dstTypeMax != 0.0) {
         tilingParams.invDstTypeMax = 1.0 / tilingParams.dstTypeMax;
@@ -273,20 +286,20 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::CheckShape() const
 // totalCoreNum，ubSize，workspaceSize
 ge::graphStatus DynamicMxQuantWithDualAxisTiling::GetPlatformInfo()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantWithDualAxisTiling GetPlatformInfo.");
-
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((tilingParams.totalCoreNum <= 0), OP_LOGE(context_->GetNodeName(), "Failed to core num."),
+    OP_CHECK_IF((tilingParams.totalCoreNum <= 0),
+                OP_LOGE(context_->GetNodeName(), "Failed to get core num, coreNum: %ld.", tilingParams.totalCoreNum),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     tilingParams.ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((tilingParams.ubSize <= 0), OP_LOGE(context_->GetNodeName(), "Failed to get ub size."),
+    OP_CHECK_IF((tilingParams.ubSize <= 0),
+                OP_LOGE(context_->GetNodeName(), "Failed to get ub size, ubSize: %ld.", tilingParams.ubSize),
                 return ge::GRAPH_FAILED);
-    tilingParams.workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    tilingParams.workspaceSize = 0;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -332,8 +345,6 @@ void DynamicMxQuantWithDualAxisTiling::SplitCore(int64_t blockW, int64_t blockSi
 
 ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantWithDualAxisTiling SetTilingParams.");
-
     MergeAxis();
 
     tilingParams.blockSize = BLOCK_SIZE;
@@ -370,8 +381,6 @@ ge::graphStatus DynamicMxQuantWithDualAxisTiling::SetTilingParams()
 
 ge::graphStatus DynamicMxQuantWithDualAxisTiling::DoTiling()
 {
-    OP_LOGD(context_->GetNodeName(), "Enter DynamicMxQuantWithDualAxisTiling DoTiling.");
-
     OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "The platforminfo get failed"),
                 return ge::GRAPH_FAILED);
 
@@ -487,8 +496,6 @@ static ge::graphStatus TilingForDynamicMxQuantWithDualAxis(gert::TilingContext* 
 
 static ge::graphStatus TilingPrepareForDynamicMxQuantWithDualAxis(gert::TilingParseContext* context)
 {
-    OP_LOGD("DynamicMxQuantWithDualAxisTiling", "Enter TilingPrepareForDynamicMxQuantWithDualAxisTiling");
-
     OP_CHECK_IF(context == nullptr, OP_LOGE("DynamicMxQuantWithDualAxisTiling", "TilingParse context is null."),
                 return ge::GRAPH_FAILED);
 

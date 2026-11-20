@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,11 +14,13 @@
  */
 
 #include "weight_quant_batch_matmul_v2_tiling.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 #include "op_cache_tiling.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 
@@ -205,13 +207,17 @@ void GetInputs(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext
     auto quantScaleShape = context->GetOptionalInputShape(idx++);
     auto biasShape = context->GetOptionalInputShape(BIAS_INDEX);
     matmulInfo.bFormat = GetInputStorageFormat(context, 1);
+    // NZ_C0_16（4-bit 紧凑 NZ）与 NZ_C0_2 统一归一到 FRACTAL_NZ 处理，与 eager 侧 TensorPreProcess 行为一致
+    if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+        matmulInfo.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
     GetXWeightInputShape(matmulInfo, xShape, weightShape, biasShape);
 
     if (CheckOptionalInputByShape(antiQuantOffsetShape)) {
         matmulInfo.hasAntiQuantOffset = true;
     }
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
-    if (matmulInfo.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0) {
+    if (matmulInfo.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0 || matmulInfo.bDtype == Ops::NN::DT_HIFLOAT4) {
         matmulInfo.antiQuantType = QuantType::MX;
     } else {
         if (antiQuantScaleShapeSize == 1) {
@@ -634,7 +640,7 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storage
 
 bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
 {
-    OP_TILING_CHECK((npuArch != NpuArch::DAV_3510 ||
+    OP_TILING_CHECK((npuArch != Ops::Base::DAV_3510 ||
                      (inputParams->bDtype == ge::DT_INT8 && inputParams->bFormat == ge::FORMAT_FRACTAL_NZ)) &&
                         (inputParams->kSize > MAX_SHAPE_DIM || inputParams->nSize > MAX_SHAPE_DIM),
                     VECTOR_INNER_ERR_REPORT_TILIING(
@@ -643,7 +649,7 @@ bool CheckShapeDims(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
                     return false);
     uint64_t batchMax = inputParams->transA ? MAX_SHAPE_DIM : MAX_INT32;
     OP_TILING_CHECK(
-        npuArch != NpuArch::DAV_3510 && (inputParams->mSize > batchMax),
+        npuArch != Ops::Base::DAV_3510 && (inputParams->mSize > batchMax),
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Dim of m should not more than [%lu], but is [%lu]",
                                         batchMax, inputParams->mSize),
         return false);
@@ -698,7 +704,8 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
                         antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
-    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
+    // NZ_C0_16（4-bit 紧凑 NZ）与 NZ_C0_2 统一归一到 FRACTAL_NZ 处理，与 eager 侧 TensorPreProcess 行为一致
+    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     OP_TILING_CHECK(inputParams->bFormat == ge::FORMAT_NULL,
@@ -731,7 +738,7 @@ bool CheckBiasDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* in
     auto biasDtype = biasDesc->GetDataType();
     if (inputParams->aDtype == ge::DT_BF16) {
         if (socVersion == platform_ascendc::SocVersion::ASCEND910B ||
-            (npuArch == NpuArch::DAV_3510 && inputParams->bDtype == ge::DT_INT8 &&
+            (npuArch == Ops::Base::DAV_3510 && inputParams->bDtype == ge::DT_INT8 &&
              inputParams->bFormat == ge::FORMAT_FRACTAL_NZ)) {
             OP_TILING_CHECK(biasDtype != ge::DT_FLOAT,
                             VECTOR_INNER_ERR_REPORT_TILIING(
@@ -739,7 +746,7 @@ bool CheckBiasDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo* in
                                 ge::TypeUtils::DataTypeToAscendString(biasDtype).GetString()),
                             return false);
         } else {
-            if (npuArch == NpuArch::DAV_3510 &&
+            if (npuArch == Ops::Base::DAV_3510 &&
                 (inputParams->bDtype == ge::DT_FLOAT4_E2M1 || inputParams->bDtype == ge::DT_FLOAT ||
                  inputParams->bDtype == ge::DT_FLOAT8_E4M3FN || inputParams->bDtype == ge::DT_HIFLOAT8)) {
                 OP_TILING_CHECK(biasDtype != inputParams->aDtype,
@@ -1020,7 +1027,7 @@ bool CheckDav3510NzSupported(WeightQuantBatchMatmulInfo* inputParams)
 
 bool CheckNzSupportedScenarios(WeightQuantBatchMatmulInfo* inputParams, NpuArch npuArch)
 {
-    if (npuArch == NpuArch::DAV_3510) {
+    if (npuArch == Ops::Base::DAV_3510) {
         // WeightNZ only support the following scenarios:
         // (1) Weight in int4 dtype with per-channel or per-group quantization without transA, transB or C8.
         // (2) Weight in fp4 dtype with per-group or MX quantization without transA, transB or C8.
@@ -1086,7 +1093,7 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
                     "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
             return ge::GRAPH_FAILED);
     }
-    if (npuArch == NpuArch::DAV_3510) {
+    if (npuArch == Ops::Base::DAV_3510) {
         OP_TILING_CHECK(!CheckTempLimit(&inputParams, context),
                         OP_LOGE(inputParams.opName, "Input cannot meet the condition of this version"),
                         return ge::GRAPH_FAILED);

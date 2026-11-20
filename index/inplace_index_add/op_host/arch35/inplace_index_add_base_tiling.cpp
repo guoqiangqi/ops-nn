@@ -15,6 +15,7 @@
 #include <cstdint>
 #include "inplace_index_add_tiling_arch35.h"
 #include "inplace_index_add_tiling.h"
+#include "util/platform_util.h"
 
 namespace optiling {
 constexpr int64_t VAR_IDX = 0;
@@ -104,6 +105,15 @@ void InplaceIndexAddTiling::SelTemplateByInput()
     }
 }
 
+void InplaceIndexAddTiling::CheckNpuArch()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 ||
+                     ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
+    return;
+}
+
 ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const InplaceIndexAddCompileInfo*>(context_->GetCompileInfo());
@@ -111,6 +121,7 @@ ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
     totalCoreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSize;
     ubSize_ = ubSize_ - DCACHE_SIZE_SIMT;
+    CheckNpuArch();
     SelTemplateByInput();
     return ge::GRAPH_SUCCESS;
 }
@@ -270,7 +281,7 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputShape()
         OP_CHECK_IF(indicesAxis_ != expectedNum,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                         context_->GetNodeName(), "indices", std::to_string(indicesAxis_).c_str(),
-                        ("The shape szie of indices must be equal to the size " + std::to_string(expectedNum) +
+                        ("The shape size of indices must be equal to the size " + std::to_string(expectedNum) +
                          "of the " + std::to_string(dim_)) +
                             " axis of updates."),
                     return ge::GRAPH_FAILED);

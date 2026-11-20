@@ -25,9 +25,9 @@
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 
 template <typename T1, typename T2, typename T3>
 class BatchNormGradV3Infer {
@@ -39,6 +39,8 @@ class BatchNormGradV3Infer {
     static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
 public:
+    int64_t outputMask_ = OUTPUT_MASK_ALL;
+
     __aicore__ inline BatchNormGradV3Infer(){};
 
     __aicore__ inline BatchNormGradV3Infer(const BatchNormGradV3InferTilingData* tilingDataIn)
@@ -48,6 +50,10 @@ public:
 
     __aicore__ inline void Init(GM_ADDR dy, GM_ADDR gamma, GM_ADDR runningVar, GM_ADDR dx, TPipe* pipeIn)
     {
+        outputMask_ = tilingData_->outputMask;
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         pipe_ = pipeIn;
 
         dyGm_.SetGlobalBuffer((__gm__ T1*)dy);
@@ -65,6 +71,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if (outputMask_ == OUTPUT_MASK_NONE) {
+            return;
+        }
         int64_t blockIdx = GetBlockIdx();
         int64_t beginIdx = blockIdx * tilingData_->tilesPerCore;
         int64_t endIdx = beginIdx + tilingData_->tilesPerCore;
@@ -168,7 +177,7 @@ private:
             RegTensor<float> dx;
             RegTensor<float> invstd;
 
-            MaskReg pregMask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            MaskReg pregMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
             uint16_t loopNum = ops::CeilDiv(curTileB1Len, VL_FP32);
             uint32_t tileBlockALenTmp = static_cast<uint32_t>(tilingData_->tileBlockALen);
@@ -177,8 +186,7 @@ private:
             for (uint16_t i = 0; i < curTileALen; i++) {
                 // loads runningVar  1->64
                 LoadsTensorForDtypeT<T3>(varLocal, runningVar, pregMask, i);
-                AscendC::MicroAPI::MaskReg
-                    pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(runningVar, invstd, pregRstdAll1, epsilonTmp);
 
                 // load gamma 1->64
@@ -219,7 +227,9 @@ private:
         copyInParams.blockLen = curTileB1Len * sizeof(T1);
         copyInParams.srcStride = (tilingData_->tileBlockB1Len - curTileB1Len) * sizeof(T1) / BLOCK_SIZE;
         copyInParams.dstStride = (tilingData_->totalB1Len - curTileB1Len) * sizeof(T1);
-        DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
+            DataCopyPad<T1, PaddingMode::Normal>(dxGm_[dxGmOffset], dx, copyInParams);
+        }
         ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
         dxQueue_.FreeTensor(dx);
     }

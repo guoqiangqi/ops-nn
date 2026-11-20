@@ -28,7 +28,7 @@ using AscendC::Reg::StoreAlign;
 namespace LayerNormV4Regbase {
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
-#if __CCE_AICORE__ == 310 || __NPU_ARCH == 5102
+#if __CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH == 5102
     return AscendC::VECTOR_REG_WIDTH;
 #else
     return 256U;
@@ -247,11 +247,11 @@ private:
             __ubuf__ float* meamPtr = (__ubuf__ float*)mean.GetPhyAddr();
             __ubuf__ float* variancePtr = (__ubuf__ float*)variance.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(elemCnt);
-            AscendC::MicroAPI::RegTensor<float> xReg;
-            AscendC::MicroAPI::MaskReg pMask;
+            AscendC::Reg::RegTensor<float> xReg;
+            AscendC::Reg::MaskReg pMask;
             Duplicate(xReg, 0.0f);
             for (uint16_t i = 0; i < loopTimes; ++i) {
-                pMask = AscendC::MicroAPI::UpdateMask<float>(count);
+                pMask = AscendC::Reg::UpdateMask<float>(count);
                 StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
                 StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
             }
@@ -352,7 +352,7 @@ private:
     constexpr static int64_t AGGREGATION_COUNT = 256;
     constexpr static uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
     constexpr static uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(M);
-    constexpr static int64_t BLOCK_SIZE = 32;
+    constexpr static int64_t BLOCK_SIZE = platform::GetUbBlockSize();
 
     // TQue
     TQue<QuePosition::VECIN, 1> inQueueX;

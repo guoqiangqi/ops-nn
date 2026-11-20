@@ -22,7 +22,7 @@ Format and DataType support based on SoC version:
     - filter: Format=FRACTAL_Z_3D/NCDHW, DataType=BF16/FLOAT/FLOAT16/INT8
     - bias: Format=ND, DataType=FLOAT/FLOAT16/BF16
     - y(output): Format=NDC1HWC0/NCDHW, DataType=BF16/FLOAT/FLOAT16
-- Ascend950:
+- DAV_3510:
     - x: Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
     - filter: Format=NCDHW/DHWCN, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8/INT8
     - y(output): Format=NCDHW/NDHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
@@ -37,8 +37,62 @@ import numpy as np
 # Set to False to use PyTorch implementation
 
 __golden__ = {
-    "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"}
+    "kernel": {"conv3dv2": "conv3d_v2_golden", "conv3d_v2": "conv3d_v2_golden"},
+    "e2e": {"aclnnConvolution": "aclnn_convolution_golden"},
 }
+
+
+def aclnn_convolution_golden(
+    input,
+    weight,
+    bias,
+    stride,
+    padding,
+    dilation,
+    transposed,
+    outputPadding,
+    groups,
+    output,
+    cubeMathType,
+    **kwargs,
+):
+    """Golden for aclnnConvolution (conv3d, NCDHW, non-transposed).
+
+    Param order follows aclnnConvolutionGetWorkspaceSize. Tensors are numpy
+    arrays; attr lists follow conv3d 3-element convention [sd, sh, sw].
+    """
+    import torch
+    import torch.nn.functional as F
+
+    if transposed:
+        raise RuntimeError("aclnn_convolution_golden only supports transposed=False")
+
+    def to_torch(t):
+        if isinstance(t, torch.Tensor):
+            return t.contiguous()
+        return torch.from_numpy(np.ascontiguousarray(t))
+
+    x = to_torch(input)
+    w = to_torch(weight)
+    b = to_torch(bias) if bias is not None else None
+
+    in_dtype = x.dtype
+    calc_dtype = torch.float64 if in_dtype == torch.float32 else torch.float32
+    x = x.to(calc_dtype)
+    w = w.to(calc_dtype)
+    if b is not None:
+        b = b.to(calc_dtype)
+
+    y = F.conv3d(
+        x,
+        w,
+        b,
+        stride=tuple(stride),
+        padding=tuple(padding),
+        dilation=tuple(dilation),
+        groups=int(groups),
+    )
+    return [y.to(in_dtype)]
 
 
 NCDHW_FORMAT = "NCDHW"
@@ -53,21 +107,18 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data, short_soc_version=None):
-    """
-    Simulate HF32 (Half Float 32) precision.
-    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
-    """
-    if data.dtype == np.dtype(np.float32):
-        input_hf32 = data.view(np.int32)
-        if short_soc_version in ("Ascend910B",):
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 12)
-        else:
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 13)
-        return input_hf32.view(np.float32)
+def simulate_hf32_precision(data):
+    """Simulate HF32: round fp32 mantissa to 10 bits (19 bits total), RNE (round-to-nearest-even)."""
+    bits = np.ascontiguousarray(data, dtype=np.float32).view(np.uint32)
+    shift = 13
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    return rounded.view(np.float32)
     return data
 
 
@@ -106,7 +157,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
         out = out.astype(dtype_ref)
 
     if output_dtype == FP32_STR and enable_hf32:
-        out = simulate_hf32_precision(out, short_soc_version)
+        out = simulate_hf32_precision(out)
 
     return out
 
@@ -177,14 +228,15 @@ def to_NDC1HWC0(data, ori_format, target_shape):
     return data
 
 
-def is_ascend950(short_soc_version):
-    """Check if the target is Ascend 950PR/950DT"""
-    return short_soc_version == "Ascend950"
+def is_arch22(short_soc_version):
+    return short_soc_version.startswith("Ascend910B") or short_soc_version.startswith(
+        "Ascend910_93"
+    )
 
 
-def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
+def process_formats_arch22(x, filter, input_formats, input_ori_shapes, groups):
     """
-    Process format conversion for A2/A3 series.
+    Process format conversion for arch22 series.
 
     Constraints:
     - x supports: NCDHW, NDC1HWC0
@@ -204,13 +256,13 @@ def process_formats_a2_a3(x, filter, input_formats, input_ori_shapes, groups):
     return x, filter
 
 
-def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1):
+def process_formats(x, filter, input_formats, input_ori_shapes=None, groups=1):
     """
-    Process format conversion for Ascend 950PR/950DT (A5).
+    Process format.
 
     Constraints:
     - x supports: NCDHW, NDHWC
-    - filter supports: NCDHW, DHWCN, FRACTAL_Z_3D
+    - filter supports: NCDHW, DHWCN, NDHWC, FRACTAL_Z_3D
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
 
@@ -219,6 +271,8 @@ def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1
 
     if input_filter_format == "DHWCN":
         filter = filter.transpose(4, 3, 0, 1, 2)
+    elif input_filter_format == "NDHWC":
+        filter = filter.transpose(0, 4, 1, 2, 3)
     elif input_filter_format == "FRACTAL_Z_3D":
         if input_ori_shapes is not None and input_ori_shapes[1] is not None:
             filter = to_NCDHW_from_FRACTAL_Z_3D(filter, input_ori_shapes[1], groups)
@@ -226,9 +280,9 @@ def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1
     return x, filter
 
 
-def process_output_format_a2_a3(out, output_format, input_format, output_ori_shapes):
+def process_output_format_arch22(out, output_format, input_format, output_ori_shapes):
     """
-    Process output format conversion for A2/A3 series.
+    Process output format conversion for arch22 series.
 
     Constraints:
     - y supports: NCDHW, NDC1HWC0
@@ -243,9 +297,9 @@ def process_output_format_a2_a3(out, output_format, input_format, output_ori_sha
     return out
 
 
-def process_output_format_a5(out, output_format, input_format):
+def process_output_format(out, output_format, input_format):
     """
-    Process output format conversion for Ascend 950PR/950DT (A5).
+    Process output format.
 
     Constraints:
     - y supports: NCDHW, NDHWC, DHWCN
@@ -254,6 +308,8 @@ def process_output_format_a5(out, output_format, input_format):
         out = out.transpose((0, 2, 3, 4, 1))
     elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         out = out.transpose((0, 4, 1, 2, 3))
+    elif output_format == NDHWC_FORMAT and input_format == NDHWC_FORMAT:
+        out = out.transpose((0, 2, 3, 4, 1))
 
     return out
 
@@ -591,7 +647,7 @@ def conv3d_v2_golden(
     groups: int = 1,
     data_format: str = NCDHW_FORMAT,
     offset_x: int = 0,
-    pad_mod: str = "SPECIFIC",
+    pad_mode: str = "SPECIFIC",
     enable_hf32: bool = False,
     **kwargs,
 ):
@@ -606,28 +662,26 @@ def conv3d_v2_golden(
     import torch
 
     short_soc_version = kwargs.get("short_soc_version", "")
-    is_950 = is_ascend950(short_soc_version)
+    is_legacy_arch22 = is_arch22(short_soc_version)
 
     input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT])
     input_ori_shapes = kwargs.get("input_ori_shapes", None)
 
     x_dtype_str = x.dtype.name
 
-    if is_950:
-        x_np, filter_np = process_formats_a5(
+    if not is_legacy_arch22:
+        x_np, filter_np = process_formats(
             x, filter, input_formats, input_ori_shapes, groups
         )
     else:
-        x_np, filter_np = process_formats_a2_a3(
+        x_np, filter_np = process_formats_arch22(
             x, filter, input_formats, input_ori_shapes, groups
         )
 
     if enable_hf32 and x_dtype_str == FP32_STR:
         calc_dtype = np.float32
-        x_np = simulate_hf32_precision(x_np.astype(np.float32), short_soc_version)
-        filter_np = simulate_hf32_precision(
-            filter_np.astype(np.float32), short_soc_version
-        )
+        x_np = simulate_hf32_precision(x_np.astype(np.float32))
+        filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
         calc_dtype = np.float64 if x_dtype_str == FP32_STR else np.float32
         x_np = x_np.astype(calc_dtype)
@@ -693,7 +747,7 @@ def conv3d_v2_golden(
     input_pad, pad_torch = _process_conv3d_padding(
         x_np,
         pads,
-        pad_mod,
+        pad_mode,
         filter_np.shape,
         stride_d,
         stride_h,
@@ -747,11 +801,11 @@ def conv3d_v2_golden(
 
     output_ori_shapes = kwargs.get("output_ori_shapes", None)
 
-    if not is_950:
-        out = process_output_format_a2_a3(
+    if is_legacy_arch22:
+        out = process_output_format_arch22(
             out, output_format, input_format, output_ori_shapes
         )
     else:
-        out = process_output_format_a5(out, output_format, input_format)
+        out = process_output_format(out, output_format, input_format)
 
     return out

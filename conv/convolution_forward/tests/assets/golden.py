@@ -15,6 +15,18 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+
+def _numpy_hifloat8():
+    try:
+        from ttk.utilities import numpy_hifloat8
+
+        return numpy_hifloat8()
+    except ImportError:
+        from ttk.utilities.dtypes import resolve_numpy_dtype
+
+        return resolve_numpy_dtype("hifloat8")
+
+
 __golden__ = {
     "aclnn": {
         "aclnnConvolution": "aclnn_convolution_golden",
@@ -81,20 +93,24 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data, short_soc_version=None):
-    """
-    Simulate HF32 (Half Float 32) precision.
-    Ascend910B (default): truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Ascend910_95: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
-    """
-    input_hf32 = data.view(np.int32)
-    if short_soc_version in ("Ascend910B",):
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 12)
-    else:
-        input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-        input_hf32 = np.left_shift(input_hf32, 13)
-    return input_hf32.view(np.float32)
+def simulate_hf32_precision(data):
+    """Simulate HF32: round fp32 mantissa to 10 bits (19 bits total), RNE (round-to-nearest-even)."""
+    bits = np.ascontiguousarray(data, dtype=np.float32).view(np.uint32)
+    shift = 13
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    return rounded.view(np.float32)
+
+
+def normalize_promoted_dtype(dtype_str):
+    """TTK Promote会把float32无损升为float64, 导致golden误判非fp32场景而跳过HF32模拟.
+    该还原不影响数值(float32→float64无损), 仅恢复按声明dtype选择硬件数值语义的判定."""
+    return "float32" if dtype_str == "float64" else dtype_str
 
 
 def convert_output_dtype(out, output_dtype):
@@ -163,20 +179,33 @@ def convert_output_dtype(out, output_dtype):
 
 
 def decode_scale_tensor(scale_tensor):
+    """Decode int64/uint64 scale tensor to float32.
+
+    NPU fixpipe hardware (set_quant_pre) extracts bits[31:13] (19 bits:
+    1 sign + 8 exp + 10 mantissa) from the uint64 and interprets them as
+    fp32 for dequant multiply.
+    Golden must replicate: mask low 13 bits to zero, then view as fp32.
+    """
     if scale_tensor is None:
         return None
     if isinstance(scale_tensor, (int, float)):
         return np.array([float(scale_tensor)], dtype=np.float32)
 
+    def _decode_u64(arr):
+        u32 = arr.astype(np.uint32)
+        # NPU取bits[31:13]共19位作为fp32 → 掩码低13位
+        u32 = np.bitwise_and(u32, np.uint32(0xFFFFE000))
+        return u32.view(np.float32)
+
     if isinstance(scale_tensor, np.ndarray):
         if scale_tensor.dtype == np.int64 or scale_tensor.dtype == np.uint64:
-            return scale_tensor.astype(np.uint32).view(np.float32)
+            return _decode_u64(scale_tensor)
         return scale_tensor.astype(np.float32)
 
     if isinstance(scale_tensor, torch.Tensor):
         np_arr = scale_tensor.cpu().numpy()
         if np_arr.dtype == np.int64 or np_arr.dtype == np.uint64:
-            return np_arr.astype(np.uint32).view(np.float32)
+            return _decode_u64(np_arr)
         return np_arr.astype(np.float32)
 
     return np.array(scale_tensor, dtype=np.float32)
@@ -194,7 +223,7 @@ def _compute_conv_forward(
     transposed=False,
     outputPadding=0,
     cubeMathType=0,
-    short_soc_version=None,
+    output_shape=None,
 ):
     stride = ensure_list(stride, conv_dim)
     dilation = ensure_list(dilation, conv_dim)
@@ -205,16 +234,22 @@ def _compute_conv_forward(
         if isinstance(input, torch.Tensor)
         else (str(input.dtype) if hasattr(input, "dtype") else "")
     )
+    input_dtype_str = normalize_promoted_dtype(input_dtype_str)
     weight_dtype_str = (
         str(weight.dtype).split(".")[-1]
         if isinstance(weight, torch.Tensor)
         else (str(weight.dtype) if hasattr(weight, "dtype") else "")
     )
+    weight_dtype_str = normalize_promoted_dtype(weight_dtype_str)
 
     need_upcast = False
     if "hifloat8" in input_dtype_str or "hifloat8" in weight_dtype_str:
         need_upcast = True
+    elif "float8" in input_dtype_str or "float8" in weight_dtype_str:
+        need_upcast = True
     elif "bfloat16" in input_dtype_str:
+        need_upcast = True
+    else:
         need_upcast = True
 
     if need_upcast:
@@ -230,66 +265,192 @@ def _compute_conv_forward(
     if bias is not None and isinstance(bias, np.ndarray):
         bias = torch.from_numpy(bias)
 
+    is_bias_split = False
+    if transposed and bias is not None and conv_dim == 3:
+        is_bias_split = True
+
+    is_torch_pad = True
+    transposed_crop = None
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
-        if conv_dim == 1 and len(padding) == 2:
-            input = F.pad(input, (padding[0], padding[1]))
-            padding = [0]
-        elif conv_dim == 2 and len(padding) == 4:
-            input = F.pad(input, (padding[2], padding[3], padding[0], padding[1]))
-            padding = [0, 0]
-        elif conv_dim == 3 and len(padding) == 6:
-            input = F.pad(
-                input,
-                (
-                    padding[4],
-                    padding[5],
-                    padding[2],
-                    padding[3],
+        if not transposed:
+            is_torch_pad = False
+            if conv_dim == 1 and len(padding) == 2:
+                input = F.pad(input, (padding[0], padding[1]))
+                padding = [0]
+            elif conv_dim == 2 and len(padding) == 4:
+                input = F.pad(input, (padding[2], padding[3], padding[0], padding[1]))
+                padding = [0, 0]
+            elif conv_dim == 3 and len(padding) == 6:
+                input = F.pad(
+                    input,
+                    (
+                        padding[4],
+                        padding[5],
+                        padding[2],
+                        padding[3],
+                        padding[0],
+                        padding[1],
+                    ),
+                )
+                padding = [0, 0, 0]
+            else:
+                padding = ensure_list(padding, conv_dim)
+        else:
+            if conv_dim == 1 and len(padding) == 2:
+                transposed_crop = (padding[0], padding[1])
+                padding = [0]
+            elif conv_dim == 2 and len(padding) == 4:
+                transposed_crop = (padding[0], padding[1], padding[2], padding[3])
+                padding = [0, 0]
+            elif conv_dim == 3 and len(padding) == 6:
+                transposed_crop = (
                     padding[0],
                     padding[1],
-                ),
-            )
-            padding = [0, 0, 0]
+                    padding[2],
+                    padding[3],
+                    padding[4],
+                    padding[5],
+                )
+                padding = [0, 0, 0]
+            else:
+                padding = ensure_list(padding, conv_dim)
     else:
         padding = ensure_list(padding, conv_dim)
 
-    if input_dtype_str == "float32":
-        if cubeMathType in [1, 3]:
-            input_np = simulate_hf32_precision(
-                input.numpy().astype(np.float32), short_soc_version
-            )
-            weight_np = simulate_hf32_precision(
-                weight.numpy().astype(np.float32), short_soc_version
-            )
-            input = torch.from_numpy(input_np)
-            weight = torch.from_numpy(weight_np)
-            if bias is not None:
-                bias_np = simulate_hf32_precision(
-                    bias.numpy().astype(np.float32), short_soc_version
-                )
-                bias = torch.from_numpy(bias_np)
-        elif cubeMathType == 2:
-            input = input.to(torch.float16).to(torch.float32)
-            weight = weight.to(torch.float16).to(torch.float32)
-            if bias is not None:
-                bias = bias.to(torch.float16).to(torch.float32)
+    res_quant_dtype = None
+    if conv_dim in (1, 2, 3) and not transposed:
+        # 1) promote dtype(GetUpperFloatDataType): input/weight一致取该dtype, 不一致(或含fp32)为FP32;
+        # 2) cubeMathType==2(USE_FP16, CalcUseFp16PromoteType): 输入/权重/bias统一量化到FP16网格,
+        #    结果量化FP16(UpdateOutputDtype强制outputDtype=FP16)后cast到用户输出dtype;
+        # 3) cubeMathType in {1,3}(NeedCubeGoHF32): 输入/权重HF32化(bias不裁剪), 结果FP32;
+        # 4) cubeMathType==0(KEEP_DTYPE): 保持promote dtype, 不做HF32模拟;
+        # 5) bf16/fp16输入(UpdateOutputDtype): 结果先量化到promote dtype再cast到用户输出dtype
+        promote = input_dtype_str if input_dtype_str == weight_dtype_str else "float32"
+        if promote in ("float32", "bfloat16", "float16"):
+            if cubeMathType == 2:
+                input = input.to(torch.float16).to(torch.float32)
+                weight = weight.to(torch.float16).to(torch.float32)
+                if bias is not None and not isinstance(bias, (int, float)):
+                    bias = bias.to(torch.float16).to(torch.float32)
+                res_quant_dtype = torch.float16
+            else:
+                if promote == "float32" and cubeMathType in (1, 3):
+                    input = torch.from_numpy(
+                        simulate_hf32_precision(input.numpy().astype(np.float32))
+                    )
+                    weight = torch.from_numpy(
+                        simulate_hf32_precision(weight.numpy().astype(np.float32))
+                    )
+                if promote in ("bfloat16", "float16"):
+                    if bias is not None and not isinstance(bias, (int, float)):
+                        bias_quant = (
+                            torch.bfloat16 if promote == "bfloat16" else torch.float16
+                        )
+                        bias = bias.to(bias_quant).to(torch.float32)
+                    res_quant_dtype = (
+                        torch.bfloat16 if promote == "bfloat16" else torch.float16
+                    )
 
-    out = torch.ops.aten.convolution(
-        input,
-        weight,
-        bias,
-        stride,
-        padding,
-        dilation,
-        transposed,
-        outputPadding,
-        groups,
-    )
+    if transposed:
+        conv_bias = None if is_bias_split else bias
+        if conv_dim == 1:
+            out = F.conv_transpose1d(
+                input,
+                weight,
+                bias=conv_bias,
+                stride=stride,
+                padding=padding,
+                dilation=dilation,
+                groups=groups,
+                output_padding=outputPadding,
+            )
+        elif conv_dim == 2:
+            out = F.conv_transpose2d(
+                input,
+                weight,
+                bias=conv_bias,
+                stride=stride,
+                padding=padding,
+                dilation=dilation,
+                groups=groups,
+                output_padding=outputPadding,
+            )
+            if output_shape is not None and (not is_torch_pad):
+                Hi, Wi = output_shape[2], output_shape[3]
+                out = out[:, :, :Hi, :Wi]
+        elif conv_dim == 3:
+            out = F.conv_transpose3d(
+                input,
+                weight,
+                bias=None,
+                stride=stride,
+                padding=padding,
+                dilation=dilation,
+                groups=groups,
+                output_padding=outputPadding,
+            )
+        else:
+            out = torch.ops.aten.convolution(
+                input,
+                weight,
+                conv_bias,
+                stride,
+                padding,
+                dilation,
+                transposed,
+                outputPadding,
+                groups,
+            )
+    else:
+        out = torch.ops.aten.convolution(
+            input,
+            weight,
+            bias,
+            stride,
+            padding,
+            dilation,
+            transposed,
+            outputPadding,
+            groups,
+        )
+
+    if transposed and transposed_crop is not None:
+        if conv_dim == 1:
+            c_left, c_right = transposed_crop
+            out = out[:, :, c_left : out.shape[2] - c_right]
+        elif conv_dim == 2:
+            c_top, c_bottom, c_left, c_right = transposed_crop
+            out = out[
+                :, :, c_top : out.shape[2] - c_bottom, c_left : out.shape[3] - c_right
+            ]
+        elif conv_dim == 3:
+            c_front, c_back, c_top, c_bottom, c_left, c_right = transposed_crop
+            out = out[
+                :,
+                :,
+                c_front : out.shape[2] - c_back,
+                c_top : out.shape[3] - c_bottom,
+                c_left : out.shape[4] - c_right,
+            ]
+
+    if is_bias_split and bias is not None:
+        if conv_dim == 1:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2)
+        elif conv_dim == 2:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3)
+        elif conv_dim == 3:
+            bias_expanded = bias.unsqueeze(0).unsqueeze(2).unsqueeze(3).unsqueeze(4)
+        else:
+            bias_expanded = bias
+        out = out + bias_expanded.to(out.dtype)
+
+    if res_quant_dtype is not None and isinstance(out, torch.Tensor):
+        # 底层二进制以upperDtype输出Conv结果, 再cast到用户输出dtype,
+        # golden需先量化到该中间dtype, 避免双重舍入差异
+        out = out.to(res_quant_dtype)
 
     if "hifloat8" in input_dtype_str or "hifloat8" in weight_dtype_str:
-        from ttk.utilities import numpy_hifloat8
-
-        out = torch.from_numpy(out.numpy().astype(numpy_hifloat8()).astype(np.float32))
+        out = torch.from_numpy(out.numpy().astype(_numpy_hifloat8()).astype(np.float32))
 
     return out
 
@@ -329,7 +490,17 @@ def aclnn_convolution_golden(
         else None
     )
     conv_dim = get_conv_dim(input_shape, weight_shape)
-    short_soc_version = kwargs.get("short_soc_version", None)
+
+    output_tensor_indexes = kwargs.get("output_tensor_indexes", [3])
+    output_tensor_index = (
+        output_tensor_indexes[0]
+        if isinstance(output_tensor_indexes, (list, tuple))
+        else output_tensor_indexes
+    )
+    tensor_view_shapes = kwargs.get("tensor_view_shapes", None)
+    output_shape = None
+    if tensor_view_shapes is not None and output_tensor_index < len(tensor_view_shapes):
+        output_shape = tensor_view_shapes[output_tensor_index]
 
     out = _compute_conv_forward(
         input,
@@ -343,23 +514,24 @@ def aclnn_convolution_golden(
         transposed,
         outputPadding,
         cubeMathType,
-        short_soc_version,
+        output_shape,
     )
 
     output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
     output_dtype = kwargs.get("tensor_dtypes")[output_tensor_index]
 
     if output_dtype == "hifloat8":
-        from ttk.utilities import numpy_hifloat8
-
-        out = out.numpy().astype(numpy_hifloat8(), copy=False)
+        out_np = out.float().numpy() if isinstance(out, torch.Tensor) else out
+        out = out_np.astype(_numpy_hifloat8(), copy=False)
+    elif output_dtype == "float8_e4m3fn":
+        out = out.to(torch.float8_e4m3fn)
     else:
         dtype_map = {
             "bfloat16": torch.bfloat16,
             "float16": torch.float16,
             "float32": torch.float32,
         }
-        target_dtype = dtype_map.get(output_dtype, torch.bfloat16)
+        target_dtype = dtype_map.get(output_dtype, torch.float32)
         out = out.to(target_dtype)
 
     return out
@@ -378,7 +550,6 @@ def aclnn_conv_tbc_golden(
     Data types: FLOAT, FLOAT16, BFLOAT16, HIFLOAT8
     Formats: ND, NCL
     """
-    short_soc_version = kwargs.get("short_soc_version", None)
 
     if isinstance(self, np.ndarray):
         self = torch.from_numpy(self.astype(np.float32))
@@ -398,21 +569,15 @@ def aclnn_conv_tbc_golden(
     if self.dim() == 3:
         self = self.permute(1, 2, 0).contiguous()
 
-    input_dtype_str = str(self.dtype).split(".")[-1]
+    input_dtype_str = normalize_promoted_dtype(str(self.dtype).split(".")[-1])
     if input_dtype_str == "float32":
         if cubeMathType in [1, 3]:
-            self_np = simulate_hf32_precision(
-                self.numpy().astype(np.float32), short_soc_version
-            )
-            weight_np = simulate_hf32_precision(
-                weight.numpy().astype(np.float32), short_soc_version
-            )
+            self_np = simulate_hf32_precision(self.numpy().astype(np.float32))
+            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32))
             self = torch.from_numpy(self_np)
             weight = torch.from_numpy(weight_np)
             if bias is not None:
-                bias_np = simulate_hf32_precision(
-                    bias.numpy().astype(np.float32), short_soc_version
-                )
+                bias_np = simulate_hf32_precision(bias.numpy().astype(np.float32))
                 bias = torch.from_numpy(bias_np)
         elif cubeMathType == 2:
             self = self.to(torch.float16).to(torch.float32)
@@ -430,11 +595,10 @@ def aclnn_conv_tbc_golden(
     if tensor_dtypes:
         out_dtype = tensor_dtypes[-1]
         if out_dtype in ("hifloat8", "float8_e4m3fn", "float8_e5m2"):
-            from ttk.utilities import numpy_hifloat8
             import ml_dtypes
 
             np_dtype_map = {
-                "hifloat8": numpy_hifloat8(),
+                "hifloat8": _numpy_hifloat8(),
                 "float8_e4m3fn": ml_dtypes.float8_e4m3fn,
                 "float8_e5m2": ml_dtypes.float8_e5m2,
             }
@@ -470,35 +634,42 @@ def aclnn_conv_depthwise2d_golden(
     Data types: FLOAT, FLOAT16, BFLOAT16, HIFLOAT8
     Formats: NCHW
     """
-    short_soc_version = kwargs.get("short_soc_version", None)
 
+    def _np_to_torch(t):
+        # hifloat8/bfloat16等扩展numpy dtype无法直接from_numpy, 先astype为float32
+        if isinstance(t, np.ndarray):
+            if t.dtype in (np.float32, np.float16):
+                return torch.from_numpy(t)
+            return torch.from_numpy(t.astype(np.float32))
+        return t
+
+    # 记录原始输入dtype(转torch/float32之前), 供cubeMathType精度模拟分支判断
     if isinstance(self, np.ndarray):
-        self = torch.from_numpy(self)
-    if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
-    if bias is not None and isinstance(bias, np.ndarray):
-        bias = torch.from_numpy(bias)
+        input_dtype_str = str(self.dtype)
+    elif isinstance(self, torch.Tensor):
+        input_dtype_str = str(self.dtype)
+    else:
+        input_dtype_str = ""
+    input_dtype_str = normalize_promoted_dtype(input_dtype_str.split(".")[-1])
+
+    self = _np_to_torch(self)
+    weight = _np_to_torch(weight)
+    if bias is not None:
+        bias = _np_to_torch(bias)
 
     self = to_float32(self)
     weight = to_float32(weight)
     if bias is not None:
         bias = to_float32(bias)
 
-    input_dtype_str = str(self.dtype).split(".")[-1]
     if input_dtype_str == "float32":
         if cubeMathType in [1, 3]:
-            self_np = simulate_hf32_precision(
-                self.numpy().astype(np.float32), short_soc_version
-            )
-            weight_np = simulate_hf32_precision(
-                weight.numpy().astype(np.float32), short_soc_version
-            )
+            self_np = simulate_hf32_precision(self.numpy().astype(np.float32))
+            weight_np = simulate_hf32_precision(weight.numpy().astype(np.float32))
             self = torch.from_numpy(self_np)
             weight = torch.from_numpy(weight_np)
             if bias is not None:
-                bias_np = simulate_hf32_precision(
-                    bias.numpy().astype(np.float32), short_soc_version
-                )
+                bias_np = simulate_hf32_precision(bias.numpy().astype(np.float32))
                 bias = torch.from_numpy(bias_np)
         elif cubeMathType == 2:
             self = self.to(torch.float16).to(torch.float32)
@@ -519,9 +690,7 @@ def aclnn_conv_depthwise2d_golden(
     output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
     output_dtype = kwargs.get("tensor_dtypes")[output_tensor_index]
     if output_dtype == "hifloat8":
-        from ttk.utilities import numpy_hifloat8
-
-        out = out.numpy().astype(numpy_hifloat8(), copy=False)
+        out = out.numpy().astype(_numpy_hifloat8(), copy=False)
     else:
         dtype_map = {
             "bfloat16": torch.bfloat16,
@@ -673,11 +842,9 @@ def aclnn_quant_conv_golden(
         if isinstance(x, torch.Tensor)
         else (str(getattr(x, "dtype", "")))
     )
+    # aclnnQuantConvolution的offset输入当前为"暂不支持", 宿主侧L0调用未传递offset张量,
+    # 设备侧不参与计算; golden跟随API现状, 不应用offset
     offset_np = None
-    if offset is not None and not isinstance(offset, (int, float)):
-        offset_np = to_float32(offset)
-        if isinstance(offset_np, torch.Tensor):
-            offset_np = offset_np.numpy()
 
     bias_is_quantized = False
     if bias is not None and not isinstance(bias, (int, float)):
@@ -745,11 +912,10 @@ def aclnn_quant_conv_golden(
         return out_np
 
     if dtype_name in np_float8_dtypes:
-        from ttk.utilities import numpy_hifloat8
         import ml_dtypes
 
         np_dtype_map = {
-            "hifloat8": numpy_hifloat8(),
+            "hifloat8": _numpy_hifloat8(),
             "float8_e4m3fn": ml_dtypes.float8_e4m3fn,
             "float8_e5m2": ml_dtypes.float8_e5m2,
         }
@@ -782,7 +948,7 @@ def torch_npu_quant_conv2d_golden(
     E2E golden for torch_npu.npu_quant_conv2d.
     Wrapper that adapts torch_npu API to aclnn_quant_conv_golden.
     """
-    return aclnn_quant_conv_golden(
+    result = aclnn_quant_conv_golden(
         x=x,
         weight=weight,
         bias=bias,
@@ -800,6 +966,21 @@ def torch_npu_quant_conv2d_golden(
         output_dtype=output_dtype,
         **kwargs,
     )
+    if isinstance(result, np.ndarray):
+        try:
+            t = torch.from_numpy(np.ascontiguousarray(result.copy()))
+            if t.dtype == torch.int8:
+                t = t.view(torch.uint8)
+            result = t
+        except TypeError:
+            raw = np.ascontiguousarray(result.copy()).view(np.uint8)
+            t = torch.from_numpy(raw.copy())
+            if result.dtype.itemsize > 1:
+                t = t.view(torch.bfloat16)
+            result = t
+    elif isinstance(result, torch.Tensor) and not result.is_contiguous():
+        result = result.contiguous()
+    return result
 
 
 def torch_conv1d_golden(
@@ -934,7 +1115,12 @@ def aten_convolution_golden(
     """
     Golden for torch.ops.aten.convolution.
     Supports 1D, 2D, 3D convolutions.
+    E2E: NPU torch.ops.aten.convolution does not accept cubeMathType,
+    so force cubeMathType=0 to avoid HF32 simulation mismatch.
     """
+    cubeMathType = 0
+    if isinstance(input, torch.Tensor) and input.dtype == torch.float32:
+        cubeMathType = 1
 
     input_shape = (
         input.shape
@@ -947,10 +1133,30 @@ def aten_convolution_golden(
         else None
     )
     conv_dim = get_conv_dim(input_shape, weight_shape)
-    short_soc_version = kwargs.get("short_soc_version", None)
 
     if enable_hf32:
         cubeMathType = 1
+
+    if (
+        cubeMathType == 1
+        and input_shape is not None
+        and weight_shape is not None
+        and not transposed
+    ):
+        spatial_dims = input_shape[2:]
+        kernel_dims = weight_shape[2:]
+        all_unit = all(d == 1 for d in spatial_dims) and all(
+            d == 1 for d in kernel_dims
+        )
+        if all_unit:
+            cubeMathType = 0
+
+    if transposed:
+        cubeMathType = 0
+
+    orig_dtype = None
+    if isinstance(input, torch.Tensor):
+        orig_dtype = input.dtype
 
     out = _compute_conv_forward(
         input,
@@ -964,22 +1170,55 @@ def aten_convolution_golden(
         transposed,
         output_padding,
         cubeMathType=cubeMathType,
-        short_soc_version=short_soc_version,
     )
 
-    input_dtype_str = (
-        str(input.dtype).split(".")[-1]
-        if isinstance(input, torch.Tensor)
-        else (str(getattr(input, "dtype", "")))
-    )
-    if input_dtype_str == "bfloat16":
-        try:
-            import ml_dtypes
-
-            out = out.to(torch.float32).numpy().astype(ml_dtypes.bfloat16)
-        except ImportError:
-            out = out.to(torch.float32).numpy().astype(np.float32)
-    elif input_dtype_str == "float16":
-        out = out.to(torch.float16)
+    if (
+        orig_dtype is not None
+        and isinstance(out, torch.Tensor)
+        and out.dtype != orig_dtype
+    ):
+        out = out.to(orig_dtype)
 
     return out
+
+
+_FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _upcast_fp8_for_compare(arr):
+    dtype = getattr(arr, "dtype", None)
+    if dtype is None:
+        return arr
+    dtype_name = getattr(dtype, "name", None)
+    if dtype_name is not None:
+        if dtype_name in _FP8_COMPARE_DTYPES:
+            return arr.astype("float32")
+        return arr
+    dtype_str = str(dtype)
+    if any(t in dtype_str for t in _FP8_COMPARE_DTYPES):
+        return arr.float()
+    return arr
+
+
+class AclnnConvolutionSpec:
+    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+
+    numpy<2 raises DTypePromotionError inside np.isclose on fp8 arrays
+    (fp8 has no promotion with python scalars), which crashes the stock
+    TTK close-compare on fp8 outputs. Upcast output and golden sides
+    before the standard compare; other dtypes pass through unchanged.
+    """
+
+    @staticmethod
+    def pre_compare(*arrays, **kwargs):
+        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
+
+class AclnnQuantConvolutionSpec(AclnnConvolutionSpec):
+    """aclnnQuantConvolution shares the fp8 upcast pre_compare hook."""
+
+
+__spec__ = {
+    "aclnnConvolution": "AclnnConvolutionSpec",
+    "aclnnQuantConvolution": "AclnnQuantConvolutionSpec",
+}

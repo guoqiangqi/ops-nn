@@ -21,6 +21,7 @@
 #include <sstream>
 #include "platform/platform_info.h"
 #include "op_host/tiling_util.h"
+#include "error_util.h"
 #include "util/math_util.h"
 
 using namespace std;
@@ -145,14 +146,21 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     // Get swiglu_mode (int64 type)
     auto* attrSwigluMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SWIGLU_MODE);
     attrParam_.swigluMode = (attrSwigluMode != nullptr) ? static_cast<int64_t>(*attrSwigluMode) : 0;
+    OP_CHECK_IF(
+        attrParam_.swigluMode < 0 || attrParam_.swigluMode > 3,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "swiglu_mode",
+                                              std::to_string(attrParam_.swigluMode), "swiglu_mode must be in [0, 3]"),
+        return ge::GRAPH_FAILED);
 
     // Get clamp_limit (float type)
     auto* attrClampLimit = attrs->GetAttrPointer<float>(INDEX_ATTR_CLAMP_LIMIT);
     attrParam_.clampLimit = (attrClampLimit != nullptr) ? *attrClampLimit : 7.0f;
-    OP_CHECK_IF(
-        (attrParam_.swigluMode == 1) && (attrParam_.clampLimit <= 0.0f),
-        OP_LOGE(context_->GetNodeName(), "swigluMode == 1, clampLimit must > 0, but is %f", attrParam_.clampLimit),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((attrParam_.swigluMode == 1 || attrParam_.swigluMode == 2 || attrParam_.swigluMode == 3) &&
+                    (attrParam_.clampLimit <= 0.0f),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "clamp_limit",
+                                                      std::to_string(attrParam_.clampLimit),
+                                                      "clamp_limit must be > 0 when swiglu_mode is 1, 2, or 3"),
+                return ge::GRAPH_FAILED);
     // Get glu_alpha (float type)
     auto* attrGluAlpha = attrs->GetAttrPointer<float>(INDEX_ATTR_GLU_ALPHA);
     attrParam_.gluAlpha = (attrGluAlpha != nullptr) ? *attrGluAlpha : 1.702f;
@@ -231,8 +239,20 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
                         attrParam_.activateDim),
                 return ge::GRAPH_FAILED);
 
+    // activate_dim 为非尾轴（非-1）时不支持 swiglu_mode=1（奇偶切分布局），非法组合直接拒绝
+    OP_CHECK_IF((attrParam_.activateDim != -1) && (attrParam_.swigluMode == 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "swiglu_mode",
+                                                      std::to_string(attrParam_.swigluMode),
+                                                      "swiglu_mode cannot be 1 when activate_dim is not the last axis"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF((attrParam_.axis != -1 && attrParam_.axis != -2),
                 OP_LOGE(context_->GetNodeName(), "axis must be -1 or -2, but got %ld.", attrParam_.axis),
+                return ge::GRAPH_FAILED);
+
+    // swigluMode 2/3 only support axis=-1 (last axis)
+    OP_CHECK_IF((attrParam_.axis != -1) && (attrParam_.swigluMode == 2 || attrParam_.swigluMode == 3),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(attrParam_.axis),
+                                                      "axis must be -1 when swiglu_mode is 2 or 3"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

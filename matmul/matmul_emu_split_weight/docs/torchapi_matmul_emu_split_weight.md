@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -101,7 +101,7 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
         <td>w_low_scale</td>
         <td>float</td>
         <td>可选</td>
-        <td>缩放因子，对应公式中的scale。仅支持1/256（0.00390625）。默认值0.00390625。</td>
+        <td>缩放因子，对应公式中的scale。仅支持1/256（0.00390625）。默认值：0.00390625。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -109,7 +109,7 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
         <td>y_dtype</td>
         <td>int</td>
         <td>可选</td>
-        <td>输出数据类型标识。仅支持0（FP32）。默认值0。</td>
+        <td>输出数据类型标识。仅支持0（FP32）。默认值：0。</td>
         <td>-</td>
         <td>-</td>
     </tr>
@@ -158,7 +158,7 @@ cann_ops_nn.matmul_emu_split_weight(x, w_high, w_low, *, w_low_scale=0.00390625,
 - M、K、N取值范围为(0, INT32_MAX]。
 - w_low_scale仅支持1/256（0.00390625），其他值将报错。
 - y_dtype仅支持0（FP32），其他值将报错。
-- 该接口本身不接收转置属性，如需转置调用方应在传入前对tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
+- 该接口本身不接收转置属性，如需转置，调用方应在传入前对Tensor做permute处理，算子支持非连续Tensor，无需额外做contiguous。
 
 ## 确定性计算
 

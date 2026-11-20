@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -33,7 +33,7 @@
   y = \operatorname{RmsNorm}(x)=\frac{x}{\operatorname{Rms}(\mathbf{x})}\cdot gamma + beta, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
   $$
 
-  - 若smooth_scales不输入，则直接对rmsnorm输出做量化：
+  - 若smooth_scales不输入，则直接对RMSNorm输出做量化：
 
   $$
    scaleOut=row\_max(abs(y))/max\_val
@@ -83,7 +83,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -107,7 +107,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>smooth_scales</td>
         <td>Tensor</td>
         <td>可选</td>
-        <td>量化过程中使用的smoothScale张量，公式中的smooth_scales。shape和dtype需与gamma一致。</td>
+        <td>量化过程中使用的smoothScale张量，公式中的smooth_scales，shape和dtype需与gamma一致。</td>
         <td>float16、bfloat16</td>
         <td>(D,)</td>
     </tr>
@@ -115,7 +115,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>beta</td>
         <td>Tensor</td>
         <td>可选</td>
-        <td>标准化过程中的偏置项，公式中的beta。shape和dtype需gamma一致。</td>
+        <td>标准化过程中的偏置项，公式中的beta，shape和dtype需与gamma一致。</td>
         <td>float16、bfloat16</td>
         <td>(D,)</td>
     </tr>
@@ -123,7 +123,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>epsilon</td>
         <td>float</td>
         <td>可选</td>
-        <td>用于防止除0错误，公式中的epsilon，必须大于零。默认值1e-6。</td>
+        <td>用于防止除0错误，公式中的epsilon，必须大于零。默认值：1e-6。</td>
         <td>float32</td>
         <td>-</td>
     </tr>
@@ -131,7 +131,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
         <td>dst_type</td>
         <td>int</td>
         <td>可选</td>
-        <td>输出 y 的数据类型枚举值。当前仅支持INT8量化，默认值2。</td>
+        <td>输出 y 的数据类型枚举值。当前仅支持INT8量化，默认值：2。</td>
         <td>int</td>
         <td>-</td>
     </tr>
@@ -155,7 +155,7 @@ cann_ops_nn.rms_norm_dynamic_quant(x, gamma, smooth_scales=None, beta=None, *, e
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>

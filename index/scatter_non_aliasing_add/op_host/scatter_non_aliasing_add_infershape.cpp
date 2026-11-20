@@ -12,25 +12,36 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
 namespace ops {
 
+namespace {
+constexpr size_t X_INPUT_INDEX = 0;
+constexpr size_t Y_OUTPUT_INDEX = 0;
+} // namespace
+
 static ge::graphStatus InferShapeScatterNonAliasingAdd(gert::InferShapeContext* context)
 {
-    const gert::Shape* xShape = context->GetInputShape(0);
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeScatterNonAliasingAdd");
+
+    const gert::Shape* xShape = context->GetInputShape(X_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 
-    gert::Shape* yShape = context->GetOutputShape(0);
+    gert::Shape* yShape = context->GetOutputShape(Y_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    // y.shape = x.shape
-    auto xDimNum = xShape->GetDimNum();
-    yShape->SetDimNum(xDimNum);
-    for (size_t i = 0; i < xDimNum; i++) {
-        yShape->SetDim(i, xShape->GetDim(i));
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        OP_LOGD(context->GetNodeName(), "[InferShape] input rank is unknown, output shape is unknown rank");
+        return GRAPH_SUCCESS;
     }
+
+    // y.shape = x.shape; unknown dims (-1) are propagated unchanged.
+    *yShape = *xShape;
+    OP_LOGD(context->GetNodeName(), "[InferShape] output shape=%s", Ops::Base::ToString(*yShape).c_str());
 
     return GRAPH_SUCCESS;
 }

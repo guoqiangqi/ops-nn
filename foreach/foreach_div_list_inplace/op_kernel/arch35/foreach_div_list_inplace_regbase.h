@@ -19,6 +19,16 @@
 
 namespace ForeachDivListInplace {
 using namespace AscendC;
+// Div 缺省用 DEFAULT_DIV_CONFIG = {DivAlgo::INTRINSIC}，在 dav-3510 上是 1 ULP 保真舍入
+// （实测 8.3% 的元素偏 1 ULP）；竞品 fp32 除法是 0 ULP 正确舍入，cross_check 的 rmse
+// 比值因此在大量级输出上被抬高。显式选 0 ULP 档与竞品对齐。
+//
+// 显式选 PRECISION_0ULP_FTZ_FALSE：完整 IEEE 语义，非规格数操作数与结果均正确处理。
+// 此前为性能取 FTZ_TRUE，但 FTZ_TRUE 会把 fp32 **非规格数操作数**冲零（正常/非规格 ->
+// x/0 = ±inf）；此时真商往往仍是 float32可表示的有限值（如 2.5e38），
+// 却被算成 ±inf，cross_check 判 "NaN/Inf mismatch"
+// FTZ_FALSE 消除该偏差；代价是性能，属 IEEE 语义与性能的取舍。
+static constexpr DivConfig DIV_PRECISE = {DivAlgo::PRECISION_0ULP_FTZ_FALSE};
 // In-place foreach div-list: y(=x1) = x1 * x2. Reuses the shared ForeachRegbaseBinary base
 // (two input tensor lists); the apt entry feeds x1 as both the first input and the output.
 template <typename T, typename Tiling>
@@ -46,10 +56,10 @@ public:
         if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, half>::value) {
             Cast(cast1_, in1Local, RoundMode::CAST_NONE, dataCount);
             Cast(cast2_, in2Local, RoundMode::CAST_NONE, dataCount);
-            Div(cast1_, cast1_, cast2_, dataCount);
+            Div<float, DIV_PRECISE>(cast1_, cast1_, cast2_, dataCount);
             Cast(outLocal, cast1_, RoundMode::CAST_RINT, dataCount);
         } else {
-            Div(outLocal, in1Local, in2Local, dataCount);
+            Div<T, DIV_PRECISE>(outLocal, in1Local, in2Local, dataCount);
         }
     }
 

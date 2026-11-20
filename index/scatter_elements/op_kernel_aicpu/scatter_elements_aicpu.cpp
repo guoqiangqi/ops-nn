@@ -9,6 +9,7 @@
  */
 
 #include "scatter_elements_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <atomic>
 #include <complex>
@@ -133,7 +134,7 @@ uint32_t BuildScatterElementsInfo(ScatterElementsComputeInfo& info)
     int64_t sub_src_fix = 1;
     for (int64_t i = info.value_dim_num_x2 - 1; i >= 0; --i) {
         if (i != info.axis_value && info.value_dim_x1[i] < info.value_dim_x2[i]) {
-            KERNEL_LOG_ERROR("The %ld dimension verfication failed:input0[%ld],input1[%ld]", i, info.value_dim_x1[i],
+            KERNEL_LOG_ERROR("The %ld dimension verification failed:input0[%ld],input1[%ld]", i, info.value_dim_x1[i],
                              info.value_dim_x2[i]);
             return KERNEL_STATUS_PARAM_INVALID;
         }
@@ -233,10 +234,10 @@ uint32_t ScatterElementsCpuKernel::Compute(CpuKernelContext& ctx)
 }
 
 template <typename T>
-uint32_t ScatterElementsCpuKernel::UpdateOutput(const CpuKernelContext& ctx, int64_t total_value_num)
+uint32_t ScatterElementsCpuKernel::UpdateOutput(const CpuKernelContext& ctx, int64_t total_value_num) const
 {
-    auto* input_data = reinterpret_cast<T*>(ctx.Input(0)->GetData());
-    auto* output_data = reinterpret_cast<T*>(ctx.Output(0)->GetData());
+    auto* input_data = PtrToPtr<void, T>(ctx.Input(0)->GetData());
+    auto* output_data = PtrToPtr<void, T>(ctx.Output(0)->GetData());
     if (total_value_num == 0) {
         return KERNEL_STATUS_OK;
     }
@@ -250,7 +251,8 @@ uint32_t ScatterElementsCpuKernel::UpdateOutput(const CpuKernelContext& ctx, int
     std::atomic<uint32_t> work_ret(KERNEL_STATUS_OK);
     size_t per_core_size = static_cast<size_t>(total_value_num / max_thread_num) * sizeof(T);
     size_t last_core_size = static_cast<size_t>(total_value_num % max_thread_num) * sizeof(T) + per_core_size;
-    auto shard_copy = [&](int64_t start, int64_t end) {
+    auto shard_copy = [input_data, output_data, total_value_num, max_thread_num, per_core_size, last_core_size,
+                       &work_ret](int64_t start, int64_t end) {
         for (int64_t i = start; i < end; ++i) {
             size_t core_size = i == max_thread_num - 1 ? last_core_size : per_core_size;
             int64_t ptr_offset = i * (total_value_num / max_thread_num);
@@ -262,7 +264,7 @@ uint32_t ScatterElementsCpuKernel::UpdateOutput(const CpuKernelContext& ctx, int
             auto mem_ret = memcpy_s(output_data + ptr_offset, core_size, input_data + ptr_offset, core_size);
             if (mem_ret != EOK) {
                 work_ret = KERNEL_STATUS_INNER_ERROR;
-                KERNEL_LOG_ERROR("Initial memory copy failed[%d].Offerst is %ld, copy size is %lu", mem_ret, ptr_offset,
+                KERNEL_LOG_ERROR("Initial memory copy failed[%d]. Offset is %ld, copy size is %lu", mem_ret, ptr_offset,
                                  core_size);
                 return;
             }
@@ -273,7 +275,7 @@ uint32_t ScatterElementsCpuKernel::UpdateOutput(const CpuKernelContext& ctx, int
 }
 
 template <typename TI>
-uint32_t ScatterElementsCpuKernel::DispatchByDataType(CpuKernelContext& ctx)
+uint32_t ScatterElementsCpuKernel::DispatchByDataType(CpuKernelContext& ctx) const
 {
     switch (ctx.Input(0)->GetDataType()) {
         case DT_FLOAT16:
@@ -313,7 +315,7 @@ uint32_t ScatterElementsCpuKernel::DispatchByDataType(CpuKernelContext& ctx)
 }
 
 template <typename T, typename TI>
-uint32_t ScatterElementsCpuKernel::DoCompute(const CpuKernelContext& ctx)
+uint32_t ScatterElementsCpuKernel::DoCompute(const CpuKernelContext& ctx) const
 {
     ScatterElementsComputeInfo info;
     auto ret = InitScatterElementsInfo(ctx, info);
@@ -326,12 +328,12 @@ uint32_t ScatterElementsCpuKernel::DoCompute(const CpuKernelContext& ctx)
     KERNEL_CHECK_FALSE(ret == KERNEL_STATUS_OK, ret, "BuildScatterElementsInfo failed");
     ret = UpdateOutput<T>(ctx, info.total_value_num);
     KERNEL_CHECK_FALSE(ret == KERNEL_STATUS_OK, ret, "UpdateOutput failed");
-    auto* indices_data = reinterpret_cast<TI*>(ctx.Input(1)->GetData());
-    auto* updates = reinterpret_cast<T*>(ctx.Input(kUpdatesInputIndex)->GetData());
-    auto* output = reinterpret_cast<T*>(ctx.Output(0)->GetData());
+    auto* indices_data = PtrToPtr<void, TI>(ctx.Input(1)->GetData());
+    auto* updates = PtrToPtr<void, T>(ctx.Input(kUpdatesInputIndex)->GetData());
+    auto* output = PtrToPtr<void, T>(ctx.Output(0)->GetData());
     return info.update_value_num == info.update_src_num ? ScatterSameNum(info, indices_data, updates, output) :
                                                           ScatterDiffNum(info, indices_data, updates, output);
 }
 
-REGISTER_CPU_KERNEL(kScatterElements, ScatterElementsCpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kScatterElements, ScatterElementsCpuKernel);
 } // namespace aicpu

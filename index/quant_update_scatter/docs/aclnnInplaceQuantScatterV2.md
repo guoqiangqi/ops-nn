@@ -1,26 +1,24 @@
 # aclnnInplaceQuantScatterV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/quant_update_scatter)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -84,7 +82,7 @@ aclnnStatus aclnnInplaceQuantScatterV2(
       <td>输入|输出</td>
       <td>源数据张量。</td>
       <td>支持空Tensor。</td>
-      <td>INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8</td>
+      <td>INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8</td>
       <td>ND</td>
       <td>3-8</td>
       <td>√</td>
@@ -286,14 +284,14 @@ aclnnStatus aclnnInplaceQuantScatterV2(
 - selfRef，indices，updates，quantScales，quantZeroPoints数据类型输入组合包括：
 
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：
+  - <term>Ascend 950PR&950DT系列产品</term>：
 
     |selfRef|indices|updates|quantScales|quantZeroPoints|
     |---|---|---|---|---|
-    |INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8|INT32|BFLOAT16|BFLOAT16|BFLOAT16|
-    |INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8|INT64|BFLOAT16|BFLOAT16|BFLOAT16|
-    |INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8|INT32|FLOAT16|FLOAT32|INT32|
-    |INT8、FLOAT8_E4M3FN、FLOAT_E5M2、HIFLOAT8|INT64|FLOAT16|FLOAT32|INT32|
+    |INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8|INT32|BFLOAT16|BFLOAT16|BFLOAT16|
+    |INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8|INT64|BFLOAT16|BFLOAT16|BFLOAT16|
+    |INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8|INT32|FLOAT16|FLOAT32|INT32|
+    |INT8、FLOAT8_E4M3FN、FLOAT8_E5M2、HIFLOAT8|INT64|FLOAT16|FLOAT32|INT32|
 
   <!-- end id7 -->
 
@@ -385,11 +383,11 @@ int main() {
   aclTensor* updates = nullptr;
   aclTensor* quantScales = nullptr;
   aclTensor* quantZeroPoints = nullptr;
-  std::vector<int8_t> selfRefHostData{32, 0};
+  std::vector<int8_t> selfRefHostData(32, 0);
   std::vector<int32_t> indicesHostData{0};
-  std::vector<float> updatesHostData{32, 1.0};
-  std::vector<float> quantScalesHostData{32, 0.5};
-  std::vector<float> quantZeroPointsHostData{32, 0.5};
+  std::vector<uint16_t> updatesHostData(32, 15360);  // FP16 1.0 = 0x3C00 = 15360
+  std::vector<float> quantScalesHostData(32, 0.5);
+  std::vector<int32_t> quantZeroPointsHostData(32, 0);
   int64_t axis = -2;
   int64_t quantAxis = -1;
   int64_t reduction = 1;
@@ -412,7 +410,7 @@ int main() {
                         aclDataType::ACL_INT32, &quantZeroPoints);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   const char* roundMode = "rint";

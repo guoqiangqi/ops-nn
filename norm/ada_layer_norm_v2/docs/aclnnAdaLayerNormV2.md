@@ -1,26 +1,24 @@
 # aclnnAdaLayerNormV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/ada_layer_norm_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -119,7 +117,7 @@ aclnnStatus aclnnAdaLayerNormV2(
       <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B…, H]或[B…, 1, H]，其中B支持0到6个维度，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -129,7 +127,7 @@ aclnnStatus aclnnAdaLayerNormV2(
       <td><ul><li>不支持空Tensor。</li><li>数据类型与入参`x`的数据类型一致。</li><li>shape为[B…, H]或[B…, 1, H]，其中B支持0到6个维度，维度数量和大小与`x`中的B保持一致，H与`x`中H维一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>1-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -155,8 +153,8 @@ aclnnStatus aclnnAdaLayerNormV2(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</td>
-      <td>-</td>
+      <td>表示添加到分母中的值，以确保数值稳定，用于防止除0错误。对应公式中的`epsilon`。</td>
+      <td>建议传较小的正数，如1e-5。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -476,6 +474,8 @@ int main() {
     aclDestroyTensor(weight);
     aclDestroyTensor(bias);
     aclDestroyTensor(out);
+    aclDestroyTensor(mean);
+    aclDestroyTensor(rstd);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(xDeviceAddr);
@@ -484,6 +484,8 @@ int main() {
     aclrtFree(weightDeviceAddr);
     aclrtFree(biasDeviceAddr);
     aclrtFree(outDeviceAddr);
+    aclrtFree(meanDeviceAddr);
+    aclrtFree(rstdDeviceAddr);
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }

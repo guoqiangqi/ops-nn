@@ -106,8 +106,50 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOptionalInput()
     }
     tilingParams.hasY2 = tilingParams.hasScales2; // 没有scales2就没有y2
     if (scales2Shape == nullptr && zeroPoints2Shape != nullptr) {
-        OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present.");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "zero_points2",
+                                                 "scales2 is required when zero_points2 is present");
         return false;
+    }
+    return true;
+}
+
+bool RmsNormQuantV2RegbaseTilingBase::CheckInputOutputShapeSize()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling CheckInputOutputShapeSize.");
+    const std::vector<std::pair<const gert::StorageShape*, const char*>> tensorShapes = {
+        {context_->GetInputShape(X_INDEX), "x"},
+        {context_->GetInputShape(GAMMA_INDEX), "gamma"},
+        {context_->GetInputShape(SCALES1_INDEX), "scales1"},
+        {context_->GetOptionalInputShape(SCALES2_INDEX), "scales2"},
+        {context_->GetOptionalInputShape(ZERO_POINTS1_INDEX), "zero_points1"},
+        {context_->GetOptionalInputShape(ZERO_POINTS2_INDEX), "zero_points2"},
+        {context_->GetOptionalInputShape(BETA_INDEX), "beta"},
+        {context_->GetOutputShape(Y1_INDEX), "y1"},
+        {context_->GetOutputShape(Y2_INDEX), "y2"},
+    };
+    for (const auto& [tensorShape, tensorName] : tensorShapes) {
+        if (tensorShape != nullptr && tensorShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), tensorName, "0",
+                                                      "The kernel tiling path does not support empty tensors; "
+                                                      "valid all-empty outputs must be handled before tiling");
+            return false;
+        }
+    }
+
+    const gert::RuntimeAttrs* attrs = context_->GetAttrs();
+    bool outputRstd = false;
+    if (attrs != nullptr && attrs->GetAttrNum() > static_cast<size_t>(OUTPUT_RSTD_ATTR_INDEX)) {
+        const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+        outputRstd = outputRstdPtr != nullptr && *outputRstdPtr;
+    }
+    if (outputRstd) {
+        const gert::StorageShape* rstdShape = context_->GetOutputShape(RSTD_INDEX);
+        if (rstdShape != nullptr && rstdShape->GetStorageShape().GetShapeSize() == 0) {
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "rstd", "0",
+                                                      "An empty requested rstd is invalid in the kernel tiling path; "
+                                                      "valid all-empty outputs must be handled before tiling");
+            return false;
+        }
     }
     return true;
 }
@@ -371,7 +413,7 @@ bool RmsNormQuantV2RegbaseTilingBase::CheckOutputDtype()
     if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes, "y1")) ||
         (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes, "y2")) || (y1DataType != y2DataType)) {
         std::string dtypeMsg = ToString(y1DataType) + " and " + ToString(y2DataType);
-        std::string reasonMsg = "The dtypes of output y1 and output y2 must be int8, fp8e4m3, fp8e5m2 or hifp8, "
+        std::string reasonMsg = "The dtypes of output y1 and output y2 must be int8, int4, fp8e4m3, fp8e5m2 or hifp8, "
                                 "and the dtypes of output y1 and output y2 must be the same";
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2", dtypeMsg.c_str(),
                                                reasonMsg.c_str());
@@ -599,14 +641,6 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     tilingParams.r = 1;
     tilingParams.q = 1;
 
-    for (size_t i = 0; i < xDimNum; i++) {
-        if (0 == xShape.GetDim(i)) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x",
-                                                      std::to_string(xShape.GetDim(i)).c_str(),
-                                                      "Input x does not support empty tensor");
-            return ge::GRAPH_FAILED;
-        }
-    }
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         tilingParams.a *= xShape.GetDim(i);
     }
@@ -616,13 +650,6 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
     for (size_t i = 0; i < scales1DimNum; i++) {
         tilingParams.q *= scales1Shape.GetDim(i);
     }
-    if (0 == tilingParams.r) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "gamma",
-                                                  std::to_string(tilingParams.r).c_str(),
-                                                  "Input gamma does not support empty tensor");
-        return ge::GRAPH_FAILED;
-    }
-
     // Set input dtype
     auto xDataType = context_->GetInputTensor(X_INDEX)->GetDataType();
     auto scaleDataType = context_->GetInputTensor(SCALES1_INDEX)->GetDataType();
@@ -662,9 +689,12 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::SetInputParams()
                                (static_cast<uint64_t>(tilingParams.q == 1 ? 1 : 0) << 4));
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX); // 添加类型判断
     tilingParams.divMode = (divModePtr == nullptr) ? DEFAULT_DIVMODE : *divModePtr;
-    // 读取 output_rstd 属性（V2 无此属性返回 nullptr，rstdFlag=0；V3 有此属性）
-    const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
-    tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+    // V2 registers three attributes; V3 adds output_rstd as the fourth attribute.
+    tilingParams.rstdFlag = 0;
+    if (attrs->GetAttrNum() > static_cast<size_t>(OUTPUT_RSTD_ATTR_INDEX)) {
+        const bool* outputRstdPtr = attrs->GetBool(OUTPUT_RSTD_ATTR_INDEX);
+        tilingParams.rstdFlag = (outputRstdPtr != nullptr && *outputRstdPtr) ? 1 : 0;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -674,9 +704,8 @@ ge::graphStatus RmsNormQuantV2RegbaseTilingBase::GetShapeAttrsInfo()
     OP_LOGD(context_->GetNodeName(), "Enter RmsNormQuantV2RegbaseTiling GetShapeAttrsInfo.");
     OP_CHECK_IF(!CheckShapeNull(), OP_LOGE(context_->GetNodeName(), "The not optional input is null."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!CheckOptionalInput(),
-                OP_LOGE(context_->GetNodeName(), "Scales2 is required when zero_points2 is present."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckOptionalInput(), , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShapeSize(), , return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeDim(), OP_LOGE(context_->GetNodeName(), "The input shape dim is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputShapeValue(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid."),

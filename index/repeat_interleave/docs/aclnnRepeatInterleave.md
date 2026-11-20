@@ -1,26 +1,24 @@
 # aclnnRepeatInterleave
 
-📄 [查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/repeat_interleave)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -29,7 +27,7 @@
 
 - 示例：
   假设input tensor是([[a, b], [c, d], [e, f]])，repeats为([1, 2, 2, 1, 1, 1])。
-  那么最后生成的tensor为tensor([a, b, b, c, c, d, e, f])，输出tensor的元素个数为8，与repeats中所有元素之和相同
+  那么最后生成的tensor为tensor([a, b, b, c, c, d, e, f])，输出tensor的元素个数为8，与repeats中所有元素之和相同。
   将tensor进行flatten后，input转变为([a, b, c, d, e, f])。该tensor与repeats一一对应进行复制，a重复1次、b重复2次、c重复2次，以此类推。
 
   假设input tensor是([[a, b], [c, d], [e, f]])，repeats为([2])。那么最后生成的tensor为tensor([a, a, b, b, c, c, d, d, e, e, f, f])。
@@ -89,7 +87,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>输入</td>
         <td>功能说明中待被数据复制的输入tensor。</td>
         <td>支持空Tensor。</td>
-        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
+        <td>UINT8、UINT16、UINT32、UINT64、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -119,7 +117,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>输出</td>
         <td>功能说明中数据复制完成的输出tensor。</td>
         <td>数据类型需要与self一致。<br>shape为1D Tensor，shape大小与outputSize相同。</td>
-        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
+        <td>UINT8、UINT16、UINT32、UINT64、INT8、INT16、INT32、INT64、BOOL、FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1</td>
         <td>√</td>
@@ -181,7 +179,7 @@ aclnnStatus aclnnRepeatInterleave(
         <td>repeats不为0D/1D tensor。</td>
       </tr>
       <tr>
-        <td>当repeats为1D tensors，repeats的size不为1，且不为self的元素个数。</td>
+        <td>当repeats为1D tensor，repeats的size不为1，且不为self的元素个数。</td>
       </tr>
       <tr>
         <td>self的维度数超过8。</td>
@@ -341,7 +339,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnRepeatInterleave第一段接口

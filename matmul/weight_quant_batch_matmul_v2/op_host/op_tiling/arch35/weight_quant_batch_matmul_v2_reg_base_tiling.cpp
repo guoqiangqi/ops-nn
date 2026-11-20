@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -12,13 +12,14 @@
  * \file weight_quant_batch_matmul_v2_reg_base_tiling.cpp
  * \brief
  */
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "weight_quant_batch_matmul_v2_reg_base_tiling.h"
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace platform_ascendc;
 using Ops::NN::Optiling::RecursiveSum;
@@ -171,7 +172,7 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::PostTiling()
     workspaces[0] = workspaceSize_;
 
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                           reinterpret_cast<void*>(tilingData_.get()), tilingDataSize_);
+                           static_cast<const void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -364,6 +365,6 @@ int64_t WeightQuantBatchMatmulV2RegBase::DumpCVTilingDataToLog(bool debugLevel) 
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(WeightQuantBatchMatmulV2, WeightQuantBatchMatmulV2RegBase,
-                                   static_cast<int32_t>(NpuArch::DAV_3510), ANTI_REG_PRIORITY);
+                                   static_cast<int32_t>(Ops::Base::DAV_3510), ANTI_REG_PRIORITY);
 
 } // namespace optiling

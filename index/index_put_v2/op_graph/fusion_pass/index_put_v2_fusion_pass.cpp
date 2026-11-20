@@ -112,7 +112,9 @@ void UpdateTensorDescsSortV2(const IndexPutV2InputInfo& info, const es::EsTensor
     std::vector<int64_t> linearIndexDims{indexShapeSize};
 
     // LinearIndexV2 输入输出描述
-    TensorDesc linearIndexOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    // LinearIndexV2 preserves the indices dtype on the supported regbase platforms.
+    const DataType linearIndexDtype = info.indicesDtypes.front();
+    TensorDesc linearIndexOutputDesc(Shape(linearIndexDims), FORMAT_ND, linearIndexDtype);
     linearIndex.GetProducer()->UpdateOutputDesc(0, linearIndexOutputDesc);
     for (int64_t i = 0; i < info.indicesNum; ++i) {
         TensorDesc indicesDesc(Shape(info.indicesDims[i]), info.indicesFmt, info.indicesDtypes[i]);
@@ -122,9 +124,9 @@ void UpdateTensorDescsSortV2(const IndexPutV2InputInfo& info, const es::EsTensor
     linearIndex.GetProducer()->UpdateInputDesc(static_cast<uint32_t>(info.indicesNum + 1), xShapeSizeDesc);
 
     // Sort 输入输出描述
-    TensorDesc sortInputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    TensorDesc sortInputDesc(Shape(linearIndexDims), FORMAT_ND, linearIndexDtype);
     sortIndex.GetProducer()->UpdateInputDesc(0, sortInputDesc);
-    TensorDesc sortOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    TensorDesc sortOutputDesc(Shape(linearIndexDims), FORMAT_ND, linearIndexDtype);
     sortIndex.GetProducer()->UpdateOutputDesc(0, sortOutputDesc);
     TensorDesc posIdxOutputDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
     posIdx.GetProducer()->UpdateOutputDesc(1, posIdxOutputDesc);
@@ -138,7 +140,7 @@ void UpdateTensorDescsSortV2(const IndexPutV2InputInfo& info, const es::EsTensor
     // IndexPutWithSortV2 输入输出描述
     TensorDesc indexPutInputXDesc(Shape(info.xDims), info.xFmt, info.xDtype);
     indexPutWithSort.GetProducer()->UpdateInputDesc(kSortPortSelf, indexPutInputXDesc);
-    TensorDesc indexPutInputSortIdxDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
+    TensorDesc indexPutInputSortIdxDesc(Shape(linearIndexDims), FORMAT_ND, linearIndexDtype);
     indexPutWithSort.GetProducer()->UpdateInputDesc(kSortPortSortIdx, indexPutInputSortIdxDesc);
     TensorDesc indexPutInputPosDesc(Shape(linearIndexDims), FORMAT_ND, DT_INT32);
     indexPutWithSort.GetProducer()->UpdateInputDesc(kSortPortPosIdx, indexPutInputPosDesc);
@@ -158,8 +160,9 @@ bool IndexPutV2FusionPass::CheckPlatform() const
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950" && soc != "MC62") {
-        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950, MC62", soc.c_str());
+    if (soc != "Ascend950" && soc != "MC62" && soc != "Ascend960DT" && soc != "Ascend960PR") {
+        OP_LOGI(kPassName.c_str(), "Platform %s is not supported, only Ascend950, MC62, Ascend960DT and Ascend960PR",
+                soc.c_str());
         return false;
     }
     return true;
@@ -195,7 +198,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType xDtype = xDesc.GetDataType();
     if (!CheckDtype(xDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "x dtype not support, actual: %d", static_cast<int>(xDtype));
+        OP_LOGI(kPassName.c_str(), "x dtype does not support, actual: %d", static_cast<int>(xDtype));
         return false;
     }
 
@@ -206,13 +209,13 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType valueDtype = valueDesc.GetDataType();
     if (!CheckDtype(valueDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "value dtype not support, actual: %d", static_cast<int>(valueDtype));
+        OP_LOGI(kPassName.c_str(), "value dtype does not support, actual: %d", static_cast<int>(valueDtype));
         return false;
     }
 
     if (xDtype != valueDtype) {
-        OP_LOGI(kPassName.c_str(), "x dtype should same with value dtype, x: %d, value: %d", static_cast<int>(xDtype),
-                static_cast<int>(valueDtype));
+        OP_LOGI(kPassName.c_str(), "x dtype should be the same as value dtype, x: %d, value: %d",
+                static_cast<int>(xDtype), static_cast<int>(valueDtype));
         return false;
     }
 
@@ -223,12 +226,12 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     }
     DataType yDtype = yDesc.GetDataType();
     if (!CheckDtype(yDtype, dtypes)) {
-        OP_LOGI(kPassName.c_str(), "y dtype not support, actual: %d", static_cast<int>(yDtype));
+        OP_LOGI(kPassName.c_str(), "y dtype does not support, actual: %d", static_cast<int>(yDtype));
         return false;
     }
 
     if (xDtype != yDtype) {
-        OP_LOGI(kPassName.c_str(), "x dtype should same with y dtype, x: %d, y: %d", static_cast<int>(xDtype),
+        OP_LOGI(kPassName.c_str(), "x dtype should be the same as y dtype, x: %d, y: %d", static_cast<int>(xDtype),
                 static_cast<int>(yDtype));
         return false;
     }
@@ -241,7 +244,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
         }
         DataType indicesDtype = indicesDesc.GetDataType();
         if (!CheckDtype(indicesDtype, {DT_INT32, DT_INT64})) {
-            OP_LOGI(kPassName.c_str(), "indices[%ld] dtype only support int32/int64, actual: %d", i,
+            OP_LOGI(kPassName.c_str(), "indices[%ld] dtype only supports int32/int64, actual: %d", i,
                     static_cast<int>(indicesDtype));
             return false;
         }
@@ -251,7 +254,7 @@ bool IndexPutV2FusionPass::CheckDtypes(const GNode& node, int64_t indicesNum) co
     node.GetAttr("accumulate", accumulate);
     if (accumulate) {
         if (!CheckDtype(xDtype, deterministicDtypes)) {
-            OP_LOGI(kPassName.c_str(), "accumulate is true, x dtype do not support Deterministic , actual: %d",
+            OP_LOGI(kPassName.c_str(), "accumulate is true, x dtype does not support Deterministic, actual: %d",
                     static_cast<int>(xDtype));
             return false;
         }
@@ -397,7 +400,7 @@ GraphUniqPtr IndexPutV2FusionPass::CreateReplacement(const GNode& node)
         std::string name = "indices" + std::to_string(i);
         rIndices.emplace_back(
             builder.CreateInput(newIdx++, name.c_str(), info.indicesDtypes[i], info.indicesFmt, info.indicesDims[i]));
-        if (info.indicesShape[i].GetShapeSize() != 0) { //索引不为空，则置1
+        if (info.indicesShape[i].GetShapeSize() != 0) { // 索引不为空，则置1
             indexedSizes[i] = 1;
         }
     }

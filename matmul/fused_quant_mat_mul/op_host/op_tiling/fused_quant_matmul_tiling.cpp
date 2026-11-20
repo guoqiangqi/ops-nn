@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -16,7 +16,7 @@
 #include <map>
 #include <numeric>
 
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "op_cache_tiling.h"
 #include "platform/platform_infos_def.h"
@@ -27,6 +27,7 @@
 #include "./arch35/fused_quant_matmul_swiglu_tiling.h"
 #include "fused_quant_matmul_unary_tiling.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 using AscendC::BLOCK_CUBE;
@@ -77,9 +78,8 @@ ge::graphStatus TilingParseForFusedQuantMatMul(gert::TilingParseContext* context
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    if (!TilingPrepareForOpCache(context)) {
-        return ge::GRAPH_FAILED;
-    }
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec);
+    TilingPrepareForOpCache(context);
     return ge::GRAPH_SUCCESS;
 }
 

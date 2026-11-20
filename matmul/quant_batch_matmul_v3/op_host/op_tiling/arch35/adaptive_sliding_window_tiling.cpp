@@ -12,10 +12,13 @@
  * \file adaptive_sliding_window_tiling.cpp
  * \brief
  */
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "adaptive_sliding_window_tiling.h"
+
+#include <algorithm>
+
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "log/log.h"
 #include "error_util.h"
-#include "adaptive_sliding_window_tiling.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
 #include "base_block_calculator.h"
@@ -38,8 +41,6 @@ constexpr uint32_t SCALER_FACTOR_M_BIT = 16;
 constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
-
-constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
 } // namespace
 
 namespace optiling {
@@ -53,7 +54,7 @@ AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* co
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
-void AdaptiveSlidingWindowTiling::Reset()
+void AdaptiveSlidingWindowTiling::ResetTilingData()
 {
     isBf16Opt_ = false;
 
@@ -88,8 +89,9 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CheckContext()
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     auto x2Shape = context_->GetInputShape(GetX2Idx());
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
-    auto scaleShape = context_->GetInputShape(GetScaleIdx());
-    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    // GetScaleIdx is an IR index; V4 places optional bias before its scale inputs.
+    auto scaleShape = context_->GetOptionalInputShape(GetScaleIdx());
+    auto scaleDesc = context_->GetOptionalInputDesc(GetScaleIdx());
     auto outputShape = context_->GetOutputShape(0);
     auto outputDesc = context_->GetOutputDesc(0);
     auto attrs = context_->GetAttrs();
@@ -244,8 +246,9 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
                           static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
 {
+    (void)npuArch;
     return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
@@ -280,6 +283,15 @@ ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
         return ge::GRAPH_FAILED;
     }
     context_->SetBlockDim(basicTiling_.usedCoreNum);
+    // IsCapable may replace the internal INT4 dtypes with INT8; the input descriptors retain the original dtypes.
+    const auto x1Dtype = context_->GetInputDesc(GetX1Idx())->GetDataType();
+    const auto x2Dtype = context_->GetInputDesc(GetX2Idx())->GetDataType();
+    if (x1Dtype == ge::DT_INT4 && x2Dtype == ge::DT_INT4 && !compileInfo_.supportMmadS8S4) {
+        // A4W4I uses SyncAll<false> between AIV preprocessing and matmul; all cores must start together.
+        OP_TILING_CHECK(context_->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to set batch scheduling for A4W4I."),
+                        return ge::GRAPH_FAILED);
+    }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // Set workspace size.
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -429,6 +441,8 @@ void AdaptiveSlidingWindowTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
     tilingData_.adaptiveSlidingWin.mTailMain = static_cast<uint32_t>(adaptiveWin_.mTailMain);
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
+    tilingData_.adaptiveSlidingWin.windowLen = static_cast<uint32_t>(
+        GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum));
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum() const
@@ -438,6 +452,66 @@ uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum() const
     }
 
     return static_cast<uint32_t>(adaptiveWin_.tailWinBlockCnt * adaptiveWin_.mTailTile * adaptiveWin_.nTailTile);
+}
+
+bool AdaptiveSlidingWindowTiling::AreOperandInnerAxesAligned() const
+{
+    const uint64_t aInnerAxis = inputParams_.transA ? inputParams_.mSize : inputParams_.kSize;
+    const uint64_t bInnerAxis = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
+    const uint64_t aInnerAxisBytes = GetSizeWithDataType(aInnerAxis, inputParams_.aDtype);
+    const uint64_t bInnerAxisBytes = GetSizeWithDataType(bInnerAxis, inputParams_.bDtype);
+    return aInnerAxisBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL &&
+           bInnerAxisBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+}
+
+bool AdaptiveSlidingWindowTiling::AreKInnerAxesAligned() const
+{
+    const uint64_t aKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype);
+    const uint64_t bKBytes = GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKBytes % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
+bool AdaptiveSlidingWindowTiling::IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const
+{
+    const uint64_t aKL1Bytes = GetSizeWithDataType(kL1, inputParams_.aDtype);
+    const uint64_t bKL1Bytes = GetSizeWithDataType(kL1, inputParams_.bDtype);
+    const bool isAInnerKAligned = inputParams_.transA || aKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    const bool isBInnerKAligned = !inputParams_.transB || bKL1Bytes % qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 == 0UL;
+    return isAInnerKAligned && isBInnerKAligned;
+}
+
+double AdaptiveSlidingWindowTiling::EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
+                                                           double l2BandwidthTbps) const
+{
+    const uint64_t aGmLoadCount = std::min<uint64_t>(estimate.aLoadCount, std::max<uint64_t>(1UL, inputParams_.batchA));
+    const uint64_t bGmLoadCount = std::min<uint64_t>(estimate.bLoadCount, std::max<uint64_t>(1UL, inputParams_.batchB));
+    const uint64_t biasGmLoadCount = std::min<uint64_t>(estimate.biasLoadCount,
+                                                        std::max<uint64_t>(1UL, inputParams_.batchBias));
+    const double gmLoadBytes = estimate.singleRoundABytes * static_cast<double>(aGmLoadCount) +
+                               estimate.singleRoundBBytes * static_cast<double>(bGmLoadCount) +
+                               estimate.singleRoundBiasBytes * static_cast<double>(biasGmLoadCount);
+    const double l2LoadBytes = estimate.singleRoundABytes * static_cast<double>(estimate.aLoadCount - aGmLoadCount) +
+                               estimate.singleRoundBBytes * static_cast<double>(estimate.bLoadCount - bGmLoadCount) +
+                               estimate.singleRoundBiasBytes *
+                                   static_cast<double>(estimate.biasLoadCount - biasGmLoadCount);
+    return gmLoadBytes / (gmBandwidthTbps * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS) +
+           l2LoadBytes / (l2BandwidthTbps * qmmv3_tiling_const::BYTES_PER_US_PER_TBPS);
+}
+
+double AdaptiveSlidingWindowTiling::EstimateMatmulMacTimeUs(uint64_t kAlignSize) const
+{
+    const uint64_t alignedM = ops::CeilAlign(inputParams_.mSize, qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t alignedN = ops::CeilAlign(inputParams_.nSize, qmmv3_tiling_const::CUBE_BLOCK);
+    const uint64_t alignedK = ops::CeilAlign(inputParams_.kSize, kAlignSize);
+    const uint64_t batchCount = std::max<uint64_t>(1UL, inputParams_.batchC);
+    const double totalMacs = static_cast<double>(batchCount) * static_cast<double>(alignedM) *
+                             static_cast<double>(alignedN) * static_cast<double>(alignedK);
+    const double macsPerCycle = static_cast<double>(
+        GetShapeWithDataType(qmmv3_tiling_const::B8_CUBE_MACS_PER_CYCLE, inputParams_.aDtype));
+    return totalMacs / static_cast<double>(CalUsedCoreNum()) / macsPerCycle /
+           qmmv3_tiling_const::DAV_3510_CUBE_FREQ_MHZ;
 }
 
 uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)
@@ -670,7 +744,7 @@ void AdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCn
 {
     uint64_t mTailSize = inputParams_.mSize % adaptiveWin_.baseM;
     uint64_t baseTailCntMax = std::min((adaptiveWin_.baseM - mTailSize) / BASIC_BLOCK_SIZE_16, adaptiveWin_.mBlockCnt);
-    uint64_t windowSize = std::min(qmmv3_tiling_const::WINDOW_LEN, adaptiveWin_.mBlockCnt);
+    uint64_t windowSize = std::min(GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum), adaptiveWin_.mBlockCnt);
     uint64_t mainWindowNum = adaptiveWin_.mBlockCnt / windowSize - 1UL;
     uint64_t tailWindowSize = adaptiveWin_.mBlockCnt - mainWindowNum * windowSize;
     uint64_t perfRes = (mainWindowNum + 1UL) * adaptiveWin_.baseM;
@@ -727,9 +801,10 @@ void AdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCn
         (adaptiveWin_.nBlockCnt - 1UL) * adaptiveWin_.mBlockCnt + adaptiveWin_.mBlockCnt % aicoreParams_.aicNum,
         aicoreParams_.aicNum);
 
-    if (blockCnt <= aicoreParams_.aicNum || (adaptiveWin_.mBlockCnt % aicoreParams_.aicNum == 0UL &&
-                                             (adaptiveWin_.nBlockCnt % qmmv3_tiling_const::WINDOW_LEN == 0UL ||
-                                              qmmv3_tiling_const::WINDOW_LEN % adaptiveWin_.nBlockCnt == 0UL))) {
+    const uint64_t windowLen = GetAswWindowLen(compileInfo_.npuArch, aicoreParams_.aicNum);
+    if (blockCnt <= aicoreParams_.aicNum ||
+        (adaptiveWin_.mBlockCnt % aicoreParams_.aicNum == 0UL &&
+         (adaptiveWin_.nBlockCnt % windowLen == 0UL || windowLen % adaptiveWin_.nBlockCnt == 0UL))) {
         mainWindows = totalWindows;
     }
     uint64_t tailWindows = totalWindows - mainWindows;
@@ -769,11 +844,11 @@ void AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
                                 qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
                             0UL;
     if (mBaseTail > 0UL && !inputParams_.transA &&
-        (isInnerAxisAlign || (inputParams_.mSize >= LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
+        (isInnerAxisAlign || (inputParams_.mSize >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
         GetOuterMAxisTailCnt(adaptiveWin_.mBaseTailSplitCnt, adaptiveWin_.mTailMain);
     }
     if (nBaseTail > 0UL && inputParams_.transB && !balanceAfterFixp && !inputParams_.isPerBlock && !isMxfp4 &&
-        (isInnerAxisAlign || (inputParams_.nSize >= LOAD_BALANCE_THRESHOLD))) {
+        (isInnerAxisAlign || (inputParams_.nSize >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD))) {
         GetOuterNAxisTailCnt(adaptiveWin_.nBaseTailSplitCnt, adaptiveWin_.nTailMain);
     }
 }

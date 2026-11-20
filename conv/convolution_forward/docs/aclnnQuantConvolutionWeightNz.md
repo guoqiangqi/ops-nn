@@ -1,26 +1,24 @@
 # aclnnQuantConvolutionWeightNz
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -35,7 +33,7 @@
   \text{output}(N_i, C_{\text{out}_j}, D_{\text{out}}, H_{\text{out}}, W_{\text{out}}) = \left[\sum_{k = 0}^{C_{\text{in}} - 1} \text{weight}(C_{\text{out}_j}, k) \star \text{input}(N_i, k)\right] \times \text{scale}(C_{\text{out}_j}) + \text{bias}(C_{\text{out}_j})
   $$
 
-  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积、分组卷积）而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，根据卷积输入的维度，卷积的类型（空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1））而定。$N$ 代表批次大小（batch size），$C$ 代表通道数，$D$、$H$ 和 $W$ 分别代表深度、高度和宽度，相应输出维度的计算公式如下：
 
   $$
   D_{\text{out}}=[(D + 2 \times padding[0] - dilation[0] \times (K_d - 1) - 1 ) / stride[0]] + 1 \\
@@ -104,7 +102,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>weight（aclTensor*）</td>
   <td>输入</td>
   <td>公式中的weight，表示卷积权重。</td>
-  <td><ul><li>其原shape的C维度需要与input的C维度保持一致。</li><li>不支持空Tensor。</li><li>数据类型与input的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li><li>FRACTAL_Z_3D是3D卷积权重格式。格式各个维度表示：（D * C1 * H * W，N1，N0，C0），其中D，H，W为transdata前的NCDWH。N0=16，C0=32，N1与N满足关系：N1=CEIL(N,N0)。 </li><li>所有维度≥1。</li></ul></td>
+  <td><ul><li>其原shape的C维度需要与input的C维度保持一致。</li><li>不支持空Tensor。</li><li>数据类型与input的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li><li>FRACTAL_Z_3D是3D卷积权重格式。格式各个维度表示：（D * C1 * H * W，N1，N0，C0），其中D，H，W为transdata前的NCDHW。N0=16，C0=32，N1与N满足关系：N1=CEIL(N,N0)。 </li><li>所有维度≥1。</li></ul></td>
   <td>INT8</td>
   <td>Fractal_Z_3D</td>
   <td>4</td>
@@ -145,7 +143,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>输入</td>
   <td>卷积扫描步长。</td>
   <td><ul><li>数组长度=3。</li><li>strideH和strideW应在 [1,63] 范围内。</li><li>conv3d场景下strideD应在 [1,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -155,7 +153,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>输入</td>
   <td>对input的填充。</td>
   <td><ul><li>值应≥0。</li><li>paddingH和paddingW应在 [0,255] 范围内。</li><li>conv3d场景下paddingD应在 [0,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -165,7 +163,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>输入</td>
   <td>卷积核中元素的间隔。</td>
   <td><ul><li>值应>0。</li><li>dilationH和dilationW应在 [1,255] 范围内。</li><li>conv3d场景下dilationD应在 [1,1000000] 范围内。</li></ul></td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -185,7 +183,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>输入</td>
   <td>预留参数。表示转置卷积情况下，对输出所有边的填充。</td>
   <td>非转置卷积情况下，忽略该属性配置。目前暂不支持，传入空指针nullptr即可。</td>
-  <td>INT32</td>
+  <td>INT64</td>
   <td>-</td>
   <td>-</td>
   <td style="text-align:center">-</td>
@@ -193,7 +191,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <tr>
   <td>groups（int64_t）</td>
   <td>输入</td>
-  <td>表示从输入通道到输出通道的块链接个数。</td>
+  <td>表示从输入通道到输出通道的块连接个数。</td>
   <td>值=1</td>
   <td>INT64</td>
   <td>-</td>
@@ -256,7 +254,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
   aclnnStatus：返回状态码，具体参见 <a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
-  一段接口完成入参校验，出现以下场景时报错：
+  第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed; width: 1430px"><colgroup>
     <col style="width:250px">
@@ -284,7 +282,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
     <tr><td align="left">scale和bias输入shape不对。</td></tr>
     <tr><td align="left">output的shape不满足infershape结果。</td></tr>
     <tr><td align="left">传入tensor中任意维度为零的均不满足要求。</td></tr>
-    <tr><td align="left">input空间尺度在padding操作后小于weight(经过dilation扩张（如存在dilation>1的情况）)的空间尺度。</td></tr>
+    <tr><td align="left">input空间尺度在padding操作后小于weight（经过dilation扩张（如存在dilation>1的情况））的空间尺度。</td></tr>
     <tr><td align="left">weight和input通道数不满足要求。</td></tr>
     <tr><td align="left">weight的转化前后shape不满足转化关系。</td></tr>
     <tr><td align="left">stride、dilation小于0情况下不满足要求。</td></tr>
@@ -350,7 +348,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
     <tr>
      <th>约束类型</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
    </tr>
    </thead>
@@ -422,14 +420,19 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
 
 不同产品型号请参考使用不同的main函数。
 
-```Cpp
+示例中通过aclTensor的视图/存储格式设置接口构造FRACTAL_Z_3D格式的weight，依赖头文件"aclnn/opdev/common_types.h"，编译时C++标准需为C++14及以上（如add_compile_options(-std=c++17)）。
+
+```cpp
 #include <iostream>
 #include <memory>
 #include <vector>
 #include "acl/acl.h"
+#include "aclnn/opdev/common_types.h"
 #include "aclnnop/aclnn_npu_format_cast.h"
 #include "aclnnop/aclnn_quant_convolution.h"
 
+// aclnn/opdev/common_types.h中已定义同名宏，需先取消定义，避免宏重定义告警
+#undef CHECK_RET
 #define CHECK_RET(cond, return_expr) \
   do {                               \
     if (!(cond)) {                   \
@@ -560,7 +563,6 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   std::vector<int64_t> shapeResult = {2, 2, 32, 32, 32};
   std::vector<int64_t> convStrides;
   std::vector<int64_t> convPads;
-  std::vector<int64_t> convOutPads;
   std::vector<int64_t> convDilations;
 
   void* deviceDataA = nullptr;
@@ -583,7 +585,6 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   std::vector<uint16_t> outputData(GetShapeSize(shapeResult), 1);
   convStrides = {1, 1, 1};
   convPads = {1, 1, 1};
-  convOutPads = {1, 1, 1};
   convDilations = {1, 1, 1};
   aclDataType inputDtype = dtypesInfo[0];
   aclDataType weightDtype = dtypesInfo[1];
@@ -626,17 +627,12 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   aclIntArray *pads = aclCreateIntArray(convPads.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> padsPtr(pads, aclDestroyIntArray);
   CHECK_FREE_RET(pads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-  aclIntArray *outPads = aclCreateIntArray(convOutPads.data(), 3);
-  std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> outPadsPtr(outPads, aclDestroyIntArray);
-  CHECK_FREE_RET(outPads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
   aclIntArray *dilations = aclCreateIntArray(convDilations.data(), 3);
   std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray *)> dilationsPtr(dilations, aclDestroyIntArray);
   CHECK_FREE_RET(dilations != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
   // 3. 调用CANN算子库API，需要修改为具体的API
-  uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  void* workspaceAddr = nullptr;
   void* workspaceAddrNz = nullptr;
 
   int64_t* dstShape = nullptr;
@@ -644,28 +640,43 @@ int aclnnQuantConvolutionWeightNzTest(int32_t deviceId, aclrtStream& stream, std
   int actualFormat;
   // weight转FRACTAL_Z_3D
   // 计算目标tensor的shape和format
-  ret = aclnnNpuFormatCastCalculateSizeAndFormat(weight, 33, -1, &dstShape, &dstShapeSize, &actualFormat);
+  ret = aclnnNpuFormatCastCalculateSizeAndFormat(weight, aclFormat::ACL_FRACTAL_Z_3D, -1, &dstShape, &dstShapeSize, &actualFormat);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret); return ret);
-  std::vector<int8_t> weightNzData(GetShapeSize(shapeWeight), 1);
-  ret = CreateAclTensorWithFormat(weightNzData, shapeWeight, &dstShape, &dstShapeSize, &deviceDataBNz, weightDtype, &weightNz, static_cast<aclFormat>(actualFormat));
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
-
-  // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
-  ret = aclnnNpuFormatCastGetWorkspaceSize(weight, weightNz, &workspaceSize, &executor);
-
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-  // 根据第一段接口计算出的workspaceSize申请device内存
-  if (workspaceSize > 0) {
-      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  // 当前CANN版本不支持通过aclnnNpuFormatCast直接将NCDHW数据转换为FRACTAL_Z_3D，
+  // 需在host侧按FRACTAL_Z_3D布局（D*C1*H*W, N1, N0, C0）重排weight数据，对齐部分用0填充，
+  // 其中C1=CEIL(Cin, C0)，N1=CEIL(Cout, N0)，N0=16，C0=32
+  std::vector<int64_t> shapeWeightNz(dstShape, dstShape + dstShapeSize);
+  std::vector<int8_t> weightNzData(GetShapeSize(shapeWeightNz), 0);
+  const int64_t cOut = shapeWeight[0], cIn = shapeWeight[1];
+  const int64_t kD = shapeWeight[2], kH = shapeWeight[3], kW = shapeWeight[4];
+  const int64_t c1 = shapeWeightNz[0] / (kD * kH * kW);
+  const int64_t n1 = shapeWeightNz[1], n0 = shapeWeightNz[2], c0 = shapeWeightNz[3];
+  for (int64_t co = 0; co < cOut; co++) {
+    for (int64_t ci = 0; ci < cIn; ci++) {
+      for (int64_t d = 0; d < kD; d++) {
+        for (int64_t h = 0; h < kH; h++) {
+          for (int64_t w = 0; w < kW; w++) {
+            int64_t dim0 = ((d * c1 + ci / c0) * kH + h) * kW + w;
+            int64_t dstIdx = ((dim0 * n1 + co / n0) * n0 + co % n0) * c0 + ci % c0;
+            weightNzData[dstIdx] = weightData[(((co * cIn + ci) * kD + d) * kH + h) * kW + w];
+          }
+        }
+      }
+    }
   }
-  // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
-  ret = aclnnNpuFormatCast(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
+  // weightNz的viewShape/originalShape为5维NCDHW（与input/output维度一致），storageShape为4维FRACTAL_Z_3D
+  ret = CreateAclTensorWithFormat(weightNzData, shapeWeight, &dstShape, &dstShapeSize, &deviceDataBNz, weightDtype, &weightNz, aclFormat::ACL_FRACTAL_Z_3D);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
+  // aclCreateTensor以FRACTAL_Z_3D创建后，还需将视图/原始format和原始shape设置为NCDHW，算子才能正确解析weight的N/C/D/H/W轴信息
+  op::Shape weightNcdhwShape = {shapeWeight[0], shapeWeight[1], shapeWeight[2], shapeWeight[3], shapeWeight[4]};
+  weightNz->SetViewFormat(op::Format::FORMAT_NCDHW);
+  weightNz->SetOriginalFormat(op::Format::FORMAT_NCDHW);
+  weightNz->SetOriginalShape(weightNcdhwShape);
+
   uint64_t workspaceSizeNz = 0;
   // 调用aclnnConvolutionWeightNz第一段接口
   ret = aclnnQuantConvolutionWeightNzGetWorkspaceSize(input, weightNz, bias, scale, nullptr, strides, pads, dilations,
-                                              false, outPads, 1, 0, nullptr, result, &workspaceSizeNz, &executor);
+                                              false, nullptr, 1, 0, nullptr, result, &workspaceSizeNz, &executor);
   CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT(
     "aclnnQuantConvolutionWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存

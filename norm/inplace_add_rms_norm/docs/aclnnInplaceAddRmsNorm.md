@@ -1,26 +1,24 @@
 # aclnnInplaceAddRmsNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/inplace_add_rms_norm)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -93,7 +91,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>x2Ref（aclTensor*）</td>
@@ -103,7 +101,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>gamma（aclTensor*）</td>
@@ -113,7 +111,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>epsilon（double）</td>
@@ -159,7 +157,7 @@ aclnnStatus aclnnInplaceAddRmsNorm(
   </table>
 
   <!-- npu="310p" id7 -->
-  - <term>Atlas 推理系列产品</term>：
+  - <term>Atlas推理系列产品</term>：
     - 参数`x1Ref`、`x2Ref`、`gamma`的数据类型不支持BFLOAT16。
     - 参数`rstdOut`在当前产品使用场景下无效。
   <!-- end id7 -->
@@ -189,9 +187,14 @@ aclnnStatus aclnnInplaceAddRmsNorm(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
     </tr>
     <tr>
-      <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="1">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围之内。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>输入/输出的维度数（rank）不满足约束说明要求（如gamma与x1Ref需要归一化的维度不一致或rstdOut的维度数/前缀维/尾维与x1Ref、gamma的关系不成立），shape关系不满足约束说明中的要求（如x2Ref与x1Ref的shape不一致）, epsilon取值为非有限值/负值，x1Ref、x2Ref、gamma、rstdOut中的部分Tensor为空而其余非空。</td>
     </tr>
   </tbody></table>
 
@@ -240,6 +243,8 @@ aclnnStatus aclnnInplaceAddRmsNorm(
 
 ## 约束说明
 
+- 空Tensor说明：
+  - 支持`x1Ref`、`x2Ref`、`gamma`、`rstdOut`**同时**为空Tensor（shape中存在0，不等同于空指针或标量）的场景：此时两段接口均返回成功且不执行计算（空转），输出不写入数据。
 - 边界值场景说明：
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。

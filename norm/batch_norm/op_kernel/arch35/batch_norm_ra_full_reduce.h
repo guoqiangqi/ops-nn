@@ -19,17 +19,17 @@
 
 namespace BatchNormOps {
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 template <typename T1, typename T2>
 class BatchNormRAFullReduce {
@@ -453,7 +453,7 @@ private:
             uint32_t sreg0 = currentA;
             for (uint16_t k = 0; k < aLoopCount; k++) {
                 pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, 0.0f, pregLoop);
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
                     Muls(xmuls, xld, n, pregLoop);
@@ -488,7 +488,7 @@ private:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = currentA;
@@ -535,7 +535,7 @@ private:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = currentA;
@@ -612,7 +612,7 @@ private:
 
             MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
+            Duplicate(zero, 0.0f, pregMain);
 
             MaskReg pregLoop;
             uint32_t sreg0 = currentA;
@@ -732,7 +732,7 @@ private:
             uint32_t sreg0 = currentA;
             for (uint16_t k = 0; k < aLoopCount; k++) {
                 pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
+                Duplicate(sum, 0.0f, pregLoop);
                 LoadAlign(mean, ((__ubuf__ float*)batchMeanInUbAddr + k * VL_FP32));
                 for (uint16_t i = 0; i < rLoopCount; i++) {
                     LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
@@ -1045,7 +1045,7 @@ private:
             MaskReg cmpRegInf;
             MaskReg pregLoop;
 
-            Duplicate(one, 1.0, pregMain);
+            Duplicate(one, 1.0f, pregMain);
             uint32_t sreg2 = currentANum;
             for (uint16_t k = 0; k < aLoop; k++) {
                 pregLoop = UpdateMask<float>(sreg2);

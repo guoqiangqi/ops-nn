@@ -286,13 +286,15 @@ aclnnStatus InputPreProcess(const aclTensor* inputTensor, aclOpExecutor* executo
 {
     if (inputTensor != nullptr) {
         inputTensor = l0op::Contiguous(inputTensor, executor);
-        OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, contiguous return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            inputTensor != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, contiguous return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
         inputTensor = l0op::ReFormat(inputTensor, op::Format::FORMAT_ND);
-        OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, reformat return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            inputTensor != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, reformat return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
 
     return ACLNN_SUCCESS;
@@ -363,12 +365,14 @@ aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(const aclTensor* x1, con
     DEPRECATED_API_WARN_ONCE("aclnnWeightQuantBatchMatmulGetWorkspaceSize", "December 2026",
                              "aclnnWeightQuantBatchMatmulV3GetWorkspaceSize");
     L2_DFX_PHASE_1(aclnnWeightQuantBatchMatmul,
-                   DFX_IN(x1, x2, bias, addOffset, mulScale, diagonalMatrix, deqOffset, deqScale, transposeX1,
+                   DFX_IN(x1, x2, diagonalMatrix, deqOffset, deqScale, addOffset, mulScale, bias, transposeX1,
                           transposeX2, antiquantScale, antiquantOffset),
                    DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto unique_executor = CREATE_EXECUTOR();
-    CHECK_RET(unique_executor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(unique_executor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 入参检查
     if (CheckParam(x1, x2, bias, addOffset, mulScale, diagonalMatrix, deqOffset, deqScale, out, transposeX1,
                    transposeX2) != ACLNN_SUCCESS) {

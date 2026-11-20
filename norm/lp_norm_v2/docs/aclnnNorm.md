@@ -1,33 +1,37 @@
 # aclnnNorm
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/lp_norm_v2)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：支持
+- <term>Atlas 200I/500 A2推理产品</term>：支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
 
 - 接口功能：返回给定张量的矩阵范数或者向量范数。
 
-- 计算公式：支持1/2范数、无穷范数以及其他`p`为float类型的范数计算。
+- 计算公式：支持0/1/2范数、无穷范数以及其他`p`为float类型的范数计算。
+  - 0-范数：
+
+    $$
+    \Vert x \Vert = \sum_{i=1}^{N}{(x_i ≠ 0)}
+    $$
+
   - 1-范数：
 
     $$
@@ -129,7 +133,7 @@ aclnnStatus aclnnNorm(
       <td>dim（aclIntArray*）</td>
       <td>输入</td>
       <td>计算self范数的维度。</td>
-      <td>支持[-N, N-1]，且dim中的元素不能重复，N为self的维度，支持负数。</td>
+      <td>dim不能为空指针。dim中的元素支持[-N, N-1]，且不能重复，N为self的维度，支持负数。当dim为空数组（数组长度为0）时，表示对self的所有维度计算范数。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -149,7 +153,7 @@ aclnnStatus aclnnNorm(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出。</td>
-      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致。</li><li>若keepdim为false，reduce轴的维度不保留，其余维度shape需要与self一致。</li></ul></td>
+      <td><ul><li>若keepdim为true，除dim指定维度上的size为1以外，其余维度的shape需要与self保持一致；当dim为空数组时，out的每个维度大小均为1。</li><li>若keepdim为false，reduce轴的维度不保留，其余维度shape需要与self一致；当dim为空数组时，out为0维Tensor。</li></ul></td>
       <td>
         FLOAT32、FLOAT16、BFLOAT16
       </td>
@@ -210,7 +214,7 @@ aclnnStatus aclnnNorm(
       <td>self的数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>dim和keepdim的数据类型和数据格式不符合接口入参要求。</td>
+      <td>dim和keepdim的数据类型不符合接口入参要求。</td>
     </tr>
     <tr>
       <td>dim超过[-N, N-1] (N表示self的维度)。</td>
@@ -274,15 +278,15 @@ aclnnStatus aclnnNorm(
 - 确定性计算
 
   <!-- npu="A3,910b,910,310p,310b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：aclnnNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnNorm默认确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnNorm默认确定性实现。
   <!-- end id8 -->
 
 <!-- npu="950" id9 -->
 - Batch一致性说明：
-  - <term>Ascend 950PR/Ascend 950DT</term>：默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
+  - <term>Ascend 950PR&950DT系列产品</term>：默认非Batch一致性实现，支持通过aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 3)开启Batch一致性。开启后，非归约轴的计算结果与所在批次大小、位置无关；归约轴不支持Batch一致性。开启Batch一致性后，性能可能存在劣化。
 <!-- end id9 -->
 
 ## 调用示例

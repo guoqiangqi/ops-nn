@@ -20,17 +20,19 @@
 
 namespace AscendC {
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
-          uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX>
-class Conv3dDxKsBlock : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-                                                biasType, biasFormat, b2Condition, kernelSplitMode, groupMode,
-                                                b1Condition, enableC04Flag, scaleType, scaleFormat> {
+          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode,
+          uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scale0Type = uint64_t,
+          int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
+          int scale1Format = scale0Format>
+class Conv3dDxKsBlock
+    : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+                              b2Condition, kernelSplitMode, b1Condition, enableC04Flag, scale0Type, scale0Format,
+                              y1Type, scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxKsBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale = nullptr)
+                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
@@ -50,18 +52,35 @@ public:
         }
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType*)y);
+#ifdef DTYPE_Y1
+        if (tilingData.dualOutput != 0 && y1 != nullptr) {
+            this->y1Gm_.SetGlobalBuffer((__gm__ y1Type*)y1);
+            this->hasSecondOutput_ = true;
+        }
+#endif
 
         if (unlikely(bias != nullptr)) {
             this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
         }
 
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->scale0Gm_.SetGlobalBuffer((__gm__ scale0Type*)scale0);
         }
+#ifdef DTYPE_Y1
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (scale1 != nullptr) {
+                this->scale1Gm_.SetGlobalBuffer((__gm__ scale1Type*)scale1);
+            }
+        }
+#endif
+#ifdef DTYPE_Y1
+        this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
+#else
         this->dedx_.Init(tilingData, this->hasBias_);
+#endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
         InitMixCoreBuffer(workSpace);
 #endif
     }
@@ -237,12 +256,15 @@ protected:
     {
         uint32_t alignedHoStartIdx = this->curHoStartIdx_ < 0 ? 0 : this->curHoStartIdx_;
         this->offsetB_ += static_cast<uint64_t>(this->kSCoreIdx_) * kernelSplitStrideB_;
-        if (this->yCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
-            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
+        if (this->dedyCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
             this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo;
         } else {
-            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi * this->tiling_->cin;
             this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo * this->tiling_->cout;
+        }
+        if (this->yCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
+            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
+        } else {
+            this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi * this->tiling_->cin;
         }
     }
 
@@ -290,9 +312,16 @@ protected:
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->dedx_.SetScale(this->scale0Gm_[this->offsetScale_]);
         }
+#ifdef DTYPE_Y1
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (this->hasSecondOutput_) {
+                this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
+            }
+        }
+#endif
     }
 
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
@@ -330,7 +359,15 @@ protected:
             if (unlikely(this->hasBias_)) {
                 this->IterateAllForBias(firstloadbias);
             } else {
-                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+#ifdef DTYPE_Y1
+                if (this->hasSecondOutput_) {
+                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, false, false);
+                } else {
+#endif
+                    this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+#ifdef DTYPE_Y1
+                }
+#endif
             }
         }
     }
@@ -362,4 +399,4 @@ protected:
 };
 } // namespace AscendC
 
-#endif // CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_BLOCK_H
+#endif // CONV3D_DX_KERNEL_SPLIT_BLOCK_H

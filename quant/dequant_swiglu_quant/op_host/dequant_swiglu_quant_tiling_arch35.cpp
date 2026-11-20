@@ -47,7 +47,6 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t BLOCK_ELEM_B32 = BLOCK_SIZE / static_cast<int64_t>(sizeof(float));
 constexpr int64_t BLOCK_ELEM_B16 = BLOCK_SIZE / static_cast<int64_t>(sizeof(int16_t));
 constexpr int64_t BLOCK_ELEM_B8 = BLOCK_SIZE / static_cast<int64_t>(sizeof(int8_t));
-constexpr size_t SYS_WORK_SPACE_SIZE = static_cast<size_t>(16 * 1024 * 1024);
 constexpr uint64_t WORKSPACE_SIZE = 32;
 constexpr int64_t UB_REVERSE = 1024;
 constexpr int64_t SWI_FACTOR = 2;
@@ -219,7 +218,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
                     ("the split dim(" + std::to_string(activateDim_) + "dimension) must be even").c_str()),
                 return ge::GRAPH_FAILED);
 
-    //如果activateDim不是尾轴，则不允许输入group
+    // 如果activateDim不是尾轴，则不允许输入group
     if (activateDim_ != static_cast<int64_t>(xDimNum_ - 1)) {
         OP_CHECK_IF(hasGroupIndex_ == true,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -774,9 +773,9 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
     }
     auto* attrSwigluMode = attrs->GetAttrPointer<int>(ATTR_SWIGLU_MODE_INDEX);
     swigluMode_ = (attrSwigluMode == nullptr) ? 0 : *attrSwigluMode;
-    OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1,
+    OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1 && swigluMode_ != 2 && swigluMode_ != 3,
                 OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "swiglu_mode", std::to_string(swigluMode_).c_str(),
-                                          "0 or 1"),
+                                          "0, 1, 2 or 3"),
                 return ge::GRAPH_FAILED);
     auto* attrClampLimit = attrs->GetAttrPointer<float>(ATTR_CLAMP_LIMIT_INDEX);
     clampLimit_ = (attrClampLimit == nullptr) ? CLAMP_LIMIT_DEFAULT : *attrClampLimit;
@@ -970,14 +969,30 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull()
     }
     // 当实际输出尾轴长度小于搬运长度时的适配
     if (ubFactorDimy > outDimy_) {
-        //获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
-        //否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
+        // 获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
+        // 否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
         int64_t numPerBlock = (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) ? BLOCK_SIZE * 2 :
                                                                                                BLOCK_SIZE;
         ubFactorDimy = Ops::Base::CeilDiv(outDimy_, numPerBlock) * numPerBlock;
     }
 
     int64_t loopTimesPerRow = (outDimy_ + ubFactorDimy - 1) / ubFactorDimy; // 非全载模板，单核处理一行需要的循环次数
+    // 尾块均分（仅非全载动态量化生效，quantMode_==1）：
+    // 动态量化非全载走两步串行（第一步求ReduceMax并落GM，第二步读回量化），ubFactorDimy 原按UB上限
+    // 取满会导致尾块极小（如outDimy=12288时切成9696+2592，尾块仅占UB的26.7%），该轮流水启动与同步
+    // 开销却按整轮计。在循环次数不变的前提下把尾轴均摊到各轮可提升尾块利用率。
+    // 均分值必然 <= 原ubFactorDimy，不会超出UB容量。
+    // 静态量化(quantMode_==0)无第二遍扫、无GM中转，收益逻辑不同且当前性能已全部达标，故不改其切分。
+    if (quantMode_ == 1 && loopTimesPerRow > 1) {
+        int64_t numPerBlockBalance = (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) ? BLOCK_SIZE * 2 :
+                                                                                                      BLOCK_SIZE;
+        int64_t balanced = Ops::Base::CeilDiv(Ops::Base::CeilDiv(outDimy_, loopTimesPerRow), numPerBlockBalance) *
+                           numPerBlockBalance;
+        // 仅在均分值不增大UB占用、且循环次数不变时生效
+        if (balanced > 0 && balanced <= ubFactorDimy && (outDimy_ + balanced - 1) / balanced == loopTimesPerRow) {
+            ubFactorDimy = balanced;
+        }
+    }
     int64_t tailPerRow = outDimy_ - (loopTimesPerRow - 1) * ubFactorDimy; // 非全载模板，单核处理一行的尾块大小
 
     maxPreCore_ = std::min(static_cast<int64_t>(coreNum_), inDimx_); // 非全载模板，按照行数分核，单核内将一行分段处理
@@ -1182,7 +1197,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetWorkspaceSize()
         usrSize = maxPreCore_ * outDimy_ * sizeof(float);
     }
     OP_LOGI(context_->GetNodeName(), "usrSize is %u", usrSize);
-    workspaceSize_ = SYS_WORK_SPACE_SIZE + usrSize;
+    workspaceSize_ = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1255,6 +1270,26 @@ ge::graphStatus DequantSwigluQuantV35NlastTiling::GetShapeAttrsInfo()
     auto* attrActivateDim = attrs->GetAttrPointer<int>(ATTR_ACTIVATE_DIM_INDEX);
     actDimIndex_ = (attrActivateDim != nullptr) ? *attrActivateDim : -1;
     actDimIndex_ = actDimIndex_ < 0 ? actDimIndex_ + static_cast<int32_t>(xShape_.GetDimNum()) : actDimIndex_;
+
+    // 非尾轴 activate_dim 场景仅有动态量化实现：静态量化无对应 kernel，若放行会被静默路由到动态量化 kernel
+    // (tilingKey=1xxxxx)，其 UB 布局/寻址按动态量化契约推导，与静态量化入参(quant_scale/quant_offset)不匹配，
+    // 运行时会触发 aicore "UB access address overflow"，故在 host tiling 阶段提前拦截该不支持组合。
+    // 仅在非尾轴场景拦截：尾轴场景由 DequantSwigluQuantV35DskTiling 处理，此模板 IsCapable 会返回 false，
+    // 此处放行以免干扰模板选择。
+    if (static_cast<size_t>(actDimIndex_) != xShape_.GetDimNum() - 1) {
+        const char* attrQuantMode = attrs->GetAttrPointer<char>(ATTR_QUANT_MODE_INDEX);
+        std::string quantMode = attrQuantMode == nullptr ? "static" : attrQuantMode;
+        auto quantModeIt = SUPPORT_QUANT_MODE.find(quantMode);
+        OP_CHECK_IF(quantModeIt == SUPPORT_QUANT_MODE.end(),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_mode", quantMode.c_str(),
+                                                          "quant_mode only support [dynamic] or [static]"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(quantModeIt->second != QUANT_MODE_DYNAMIC,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_mode", quantMode.c_str(),
+                                                          "quant_mode only support [dynamic] when activate_dim is not "
+                                                          "the last dim"),
+                    return ge::GRAPH_FAILED);
+    }
 
     FusedShape();
 

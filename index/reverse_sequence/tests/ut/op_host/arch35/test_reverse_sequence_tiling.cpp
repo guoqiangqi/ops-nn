@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -36,9 +35,9 @@ using namespace ge;
 
 class ReverseSequenceTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ReverseSequenceTiling SetUp" << std::endl; }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase() { std::cout << "ReverseSequenceTiling TearDown" << std::endl; }
+    static void TearDownTestCase() {}
 };
 
 template <typename T>
@@ -146,7 +145,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_bfloat16) // ASB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 3 2 4 24 28608 1 1 24 1 24 ";
+    string expectTilingData = "2 3 2 4 24 28608 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 2;
     int64_t seqDim = 1;
@@ -158,7 +157,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_float16) // BS
 {
     gert::StorageShape shape1 = {{3, 5}, {3, 5}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 5 5 1 15 28608 1 1 15 1 15 ";
+    string expectTilingData = "3 5 5 1 15 28608 1 1 15 1 15 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 0;
     int64_t seqDim = 1;
@@ -171,7 +170,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int16) // SB
 {
     gert::StorageShape shape1 = {{3, 5}, {3, 5}};
     gert::StorageShape shape2 = {{5}, {5}};
-    string expectTilingData = "5 3 1 5 15 28608 1 1 15 1 15 ";
+    string expectTilingData = "5 3 1 5 15 28608 1 1 15 1 15 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -183,7 +182,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_float32) // A0SA1B -> ASB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 3 1 4 24 14304 1 1 24 1 24 ";
+    string expectTilingData = "2 3 1 4 24 14304 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 32;
     int64_t batchDim = 3;
     int64_t seqDim = 1;
@@ -195,7 +194,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int32) // ABS
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 2 4 1 24 14304 1 1 24 1 24 ";
+    string expectTilingData = "3 2 4 1 24 14304 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 32;
     int64_t batchDim = 1;
     int64_t seqDim = 3;
@@ -207,7 +206,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_uint16) // SBA
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{3}, {3}};
-    string expectTilingData = "3 2 4 12 24 28608 1 1 24 1 24 ";
+    string expectTilingData = "3 2 4 12 24 28608 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 16;
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -231,7 +230,7 @@ TEST_F(ReverseSequenceTiling, test_tiling_ascendc_int8) // SAB
 {
     gert::StorageShape shape1 = {{2, 3, 2, 2}, {2, 3, 2, 2}};
     gert::StorageShape shape2 = {{2}, {2}};
-    string expectTilingData = "2 2 2 12 24 57216 1 1 24 1 24 ";
+    string expectTilingData = "2 2 2 12 24 57216 1 1 24 1 24 64 1 ";
     uint64_t tilingKeyValue = 0;
     int64_t batchDim = 2;
     int64_t seqDim = 0;

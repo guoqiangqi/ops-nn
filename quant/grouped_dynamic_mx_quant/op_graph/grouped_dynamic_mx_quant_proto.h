@@ -24,7 +24,7 @@ namespace ge {
 * @par Inputs:
 * @li x: A tensor of type float16 or bfloat16, specifying the input.
 * The shape only supports 2 dimensions.
-* @li group_index: A tensor of type int32, specifying the index of groups.
+* @li group_index: A tensor of type int32 or int64, specifying the index of groups.
 * The shape only supports 1 dimension.
 
 * @par Attributes:
@@ -40,7 +40,7 @@ namespace ge {
 * @li blocksize: An optional int, specifying the block size of quantization.
 * Defaults and only supports 32.
 * @li scale_alg: An Optional Int. The algorithm for the scale in quantization.
-* Support MxFP4/MxFP8(OCP Microscaling Formats(Mx) Specification, count 0) or MxFP8(nvidia-cuBLAS, count 1) or
+* Support MxFP4/MxFP8(OCP Microscaling Formats(Mx) Specification, count 0) or MxFP8(Ceil rounding algorithm, count 1) or
 MxFP4(Dynamic Dtype Range, count 2).
 * Defaults to 0.
 * @li dst_type_max: An Optional Float. Max_dtype takes the maximum value of the quant_data_type, or the provided value.
@@ -60,7 +60,7 @@ as input x.
 */
 REG_OP(GroupedDynamicMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(group_index, TensorType({DT_Int32}))
+    .INPUT(group_index, TensorType({DT_Int32, DT_Int64}))
     .OUTPUT(y, TensorType({DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))
     .OUTPUT(mxscale, TensorType({DT_FLOAT8_E8M0}))
     .ATTR(round_mode, String, "rint")

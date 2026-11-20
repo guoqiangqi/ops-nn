@@ -38,15 +38,15 @@ public:
     void SetTilingKey();
 
 private:
-    ge::graphStatus CheckInputDtype();
-    ge::graphStatus CheckOutputDtype();
+    ge::graphStatus CheckInputDtype() const;
+    ge::graphStatus CheckOutputDtype() const;
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
-    ge::graphStatus CheckScaleInfo();
-    ge::graphStatus CheckOutputInfo();
-    ge::graphStatus CheckYShape(size_t xDimNum, const gert::Shape& xStorageShape);
-    ge::graphStatus CheckYScaleShape();
-    ge::graphStatus CheckYOriginShape(size_t xDimNum, const gert::Shape& xStorageShape);
+    ge::graphStatus CheckScaleInfo() const;
+    ge::graphStatus CheckOutputInfo() const;
+    ge::graphStatus CheckYShape(size_t xDimNum, const gert::Shape& xStorageShape) const;
+    ge::graphStatus CheckYScaleShape() const;
+    ge::graphStatus CheckYOriginShape(size_t xDimNum, const gert::Shape& xStorageShape) const;
     void CalcTileTokens();
     ge::graphStatus CalcCoreDistribution();
 
@@ -70,6 +70,7 @@ private:
     int64_t tokensPerCore_ = 0;
     int64_t tileTokens_ = 0;
     int64_t tileLength_ = 0;
+    int64_t groupListType_ = GROUP_LIST_TYPE_COUNT;
     int64_t quantMode_ = 3;
 };
 

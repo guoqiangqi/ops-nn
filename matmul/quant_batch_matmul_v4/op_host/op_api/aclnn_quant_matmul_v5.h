@@ -27,7 +27,7 @@ extern "C" {
  * @param [in] x2: matmul右矩阵，数据类型支持：float4_e2m1, int8, int4, float8_e4m3fn, float8_e5m2, hifloat8。
  * @param [in] x1Scale: x1量化参数，数据类型支持：float8_e8m0, float32。
  * @param [in] x2Scale: x2量化参数，数据类型支持：float8_e8m0, float16，bfloat16, float32, int64, uint64。
- * @param [in] yScale: y量化参数，数据类型支持：int64、uint64。
+ * @param [in] yScale: y量化参数，数据类型支持：int64, uint64。
  * @param [in] x1Offset: 预留参数，当前接口不支持该参数。
  * @param [in] x2Offset: 量化参数，数据类型支持：float32, float16。
  * @param [in] yOffset: 预留参数，当前接口不支持该参数。
@@ -51,8 +51,8 @@ ACLNN_API aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor* x1, co
 /**
  * @brief aclnnQuantMatmulV5的第二段接口，用于执行计算。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
- * @param [in] workspace_size: 在npu device侧申请的workspace大小，由第一段接口aclnnQuantMatmulV5GetWorkspaceSize获取。
- * @param [in] exector: op执行器，包含了算子计算流程。
+ * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnQuantMatmulV5GetWorkspaceSize获取。
+ * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码
  */

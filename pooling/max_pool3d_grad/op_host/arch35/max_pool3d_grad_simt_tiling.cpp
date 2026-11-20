@@ -103,11 +103,11 @@ ge::graphStatus MaxPool3DGradSimtTiling::GetShapeAttrsInfo()
     auto inputGrad = context_->GetInputShape(THIPOS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, inputGrad);
     auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
+    gradShapeSize = gradShape.GetShapeSize();
 
     auto outX = context_->GetOutputShape(FIRPOS);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outX);
     auto outShape = EnsureNotScalar(outX->GetStorageShape());
-    outShapeSize = outShape.GetShapeSize();
 
     if (inputShape.GetDimNum() != NCDHW_DIMS) {
         OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", std::to_string(inputShape.GetDimNum()).c_str(), "5");
@@ -152,7 +152,8 @@ ge::graphStatus MaxPool3DGradSimtTiling::GetShapeAttrsInfo()
     int32_t strideD = stride->GetData()[dDimPos];
     int32_t strideH = stride->GetData()[hDimPos];
     int32_t strideW = stride->GetData()[wDimPos];
-    inputData.stride = std::array<uint64_t, DHW_DIMS>{strideD, strideH, strideW};
+    inputData.stride = std::array<uint64_t, DHW_DIMS>{static_cast<uint64_t>(strideD), static_cast<uint64_t>(strideH),
+                                                      static_cast<uint64_t>(strideW)};
     const char* padMode = runtimeAttrs->GetAttrPointer<char>(PADDING_MODE_POS);
     std::string padModeStr = padMode;
     uint32_t padsD = 0;
@@ -218,11 +219,13 @@ ge::graphStatus MaxPool3DGradSimtTiling::DoLibApiTiling()
     tilingData_->dilationH = inputData.dilation[H_IDX_];
     tilingData_->dilationW = inputData.dilation[W_IDX_];
     tilingData_->ceilMode = inputData.ceilMode;
+    int64_t inputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dInDim * tilingData_->hInDim *
+                             tilingData_->wInDim;
     int64_t outputDataCount = tilingData_->nDim * tilingData_->cDim * tilingData_->dOutDim * tilingData_->hOutDim *
                               tilingData_->wOutDim;
-    int64_t threads = std::min(outputDataCount, MAX_THREAD_NUM);
-    int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
-    blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
+    int64_t maxDataCount = std::max(inputDataCount, outputDataCount);
+    int64_t threads = std::min(maxDataCount, MAX_THREAD_NUM);
+    int64_t blockNum = std::min(Ops::Base::CeilDiv(maxDataCount, threads), static_cast<int64_t>(coreNum));
     context_->SetBlockDim(blockNum);
     tilingData_->threadNums = threads;
     tilingData_->blockNums = blockNum;
@@ -234,20 +237,19 @@ uint64_t MaxPool3DGradSimtTiling::GetTilingKey() const
     int64_t outDataCountGrad = inputData.inputShape[N_DIM_] * inputData.inputShape[C_DIM_] *
                                inputData.inputShape[D_DIM_] * inputData.inputShape[H_DIM_] *
                                inputData.inputShape[W_DIM_];
-    uint32_t idxDtype = outDataCountGrad <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
+    const uint32_t useINT64Index = static_cast<uint32_t>((outDataCountGrad > static_cast<int64_t>(MAX_INT32)) ||
+                                                         (gradShapeSize > static_cast<int64_t>(MAX_INT32)));
+    uint32_t idxDtype = useINT64Index ? TPL_INT64 : TPL_INT32;
     uint32_t isChannelLast = (inputData.data_format == "ncdhw") ? 0 : 1;
     uint32_t isSimt = 1;
     uint32_t isCheckRange = 0;
-    int64_t outDataCountPos = inputData.inputShape[N_DIM_] * inputData.inputShape[C_DIM_] *
-                              inputData.gradShape[D_DIM_] * inputData.gradShape[H_DIM_] * inputData.gradShape[W_DIM_];
-    uint32_t useINT64Index = outDataCountPos <= MAX_INT32 ? 0 : 1;
     return GET_TPL_TILING_KEY(idxDtype, isSimt, isChannelLast, isCheckRange, useINT64Index);
 }
 
 ge::graphStatus MaxPool3DGradSimtTiling::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
-    size_t argmaxSize = outShapeSize * 8;
+    size_t argmaxSize = static_cast<size_t>(gradShapeSize) * sizeof(int64_t);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = argmaxSize + sys_workspace;

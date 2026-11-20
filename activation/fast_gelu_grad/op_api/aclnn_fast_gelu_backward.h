@@ -22,9 +22,11 @@ extern "C" {
  * @domain aclnn_math
  * 算子功能：aclnnFastGelu的反向计算
  *
+ * @param [in] gradOutput: 输入张量，npu device侧的aclTensor,
+ * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND，支持非连续的Tensor。
  * @param [in] self: 输入张量，npu device侧的aclTensor,
  * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND，支持非连续的Tensor。
- * @param [in] out: 输出张量，npu device侧的aclTensor,
+ * @param [out] gradInput: 输出张量，npu device侧的aclTensor,
  * 数据类型支持FLOAT16、FLOAT32、BFLOAT16，数据格式支持ND，支持非连续的Tensor。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包括算子计算流程
@@ -38,7 +40,7 @@ ACLNN_API aclnnStatus aclnnFastGeluBackwardGetWorkspaceSize(const aclTensor* gra
  * @brief aclnnFastGeluBackward的第二段接口，用于执行计算。
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由第一段接口aclnnFastGeluBackwardGetWorkspaceSize获取。
- * @param [in] exector: op执行器，包含了算子计算流程。
+ * @param [in] executor: op执行器，包含了算子计算流程。
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码
  */

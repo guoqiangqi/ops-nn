@@ -10,7 +10,7 @@
 
 /*!
  * \file test_quant_batch_matmul_inplace_add.cpp
- * \brief Kernel UT for the Ascend950 HiFloat8 cube basic-api path.
+ * \brief Kernel UT for the DAV_3510 HiFloat8 cube basic-api path.
  */
 
 #define DTYPE_X1 hifloat8_t
@@ -45,8 +45,8 @@ TEST_F(QuantBatchMatmulInplaceAddKernelTest, Hif8BasicApiKernelCompile)
 #ifdef __CCE_KT_TEST__
     using KernelFunc = void (*)(GM_ADDR x1, GM_ADDR x2, GM_ADDR x2Scale, GM_ADDR yIn, GM_ADDR x1Scale, GM_ADDR y,
                                 GM_ADDR workspace, GM_ADDR tiling);
-    KernelFunc kernelFunc = quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI>;
+    KernelFunc kernelFunc = quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH>;
     ASSERT_NE(kernelFunc, nullptr);
-    ASSERT_GT(sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData), 0UL);
+    ASSERT_GT(sizeof(QMMIA::QbmmiaWithoutBatchTilingData), 0UL);
 #endif
 }

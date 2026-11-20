@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -183,8 +183,8 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>传入的self、indices、outputSize或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="9">161002</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
       <td>self和indices的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -203,13 +203,10 @@ aclnnStatus aclnnMaxUnpool2d(
       <td>outputSize的两个元素乘积值小于self在H和W维度上的size乘积值。</td>
     </tr>
     <tr>
-      <td>out在N、C维度上的size大小与self未完全相同。</td>
+      <td>out在N、C维度上的size大小与self不完全相同。</td>
     </tr>
     <tr>
       <td>out在H、W维度上的size大小与outputSize中的两个元素值不相等。</td>
-    </tr>
-    <tr>
-      <td>outputSize的乘积小于self的H轴与W轴的乘积。 </td>
     </tr>
   </tbody>
   </table>
@@ -238,7 +235,7 @@ aclnnStatus aclnnMaxUnpool2d(
     <tr>
       <td>workspaceSize</td>
       <td>输入</td>
-      <td>在Device侧申请的workspace大小，由第一段接口aclnnLogAddExpGetWorkspaceSize获取。</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnMaxUnpool2dGetWorkspaceSize获取。</td>
     </tr>
     <tr>
       <td>executor</td>
@@ -363,7 +360,7 @@ int main() {
   const aclIntArray *outputSize = aclCreateIntArray(arraySize.data(), arraySize.size());
   CHECK_RET(outputSize != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnMaxUnpool2d第一段接口

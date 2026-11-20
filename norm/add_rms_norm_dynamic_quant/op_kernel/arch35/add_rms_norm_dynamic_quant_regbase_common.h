@@ -29,7 +29,7 @@
 
 namespace AddRmsNormDynamicQuant {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
@@ -66,34 +66,34 @@ constexpr float DIV_FACTOR_FP8E5M2 = (static_cast<float>(1.0) / 57344);
 constexpr float DIV_FACTOR_HIFP8 = (static_cast<float>(1.0) / 32768);
 constexpr float DIV_FACTOR_INT4 = (static_cast<float>(1.0) / 7);
 
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp322Fp16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp162Int8 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Int16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp322Int16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitInt162Half = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitInt162Half = {
+    AscendC::Reg::RegLayout::UNKNOWN,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitF162I8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitF162I8 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
 
@@ -214,15 +214,18 @@ __aicore__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegTensor
                                            uint16_t idx)
 {
     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-    if constexpr (Y3_MODE) {
-        StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (Y4_MODE) {
-        StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
-    }
-    if constexpr (HAS_BETA) {
-        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+    {
+        // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
+        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+        if constexpr (Y3_MODE) {
+            StoreRegForDtype<float>(y3Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (Y4_MODE) {
+            StoreRegForDtype<T_GAMMA>(y4Addr, xRegFp32, maskReg, idx * V_LENGTH);
+        }
+        if constexpr (HAS_BETA) {
+            Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+        }
     }
     if constexpr (HAS_SMOOTH_SCALE) {
         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);

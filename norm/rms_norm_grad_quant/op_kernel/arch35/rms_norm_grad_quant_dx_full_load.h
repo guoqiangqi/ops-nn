@@ -34,7 +34,7 @@ public:
                                 __gm__ uint8_t* scales_x, __gm__ uint8_t* offset_x, __gm__ uint8_t* dx,
                                 __gm__ uint8_t* dgamma)
     {
-#if (__NPU_ARCH__ == 3510)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
         if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
             AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
         }
@@ -177,7 +177,7 @@ public:
                 uint32_t sreg = cols_;
                 int64_t cols = colsAlignBlock_;
                 int64_t colsAlignHiFP8 = colsAlignHiFP8_;
-                MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(r));
                 Muls(meanReg, meanReg, avgFactor1_, maskReg);
@@ -194,15 +194,26 @@ public:
                     Sub(subReg, mulReg2, mulReg4, maskReg);
                     Mul(dxReg, subReg, rstdReg, maskReg);
                     // cal quant
-                    LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
-                    if constexpr (DIV_MODE) {
-                        Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    } else {
-                        Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
-                    }
-                    if constexpr (HAS_OFFSET_X) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (!DIV_MODE && HAS_OFFSET_X) {
+                        // scales 预载入 dst（MulDstAdd 为 read-modify-write），交换律下与两步版等价
+                        LoadTensorForDtypeTIn(scalesXAddr, scalesXResultReg, maskReg);
                         LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
-                        Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
+                        MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(scalesXResultReg, dxReg, offsetXReg,
+                                                                               maskReg);
+                    } else
+#endif
+                    {
+                        LoadTensorForDtypeTIn(scalesXAddr, scalesXReg, maskReg);
+                        if constexpr (DIV_MODE) {
+                            Div(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                        } else {
+                            Mul(scalesXResultReg, dxReg, scalesXReg, maskReg);
+                        }
+                        if constexpr (HAS_OFFSET_X) {
+                            LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
+                            Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
+                        }
                     }
                     if constexpr (IsSameType<T_DX, hifloat8_t>::value) {
                         RegTensor<T_DX> dxRegHif8;
@@ -337,7 +348,7 @@ public:
                 RegTensor<float> xTailRegshiftLeft;
                 RegTensor<float> srcReg;
                 MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
-                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     LoadAlign(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
@@ -356,7 +367,7 @@ public:
             __VEC_SCOPE__
             {
                 RegTensor<float> srcReg;
-                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg,
@@ -372,7 +383,7 @@ public:
                 RegTensor<float> xTailReg;
                 RegTensor<float> xTailRegshiftLeft;
                 MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
-                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     LoadAlign(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
                     // 利用shiftleft将非对齐位置补0

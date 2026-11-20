@@ -21,10 +21,8 @@
 
 namespace INTrainingReduceV2Ops {
 using namespace AscendC;
-// 直接使用 AscendC::Reg（低阶 VF API 的规范命名空间；AscendC::MicroAPI 只是其别名 `namespace MicroAPI = Reg`）。
-// 采用 Reg 而非 MicroAPI 别名：Reg 在 __NPU_ARCH__==3510 恒被填充（reg_compute struct_intf.h），
-// 包构建（device-only pass）与 Kernel 直调单文件 .asc（host+device 双遍）均稳定解析；
-// MicroAPI 别名受内部头 include 顺序影响，在单文件 .asc host 遍偶发不可见。二者类型完全等价。
+// 使用 AscendC::Reg（低阶 VF API 的规范命名空间），在 __NPU_ARCH__==3510 恒被填充（reg_compute struct_intf.h），
+// 包构建（device-only pass）与 Kernel 直调单文件 .asc（host+device 双遍）均稳定解析。
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::LocalMemBar;
@@ -40,6 +38,26 @@ constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
 constexpr uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
+// Use one power-of-two scale for the complete reduction, including sub-R
+// carries. This prevents finite FLOAT inputs overflowing before cancellation.
+template <typename T_IN>
+__aicore__ inline void GetSumScale(uint64_t reduceNum, float& scale, float& restore)
+{
+    if constexpr (IsSameType<T_IN, float>::value) {
+        uint32_t power = static_cast<uint32_t>(64 - AscendC::CountLeadingZero(reduceNum - 1));
+        restore = static_cast<float>(uint64_t{1} << power);
+        scale = 1.0f / restore;
+    }
+}
+
+template <typename T_IN>
+__simd_callee__ inline void ScaleSumValue(RegTensor<float>& value, float scale, MaskReg& mask)
+{
+    if constexpr (IsSameType<T_IN, float>::value) {
+        AscendC::Reg::Muls(value, value, scale, mask);
+    }
+}
+
 // fp16 → fp32 提升（输入侧）。输出恒 fp32，故本算子无 fp32→fp16 回写的 castTraitB322B16。
 constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
@@ -50,8 +68,7 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
 
 // 加载一整段（VL 宽）输入到 fp32 寄存器：fp32 直载；fp16 解包后 Cast 提升 fp32。
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
-                                             uint32_t offset)
+__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
@@ -64,7 +81,7 @@ __aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<
 
 // 输出恒 fp32：把 fp32 寄存器的首元素（reduce 结果）写回 UB。
 template <typename T_OUT>
-__aicore__ inline void StoreOneElementForDtypeTOut(__local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+__aicore__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t offset)
 {
     DataCopy<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);

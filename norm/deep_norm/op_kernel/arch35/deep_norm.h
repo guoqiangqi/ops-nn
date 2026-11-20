@@ -37,15 +37,15 @@
 namespace NsDeepNorm {
 
 using namespace AscendC;
-using AscendC::MicroAPI::CreateMask;
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::LocalMemBar;
-using AscendC::MicroAPI::MaskPattern;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::MemType;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
-using AscendC::MicroAPI::UpdateMask;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t DEEP_NORM_BLOCK_SIZE = 32;
 constexpr uint32_t DEEP_NORM_VL_FP32 = 256 / sizeof(float); // fp32 vector length (matches NormCommon::V_LENGTH)
@@ -98,6 +98,55 @@ private:
     float eps_ = 0.0f;
     float alpha_ = 0.0f;
     float avgFactor_ = 0.0f;
+};
+
+// Empty-input fallback. The normal kernels cannot issue zero-length loads. For
+// an empty reduced axis mean/rstd are the reduction of an empty set (NaN),
+// while y is empty and requires no write. A zero leading dimension makes
+// numRow zero, in which case this kernel is intentionally a no-op.
+class DeepNormReduceEmpty {
+public:
+    __aicore__ inline void Init(GM_ADDR mean, GM_ADDR rstd, const DeepNormTilingData* tilingData)
+    {
+        const uint64_t rowStart = static_cast<uint64_t>(GetBlockIdx()) * tilingData->rowPerCore;
+        if (rowStart >= tilingData->numRow) {
+            rowWork_ = 0;
+            return;
+        }
+        const uint32_t remain = static_cast<uint32_t>(tilingData->numRow - rowStart);
+        rowWork_ = (remain > tilingData->rowPerCore) ? tilingData->rowPerCore : remain;
+        rowsPerLoop_ = tilingData->tileLength;
+        meanGm_.SetGlobalBuffer((__gm__ float*)mean + rowStart, rowWork_);
+        rstdGm_.SetGlobalBuffer((__gm__ float*)rstd + rowStart, rowWork_);
+        pipe_.InitBuffer(outQueue_, 1, rowsPerLoop_ * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (rowWork_ == 0) {
+            return;
+        }
+        LocalTensor<float> nanLocal = outQueue_.AllocTensor<float>();
+        Duplicate(nanLocal, AscendC::NumericLimits<float>::QuietNaN(), rowsPerLoop_);
+        outQueue_.EnQue(nanLocal);
+        nanLocal = outQueue_.DeQue<float>();
+        for (uint64_t offset = 0; offset < rowWork_; offset += rowsPerLoop_) {
+            const uint32_t remaining = static_cast<uint32_t>(rowWork_ - offset);
+            const uint32_t count = remaining < rowsPerLoop_ ? remaining : rowsPerLoop_;
+            DataCopyExtParams params{1, count * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+            DataCopyPad(meanGm_[offset], nanLocal, params);
+            DataCopyPad(rstdGm_[offset], nanLocal, params);
+        }
+        outQueue_.FreeTensor(nanLocal);
+    }
+
+private:
+    TPipe pipe_;
+    TQue<QuePosition::VECOUT, 1> outQueue_;
+    GlobalTensor<float> meanGm_;
+    GlobalTensor<float> rstdGm_;
+    uint32_t rowWork_ = 0;
+    uint32_t rowsPerLoop_ = 0;
 };
 
 template <typename T, int BUFFER_MODE>

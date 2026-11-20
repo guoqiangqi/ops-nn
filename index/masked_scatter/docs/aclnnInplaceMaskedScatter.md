@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -78,7 +78,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>-</td>
         <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、BOOL、BFLOAT16</td>
         <td>ND</td>
-        <td>-</td>
+        <td>0-8</td>
         <td>√</td>
       </tr>
       <tr>
@@ -88,17 +88,17 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>shape不能大于selfRef，且需要和selfRef满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td>
         <td>BOOL、UINT8</td>
         <td>ND</td>
-        <td>-</td>
+        <td>0-8</td>
         <td>-</td>
       </tr>
       <tr>
         <td>source</td>
         <td>输入</td>
         <td>输入Tensor。</td>
-        <td>元素数量需要大于等于mask中元素为true的数量。</td>
+        <td>source元素数量需要由调用方保证大于等于mask广播到selfRef的shape后值为true的元素数量，接口不校验该约束；不满足时不保证计算结果的正确性，也不保证返回错误码。</td>
         <td>与selfRef相同</td>
         <td>ND</td>
-        <td>-</td>
+        <td>0-8</td>
         <td>-</td>
       </tr>
       <tr>
@@ -146,8 +146,8 @@ aclnnStatus aclnnInplaceMaskedScatter(
       <td>传入的selfRef、mask、source是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>selfRef和mask的数据类型不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -158,6 +158,9 @@ aclnnStatus aclnnInplaceMaskedScatter(
       </tr>
       <tr>
       <td>source的数据类型和selfRef的数据类型不同。</td>
+      </tr>
+      <tr>
+      <td>selfRef、mask或source的维度超过8维。</td>
       </tr>
     </tbody>
     </table>
@@ -304,7 +307,7 @@ int main() {
   ret = CreateAclTensor(sourceHostData, sourceShape, &sourceDeviceAddr, aclDataType::ACL_FLOAT, &source);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnInplaceMaskedScatter第一段接口

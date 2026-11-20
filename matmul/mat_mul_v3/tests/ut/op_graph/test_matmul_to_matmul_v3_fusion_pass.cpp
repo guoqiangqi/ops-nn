@@ -46,19 +46,19 @@ void SetPlatformInfo910B1()
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-void SetPlatformInfo950()
+void SetPlatformInfoDav3510()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
     platformInfo.ai_core_spec.l1_size = 512 * 1024;
     platformInfo.soc_info.l2_size = 192 * 1024 * 1024;
-    optionalInfo.soc_version = "Ascend950";
+    optionalInfo.soc_version = "dav3510";
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_l12bt"] = {"bf16"};
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "dav3510";
+    PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
@@ -269,11 +269,11 @@ void CheckOutputDtype(const std::shared_ptr<Graph>& graph, DataType expectedDtyp
 
 class MatMulToMatmulV3FusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { SetPlatformInfo950(); }
+    static void SetUpTestCase() { SetPlatformInfoDav3510(); }
 
     static void TearDownTestCase() {}
 
-    void SetUp() override { SetPlatformInfo950(); }
+    void SetUp() override { SetPlatformInfoDav3510(); }
 
     void TearDown() override {}
 };
@@ -404,6 +404,75 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2Fp16FusionSuccess)
     CheckInputDtype(graph, 0, DT_FLOAT16);
     CheckOutputDtype(graph, DT_FLOAT16);
     CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2NonStandardIrFusionSuccess)
+{
+    auto graphBuilder = EsGraphBuilder("matMulV2NonStandardIr");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc({16, 32}, DT_FLOAT16);
+    auto x2Desc = MakeTensorDesc({32, 16}, DT_FLOAT16);
+    auto outDesc = MakeTensorDesc({16, 16}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_FLOAT16, FORMAT_ND, {16, 32});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {32, 16});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto matMulV2Node = CompliantNodeBuilder(graph)
+                            .OpType("MatMulV2")
+                            .Name("matmulv2_non_standard_ir")
+                            .IrDefInputs({
+                                {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                            })
+                            .IrDefOutputs({
+                                {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+                            })
+                            .IrDefAttrs({
+                                {"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                                {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+                            })
+                            .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matMulV2Node, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matMulV2Node, 1);
+    matMulV2Node.UpdateInputDesc(0, x1Desc);
+    matMulV2Node.UpdateInputDesc(1, x2Desc);
+    matMulV2Node.UpdateOutputDesc(0, outDesc);
+    bool transX1 = false;
+    bool transX2 = false;
+    matMulV2Node.SetAttr("transpose_x1", transX1);
+    matMulV2Node.SetAttr("transpose_x2", transX2);
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(matMulV2Node, 0));
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graphPtr, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graphPtr, "MatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graphPtr, "MatMulV3"), 1);
+    EXPECT_EQ(CountNodes(graphPtr, "Cast"), 0);
+
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graphPtr, "MatMulV3", v3Node));
+    EXPECT_EQ(v3Node.GetInputsSize(), 2U);
+    TensorDesc inDesc0;
+    ASSERT_EQ(v3Node.GetInputDesc(0, inDesc0), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc0.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(inDesc0.GetShape().GetDims(), (std::vector<int64_t>{16, 32}));
+    TensorDesc inDesc1;
+    ASSERT_EQ(v3Node.GetInputDesc(1, inDesc1), GRAPH_SUCCESS);
+    EXPECT_EQ(inDesc1.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(inDesc1.GetShape().GetDims(), (std::vector<int64_t>{32, 16}));
+    TensorDesc v3OutDesc;
+    ASSERT_EQ(v3Node.GetOutputDesc(0, v3OutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(v3OutDesc.GetDataType(), DT_FLOAT16);
+    EXPECT_EQ(v3OutDesc.GetShape().GetDims(), (std::vector<int64_t>{16, 16}));
+    CheckFusedV3Node({false, false, 0, 0}, graphPtr);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8CastFp16FusionSuccess)

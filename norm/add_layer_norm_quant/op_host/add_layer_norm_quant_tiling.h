@@ -23,6 +23,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 static constexpr int X1_IDX = 0;
@@ -185,11 +186,6 @@ static auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const int idx, cons
 class AddLayerNormQuantEmptyTiling {
 public:
     explicit AddLayerNormQuantEmptyTiling(gert::TilingContext* context) : context_(context) {}
-    // Tilingִ�п��
-    //     1��GRAPH_SUCCESS: �ɹ������Ҳ���Ҫ����ִ�к���Tiling���ʵ��
-    //     2��GRAPH_FAILED: ʧ�ܣ���ֹ����Tiling����
-    //     3��GRAPH_PARAM_INVALID:
-    //     ���಻֧�֣���Ҫ��������ִ������Tiling���ʵ��
     ge::graphStatus DoTiling();
 
 protected:
@@ -314,6 +310,7 @@ private:
     uint32_t tilingKey_{0};
     int64_t bufferNum_{2};
     uint64_t sysWorkspaceSize_{1};
+    NpuArch arch = Ops::Base::DAV_3510;
 
     bool scale1Exist_{false};
     bool scale2Exist_{false};

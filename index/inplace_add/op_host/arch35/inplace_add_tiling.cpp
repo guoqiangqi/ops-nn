@@ -104,26 +104,36 @@ static ge::graphStatus CheckInputShape(gert::TilingContext* context, const gert:
                     (std::to_string(xShape.GetDimNum()) + ", " + std::to_string(yShape.GetDimNum())).c_str(),
                     "y rank must equal x rank"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        vShape.GetDim(0) != indicesShape.GetDim(0),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "indices, v", "mismatched first dimension",
-                                               "v.shape[0] must equal indices length"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(vShape.GetDim(0) != indicesShape.GetDim(0),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "indices, v",
+                    (std::to_string(indicesShape.GetDim(0)) + ", " + std::to_string(vShape.GetDim(0))).c_str(),
+                    "v.shape[0] must equal indices length"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(xShape.GetDim(0) == 0 && indicesShape.GetDim(0) != 0,
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, indices",
-                                                       "x.shape[0] is 0 while indices is non-empty",
-                                                       "indices must be empty when x.shape[0] is 0"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x, indices",
+                    (std::to_string(xShape.GetDim(0)) + ", " + std::to_string(indicesShape.GetDim(0))).c_str(),
+                    "indices must be empty when x.shape[0] is 0"),
                 return ge::GRAPH_FAILED);
     for (size_t i = 1; i < xShape.GetDimNum(); ++i) {
         OP_CHECK_IF(vShape.GetDim(i) != xShape.GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, v", "mismatched tail dimensions",
-                                                           "v.shape[1:] must equal x.shape[1:]"),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "x, v",
+                        ("axis " + std::to_string(i) + ": " + std::to_string(xShape.GetDim(i)) + ", " +
+                         std::to_string(vShape.GetDim(i)))
+                            .c_str(),
+                        "v.shape[1:] must equal x.shape[1:]"),
                     return ge::GRAPH_FAILED);
     }
     for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
         OP_CHECK_IF(yShape.GetDim(i) != xShape.GetDim(i),
-                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y", "mismatched dimensions",
-                                                           "y shape must equal x shape"),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "x, y",
+                        ("axis " + std::to_string(i) + ": " + std::to_string(xShape.GetDim(i)) + ", " +
+                         std::to_string(yShape.GetDim(i)))
+                            .c_str(),
+                        "y shape must equal x shape"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -284,12 +294,12 @@ static ge::graphStatus SetLocalMemoryAndWorkspace(gert::TilingContext* context,
 {
     uint64_t ubSize = 0;
     if (compileInfo != nullptr) {
-        OP_CHECK_IF(compileInfo->ub_size <= 0,
+        OP_CHECK_IF(compileInfo->ubSize <= 0,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize",
-                                                          std::to_string(compileInfo->ub_size).c_str(),
+                                                          std::to_string(compileInfo->ubSize).c_str(),
                                                           "ubSize must be greater than 0"),
                     return ge::GRAPH_FAILED);
-        ubSize = static_cast<uint64_t>(compileInfo->ub_size);
+        ubSize = static_cast<uint64_t>(compileInfo->ubSize);
     } else {
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     }
@@ -345,10 +355,10 @@ static ge::graphStatus TilingPrepare4InplaceAdd(gert::TilingParseContext* contex
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->core_num = ascendcPlatform.GetCoreNumAiv();
+    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo->ub_size = static_cast<int64_t>(ubSize);
+    compileInfo->ubSize = static_cast<int64_t>(ubSize);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -359,7 +369,7 @@ static ge::graphStatus Tiling4InplaceAdd(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto compileInfo = context->GetCompileInfo<InplaceAddCompileInfo>();
-    int64_t coreNum = compileInfo == nullptr ? ascendcPlatform.GetCoreNumAiv() : compileInfo->core_num;
+    int64_t coreNum = compileInfo == nullptr ? ascendcPlatform.GetCoreNumAiv() : compileInfo->coreNum;
     OP_CHECK_IF(
         coreNum <= 0 || coreNum > INT32_MAX_VALUE,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum", std::to_string(coreNum).c_str(),

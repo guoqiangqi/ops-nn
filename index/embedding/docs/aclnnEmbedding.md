@@ -1,27 +1,27 @@
 # aclnnEmbedding
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/index/embedding)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：支持
+- <term>Atlas 200I/500 A2推理产品</term>：支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
+
+本节描述`aclnnEmbedding`接口的产品支持范围，本目录[Embedding内核](../README.md#产品支持情况)的支持范围见算子说明。接口根据产品和输入选择Embedding或GatherV2；在上述Atlas产品上通过GatherV2实现，依赖配套CANN的`ops-legacy`组件。
 
 ## 功能说明
 
@@ -148,7 +148,7 @@ aclnnStatus aclnnEmbedding(
     </tbody></table>
 
   <!-- npu="910,310p,310b" id7 -->
-  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>：数据类型不支持BFLOAT16。
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值：**
@@ -175,8 +175,8 @@ aclnnStatus aclnnEmbedding(
       <td>传入的weight、indices、或out是空指针。</td>
       </tr>
       <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>weight、indices和out的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -184,9 +184,6 @@ aclnnStatus aclnnEmbedding(
       </tr>
       <tr>
       <td>输入、输出的最大维度超过8。</td>
-      </tr>
-      <tr>
-      <td>当indices中有负值时算子报错，正向越界时输出随机值。</td>
       </tr>
     </tbody>
     </table>
@@ -235,6 +232,8 @@ aclnnStatus aclnnEmbedding(
 
 ## 约束说明
 
+- `indices`中的每个元素必须满足`0 <= indices[i] < weight.shape[0]`，调用方应在调用接口前保证索引合法。
+- `aclnnEmbeddingGetWorkspaceSize`不校验`indices`的元素取值。传入负值或大于等于`weight.shape[0]`的值时，输出结果不保证正确，并可能触发Device侧执行异常；异步执行异常可能在流同步时上报。
 - 确定性计算：
   - aclnnEmbedding默认确定性实现。
 
@@ -336,7 +335,7 @@ int main() {
   ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnEmbedding第一段接口

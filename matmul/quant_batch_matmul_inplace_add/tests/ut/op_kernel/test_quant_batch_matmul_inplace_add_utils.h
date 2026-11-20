@@ -30,16 +30,19 @@
 #endif
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+// The dtype variants are linked into one UT executable. Give each entry a
+// distinct symbol so identical template arguments cannot select another dtype.
+#if ORIG_DTYPE_X1 == DT_FLOAT4_E2M1
+#define quant_batch_matmul_inplace_add qbmmia_mx4_ut_kernel
+#elif ORIG_DTYPE_X1 == DT_HIFLOAT8
+#define quant_batch_matmul_inplace_add qbmmia_hif8_ut_kernel
+#else
+#define quant_batch_matmul_inplace_add qbmmia_mx8_ut_kernel
+#endif
 #include "arch35/quant_batch_matmul_inplace_add_tiling_key.h"
 #include "arch35/quant_batch_matmul_inplace_add.cpp"
 
 using namespace QuantBatchMatmulInplaceAddArch35TilingKey;
-
-#if SUPPORT_MX_WITHOUT_BATCH_TILING_KEY
-#define QBMIIA_UT_SUPPORT_MX_WITHOUT_BATCH 1
-#else
-#define QBMIIA_UT_SUPPORT_MX_WITHOUT_BATCH 0
-#endif
 
 #define QBMIIA_PARAM_LIST_DEF \
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x2Scale, GM_ADDR yIn, GM_ADDR x1Scale, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling
@@ -50,11 +53,9 @@ using QuantBatchMatmulInplaceAddAptFunc = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM
                                                    GM_ADDR);
 
 static std::unordered_map<uint64_t, QuantBatchMatmulInplaceAddAptFunc> s_funcMapApt = {
-    {1UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI>},
-    {17UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI>},
-#if QBMIIA_UT_SUPPORT_MX_WITHOUT_BATCH
-    {33UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH>},
-    {49UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH>},
+#if SUPPORT_WITHOUT_BATCH_TILING_KEY
+    {1UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH>},
+    {17UL, quant_batch_matmul_inplace_add<1, 0, TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH>},
 #endif
 };
 #endif
@@ -83,6 +84,8 @@ struct QuantBatchMatmulInplaceAddTestParam {
     string tilingData;
 };
 
+namespace {
+// DTYPE_X1/X2 differ between translation units: do not merge their helpers.
 class QuantBatchMatmulInplaceAddTestUtils {
 public:
     static constexpr uint32_t MAX_NUM_BLOCKS = 4;
@@ -173,9 +176,7 @@ public:
     }
 
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
-    static constexpr bool IsMxWithoutBatchUtSupported() { return QBMIIA_UT_SUPPORT_MX_WITHOUT_BATCH != 0; }
-
-    static bool IsMxWithoutBatchTilingData(const QuantBatchMatmulInplaceAddTestParam& param)
+    static bool IsWithoutBatchTilingData(const QuantBatchMatmulInplaceAddTestParam& param)
     {
         constexpr uint64_t kernelTypeShift = 4UL;
         constexpr uint64_t kernelTypeMask = 0xFUL;
@@ -184,21 +185,16 @@ public:
                kernelType == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH;
     }
 
-    static bool ShouldSkipMxWithoutBatchUt(const QuantBatchMatmulInplaceAddTestParam& param)
-    {
-        return IsMxWithoutBatchTilingData(param) && !IsMxWithoutBatchUtSupported();
-    }
-
     static size_t GetTilingDataSize(const QuantBatchMatmulInplaceAddTestParam& param)
     {
-        if (IsMxWithoutBatchTilingData(param)) {
-            return sizeof(QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData);
+        if (IsWithoutBatchTilingData(param)) {
+            return sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
         }
-        return sizeof(QMMIA::QuantBatchMatmulInplaceAddTilingData);
+        return sizeof(QMMIA::QbmmiaTilingData);
     }
 
     static void InitDefaultTilingData(const QuantBatchMatmulInplaceAddTestParam& param,
-                                      QMMIA::QuantBatchMatmulInplaceAddTilingData& tilingData)
+                                      QMMIA::QbmmiaTilingData& tilingData)
     {
         memset(&tilingData, 0, sizeof(tilingData));
         tilingData.params.batchA = static_cast<uint32_t>(param.batchA > 0 ? param.batchA : 1);
@@ -218,10 +214,10 @@ public:
         tilingData.adaptiveSlidingWin.nBaseTailSplitCnt = 1;
     }
 
-    static void InitDefaultWithoutBatchTilingData(
-        const QuantBatchMatmulInplaceAddTestParam& param,
-        QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData& tilingData)
+    static void InitDefaultWithoutBatchTilingData(const QuantBatchMatmulInplaceAddTestParam& param,
+                                                  QMMIA::QbmmiaWithoutBatchTilingData& tilingData)
     {
+        constexpr uint8_t PERTENSOR_MODE = 0x1U;
         constexpr uint8_t MX_PERGROUP_MODE = 0x1U << 3;
         memset(&tilingData, 0, sizeof(tilingData));
         tilingData.m = static_cast<uint32_t>(param.m);
@@ -230,28 +226,33 @@ public:
         tilingData.baseM = static_cast<uint16_t>(std::min<int64_t>(param.m, 128));
         tilingData.baseN = static_cast<uint16_t>(std::min<int64_t>(param.n, 128));
         tilingData.baseK = static_cast<uint16_t>(std::min<int64_t>(param.k, 64));
-        tilingData.scaleKL1 = static_cast<uint32_t>(tilingData.baseK);
+        tilingData.scaleKL1 = param.groupSize > 0 ? static_cast<uint32_t>(tilingData.baseK) : 0U;
         tilingData.groupSizeK = static_cast<uint16_t>(param.groupSize);
+        // No tail splitting in AUTO mode. Zero would produce invalid scheduler
+        // tile sizes/offsets when UpdateTailTile is called by the real kernel.
+        tilingData.mTailTile = 1;
+        tilingData.nTailTile = 1;
         tilingData.mBaseTailSplitCnt = 1;
         tilingData.nBaseTailSplitCnt = 1;
         tilingData.kAL1 = tilingData.baseK;
         tilingData.kBL1 = tilingData.baseK;
-        tilingData.x1QuantMode = MX_PERGROUP_MODE;
-        tilingData.x2QuantMode = MX_PERGROUP_MODE;
+        tilingData.x1QuantMode = param.groupSize > 0 ? MX_PERGROUP_MODE : PERTENSOR_MODE;
+        tilingData.x2QuantMode = param.groupSize > 0 ? MX_PERGROUP_MODE : PERTENSOR_MODE;
         tilingData.nBufferNum = 2;
         tilingData.dbL0C = 2;
+        tilingData.windowLen = 4U;
     }
 
     static void FillTilingBuffer(const QuantBatchMatmulInplaceAddTestParam& param, uint8_t* tiling)
     {
         size_t tilingDataSize = GetTilingDataSize(param);
         if (param.tilingData.empty() || param.tilingData == "AUTO") {
-            if (IsMxWithoutBatchTilingData(param)) {
-                QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData tilingStruct;
+            if (IsWithoutBatchTilingData(param)) {
+                QMMIA::QbmmiaWithoutBatchTilingData tilingStruct;
                 InitDefaultWithoutBatchTilingData(param, tilingStruct);
                 memcpy(tiling, &tilingStruct, tilingDataSize);
             } else {
-                QMMIA::QuantBatchMatmulInplaceAddTilingData tilingStruct;
+                QMMIA::QbmmiaTilingData tilingStruct;
                 InitDefaultTilingData(param, tilingStruct);
                 memcpy(tiling, &tilingStruct, tilingDataSize);
             }
@@ -296,18 +297,13 @@ public:
         return sizeof(float);
     }
 
-    static void TestOneParamCase950(const QuantBatchMatmulInplaceAddTestParam& param,
-                                    decltype(s_funcMapApt)& funcMapApt)
+    static void TestOneParamCaseDav3510(const QuantBatchMatmulInplaceAddTestParam& param,
+                                        decltype(s_funcMapApt)& funcMapApt)
     {
-        if (ShouldSkipMxWithoutBatchUt(param)) {
-#ifdef __CCE_KT_TEST__
-            GTEST_SKIP() << "Skip MX without-batch TensorAPI UT before asc-devkit 9.1.0: " << param.caseName;
-#else
-            cout << "Skip MX without-batch TensorAPI UT before asc-devkit 9.1.0: " << param.caseName << endl;
-            return;
-#endif
-        }
-
+        auto kernel = funcMapApt.find(param.tilingKey);
+        ASSERT_NE(kernel, funcMapApt.end()) << "Unsupported tilingKey: " << param.tilingKey;
+        const bool isMx4 = param.kernelUtTarget == "MX4_FLOW";
+        const bool isMx8 = param.kernelUtTarget == "MX_FLOW";
         int64_t batchA = param.batchA > 0 ? param.batchA : 1L;
         int64_t batchB = param.batchB > 0 ? param.batchB : 1L;
         int64_t batchC = param.batchC > 0 ? param.batchC : 1L;
@@ -316,6 +312,12 @@ public:
         size_t shapeY = static_cast<size_t>(batchC) * param.m * param.n * sizeof(DTYPE_Y);
         size_t shapeX1Scale = GetX1ScaleBytes(param);
         size_t shapeX2Scale = GetX2ScaleBytes(param);
+        if (isMx4) {
+            shapeX1 = (static_cast<size_t>(batchA) * param.m * param.k + 1) / 2;
+            shapeX2 = (static_cast<size_t>(batchB) * param.k * param.n + 1) / 2;
+            shapeX1Scale = static_cast<size_t>(batchA) * param.m * ((param.k + 63) / 64) * 2;
+            shapeX2Scale = static_cast<size_t>(batchB) * param.n * ((param.k + 63) / 64) * 2;
+        }
         size_t tilingDataSize = GetTilingDataSize(param);
         size_t workspaceSize = 16 * 1024 * 1024 + 50 * 1024 * 1024;
 
@@ -338,6 +340,22 @@ public:
         if (x2Scale != nullptr) {
             memset(x2Scale, 1, shapeX2Scale);
         }
+        if (isMx4) {
+            // Each nibble 0x2 is E2M1 1.0; E8M0 code 127 is scale 1.0.
+            memset(x1, 0x22, shapeX1);
+            memset(x2, 0x22, shapeX2);
+        } else if (isMx8) {
+            std::fill_n(reinterpret_cast<DTYPE_X1*>(x1), shapeX1 / sizeof(DTYPE_X1), DTYPE_X1(1.0F));
+            std::fill_n(reinterpret_cast<DTYPE_X2*>(x2), shapeX2 / sizeof(DTYPE_X2), DTYPE_X2(1.0F));
+        }
+        if (isMx4 || isMx8) {
+            // E8M0 byte 1 is 2^-126, not 1.0; avoid unintended underflow
+            // in these normal-path cases and check a known exact result.
+            memset(x1Scale, 127, shapeX1Scale);
+            memset(x2Scale, 127, shapeX2Scale);
+            std::fill_n(reinterpret_cast<float*>(yIn), shapeY / sizeof(float), 5.0F);
+            memcpy(y, yIn, shapeY);
+        }
         memset(workspace, 0, workspaceSize);
         FillTilingBuffer(param, tiling);
 
@@ -352,6 +370,23 @@ public:
 
         ICPU_RUN_KF(func, std::min(MAX_NUM_BLOCKS, param.numBlocks), x1, x2, x2Scale, yIn, x1Scale, y, workspace,
                     tiling);
+
+        if (isMx4 || isMx8) {
+            const auto checkOutput = [&](float expected) {
+                const float* output = reinterpret_cast<const float*>(y);
+                for (size_t i = 0; i < shapeY / sizeof(float); ++i) {
+                    if (output[i] != expected) {
+                        ADD_FAILURE() << param.caseName << " key=" << param.tilingKey << " output[" << i
+                                      << "]=" << output[i] << ", expected " << expected;
+                        break;
+                    }
+                }
+            };
+            checkOutput(5.0F + static_cast<float>(param.k));
+            ICPU_RUN_KF(func, std::min(MAX_NUM_BLOCKS, param.numBlocks), x1, x2, x2Scale, yIn, x1Scale, y, workspace,
+                        tiling);
+            checkOutput(5.0F + 2.0F * static_cast<float>(param.k));
+        }
 
         AscendC::GmFree(x1);
         AscendC::GmFree(x2);
@@ -368,5 +403,6 @@ public:
     }
 #endif
 };
+} // namespace
 
 #endif

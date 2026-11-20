@@ -10,7 +10,10 @@
 #ifndef QUANTIZE_ADD_LAYER_NORM_NORM_TILING_H_
 #define QUANTIZE_ADD_LAYER_NORM_NORM_TILING_H_
 
+#include <cstddef>
+#include <cstring>
 #include "kernel_tiling/kernel_tiling.h"
+#include "../../../op_kernel/arch35/quantize_add_layer_norm_tiling_data.h"
 
 #define DT_BF16 bfloat16_t
 #define ORIG_DTYPE_START DT_BF16
@@ -25,11 +28,25 @@ struct QuantizeAddLayerNormTilingData {
     uint32_t firstDimPerCore = 26;
     uint32_t firstDimPerCoreTail = 10;
     uint32_t firstDimPerTime = 1;
-    float aveFactor = 0.00008878;
     float eps = 0.00001;
+    float aveFactor = 0.00008878;
 };
 
+static_assert(sizeof(QuantizeAddLayerNormTilingData) == 32);
+static_assert(offsetof(QuantizeAddLayerNormTilingData, eps) == 24);
+static_assert(offsetof(QuantizeAddLayerNormTilingData, aveFactor) == 28);
+
 #pragma pack()
+
+template <typename T>
+inline void InitTilingData(uint8_t* tiling, T* constData)
+{
+    memcpy(constData, tiling, sizeof(T));
+}
+
+#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
+    tilingStruct tilingData;                                             \
+    InitTilingData<tilingStruct>(tilingArg, &tilingData)
 
 #define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
     __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \

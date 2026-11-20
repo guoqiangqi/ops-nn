@@ -23,6 +23,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -58,7 +59,7 @@ static inline bool CheckDtypeValid(const aclTensor* gradOutput, const aclScalar*
     OP_CHECK_DTYPE_NOT_SAME(gradOutput, selfOrResult, return false);
 
     // 获取芯片类型
-    bool isSupportBf16 = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+    bool isSupportBf16 = (GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_2201 ||
                           Ops::NN::AclnnUtil::IsRegbase());
     const std::initializer_list<DataType> DTYPE_SUPPORT_LIST_CURRENT = isSupportBf16 ? DTYPE_SUPPORT_LIST_WITH_BF16 :
                                                                                        DTYPE_SUPPORT_LIST;
@@ -122,17 +123,17 @@ static void CheckFormat(const aclTensor* gradOutput, const aclTensor* selfOrResu
 {
     op::Format format = gradOutput->GetStorageFormat();
     if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of gradOutput input gets [%s], this format mat lead to precision failure",
+        OP_LOGW("Format of gradOutput input gets [%s], this format may lead to precision failure",
                 op::ToString(format).GetString());
     }
     format = selfOrResult->GetStorageFormat();
     if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of selfOrResult input gets [%s], this format mat lead to precision failure",
+        OP_LOGW("Format of selfOrResult input gets [%s], this format may lead to precision failure",
                 op::ToString(format).GetString());
     }
     format = gradInput->GetStorageFormat();
     if (format == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGW("Format of gradInput input gets [%s], this format mat lead to precision failure",
+        OP_LOGW("Format of gradInput input gets [%s], this format may lead to precision failure",
                 op::ToString(format).GetString());
     }
 }

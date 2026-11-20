@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,7 +13,15 @@
  * \brief Adaptive sliding-window tiling base definitions.
  */
 #pragma once
+
+#include <cstdint>
 #include <vector>
+
+#include "exe_graph/runtime/shape.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "exe_graph/runtime/tiling_context.h"
+#include "graph/ge_error_codes.h"
+#include "platform/soc_spec.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
@@ -66,7 +74,17 @@ public:
     ge::graphStatus PostTiling() override;
 
 protected:
-    void Reset();
+    struct Mte2LoadEstimate {
+        double singleRoundABytes;
+        double singleRoundBBytes;
+        double singleRoundBiasBytes;
+        uint64_t aLoadCount;
+        uint64_t bLoadCount;
+        uint64_t biasLoadCount;
+    };
+
+    virtual bool IsTensorApiEnabled() const { return IsTensorapiCapable(); }
+    virtual void ResetTilingData();
     ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;
@@ -82,6 +100,12 @@ protected:
     void SetBf16Compat();
     virtual void SetTilingData();
     uint32_t CalUsedCoreNum() const;
+    bool AreOperandInnerAxesAligned() const;
+    bool AreKInnerAxesAligned() const;
+    bool IsKInnerKL1AlignedTo256Bytes(uint64_t kL1) const;
+    double EstimateMte2LoadTimeUs(const Mte2LoadEstimate& estimate, double gmBandwidthTbps,
+                                  double l2BandwidthTbps) const;
+    double EstimateMatmulMacTimeUs(uint64_t kAlignSize) const;
     virtual bool CalcBasicBlock();
     virtual void CalcTailBasicBlock();
     virtual void CalcTailBasicBlockAfullLoad();
@@ -90,7 +114,7 @@ protected:
     uint64_t GetTailBasicBlockSplitMax(bool isMSplit, uint64_t tileMax, uint64_t splitSize) const;
     virtual bool CanIncreaseTailSplit(bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit,
                                       uint64_t splitMax);
-    uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const;
+    virtual uint64_t GetTailSplitState(bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const;
     void CalcTailBasicBlockSplit(bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize,
                                  uint64_t secSplitSize);
     virtual void AnalyseFullLoadInfo() = 0;
@@ -110,9 +134,9 @@ protected:
 
     void LoadBalanceDataReset();
     void OptimizeEdgeBasicBlock();
-    void CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf);
+    virtual void CalculateCurrentPerf(uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf);
     void GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
-    void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
+    virtual void GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain);
     virtual bool CheckCoreNum() const;
     virtual uint64_t GetBaseNAlignSize(uint64_t innerAlignSize) const;
 

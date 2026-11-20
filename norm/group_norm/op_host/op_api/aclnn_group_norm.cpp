@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "norm/group_norm_silu/op_host/op_api/group_norm_silu.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/ones_like.h"
@@ -34,7 +35,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
-#include "op_api/level2_base.h"
+#include "op_api/level2_base_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_group_norm.h"
 
@@ -59,7 +60,7 @@ static const int64_t TWO_DIM = 2;
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+    if (npuArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         return DTYPE_DTYPE_SUPPORT_LIST_WITH_BF16;
     } else {
         return DTYPE_DTYPE_SUPPORT_LIST;
@@ -184,7 +185,7 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
     // 如果输入格式是私有格式，记录日志，直接报错
     if (op::IsPrivateFormat(selfFormat) || selfFormat == Format::FORMAT_NHWC || selfFormat == Format::FORMAT_HWCN ||
         selfFormat == Format::FORMAT_NDHWC) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCL、NCHW、NCDHW.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCL, NCHW, NCDHW.");
         return false;
     }
 
@@ -247,7 +248,8 @@ static std::tuple<aclTensor*, aclTensor*, aclTensor*> GroupNormOutCastProcess(co
     aclTensor* yCast = const_cast<aclTensor*>(y);
     aclTensor* meanCast = const_cast<aclTensor*>(mean);
     aclTensor* varianceCast = const_cast<aclTensor*>(variance);
-    if (x->GetDataType() == op::DataType::DT_FLOAT16 && GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_1001) {
+    if (x->GetDataType() == op::DataType::DT_FLOAT16 &&
+        GetCurrentPlatformInfo().GetCurNpuArch() == Ops::Base::DAV_1001) {
         yCast = const_cast<aclTensor*>(l0op::Cast(y, op::DataType::DT_FLOAT16, executor));
         meanCast = const_cast<aclTensor*>(l0op::Cast(mean, op::DataType::DT_FLOAT16, executor));
         varianceCast = const_cast<aclTensor*>(l0op::Cast(variance, op::DataType::DT_FLOAT16, executor));
@@ -282,15 +284,15 @@ static const aclTensor* RstdProcess(const aclTensor* variance, int64_t N, int64_
 
 static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor)
 {
-    FVector<int64_t> shape;
+    FVector<int64_t> groupShape;
     size_t dimNum = out->GetViewShape().GetDimNum();
     for (size_t idx = 0; idx < dimNum; idx++) {
         int64_t tmpVal = out->GetViewShape().GetDim(idx);
-        shape.push_back(tmpVal);
+        groupShape.push_back(tmpVal);
     }
-    auto dims = executor->ConvertToTensor(shape.data(), shape.size(), DataType::DT_INT64);
+    auto dims = executor->ConvertToTensor(groupShape.data(), groupShape.size(), DataType::DT_INT64);
     CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto shapeArray = executor->AllocIntArray(shape.data(), shape.size());
+    auto shapeArray = executor->AllocIntArray(groupShape.data(), groupShape.size());
     CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     FVector<float> valVector = {val};
@@ -300,6 +302,62 @@ static aclnnStatus FillScalar(aclTensor* out, float val, aclOpExecutor* executor
     CHECK_RET(fillOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto viewCopyResult = l0op::ViewCopy(fillOut, out, executor);
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ComputeGroupNormResult(const aclTensor* self, const aclTensor* gamma, const aclTensor* beta,
+                                          int64_t N, int64_t C, int64_t group, double eps, bool isNormSocLists,
+                                          aclOpExecutor* executor, const aclTensor*& y, const aclTensor*& mean,
+                                          const aclTensor*& variance)
+{
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    auto selfContiguous = l0op::Contiguous(self, executor);
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto gammaContiguous = GetGamma(selfContiguous, gamma, C, executor);
+    CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto betaContiguous = GetBeta(selfContiguous, beta, C, executor);
+    CHECK_RET(betaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 根据芯片确定调用GroupNorm，还是GroupNormSilu
+    std::tuple<aclTensor*, aclTensor*, aclTensor*> result;
+    if (isNormSocLists) {
+        result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
+                                     false, executor);
+    } else {
+        const aclTensor* xCast = selfContiguous;
+        const aclTensor* gammaCast = gammaContiguous;
+        const aclTensor* betaCast = betaContiguous;
+        if (selfContiguous->GetDataType() == op::DataType::DT_FLOAT16 && npuArch == Ops::Base::DAV_1001) {
+            xCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(xCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            gammaCast = l0op::Cast(gammaContiguous, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(gammaCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            betaCast = l0op::Cast(betaContiguous, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(betaCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+
+        const bool isTraining = true;
+        auto resultGN = l0op::GroupNorm(xCast, gammaCast, betaCast, N, group, static_cast<float>(eps), isTraining,
+                                        executor);
+        auto yResult = std::get<Y_INDEX>(resultGN);
+        auto meanResult = std::get<MEAN_INDEX>(resultGN);
+        auto varianceResult = std::get<RSTD_INDEX>(resultGN);
+        CHECK_RET((yResult != nullptr) && (meanResult != nullptr) && (varianceResult != nullptr),
+                  ACLNN_ERR_INNER_NULLPTR);
+
+        result = GroupNormOutCastProcess(selfContiguous, yResult, meanResult, varianceResult, executor);
+    }
+
+    y = std::get<Y_INDEX>(result);
+    CHECK_RET(y != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    mean = std::get<MEAN_INDEX>(result);
+    CHECK_RET(mean != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    variance = std::get<RSTD_INDEX>(result);
+    CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
     return ACLNN_SUCCESS;
 }
 
@@ -328,57 +386,16 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
         return ACLNN_SUCCESS;
     }
 
-    // 固定写法，将输入self, gamma, beta转换成连续的tensor
-    auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
-    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto gammaContiguous = GetGamma(selfContiguous, gamma, C, uniqueExecutor.get());
-    CHECK_RET(gammaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto betaContiguous = GetBeta(selfContiguous, beta, C, uniqueExecutor.get());
-    CHECK_RET(betaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 根据芯片确定调用GroupNorm，还是GroupNormSilu
-    std::tuple<aclTensor*, aclTensor*, aclTensor*> result;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isNormSocLists = (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_2002 ||
+    bool isNormSocLists = (npuArch == Ops::Base::DAV_2201 || npuArch == Ops::Base::DAV_2002 ||
                            Ops::NN::AclnnUtil::IsRegbase(npuArch));
-    if (isNormSocLists) {
-        result = l0op::GroupNormSilu(selfContiguous, gammaContiguous, betaContiguous, group, static_cast<float>(eps),
-                                     false, uniqueExecutor.get());
-    } else {
-        const aclTensor* xCast = selfContiguous;
-        const aclTensor* gammaCast = gammaContiguous;
-        const aclTensor* betaCast = betaContiguous;
-        if (selfContiguous->GetDataType() == op::DataType::DT_FLOAT16 && npuArch == NpuArch::DAV_1001) {
-            xCast = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(xCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            gammaCast = l0op::Cast(gammaContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(gammaCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            betaCast = l0op::Cast(betaContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
-            CHECK_RET(betaCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
+    const aclTensor* y = nullptr;
+    const aclTensor* mean = nullptr;
+    const aclTensor* variance = nullptr;
+    auto coreRet = ComputeGroupNormResult(self, gamma, beta, N, C, group, eps, isNormSocLists, uniqueExecutor.get(), y,
+                                          mean, variance);
+    CHECK_RET(coreRet == ACLNN_SUCCESS, coreRet);
 
-        const bool isTraining = true;
-        auto resultGN = l0op::GroupNorm(xCast, gammaCast, betaCast, N, group, static_cast<float>(eps), isTraining,
-                                        uniqueExecutor.get());
-        auto yResult = std::get<Y_INDEX>(resultGN);
-        auto meanResult = std::get<MEAN_INDEX>(resultGN);
-        auto varianceResult = std::get<RSTD_INDEX>(resultGN);
-        CHECK_RET((yResult != nullptr) && (meanResult != nullptr) && (varianceResult != nullptr),
-                  ACLNN_ERR_INNER_NULLPTR);
-
-        result = GroupNormOutCastProcess(selfContiguous, yResult, meanResult, varianceResult, uniqueExecutor.get());
-    }
-
-    auto y = std::get<0>(result);
-    CHECK_RET(y != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto mean = std::get<1>(result);
-    CHECK_RET(mean != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto variance = std::get<2>(result);
-    CHECK_RET(variance != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
     auto outViewCopyResult = l0op::ViewCopy(y, out, uniqueExecutor.get());
     CHECK_RET(outViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
@@ -413,7 +430,6 @@ aclnnStatus aclnnGroupNormGetWorkspaceSize(const aclTensor* self, const aclTenso
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
-
 aclnnStatus aclnnGroupNorm(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnGroupNorm);

@@ -15,10 +15,8 @@
 #ifndef MAT_MUL_FIXPIPE_H
 #define MAT_MUL_FIXPIPE_H
 
-#include "blaze/gemm/kernel/kernel_matmul_fixpipe_opti.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_bl1_full_load.h"
-#include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/utils/layout_utils.h"
@@ -26,14 +24,12 @@
 namespace MatmulV3Advanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          uint64_t FULL_LOAD_MODE = 0, uint64_t L0C2OUT_MODEL, uint64_t FUSED_OP_TYPE = 0>
+          uint64_t FULL_LOAD_MODE = 0, uint64_t L0C2OUT_MODEL, uint64_t FUSED_OP_TYPE = 0,
+          uint64_t NON_CONTIGUOUS_TYPE = 0>
 __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM,
                                                      GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
                                                      int64_t batch = 0)
 {
-    // 定义L1和L0的TileShape
-    using L0TileShape = AscendC::Shape<_128, _256, _64>;
-
     // 定义矩阵的类型和布局
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -46,7 +42,7 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
     using LayoutBias = LayoutC;
 
     // 定义shape的形状，tuple保存 m n k batch
-    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
@@ -61,7 +57,7 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
         Blaze::Gemm::MatmulMultiBlockBFullLoad<L0C2OUT_MODEL, FUSED_OP_TYPE,
                                                Blaze::Gemm::KernelMmadMultiBlockBFullLoad>,
         Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0C2OUT_MODEL, FUSED_OP_TYPE,
-                                                 Blaze::Gemm::KernelMmadMultiBlockFixpipeOpti>>;
+                                                 Blaze::Gemm::KernelMmadMultiBlockFixpipeOpti, NON_CONTIGUOUS_TYPE>>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -71,17 +67,16 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    static constexpr bool enable2UB = (AscendC::IsSameType<OutType, float>::value);
     Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.k, tilingData.mL1, tilingData.nL1,
                       tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum,
-                      tilingData.l0cDB, enable2UB, tilingData.ubDB, tilingData.rowStride},
+                      tilingData.l0cDB, tilingData.splitM, tilingData.ubDB, tilingData.rowStride},
                      {cGM}, // epilogue args
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                      tilingData.innerBatch}}; // scheduler params
+                      tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }

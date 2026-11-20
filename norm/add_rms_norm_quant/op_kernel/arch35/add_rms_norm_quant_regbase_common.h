@@ -22,7 +22,7 @@
 
 namespace AddRmsNormQuant {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 using RmsNorm::castTraitFp322Fp8;
@@ -49,34 +49,56 @@ constexpr uint64_t B8_BLOCK_NUM = UB_BLOCK_SIZE / sizeof(int8_t);
 // reduce_common_regbase.h 中 remainRepeats / masterRepeats 的算法），reduceBuf 定长须同口径
 constexpr uint64_t REDUCE_VREG_PER_REPEAT = 2;
 
-constexpr AscendC::MicroAPI::CastTrait castTraitF162F32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+__simd_callee__ inline void QuantDiv(RegTensor<float>& dst, RegTensor<float>& numerator, RegTensor<float>& denominator,
+                                     MaskReg& mask)
+{
+    RegTensor<float> numeratorAbs, denominatorAbs, minNormal;
+    RegTensor<float> numeratorScaled, denominatorScaled, numeratorSafe, denominatorSafe;
+    MaskReg numeratorSmall, denominatorSmall, eitherSmall;
+    Duplicate(minNormal, 0x1p-126f, mask);
+    Abs(numeratorAbs, numerator, mask);
+    Abs(denominatorAbs, denominator, mask);
+    Compare<float, CMPMODE::LT>(numeratorSmall, numeratorAbs, minNormal, mask);
+    Compare<float, CMPMODE::LT>(denominatorSmall, denominatorAbs, minNormal, mask);
+    Or(eitherSmall, numeratorSmall, denominatorSmall, mask);
+    // Scale both operands exactly so nonzero subnormals reach the normal range.
+    // Overflow of the other operand only occurs when the original quotient
+    // already overflows or underflows FP32. Normal input pairs stay unchanged.
+    Muls(numeratorScaled, numerator, 0x1p24f, eitherSmall);
+    Muls(denominatorScaled, denominator, 0x1p24f, eitherSmall);
+    Select(numeratorSafe, numeratorScaled, numerator, eitherSmall);
+    Select(denominatorSafe, denominatorScaled, denominator, eitherSmall);
+    Div(dst, numeratorSafe, denominatorSafe, mask);
+}
+
+constexpr AscendC::Reg::CastTrait castTraitF162F32 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::UNKNOWN,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::UNKNOWN,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Int32 = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp322Int32 = {
+    AscendC::Reg::RegLayout::UNKNOWN,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitInt322Fp32 = {
-    AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitInt322Fp32 = {
+    AscendC::Reg::RegLayout::UNKNOWN,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp322Fp16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp322Fp16 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT,
 };
-constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
+constexpr AscendC::Reg::CastTrait castTraitFp162Int8 = {
+    AscendC::Reg::RegLayout::ZERO,
+    AscendC::Reg::SatMode::NO_SAT,
+    AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_TRUNC,
 };
 
@@ -233,22 +255,36 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     LoadAlign(zeroPointsReg, zeroPointsAddr + i * V_LENGTH);
                 }
                 Mul(xReg, xReg, rstdReg, maskReg);
-                Mul(xReg, xReg, gammaReg, maskReg);
-                if constexpr (HAS_RESOUT) {
-                    StoreAlign<float>(resOutAddr + i * V_LENGTH, xReg, maskReg);
-                }
-                if constexpr (HAS_BETA) {
-                    Add(xReg, xReg, betaReg, maskReg);
-                }
-                if constexpr (HAS_SCALES) {
-                    if constexpr (DIV_MODE) {
-                        Div(xReg, xReg, scalesReg, maskReg);
-                    } else {
-                        Mul(xReg, xReg, scalesReg, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
+                    MulDstAdd<float, MaskMergeMode::ZEROING>(xReg, gammaReg, zeroPointsReg, maskReg);
+                } else
+#endif
+                {
+                    Mul(xReg, xReg, gammaReg, maskReg);
+                    if constexpr (HAS_RESOUT) {
+                        StoreAlign<float>(resOutAddr + i * V_LENGTH, xReg, maskReg);
                     }
-                }
-                if constexpr (HAS_ZEROPOINTS) {
-                    Add(xReg, xReg, zeroPointsReg, maskReg);
+                    if constexpr (HAS_BETA) {
+                        Add(xReg, xReg, betaReg, maskReg);
+                    }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
+                        MulDstAdd<float, MaskMergeMode::ZEROING>(xReg, scalesReg, zeroPointsReg, maskReg);
+                    } else
+#endif
+                    {
+                        if constexpr (HAS_SCALES) {
+                            if constexpr (DIV_MODE) {
+                                QuantDiv(xReg, xReg, scalesReg, maskReg);
+                            } else {
+                                Mul(xReg, xReg, scalesReg, maskReg);
+                            }
+                        }
+                        if constexpr (HAS_ZEROPOINTS) {
+                            Add(xReg, xReg, zeroPointsReg, maskReg);
+                        }
+                    }
                 }
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xReg, maskReg);
@@ -327,24 +363,38 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     LoadAlign<float>(xRegFp32, xOutFp32Addr + i * V_LENGTH);
                 }
                 Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                if constexpr (HAS_RESOUT) {
-                    RegTensor<T_X> resOutReg;
-                    Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xRegFp32, maskReg);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr + i * V_LENGTH, resOutReg, maskReg);
-                }
-                if constexpr (HAS_BETA) {
-                    Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                }
-                if constexpr (HAS_SCALES) {
-                    if constexpr (DIV_MODE) {
-                        Div(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
+                    MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, zeroPointsRegFp32, maskReg);
+                } else
+#endif
+                {
+                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                    if constexpr (HAS_RESOUT) {
+                        RegTensor<T_X> resOutReg;
+                        Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xRegFp32, maskReg);
+                        StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr + i * V_LENGTH, resOutReg, maskReg);
                     }
-                }
-                if constexpr (HAS_ZEROPOINTS) {
-                    Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+                    if constexpr (HAS_BETA) {
+                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                    }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    if constexpr (HAS_SCALES && HAS_ZEROPOINTS && !DIV_MODE) {
+                        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, scalesRegFp32, zeroPointsRegFp32, maskReg);
+                    } else
+#endif
+                    {
+                        if constexpr (HAS_SCALES) {
+                            if constexpr (DIV_MODE) {
+                                QuantDiv(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                            } else {
+                                Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                            }
+                        }
+                        if constexpr (HAS_ZEROPOINTS) {
+                            Add(xRegFp32, xRegFp32, zeroPointsRegFp32, maskReg);
+                        }
+                    }
                 }
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Cast<int32_t, float, castTraitFp322Int32>(yRegInt32, xRegFp32, maskReg);

@@ -23,6 +23,7 @@ public:
 
 protected:
     ge::AscendString GetNodeType() const override;
+    bool MeetRequirements(const ge::GNode& matchedNode) override;
     bool GetNodeDesc(const ge::GNode& node) override;
     bool GetNodeAttrs(const ge::GNode& node) override;
     bool CheckTransposeNeeded() override;
@@ -31,7 +32,7 @@ protected:
 private:
     bool CheckDtypeSupported();
     bool CreateFilterTranspose(ge::es::EsGraphBuilder& builder, const ge::es::EsTensorHolder& filter,
-                               ge::es::EsTensorHolder& transFilter, ge::TensorDesc& transFilterDesc);
+                               ge::es::EsTensorHolder& transFilter, ge::TensorDesc& transFilterDesc) const;
 
     ge::TensorDesc biasDesc;
     ge::TensorDesc offsetWDesc;

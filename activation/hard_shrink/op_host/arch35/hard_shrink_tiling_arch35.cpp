@@ -19,8 +19,8 @@
  *   - UB 切分：ubSize / bufferNum / typeSize，256B 对齐
  *   - 双缓冲阈值：totalLength > 1024 → BUFFER_MODE=1
  *   - 升精处理：FP16 / BF16 走 fp32 升精计算；FP32 直通
- *     NEED_UPCAST 由 kernel 侧据 DTYPE_SELF 编译期推导，host 仅据 dtype 计算 UB 切分，
- *     不再作为 TilingKey 维度编码（def 已通过 DTYPE_SELF 宏覆盖 dtype 维度）
+ *     NEED_UPCAST 由 kernel 侧据 DTYPE_INPUT_X 编译期推导，host 仅据 dtype 计算 UB 切分，
+ *     不再作为 TilingKey 维度编码（def 已通过 DTYPE_INPUT_X 宏覆盖 dtype 维度）
  */
 
 #include "register/op_def_registry.h"
@@ -77,6 +77,17 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, HardShrinkInpu
     auto inputSelf = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
     auto inputShape = EnsureNotScalar(inputSelf->GetStorageShape());
+
+    // Kernel/GEIR 直接入口不经过 aclnn 的 out shape 校验，这里补齐，避免 out 缓冲区
+    // 小于输入元素数时越界写。
+    auto outputY = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
+    auto outputShape = EnsureNotScalar(outputY->GetStorageShape());
+    OP_CHECK_IF(inputShape.GetShapeSize() != outputShape.GetShapeSize(),
+                OP_LOGE(context, "HardShrink: input and output shape size mismatch: input=%ld, output=%ld",
+                        inputShape.GetShapeSize(), outputShape.GetShapeSize()),
+                return ge::GRAPH_FAILED);
+
     info.totalNum = inputShape.GetShapeSize();
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -99,8 +110,12 @@ static float GetLambdAttr(gert::TilingContext* context)
             lambd = *lambdPtr;
         }
     }
-    if (std::isnan(lambd) || std::isinf(lambd)) {
-        OP_LOGW(context, "lambd is special value (nan/inf): %f, output may be all zeros", lambd);
+    if (std::isnan(lambd)) {
+        OP_LOGW(context, "lambd is NaN: comparisons are false, all inputs pass through unchanged");
+    } else if (std::isinf(lambd)) {
+        OP_LOGW(context, "lambd is %s: %s", lambd > 0.0f ? "+inf" : "-inf",
+                lambd > 0.0f ? "|x| <= lambd always true, output will be all zeros" :
+                               "|x| <= lambd always false, inputs pass through unchanged");
     }
     return lambd;
 }
@@ -116,7 +131,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
     (void)dataType;
-    // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_SELF 宏
+    // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_INPUT_X 宏
     uint32_t bufferMode = 0;
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
     return ge::GRAPH_SUCCESS;
@@ -148,6 +163,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 
 static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     HardShrinkPlatInfo platInfo;
     auto ret = GetPlatformInfo(context, platInfo);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -199,8 +215,8 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_SELF 宏，
-    // NEED_UPCAST 由 kernel 侧据 DTYPE_SELF 编译期推导，host 不再编码
+    // def 驱动 dtype：tiling_key 只编码 bufferMode，dtype 由 def 注入 DTYPE_INPUT_X 宏，
+    // NEED_UPCAST 由 kernel 侧据 DTYPE_INPUT_X 编译期推导，host 不再编码
     ASCENDC_TPL_SEL_PARAM(context, bufferMode);
 
     return ge::GRAPH_SUCCESS;

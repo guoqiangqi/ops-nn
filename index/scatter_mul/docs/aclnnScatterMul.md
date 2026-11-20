@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：不支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：不支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -80,7 +80,7 @@ aclnnStatus aclnnScatterMul(
     <tr>
       <td>varRef</td>
       <td>输入/输出</td>
-      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。</td>
+      <td>公式中的输入varRef，要进行更新的初始张量，原地更新。stride需连续，支持storage偏移的连续视图，不支持广播视图与跨步视图。</td>
       <td>-</td>
       <td>FLOAT16、FLOAT32、INT32、INT8、UINT8</td>
       <td>ND</td>
@@ -91,10 +91,10 @@ aclnnStatus aclnnScatterMul(
       <td>indices</td>
       <td>输入</td>
       <td>公式中的输入indices，要更新的索引位置。</td>
-      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。</td>
+      <td>索引值的取值范围为[0, varRef.shape[0])（varRef.shape[0]为varRef首维大小）。支持标量索引（0维张量，或updates形状等于varRef.shape[1:]时形状为(1,)的张量）。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>1-8</td>
+      <td>0-8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -226,7 +226,7 @@ aclnnStatus aclnnScatterMul(
 - varRef与updates的数据类型需一致。
 - 需满足shape约束：updates.shape = indices.shape + varRef.shape[1:]。
 - 确定性计算：
-  - aclnnScatterMul默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnScatterMul默认确定性实现。
 
 ## 调用示例
 
@@ -324,7 +324,7 @@ int main() {
   ret = CreateAclTensor(updatesHostData, updatesShape, &updatesDeviceAddr, aclDataType::ACL_FLOAT, &updates);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 3. 调用CANN算子库API，需要修改为具体的Api名称
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnScatterMul第一段接口

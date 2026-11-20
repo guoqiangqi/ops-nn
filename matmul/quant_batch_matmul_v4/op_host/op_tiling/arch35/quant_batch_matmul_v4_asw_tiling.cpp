@@ -17,7 +17,7 @@
 
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 #include "error_util.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "op_cache_tiling.h"
@@ -347,7 +347,8 @@ uint64_t AdaptiveSlidingWindowTilingV4::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     KernelTemplateType kernelType = isAFullLoad_ ? KernelTemplateType::LUT_AL1FULL : KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(QuantType::NONE), static_cast<uint64_t>(false),
-                              static_cast<uint64_t>(true), static_cast<uint64_t>(kernelType));
+                              static_cast<uint64_t>(true), static_cast<uint64_t>(false),
+                              static_cast<uint64_t>(kernelType));
 }
 
 bool AdaptiveSlidingWindowTilingV4::CheckCoreNum() const

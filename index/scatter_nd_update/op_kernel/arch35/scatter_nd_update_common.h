@@ -21,10 +21,12 @@
 #include "scatter_nd_update_struct.h"
 #include "indices_sort_utils.h"
 #include "op_kernel/math_util.h"
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_atomic_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
+#endif
 namespace ScatterNdUpdate {
 using namespace AscendC;
 
@@ -41,9 +43,10 @@ constexpr float SORT_HIST_THRESHOLD = 0.01f;
 constexpr uint32_t HASH_SCORE_BUF_SIZE = 128;
 constexpr uint32_t MASK_DEFAULT = 0;
 constexpr uint64_t LEAST_DEAL_SIZE = 256;
+constexpr uint32_t VARIDXGM_DEFAULT = -1;
 
-constexpr MicroAPI::CastTrait castTraitB322B64 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+constexpr Reg::CastTrait castTraitB322B64 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING,
+                                             RoundMode::UNKNOWN};
 
 #ifdef __DAV_FPGA__
 constexpr uint32_t THREAD_NUM_DETERMINISTIC = 256;
@@ -57,37 +60,35 @@ template <typename OFFSET_T>
 __simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ OFFSET_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr,
                                              int64_t vfLen, uint16_t loopCnt, uint32_t counter)
 {
-    AscendC::MicroAPI::RegTensor<int32_t> orderReg;
-    AscendC::MicroAPI::RegTensor<OFFSET_T> sortedIdxReg;
-    AscendC::MicroAPI::RegTensor<OFFSET_T> sortedIdxShiftOneReg;
-    AscendC::MicroAPI::RegTensor<int32_t> selReg;
-    AscendC::MicroAPI::MaskReg cmpMask;
-    AscendC::MicroAPI::MaskReg maskReg;
-    AscendC::MicroAPI::UnalignRegForLoad u0;
-    AscendC::MicroAPI::UnalignRegForStore uOut;
-    AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+    AscendC::Reg::RegTensor<int32_t> orderReg;
+    AscendC::Reg::RegTensor<OFFSET_T> sortedIdxReg;
+    AscendC::Reg::RegTensor<OFFSET_T> sortedIdxShiftOneReg;
+    AscendC::Reg::RegTensor<int32_t> selReg;
+    AscendC::Reg::MaskReg cmpMask;
+    AscendC::Reg::MaskReg maskReg;
+    AscendC::Reg::UnalignRegForLoad u0;
+    AscendC::Reg::UnalignRegForStore uOut;
+    AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
 
     for (uint16_t i = 0; i < loopCnt; ++i) {
-        AscendC::MicroAPI::Arange(orderReg, i * vfLen);
-        maskReg = AscendC::MicroAPI::UpdateMask<OFFSET_T>(counter);
+        AscendC::Reg::Arange(orderReg, i * vfLen);
+        maskReg = AscendC::Reg::UpdateMask<OFFSET_T>(counter);
         auto startAddr = indicesAddr + i * vfLen;
-        AscendC::MicroAPI::LoadAlign(sortedIdxReg, startAddr);
-        AscendC::MicroAPI::LoadUnAlignPre(u0, startAddr - 1);
-        AscendC::MicroAPI::LoadUnAlign<OFFSET_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
-        AscendC::MicroAPI::Compare<OFFSET_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
+        AscendC::Reg::LoadAlign(sortedIdxReg, startAddr);
+        AscendC::Reg::LoadUnAlignPre(u0, startAddr - 1);
+        AscendC::Reg::LoadUnAlign<OFFSET_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
+        AscendC::Reg::Compare<OFFSET_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
         if constexpr (std::is_same<int64_t, OFFSET_T>::value) {
-            AscendC::MicroAPI::MaskReg maskHalf;
-            AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
-            AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              maskHalf);
+            AscendC::Reg::MaskReg maskHalf;
+            AscendC::Reg::Pack<AscendC::Reg::HighLowPart::LOWEST>(maskHalf, cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, maskHalf);
         } else {
-            AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                              cmpMask);
+            AscendC::Reg::Squeeze<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(selReg, orderReg, cmpMask);
         }
-        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
-                                                                                                   selReg, uOut);
+        AscendC::Reg::StoreUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg,
+                                                                                         uOut);
     }
-    AscendC::MicroAPI::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
+    AscendC::Reg::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
 }
 
 template <typename T, typename U, typename OFFSET_T = U>
@@ -119,13 +120,11 @@ public:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> uniqueIdCountQue_;
 
     using IndexRegType = typename std::conditional<
-        IsSameType<U, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<uint64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<uint32_t>>::type;
+        IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<uint32_t>>::type;
     using InnerRegType = typename std::conditional<
-        IsSameType<OFFSET_T, int64_t>::value,
-        typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-        typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+        IsSameType<OFFSET_T, int64_t>::value, typename AscendC::Reg::RegTensor<int64_t, AscendC::Reg::RegTraitNumTwo>,
+        typename AscendC::Reg::RegTensor<int32_t>>::type;
 
     using selRegType = typename std::conditional<IsSameType<T, bool>::value, int8_t, T>::type;
 
@@ -190,33 +189,33 @@ public:
             InnerRegType outReg;
             InnerRegType orderReg;
             IndexRegType indexReg;
-            AscendC::MicroAPI::MaskReg pregLoop;
+            AscendC::Reg::MaskReg pregLoop;
 
             for (uint16_t i = 0; i < loopCnt; i++) {
                 if constexpr (IsSameType<OFFSET_T, int64_t>::value) {
-                    pregLoop = AscendC::MicroAPI::UpdateMask<OFFSET_T, AscendC::MicroAPI::RegTraitNumTwo>(dataLen);
+                    pregLoop = AscendC::Reg::UpdateMask<OFFSET_T, AscendC::Reg::RegTraitNumTwo>(dataLen);
                 } else {
-                    pregLoop = AscendC::MicroAPI::UpdateMask<OFFSET_T>(dataLen);
+                    pregLoop = AscendC::Reg::UpdateMask<OFFSET_T>(dataLen);
                 }
-                AscendC::MicroAPI::Duplicate(outReg, 0, pregLoop);
-                AscendC::MicroAPI::Arange(orderReg, i * vfLen);
-                AscendC::MicroAPI::Muls(orderReg, orderReg, rankSize, pregLoop);
+                AscendC::Reg::Duplicate(outReg, 0, pregLoop);
+                AscendC::Reg::Arange(orderReg, i * vfLen);
+                AscendC::Reg::Muls(orderReg, orderReg, rankSize, pregLoop);
                 for (uint16_t dim = 0; dim < rankSizeLoops; dim++) {
                     OFFSET_T strideValue = static_cast<OFFSET_T>(strideLocal(dim));
                     indexReg = (IndexRegType&)orderReg;
                     if constexpr (IsSameType<U, int32_t>::value && IsSameType<OFFSET_T, int64_t>::value) {
-                        AscendC::MicroAPI::RegTensor<int32_t> castReg;
-                        AscendC::MicroAPI::Gather(castReg, indicesLocalPtr, indexReg, pregLoop);
-                        MicroAPI::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
+                        AscendC::Reg::RegTensor<int32_t> castReg;
+                        AscendC::Reg::Gather(castReg, indicesLocalPtr, indexReg, pregLoop);
+                        Reg::Cast<int64_t, int32_t, castTraitB322B64>(inReg, castReg, pregLoop);
                     } else {
-                        AscendC::MicroAPI::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
+                        AscendC::Reg::Gather(inReg, indicesLocalPtr, indexReg, pregLoop);
                     }
-                    AscendC::MicroAPI::Muls(inReg, inReg, strideValue, pregLoop);
-                    AscendC::MicroAPI::Add(outReg, inReg, outReg, pregLoop);
-                    AscendC::MicroAPI::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
+                    AscendC::Reg::Muls(inReg, inReg, strideValue, pregLoop);
+                    AscendC::Reg::Add(outReg, inReg, outReg, pregLoop);
+                    AscendC::Reg::Adds(orderReg, orderReg, (OFFSET_T)(1), pregLoop);
                 }
                 auto outOfstAddr = outOfstLocalPtr + i * vfLen;
-                AscendC::MicroAPI::StoreAlign(outOfstAddr, outReg, pregLoop);
+                AscendC::Reg::StoreAlign(outOfstAddr, outReg, pregLoop);
             }
         }
     }
@@ -232,7 +231,7 @@ public:
         uint32_t counter = dataLen + 1;
         ComputeUniqueIdNumVf<OFFSET_T>((__ubuf__ OFFSET_T*)indicesAddr, (__ubuf__ int32_t*)uniqueIdCountsAddr, vfLen,
                                        loopCnt, counter);
-        uint32_t elementCount = AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t);
+        uint32_t elementCount = AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t);
         if (elementCount > 0) {
             return static_cast<uint32_t>(elementCount - 1);
         } else {
@@ -346,6 +345,7 @@ public:
     }
 };
 
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCalcMask(
     __gm__ INDICES_T* idxGmAddr, __gm__ TYPE_T* maskGmAddr, __gm__ PARAMS_T* outputGmAddr,
@@ -418,6 +418,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
         }
     }
 }
+#endif
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 class ScatterNdUpdateDeterministicCommon : public ScatterNdUpdateBase<PARAMS_T, INDICES_T, OFFSET_T> {
@@ -429,6 +430,7 @@ public:
     __aicore__ inline void CalcMask();
     __aicore__ inline void InitUpdateBuffer();
     __aicore__ inline void InitMaskGm(uint64_t totalSize, GM_ADDR workspace);
+    __aicore__ inline void InitVarIdxGm(uint64_t totalSize, GM_ADDR workspace);
     __aicore__ inline void CopyInIndices(uint64_t indicesGmOffset, uint32_t indicesCount);
     __aicore__ inline uint32_t DeterministicSortAndComputeUniqueIdx(int64_t rowLen,
                                                                     LocalTensor<OFFSET_T> indicesSrcLocal,
@@ -445,6 +447,7 @@ protected:
     GlobalTensor<TYPE_T> maskGm;
     GlobalTensor<TYPE_T> varIdxGm;
     GlobalTensor<TYPE_T> maskBlockGm;
+    GlobalTensor<TYPE_T> varIdxBlockGm;
 
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> inQueX;
     TQue<QuePosition::VECIN, 1> indicesQue_;
@@ -486,6 +489,31 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
+__aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitVarIdxGm(
+    uint64_t totalSize, GM_ADDR workspace)
+{
+    uint64_t blockNum = GetBlockNum();
+    uint64_t perCoreInitNum = Ops::Base::CeilDiv(totalSize, blockNum);
+    uint64_t alignFactor = LEAST_DEAL_SIZE / sizeof(TYPE_T);
+    perCoreInitNum = Ops::Base::CeilDiv(perCoreInitNum, alignFactor) * alignFactor;
+
+    uint64_t initUsedCore = Ops::Base::CeilDiv(totalSize, perCoreInitNum);
+    if (GetBlockIdx() >= initUsedCore) {
+        return;
+    }
+    uint64_t tailCoreInitNum = totalSize - (initUsedCore - 1) * perCoreInitNum;
+
+    uint64_t varIdxBlockOffset = GetBlockIdx() * perCoreInitNum;
+    varIdxBlockGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + (tiling_.varStorageInAxis + 1) + varIdxBlockOffset);
+
+    uint64_t varIdxBlockLen = perCoreInitNum;
+    if (GetBlockIdx() == initUsedCore - 1) {
+        varIdxBlockLen = tailCoreInitNum;
+    }
+    InitGlobalMemory(varIdxBlockGm, varIdxBlockLen, static_cast<TYPE_T>(VARIDXGM_DEFAULT));
+}
+
+template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::InitBase(
     GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace)
 {
@@ -499,7 +527,15 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
     maskGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace);
     varIdxGm.SetGlobalBuffer((__gm__ TYPE_T*)workspace + (tiling_.varStorageInAxis + 1));
 
-    InitMaskGm(tiling_.varInAxis, workspace);
+    InitMaskGm(tiling_.varStorageInAxis, workspace);
+
+    auto vWaitMte3EventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
+    WaitFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
+
+    // varIdxGm 防止非法索引行在 computer 阶段读到上一轮残留值导致误写，这里初始化设置为-1
+    InitVarIdxGm(tiling_.indicesAxis, workspace);
+
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
     }
@@ -576,6 +612,7 @@ ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::Deter
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
 __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, TYPE_T, OFFSET_T>::CalcMask()
 {
+#ifdef __CCE_AICORE_SUPPORT_SIMT__
     if (blockIdx >= tiling_.calcMaskUsedCoreNum) {
         return;
     }
@@ -643,6 +680,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicCommon<PARAMS_T, INDICES_T, T
                 varIdxGmAddr, flatOfstAddr, this->tiling_.sliceSize);
         }
     }
+#endif
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>

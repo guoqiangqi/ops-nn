@@ -47,6 +47,20 @@ struct SwigluGroupQuantTilingData {
     int64_t gFactor;
     int64_t tailGFactor;
     int64_t coreNum;
+    int64_t groupListType;
+};
+
+struct SwigluGroupQuantMxExtendTilingData {
+    uint32_t flags;
+    uint32_t weightType;
+    int64_t dimM;
+    int64_t dimN;
+    int64_t usedCoreNum;
+    int64_t dimNBlockNum;
+    int64_t dimNTail;
+    float alpha;
+    float bias;
+    float clampLimit;
 };
 
 struct SwigluGroupQuantHifp8TilingData {
@@ -64,6 +78,7 @@ struct SwigluGroupQuantHifp8TilingData {
     int64_t tokensPerCore;
     int64_t groupNum;
     int64_t tileLength;
+    int64_t groupListType;
 };
 
 template <typename T>

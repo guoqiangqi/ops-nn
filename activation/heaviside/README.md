@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
-|  <term>Atlas Kirin X90 处理器系列产品</term>    |     √    |
-|  <term>Atlas Kirin 9030 处理器系列产品</term>    |     √    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>     |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>kirin X90处理器系列产品</term>    |     √    |
+|  <term>Kirin 9030处理器系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -70,12 +70,17 @@
     </tr>
   </tbody></table>
 
-- <term>Atlas Kirin X90 处理器系列产品</term>、<term>Atlas Kirin 9030 处理器系列产品</term>：不支持BFLOAT16。
+- <term>kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：不支持BFLOAT16。
 
 ## 约束说明
 
 - input、values、out的数据类型必须一致。
-- values为标量（单元素）或与input的shape相同，kernel内部不广播，按相同线性偏移读取values。
+- input支持1~8维；当values为单元素张量（标量）时，input额外支持0维（标量）。
+- values仅支持以下两种形态：
+  - 单元素张量（元素总数为1，按标量处理）；
+  - 与input的shape完全相同，且input、values的元素总数均大于0（图模式不支持元素总数为0的空Tensor）。
+- 图模式（算子IR）下kernel内部不做broadcast，仅按标量或相同线性偏移读取values，因此不支持input与values的一般广播关系（例如input为0维标量、values为多维张量）。
+
 
 ## 调用说明
 

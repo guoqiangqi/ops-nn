@@ -22,6 +22,7 @@
 #include "opdev/platform.h"
 #include "opdev/format_utils.h"
 #include "opdev/fast_vector.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace Ops {
 namespace NN {
@@ -32,6 +33,7 @@ const bool NAMESPACE_PLACEHOLDER = true;
 namespace op {
 op::FVector<int64_t> ToFVector(const op::Shape& shapeT);
 std::string FVectorToString(const op::FVector<int64_t>& vec);
+const char* NpuArchToString(NpuArch npuArch);
 } // namespace op
 
 namespace ConvolutionUtil {
@@ -135,9 +137,8 @@ const aclTensor* View4DSwapHWForTensor(const aclTensor* input, aclOpExecutor* ex
 bool CheckDisContinuousStride(const aclTensor* input, const std::vector<int64_t>& newStrides, uint32_t dims);
 void GetUbSize();
 void GetL1Size();
-bool CheckDmaLimits(const struct ConvolutionOpInfo* opInfo, const aclTensor* input, const aclTensor* weight,
-                    const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation,
-                    const aclTensor* bias);
+bool CheckDmaLimits(const aclTensor* input, const aclTensor* weight, const aclIntArray* stride,
+                    const aclIntArray* padding, const aclIntArray* dilation, const aclTensor* bias);
 bool CheckL1SizeLimitsDma(uint32_t inputDtypeSize, uint64_t biasL1Size, uint32_t weightDtypeSize, int64_t k0);
 uint64_t Conv2DInferHiL1(uint64_t inputHoL1, uint64_t khDilated, uint64_t hi, uint64_t strideH);
 uint64_t ConvAlignB(uint64_t a, uint64_t b);

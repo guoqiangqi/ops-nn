@@ -47,7 +47,6 @@ constexpr int64_t MAX_SYMBOL_SET_LEN_V3 = 200000;
 constexpr int64_t MAX_LABEL_LEN = 1000;
 constexpr int64_t MAX_BATCH = 8180;
 constexpr int64_t DOUBLE = 2;
-constexpr int64_t CDIM = 2;
 constexpr int64_t SDIM = 2;
 
 // 根据API定义,需要列出log_prob&out参数所能支持的dtype
@@ -83,8 +82,13 @@ static bool CheckDtypeValid(const aclTensor* logProbs, const aclTensor* targets,
     bool is910bSocVersion = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                              GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
     bool IsRegbaseSocVersion = Ops::NN::AclnnUtil::IsRegbase();
-    int64_t inputN = logProbs->GetViewShape().GetDim(1);
-    int64_t inputC = logProbs->GetViewShape().GetDim(CDIM);
+    // 2维(T,C)形态N固定为1、C取第1维；3维(T,N,C)形态按各自轴解析，与CtcLossNpuOutputShape推导语义一致
+    int64_t inputN = 1;
+    int64_t inputC = logProbs->GetViewShape().GetDim(LOG_PROBS_2D_DIM_C);
+    if (logProbs->GetViewShape().GetDimNum() == DIM_NUM_THREE) {
+        inputN = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_N);
+        inputC = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_C);
+    }
     int64_t inputS = (logAlphaOut->GetViewShape().GetDim(SDIM) - 1) / DOUBLE;
     bool shapeCheck = inputC > MAX_SYMBOL_SET_LEN_V3 || inputN > MAX_BATCH || inputS > MAX_LABEL_LEN;
     bool dtypeCheck = logProbs->GetDataType() == op::DataType::DT_BF16 ||
@@ -278,13 +282,13 @@ static const aclTensor* logProbsReshapeAndContiguous(const aclTensor* logProbs, 
 }
 
 aclnnStatus aclnnCtcLossGetWorkspaceSize(const aclTensor* logProbs, const aclTensor* targets,
-                                         const aclIntArray* inputLengths, const aclIntArray* targetLengths,
+                                         const aclIntArray* inputLengths, const aclIntArray* targetlengths,
                                          int64_t blank, bool zeroInfinity, aclTensor* negLogLikelihoodOut,
                                          aclTensor* logAlphaOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
-    L2_DFX_PHASE_1(aclnnCtcLoss, DFX_IN(logProbs, targets, inputLengths, targetLengths, blank, zeroInfinity),
+    L2_DFX_PHASE_1(aclnnCtcLoss, DFX_IN(logProbs, targets, inputLengths, targetlengths, blank, zeroInfinity),
                    DFX_OUT(negLogLikelihoodOut, logAlphaOut));
 
     // 固定写法，创建OpExecutor
@@ -292,12 +296,12 @@ aclnnStatus aclnnCtcLossGetWorkspaceSize(const aclTensor* logProbs, const aclTen
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 1、检查三个入参参数是否为空指针
-    CHECK_RET(CheckNotNull(logProbs, targets, inputLengths, targetLengths, negLogLikelihoodOut, logAlphaOut),
+    CHECK_RET(CheckNotNull(logProbs, targets, inputLengths, targetlengths, negLogLikelihoodOut, logAlphaOut),
               ACLNN_ERR_PARAM_NULLPTR);
 
     // 2、固定写法，参数检查
     int64_t maxTargetLengths = 0;
-    auto ret = CheckParams(logProbs, targets, inputLengths, targetLengths, blank, negLogLikelihoodOut, logAlphaOut,
+    auto ret = CheckParams(logProbs, targets, inputLengths, targetlengths, blank, negLogLikelihoodOut, logAlphaOut,
                            maxTargetLengths);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -330,7 +334,7 @@ aclnnStatus aclnnCtcLossGetWorkspaceSize(const aclTensor* logProbs, const aclTen
     // 将inputLengths和targetLengths转化成Tensor
     auto inputLengthsTensor = uniqueExecutor.get()->ConvertToTensor(inputLengths,
                                                                     targetsContiguousCasted->GetDataType());
-    auto targetLengthsTensor = uniqueExecutor.get()->ConvertToTensor(targetLengths,
+    auto targetLengthsTensor = uniqueExecutor.get()->ConvertToTensor(targetlengths,
                                                                      targetsContiguousCasted->GetDataType());
 
     // 调用CTCLossV2算子kernel

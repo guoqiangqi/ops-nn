@@ -16,7 +16,7 @@ Based on conv2d_v2_def.cpp:
 - Inputs: x (REQUIRED), filter (REQUIRED), bias (OPTIONAL), offset_w (OPTIONAL)
 - Output: y (REQUIRED)
 
-Format and DataType support (Ascend950 only):
+Format and DataType support (DAV_3510 only):
 - x: Format=NCHW/NHWC, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
 - filter: Format=NCHW/HWCN, DataType=BF16/FLOAT16/FLOAT/HIFLOAT8
 - bias: Format=ND, DataType=BF16/FLOAT16/FLOAT
@@ -49,21 +49,18 @@ def due_fp16_overflow(data):
     return data
 
 
-def simulate_hf32_precision(data, short_soc_version=None):
-    """
-    Simulate HF32 (Half Float 32) precision.
-    Ascend910B: truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Default: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
-    """
-    if data.dtype == np.float32:
-        input_hf32 = data.view(np.int32)
-        if short_soc_version in ("Ascend910B",):
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 12)
-        else:
-            input_hf32 = np.right_shift(np.right_shift(input_hf32, 12) + 1, 1)
-            input_hf32 = np.left_shift(input_hf32, 13)
-        return input_hf32.view(np.float32)
+def simulate_hf32_precision(data):
+    """Simulate HF32: round fp32 mantissa to 10 bits (19 bits total), RNE (round-to-nearest-even)."""
+    bits = np.ascontiguousarray(data, dtype=np.float32).view(np.uint32)
+    shift = 13
+    mask = np.uint32((1 << shift) - 1)
+    half = np.uint32(1 << (shift - 1))
+    low = bits & mask
+    base = bits & np.uint32(~mask & 0xFFFFFFFF)
+    lsb = (bits >> np.uint32(shift)) & np.uint32(1)
+    round_up = (low > half) | ((low == half) & (lsb == np.uint32(1)))
+    rounded = base + round_up.astype(np.uint32) * np.uint32(1 << shift)
+    return rounded.view(np.float32)
     return data
 
 
@@ -106,10 +103,10 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
 
 def process_formats_a5(x, filter, input_formats):
     """
-    Process format conversion for Ascend 950PR/950DT (A5).
+    Process format conversion for DAV_3510.
     Constraints:
     - x supports: NCHW, NHWC
-    - filter supports: NCHW (when x is NCHW) or HWCN (when x is NHWC)
+    - filter supports: NCHW, HWCN, NHWC
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
 
@@ -118,13 +115,15 @@ def process_formats_a5(x, filter, input_formats):
 
     if input_filter_format == "HWCN":
         filter = filter.transpose(3, 2, 0, 1)
+    elif input_filter_format == "NHWC":
+        filter = filter.transpose(0, 3, 1, 2)
 
     return x, filter
 
 
 def process_output_format_a5(out, output_format):
     """
-    Process output format conversion for Ascend 950PR/950DT (A5).
+    Process output format conversion for DAV_3510.
     Constraints:
     - y supports: NCHW (when x is NCHW) or NHWC (when x is NHWC)
     """
@@ -245,17 +244,14 @@ def conv2d_v2_golden(
 
     input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])
     input_format = input_formats[0]
-    short_soc_version = kwargs.get("short_soc_version", None)
 
     x_dtype_str = x.dtype.name
     x_np, filter_np = process_formats_a5(x, filter, input_formats)
 
     if enable_hf32 and x_dtype_str == FP32_STR:
         calc_dtype = np.float32
-        x_np = simulate_hf32_precision(x_np.astype(np.float32), short_soc_version)
-        filter_np = simulate_hf32_precision(
-            filter_np.astype(np.float32), short_soc_version
-        )
+        x_np = simulate_hf32_precision(x_np.astype(np.float32))
+        filter_np = simulate_hf32_precision(filter_np.astype(np.float32))
     else:
         calc_dtype = np.float32
         x_np = x_np.astype(calc_dtype)

@@ -14,6 +14,8 @@
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
+
 namespace ops {
 static const std::vector<ge::DataType> quantConv2dFmpDataType = {
     ge::DT_INT8,          ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,      ge::DT_HIFLOAT8,
@@ -86,7 +88,7 @@ public:
 
         this->Attr("dtype").AttrType(REQUIRED).Int(); // output dtype
         this->Attr("strides").AttrType(REQUIRED).ListInt();
-        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
+        this->Attr("pads").AttrType(REQUIRED).ListInt();
         this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1});
         this->Attr("groups").AttrType(OPTIONAL).Int(1);
         this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
@@ -104,7 +106,9 @@ public:
             .ExtendCfgInfo("opInterface.value", "quant_conv2d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        this->AICore().AddConfig("ascend950", aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicore_config);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicore_config);
     }
 };
 

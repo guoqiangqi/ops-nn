@@ -14,6 +14,7 @@
 #include "dynamic_quant.h"
 #include "quant/dynamic_quant_v2/op_host/op_api/aclnn_dynamic_quant_v2.h"
 #include "level0/fault_injection.h"
+#include "level0/fill.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 
@@ -35,6 +36,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -46,6 +48,7 @@ static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 static constexpr int64_t NUM_TWO = 2;
 static constexpr int64_t DIM_MAX = 9;
+static constexpr int64_t MAX_EXPERT_NUM = 1024;
 using DtypeCheck = std::initializer_list<op::DataType>;
 
 static const std::initializer_list<DataType> EMPTY_LIST = {};
@@ -89,11 +92,11 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListByNp
     }
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return INPUT_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001:
-        case NpuArch::DAV_2002: {
+        case Ops::Base::DAV_1001:
+        case Ops::Base::DAV_2002: {
             return INPUT_DTYPE_SUPPORT_LIST_FP16;
         }
         default: {
@@ -110,11 +113,11 @@ static inline const std::initializer_list<op::DataType>& GetOutputSupportListByN
     }
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (npuArch) {
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_2201: {
             return OUTPUT_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001:
-        case NpuArch::DAV_2002: {
+        case Ops::Base::DAV_1001:
+        case Ops::Base::DAV_2002: {
             return OUTPUT_DTYPE_SUPPORT_LIST_INT8;
         }
         default: {
@@ -210,11 +213,35 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
     int64_t xLastToSecondDimInput = dynamicQuantParams.x->GetViewShape().GetDim(xDimNum - NUM_TWO);
     const std::string mode = std::string(dynamicQuantParams.quantMode);
 
+    if (dynamicQuantParams.groupIndex != nullptr) {
+        CHECK_COND(dynamicQuantParams.smoothScales != nullptr, ACLNN_ERR_PARAM_INVALID,
+                   "If group_index is provided, smooth_scales must not be nullptr.");
+    }
     if (dynamicQuantParams.smoothScales) {
         if (dynamicQuantParams.groupIndex) {
             auto groupDimNum = dynamicQuantParams.groupIndex->GetViewShape().GetDimNum();
             CHECK_COND(groupDimNum == 1, ACLNN_ERR_PARAM_INVALID,
                        "The dimNum[%lu] of group_indexs should be equal to one.", groupDimNum);
+            auto smoothDimNum = dynamicQuantParams.smoothScales->GetViewShape().GetDimNum();
+            CHECK_COND(smoothDimNum == NUM_TWO, ACLNN_ERR_PARAM_INVALID,
+                       "When group_index is provided, the dimNum[%lu] of smooth_scales should be equal to two.",
+                       smoothDimNum);
+            int64_t expertNum = dynamicQuantParams.smoothScales->GetViewShape().GetDim(0);
+            CHECK_COND(expertNum == dynamicQuantParams.groupIndex->GetViewShape().GetDim(0), ACLNN_ERR_PARAM_INVALID,
+                       "The first dim[%ld] of smooth_scales should be equal to the dim[%ld] of group_index.", expertNum,
+                       dynamicQuantParams.groupIndex->GetViewShape().GetDim(0));
+            CHECK_COND(expertNum <= MAX_EXPERT_NUM, ACLNN_ERR_PARAM_INVALID,
+                       "The expert num[%ld] of smooth_scales should not be greater than 1024.", expertNum);
+            CHECK_COND(dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastDimInput,
+                       ACLNN_ERR_PARAM_INVALID,
+                       "The last dim[%ld] of x and the last dim[%ld] of smooth_scales should be equal.", xLastDimInput,
+                       dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
+            if (!dynamicQuantParams.x->IsEmpty()) {
+                CHECK_COND(expertNum >= 1, ACLNN_ERR_PARAM_INVALID,
+                           "When x is not empty, the expert num (the first dim of smooth_scales and the dim of "
+                           "group_index) [%ld] should be greater than or equal to one.",
+                           expertNum);
+            }
         } else {
             auto smoothDimNum = dynamicQuantParams.smoothScales->GetViewShape().GetDimNum();
             CHECK_COND(smoothDimNum == 1, ACLNN_ERR_PARAM_INVALID,
@@ -224,12 +251,12 @@ static aclnnStatus CheckShape(const DynamicQuantParams& dynamicQuantParams)
                     dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastToSecondDimInput,
                     ACLNN_ERR_PARAM_INVALID,
                     "If quantMode is perchannel, the second to last dim[%ld] of x and the last dim[%ld] of "
-                    "smooth_scales shoule be equal.",
+                    "smooth_scales should be equal.",
                     xLastToSecondDimInput, dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             } else {
                 CHECK_COND(dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1) == xLastDimInput,
                            ACLNN_ERR_PARAM_INVALID,
-                           "The last dim[%ld] of x and the dim[%ld] of smooth_scales shoule be equal.", xLastDimInput,
+                           "The last dim[%ld] of x and the dim[%ld] of smooth_scales should be equal.", xLastDimInput,
                            dynamicQuantParams.smoothScales->GetViewShape().GetDim(smoothDimNum - 1));
             }
         }
@@ -340,6 +367,27 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* out, const aclTensor*
     outTensor = outTemp;
     return ACLNN_SUCCESS;
 }
+
+// x/y为空而scale/offset非空时(pertoken下x=[M,0]时scale=[M]、pertensor下scale恒为[1]、
+// perchannel下x=[0,K]时scale=[K])，早退会跳过写scale/offset导致输出残留未初始化数据；
+// 回填0与kernel对全零行产出的scale=0一致。写法对齐仓内先例 loss/binary_cross_entropy。
+static aclnnStatus FillOutWithValueZero(const aclTensor* out, aclOpExecutor* executor)
+{
+    const aclScalar* valueScalar = executor->AllocScalar(0);
+    CHECK_COND(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR, "alloc fill zero scalar failed.");
+    auto valueTensor = executor->ConvertToTensor(valueScalar, out->GetDataType());
+    CHECK_COND(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR, "convert fill zero scalar failed.");
+    auto fillShape = op::ToShapeVector(out->GetOriginalShape());
+    aclIntArray* shapeArray = executor->AllocIntArray(fillShape.data(), fillShape.size());
+    CHECK_COND(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR, "alloc fill shape failed.");
+    const aclTensor* dims = executor->ConvertToTensor(fillShape.data(), fillShape.size(), op::DataType::DT_INT64);
+    CHECK_COND(dims != nullptr, ACLNN_ERR_INNER_NULLPTR, "convert fill dims failed.");
+    auto filled = l0op::Fill(dims, valueTensor, shapeArray, executor);
+    CHECK_COND(filled != nullptr, ACLNN_ERR_INNER_NULLPTR, "fill empty-tensor out failed.");
+    auto viewCopyResult = l0op::ViewCopy(filled, out, executor);
+    CHECK_COND(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR, "viewcopy empty-tensor out failed.");
+    return ACLNN_SUCCESS;
+}
 }; // namespace
 
 aclnnStatus InputsContiguous(const aclTensor* tensor, const aclTensor*& reformatedTensor, const std::string& tensorName,
@@ -364,9 +412,17 @@ aclnnStatus GetDynamicQuantResultByL0Api(DynamicQuantParams& dynamicQuantParams,
     aclnnStatus ret = CheckParams(dynamicQuantParams);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 空Tensor处理
+    // 空Tensor处理：scale/offset非空时需回填确定值0，避免输出残留未初始化数据
     if (dynamicQuantParams.x->IsEmpty() || dynamicQuantParams.y->IsEmpty() || dynamicQuantParams.scale->IsEmpty()) {
-        *workspaceSize = 0;
+        if (!dynamicQuantParams.scale->IsEmpty()) {
+            ret = FillOutWithValueZero(dynamicQuantParams.scale, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (dynamicQuantParams.offset != nullptr && !dynamicQuantParams.offset->IsEmpty()) {
+            ret = FillOutWithValueZero(dynamicQuantParams.offset, uniqueExecutor.get());
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
@@ -463,7 +519,7 @@ aclnnStatus aclnnDynamicQuant(void* workspace, uint64_t workspaceSize, aclOpExec
     L2_DFX_PHASE_2(aclnnDynamicQuant);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuant launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -490,7 +546,7 @@ aclnnStatus aclnnDynamicQuantV2(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV2);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV2 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -506,7 +562,7 @@ aclnnStatus aclnnDynamicQuantV3GetWorkspaceSize(const aclTensor* x, const aclTen
                    DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
                    DFX_OUT(yOut, scaleOut, offsetOut));
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support socVersion Ascend950");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 only support regbase soc version");
         return ACLNN_ERR_INNER;
     }
     DynamicQuantParams dynamicQuantParams{
@@ -519,7 +575,7 @@ aclnnStatus aclnnDynamicQuantV3(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV3);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV3 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;
@@ -533,10 +589,10 @@ aclnnStatus aclnnDynamicQuantV4GetWorkspaceSize(const aclTensor* x, const aclTen
                                                 aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnDynamicQuantV4,
-                   DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode),
+                   DFX_IN(x, smoothScalesOptional, groupIndexOptional, dstType, isSymmetrical, quantMode, dstTypeMax),
                    DFX_OUT(yOut, scaleOut, offsetOut));
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support socVersion Ascend950");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 only support regbase soc version");
         return ACLNN_ERR_INNER;
     }
     DynamicQuantParams dynamicQuantParams{x,
@@ -557,7 +613,7 @@ aclnnStatus aclnnDynamicQuantV4(void* workspace, uint64_t workspaceSize, aclOpEx
     L2_DFX_PHASE_2(aclnnDynamicQuantV4);
     auto ret = CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER, "This is an error in DynamicQuant launch aicore");
+        OP_LOGE(ACLNN_ERR_INNER, "aclnnDynamicQuantV4 launch aicore failed");
         return ACLNN_ERR_INNER;
     }
     return ACLNN_SUCCESS;

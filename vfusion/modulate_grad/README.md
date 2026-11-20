@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>   |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>   |     ×    |
-|  <term>Atlas 推理系列产品</term>   |     ×    |
-|  <term>Atlas 训练系列产品</term>   |     ×    |
+|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
+|  <term>Atlas A3系列产品</term>   |     √    |
+|  <term>Atlas A2系列产品</term>   |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>   |     ×    |
+|  <term>Atlas推理系列产品</term>   |     ×    |
+|  <term>Atlas训练系列产品</term>   |     ×    |
 
 ## 功能说明
 
@@ -21,7 +21,7 @@
 
     $$
     \begin{cases}
-    \text{grad\_x} = \text{grad\_output} \odot \left(1 + \text{scale}^{\uparrow L}\right) \\
+    \text{grad\_x} = \text{grad\_output} \odot \text{scale}^{\uparrow L} \\
     \text{grad\_scale} = \sum_{l=1}^{L} (\text{grad\_output} \odot \text{input})_{b,l,d} \\
     \text{grad\_shift} = \sum_{l=1}^{L} \text{grad\_output}_{b,l,d}
     \end{cases}

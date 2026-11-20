@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -29,59 +29,59 @@
 
 1. 根据输入数据类型x的不同，反量化路径不同：
 
-- INT8路径
+   - INT8路径
 
- $$
- dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i + bias_i
- $$
+     $$
+     dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i + bias_i
+     $$
 
-- INT32路径
+   - INT32路径
 
- $$
- dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i \times activation\_scale_i + bias_i
- $$
+     $$
+     dequantOut_i = cast\_to\_float(x_i) \times weight\_scale_i \times activation\_scale_i + bias_i
+     $$
 
-- BF16/FLOAT16路径（预反量化）
+   - BF16/FLOAT16路径（预反量化）
 
- $$
- dequantOut_i = cast\_to\_float(x_i)
- $$
+    $$
+    dequantOut_i = cast\_to\_float(x_i)
+    $$
 
-1. Situ激活
+2. Situ激活
 
-$$
-situ_a = \beta \times \tanh(gate / \beta) \times sigmoid(gate)
-$$
+   $$
+   situ_a = \beta \times \tanh(gate / \beta) \times sigmoid(gate)
+   $$
 
-当linear_beta > 0时：
+   当linear_beta > 0时：
 
-$$
-up = linear\_beta \times \tanh(up / linear\_beta)
-$$
+   $$
+   up = linear\_beta \times \tanh(up / linear\_beta)
+   $$
 
-$$
-situOut = situ_a \times up
-$$
+   $$
+   situOut = situ_a \times up
+   $$
 
     其中，当activate_left为true时，gate取dequantOut的前半部分，up取后半部分；当activate_left为false时，gate取dequantOut的后半部分，up取前半部分。
 
-2. 量化
+3. 量化
 
-- quant_type = static
+   - quant_type = static
 
- $$
- y_i = trunc(situOut_i / quant\_scale_i + quant\_offset_i)
- $$
+     $$
+     y_i = trunc(situOut_i / quant\_scale_i + quant\_offset_i)
+     $$
 
-- quant_type = dynamic
+   - quant_type = dynamic
 
- $$
- scale_i = absmax(situOut_i) / 127
- $$
+    $$
+    scale_i = absmax(situOut_i) / 127
+    $$
 
- $$
- y_i = trunc(situOut_i / scale_i)
- $$
+    $$
+    y_i = trunc(situOut_i / scale_i)
+    $$
 
 ## 函数原型
 
@@ -96,8 +96,8 @@ aclnnStatus aclnnDequantSituQuantGetWorkspaceSize(
     const aclTensor* quantScaleOptional,
     const aclTensor* quantOffsetOptional,
     const aclTensor* groupIndexOptional,
-    float             beta,
-    float             linearBeta,
+    double            beta,
+    double            linearBeta,
     bool              activateLeft,
     char*             quantTypeOptional,
     const aclTensor*  yOut,
@@ -148,7 +148,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>INT8、INT32、BFLOAT16、FLOAT16</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>weightScaleOptional（aclTensor*）</td>
@@ -158,7 +158,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>activationScaleOptional（aclTensor*）</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>biasOptional（aclTensor*）</td>
@@ -178,27 +178,27 @@ aclnnStatus aclnnDequantSituQuant(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>quant_type为static时必选，shape为(H,)或(1,)。</li><li>quant_type为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>`quantTypeOptional`为static时必选，shape为(H,)或(1,)。</li><li>`quantTypeOptional`为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset。</td>
-      <td><ul><li>不支持空Tensor。</li><li>仅当quant_type为static时有效。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当`quantTypeOptional`为static时可选（缺省按0处理），shape同`quantScaleOptional`。</li><li>当`quantTypeOptional`为dynamic时不使用，须为空。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>groupIndexOptional（aclTensor*）</td>
@@ -208,10 +208,10 @@ aclnnStatus aclnnDequantSituQuant(
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
-      <td>beta（float）</td>
+      <td>beta（double）</td>
       <td>输入</td>
       <td>Situ激活的beta参数。</td>
       <td>不能为0。默认4.0。</td>
@@ -221,7 +221,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>linearBeta（float）</td>
+      <td>linearBeta（double）</td>
       <td>输入</td>
       <td>Situ激活的linear_beta参数。</td>
       <td>当值≤0时不启用。默认25.0。</td>
@@ -258,17 +258,17 @@ aclnnStatus aclnnDequantSituQuant(
       <td>INT8</td>
       <td>ND</td>
       <td>2-8</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>yScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>动态量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>INT8: shape为x.shape[:-1]；其他: shape为[M]。</li><li>quant_type为static时输出无意义值。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>INT8: shape为x.shape[:-1]；其他: shape为[M]。</li><li>`quantTypeOptional`为static时输出无意义值。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1-7</td>
-      <td>√</td>
+      <td>x</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -324,7 +324,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
     <td>INT32时weightScaleOptional或activationScaleOptional为空指针。</td>
   </tr>
   <tr>
-    <td>quant_type为static时quantScaleOptional为空指针。</td>
+    <td>`quantTypeOptional`为static时quantScaleOptional为空指针。</td>
   </tr>
   <tr>
     <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
@@ -349,7 +349,7 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
   <tr>
     <td>ACLNN_ERR_RUNTIME_ERROR</td>
     <td>361001</td>
-    <td>当前平台不在支持的平台范围内。</td>
+    <td>当前平台不在支持的范围内。</td>
   </tr>
 </tbody></table>
 
@@ -403,11 +403,14 @@ aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/co
 - x的最后一维需要是2的倍数。
 - 当x的数据类型为INT8时，x维度≥2维；当x的数据类型为INT32/BF16/FLOAT16时，x维度为2维。
 - beta参数不能为0。
-- INT8：必须提供weight_scale，禁止activation_scale和group_index。
-- INT32：必须提供weight_scale和activation_scale，禁止quant_scale和quant_offset。
-- BF16/FLOAT16：所有可选输入均不使用（预反量化模式）。
-- 当quant_type为static时，quant_scale必须提供。
-- 当quant_type为dynamic时，quant_scale可选（作为smoothScale使用）。
+- INT8：必须提供`weightScaleOptional`，禁止`activationScaleOptional`和`groupIndexOptional`。
+- INT32：必须提供`weightScaleOptional`和`activationScaleOptional`，禁止`quantScaleOptional`和`quantOffsetOptional`。
+- BF16/FLOAT16：除`groupIndexOptional`外其余可选输入均不使用（预反量化模式）；`groupIndexOptional`可选，
+  为各专家连续排布的行计数（INT64段长），计数总和不超过x行数，超出计数总和的尾行不参与计算、输出保持0。
+- 当`quantTypeOptional`为static时，`quantScaleOptional`必须提供。
+- 当`quantTypeOptional`为static时，`quantOffsetOptional`可选，缺省按0处理；当`quantTypeOptional`为dynamic时，
+  `quantOffsetOptional`须为空（不使用）。
+- 当`quantTypeOptional`为dynamic时，`quantScaleOptional`可选（作为smoothScale使用）。
 
 ## 调用示例
 
@@ -513,11 +516,11 @@ int main()
     ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, aclDataType::ACL_FLOAT, &yScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    float beta = 4.0;
-    float linearBeta = 25.0;
+    double beta = 4.0;
+    double linearBeta = 25.0;
     bool activateLeft = true;
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    // 3. 调用CANN算子库API，需要修改为具体的API名称
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnDequantSituQuant第一段接口

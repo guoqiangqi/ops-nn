@@ -11,12 +11,18 @@
 add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
     DEPENDENCIES mat_mul_v3 batch_mat_mul_v3
+    ALLOW_HF32 enable_hi_float_32_execution
 )
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+)
+
+add_kernel_sources(
+    COMPUTE_UNITS ascend910b ascend910_93
+    AUTO_SYNC false
 )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)

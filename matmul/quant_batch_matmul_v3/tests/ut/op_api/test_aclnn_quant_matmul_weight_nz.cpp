@@ -24,6 +24,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
 #include "../../../../../tests/ut/common/ut_string_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace ut_str;
 
 using namespace std;
@@ -229,6 +230,13 @@ static aclnnStatus RunCaseWithMask(const QuantBatchMatmulWeightNzParam& param)
                           (static_cast<uint32_t>(param.yOffsetNull) << 1U) | static_cast<uint32_t>(param.biasNull);
 
     switch (mask) {
+        case 15U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, yScaleDesc, nullptr, nullptr, nullptr,
+                                      nullptr, param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
         case 29U: {
             auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
                                 INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, yOffsetDesc,
@@ -250,6 +258,13 @@ static aclnnStatus RunCaseWithMask(const QuantBatchMatmulWeightNzParam& param)
                                 OUTPUT(outDesc));
             return ut.TestGetWorkspaceSize(&workspace_size);
         }
+        case 78U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, yScaleDesc, nullptr, nullptr, nullptr,
+                                      biasDesc, param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
         case 79U: {
             auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
                                 INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, yScaleDesc, nullptr, nullptr, nullptr,
@@ -264,6 +279,13 @@ static aclnnStatus RunCaseWithMask(const QuantBatchMatmulWeightNzParam& param)
                                 OUTPUT(outDesc));
             return ut.TestGetWorkspaceSize(&workspace_size);
         }
+        case 27U: { // per-token 场景非空 x2Offset 应被首段拒绝
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, groupScaleDesc,
+                                      nullptr, nullptr, param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
         case 93U: {
             auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
                                 INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, yOffsetDesc,
@@ -275,6 +297,27 @@ static aclnnStatus RunCaseWithMask(const QuantBatchMatmulWeightNzParam& param)
             auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
                                 INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr,
                                       param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
+        case 111U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, nullptr, nullptr, yScaleDesc, nullptr, nullptr, nullptr, nullptr,
+                                      param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
+        case 127U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                      param.transposeX1, param.transposeX2, param.groupSize),
+                                OUTPUT(outDesc));
+            return ut.TestGetWorkspaceSize(&workspace_size);
+        }
+        case 159U: {
+            auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, nullptr, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr,
+                                      nullptr, param.transposeX1, param.transposeX2, param.groupSize),
                                 OUTPUT(outDesc));
             return ut.TestGetWorkspaceSize(&workspace_size);
         }
@@ -296,7 +339,7 @@ TEST_P(l2_QuantBatchMatmulWeightNz_test, QuantBatchMatmulWeightNzFromCsv)
     const auto& param = GetParam();
     std::unique_ptr<op::NpuArchManager> archManager;
     if (param.arch == "DAV_3510") {
-        archManager = std::make_unique<op::NpuArchManager>(NpuArch::DAV_3510);
+        archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
     }
 
     const aclnnStatus aclRet = RunCaseWithMask(param);
@@ -331,7 +374,7 @@ static aclnnStatus RunInt8WeightNzScaleShapeCase(const std::vector<int64_t>& x1S
 
 TEST(QuantBatchMatmulWeightNzError, RejectsInt8UnsupportedScaleShapesBeforeTiling)
 {
-    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     const std::vector<std::pair<std::vector<int64_t>, std::vector<int64_t>>> scaleShapes = {
         {{128, 1}, {1, 2}}, {{128, 1}, {256}}, {{128}, {1, 2}}, {{7}, {256}}, {{128}, {7}},
     };
@@ -354,5 +397,210 @@ TEST(QuantBatchMatmulWeightNzCompatibility, KeepsLegacyTwoDimensionalX2ScaleOuts
     workspaceSize = 0;
     EXPECT_EQ(RunInt8WeightNzScaleShapeCase({}, {1, 256}, workspaceSize, true), ACLNN_SUCCESS);
 }
+
+TEST(QuantBatchMatmulWeightNzEmptyTensor, ZeroNReturnsEmptyOutputWithoutWorkspace)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    const std::vector<std::pair<bool, bool>> transposeCases = {
+        {false, false},
+        {false, true},
+        {true, false},
+        {true, true},
+    };
+    for (const auto& [transposeX1, transposeX2] : transposeCases) {
+        for (bool batched : {false, true}) {
+            std::vector<int64_t> x1Shape = transposeX1 ? std::vector<int64_t>{32, 4} : std::vector<int64_t>{4, 32};
+            std::vector<int64_t> x2Shape = transposeX2 ? std::vector<int64_t>{0, 32} : std::vector<int64_t>{32, 0};
+            std::vector<int64_t> x2StorageShape = transposeX2 ? std::vector<int64_t>{1, 0, 16, 32} :
+                                                                std::vector<int64_t>{0, 2, 16, 32};
+            std::vector<int64_t> outShape = {4, 0};
+            if (batched) {
+                for (auto* shape : {&x1Shape, &x2Shape, &x2StorageShape, &outShape}) {
+                    shape->insert(shape->begin(), 2);
+                }
+            }
+            for (int64_t scaleSize : {0, 1}) {
+                SCOPED_TRACE(testing::Message() << "transposeX1=" << transposeX1 << ", transposeX2=" << transposeX2
+                                                << ", batched=" << batched << ", scaleSize=" << scaleSize);
+                TensorDesc x1Desc(x1Shape, ACL_INT8, ACL_FORMAT_ND);
+                TensorDesc x2Desc(x2Shape, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, x2StorageShape);
+                TensorDesc x2ScaleDesc({scaleSize}, ACL_UINT64, ACL_FORMAT_ND);
+                TensorDesc outDesc(outShape, ACL_BF16, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                    INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr,
+                                          nullptr, transposeX1, transposeX2, 0),
+                                    OUTPUT(outDesc));
+                uint64_t workspaceSize = 1;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+                EXPECT_EQ(workspaceSize, 0U);
+            }
+        }
+    }
+}
+
+TEST(QuantBatchMatmulWeightNzEmptyTensor, RejectsZeroNOutsideDAV3510)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
+    TensorDesc x1Desc({4, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({32, 0}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {0, 2, 16, 32});
+    TensorDesc x2ScaleDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc outDesc({4, 0}, ACL_BF16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulWeightNz,
+        INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
+        OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST(QuantBatchMatmulWeightNzEmptyTensor, RejectsZeroKWithNonEmptyOutput)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1Desc({4, 0}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({0, 64}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 0, 16, 32});
+    TensorDesc x2ScaleDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc outDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulWeightNz,
+        INPUT(x1Desc, x2Desc, nullptr, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
+        OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_NE(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST(QuantBatchMatmulWeightNzScaleStorage, ModifyScaleStorageShapeNormal)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1Desc({1, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2Desc({8, 128}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {1, 8}, 0, {2, 8, 16, 4});
+    TensorDesc x1ScaleDesc({1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {}, 0, {2});
+    TensorDesc x2ScaleDesc({128, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {}, 0, {256});
+    TensorDesc outDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulWeightNz,
+        INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 32),
+        OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST(QuantBatchMatmulWeightNzScaleStorage, ModifyScaleStorageShapeIllegal)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
+    TensorDesc x1Desc({1, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc x2Desc({8, 128}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {1, 8}, 0, {2, 8, 16, 4});
+    TensorDesc x1ScaleDesc({1, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {}, 0, {2});
+    TensorDesc x2ScaleDesc({128, 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {}, 0, {255});
+    TensorDesc outDesc({1, 128}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulWeightNz,
+        INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 32),
+        OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+enum class Arch92S8S4ExtraInput { NONE, X2_OFFSET, Y_SCALE, BIAS };
+
+struct Arch92S8S4Param {
+    string caseName;
+    int64_t k;
+    int64_t groupSize;
+    vector<int64_t> x1ScaleShape;
+    aclDataType x1ScaleType;
+    vector<int64_t> x2ScaleShape;
+    Arch92S8S4ExtraInput extraInput;
+    aclnnStatus expectRet;
+};
+
+static vector<Arch92S8S4Param> GetArch92S8S4Params()
+{
+    using ExtraInput = Arch92S8S4ExtraInput;
+    return {
+        {"Valid", 128, 64, {16, 1}, ACL_FLOAT, {2, 64}, ExtraInput::NONE, ACLNN_SUCCESS},
+        {"RejectsEmptyX2Offset", 128, 64, {16, 1}, ACL_FLOAT, {2, 64}, ExtraInput::X2_OFFSET, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsX1ScaleDtype", 128, 64, {16, 1}, ACL_FLOAT16, {2, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsGroupSize32", 128, 32, {16, 1}, ACL_FLOAT, {2, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsYScale", 128, 64, {16, 1}, ACL_FLOAT, {2, 64}, ExtraInput::Y_SCALE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsX1ScaleRank1", 128, 64, {16}, ACL_FLOAT, {2, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsX2ScaleRank1", 128, 64, {16, 1}, ACL_FLOAT, {64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsEmptyX1Scale", 128, 64, {0, 1}, ACL_FLOAT, {2, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsBias", 128, 64, {16, 1}, ACL_FLOAT, {2, 64}, ExtraInput::BIAS, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsX1ScaleShape", 128, 64, {16, 2}, ACL_FLOAT, {2, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsX2ScaleShape", 128, 64, {16, 1}, ACL_FLOAT, {3, 64}, ExtraInput::NONE, ACLNN_ERR_PARAM_INVALID},
+        {"RejectsKNotDivisibleByGroupSize",
+         192,
+         128,
+         {16, 1},
+         ACL_FLOAT,
+         {2, 64},
+         ExtraInput::NONE,
+         ACLNN_ERR_PARAM_INVALID},
+    };
+}
+
+class l2_QuantBatchMatmulWeightNzArch92S8S4_test : public testing::TestWithParam<Arch92S8S4Param> {};
+
+TEST_P(l2_QuantBatchMatmulWeightNzArch92S8S4_test, GetWorkspaceSize)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_9201);
+    const auto& param = GetParam();
+    TensorDesc x1Desc({16, param.k}, ACL_INT8, ACL_FORMAT_ND);
+    // Non-transposed [K, N] uses [N1, K1, K0, N0]; N0=64 and K0=16.
+    TensorDesc x2Desc({param.k, 64}, ACL_INT4, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, param.k / 16, 16, 64});
+    TensorDesc x1ScaleDesc(param.x1ScaleShape, param.x1ScaleType, ACL_FORMAT_ND);
+    TensorDesc x2ScaleDesc(param.x2ScaleShape, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc x2OffsetDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc yScaleDesc({1, 64}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc biasDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc outDesc({16, 64}, ACL_BF16, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+
+    const auto runCase = [&]() -> aclnnStatus {
+        switch (param.extraInput) {
+            case Arch92S8S4ExtraInput::X2_OFFSET: {
+                auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                    INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, x2OffsetDesc,
+                                          nullptr, nullptr, false, false, param.groupSize),
+                                    OUTPUT(outDesc));
+                return ut.TestGetWorkspaceSize(&workspaceSize);
+            }
+            case Arch92S8S4ExtraInput::Y_SCALE: {
+                auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                    INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, yScaleDesc, nullptr, nullptr,
+                                          nullptr, nullptr, false, false, param.groupSize),
+                                    OUTPUT(outDesc));
+                return ut.TestGetWorkspaceSize(&workspaceSize);
+            }
+            case Arch92S8S4ExtraInput::BIAS: {
+                auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                    INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr,
+                                          biasDesc, false, false, param.groupSize),
+                                    OUTPUT(outDesc));
+                return ut.TestGetWorkspaceSize(&workspaceSize);
+            }
+            case Arch92S8S4ExtraInput::NONE: {
+                auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                    INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr,
+                                          nullptr, false, false, param.groupSize),
+                                    OUTPUT(outDesc));
+                return ut.TestGetWorkspaceSize(&workspaceSize);
+            }
+        }
+        ADD_FAILURE() << "Unknown optional input for case: " << param.caseName;
+        return ACLNN_ERR_PARAM_INVALID;
+    };
+
+    EXPECT_EQ(runCase(), param.expectRet);
+    if (param.expectRet != ACLNN_SUCCESS) {
+        EXPECT_EQ(workspaceSize, 0U);
+    }
+}
+
+INSTANTIATE_TEST_SUITE_P(Arch92S8S4, l2_QuantBatchMatmulWeightNzArch92S8S4_test,
+                         testing::ValuesIn(GetArch92S8S4Params()),
+                         [](const testing::TestParamInfo<Arch92S8S4Param>& info) { return info.param.caseName; });
 
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulWeightNz, l2_QuantBatchMatmulWeightNz_test, testing::ValuesIn(GetParams()));

@@ -17,7 +17,7 @@
 
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_key.h"
 #include "error_util.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "op_cache_tiling.h"
@@ -25,6 +25,7 @@
 #include "quant_batch_matmul_v4_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::MathUtil;
 
@@ -97,7 +98,8 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckPertileDtype()
     inputParams_.scaleDtype = scaleDesc->GetDataType();
     inputParams_.perTokenScaleDtype = pertokenScaleDesc->GetDataType();
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
-    inputParams_.biasDtype = biasDesc != nullptr ? biasDesc->GetDataType() : ge::DT_INT32;
+    inputParams_.hasBias = biasDesc != nullptr;
+    inputParams_.biasDtype = inputParams_.hasBias ? biasDesc->GetDataType() : ge::DT_INT32;
     auto x2TableDesc = context_->GetOptionalInputDesc(GetX2TableIdx());
     inputParams_.x2TableDtype = x2TableDesc != nullptr ? x2TableDesc->GetDataType() : inputParams_.x2TableDtype;
     auto outputDesc = context_->GetOutputDesc(0);
@@ -123,7 +125,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     auto* platformInfoPtr = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    if (!(ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510)) {
+    if (!(ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3510)) {
         return false;
     }
     if (!CheckPertileDtype()) {
@@ -142,8 +144,7 @@ bool AdaptiveSlidingWindowBasicTilingV4::IsCapable()
     auto x2OriginShape = x2Shape->GetOriginShape();
     auto x1ScaleOriginShape = x1ScaleShape->GetOriginShape();
     auto x2ScaleOriginShape = x2ScaleShape->GetOriginShape();
-    CheckPerTileShape(x1OriginShape, x2OriginShape, x1ScaleOriginShape, x2ScaleOriginShape);
-    return true;
+    return CheckPerTileShape(x1OriginShape, x2OriginShape, x1ScaleOriginShape, x2ScaleOriginShape);
 }
 
 bool AdaptiveSlidingWindowBasicTilingV4::CheckDtype() const { return true; }
@@ -350,7 +351,8 @@ uint64_t AdaptiveSlidingWindowBasicTilingV4::GetTilingKey() const
     uint64_t trans = (static_cast<uint64_t>(inputParams_.transA) << 1) | static_cast<uint64_t>(inputParams_.transB);
     KernelTemplateType kernelType = isAFullLoad_ ? KernelTemplateType::LUT_AL1FULL : KernelTemplateType::LUT_ASW;
     return GET_TPL_TILING_KEY(trans, static_cast<uint64_t>(QuantType::PER_TILE), static_cast<uint64_t>(false),
-                              static_cast<uint64_t>(false), static_cast<uint64_t>(kernelType));
+                              static_cast<uint64_t>(false), static_cast<uint64_t>(false),
+                              static_cast<uint64_t>(kernelType));
 }
 
 } // namespace optiling

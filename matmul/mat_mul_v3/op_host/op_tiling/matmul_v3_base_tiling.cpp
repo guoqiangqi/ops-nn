@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file matmul_v3_base_tiling.cc
+ * \file matmul_v3_base_tiling.cpp
  * \brief
  */
 
@@ -26,7 +26,7 @@
 #include "op_cache_tiling.h"
 #include "runtime_kb_api.h"
 #include "matmul_v3_tuning.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 
@@ -267,7 +267,13 @@ ge::graphStatus MatmulV3BaseTiling::CheckArgs()
         args_.hasBias = true;
     }
 
-    if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
+    // FusedMatMul attrs are transpose_x1, transpose_x2, enable_hf32, fused_op_type, ...
+    // enable_hf32 is bool at index 2. Do not parse it as MatMulV3 opImplMode.
+    const bool isFusedMatMul = std::string(context_->GetNodeType()) == "FusedMatMul";
+    if (isFusedMatMul) {
+        constexpr size_t kFusedEnableHf32Idx = 2;
+        OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(kFusedEnableHf32Idx));
+    } else if (attrs->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX - 1));
         OP_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(OP_IMPL_MODE_ATTR_INDEX));
     }
@@ -293,6 +299,11 @@ static inline void GetDtype(const gert::TilingContext& context, MatmulV3Args& ar
         if (context.GetAttrs()->GetAttrNum() >= OP_IMPL_MODE_ATTR_NUM) {
             args.isHf32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x40;
             args.isForceGrpAccForFp32 = *context.GetAttrs()->GetAttrPointer<int64_t>(OP_IMPL_MODE_ATTR_INDEX) == 0x4;
+        }
+    } else if (strcmp(context.GetNodeType(), "FusedMatMul") == 0) {
+        constexpr size_t kFusedEnableHf32Idx = 2;
+        if (context.GetAttrs()->GetAttrNum() > kFusedEnableHf32Idx) {
+            args.isHf32 = *context.GetAttrs()->GetAttrPointer<bool>(kFusedEnableHf32Idx);
         }
     } else {
         if (context.GetAttrs()->GetAttrNum() >= HF32_ATTR_NUM) {
@@ -333,8 +344,9 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
 {
     const bool isMatMulV3 = (strcmp(context.GetNodeType(), "MatMulV3") == 0);
     const bool isBatchMatMulV3 = (strcmp(context.GetNodeType(), "BatchMatMulV3") == 0);
-    if (!isBatchMatMulV3 && !isMatMulV3) {
-        // apply no additional checks for ops other than MMV3, BMMV3, for now
+    const bool isFusedMatMul = (strcmp(context.GetNodeType(), "FusedMatMul") == 0);
+    if (!isBatchMatMulV3 && !isMatMulV3 && !isFusedMatMul) {
+        // apply no additional checks for ops other than MMV3, BMMV3, FusedMatMul, for now
         return ge::GRAPH_SUCCESS;
     }
 
@@ -346,6 +358,14 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
             OP_LOGE(args.opName, "invalid input dim num");
             return ge::GRAPH_FAILED;
         }
+    }
+
+    if (isFusedMatMul) {
+        if (args.aFormat != ge::FORMAT_ND || args.bFormat != ge::FORMAT_ND || args.outFormat != ge::FORMAT_ND) {
+            OP_LOGE(args.opName, "FusedMatMul relu only supports ND format");
+            return ge::GRAPH_FAILED;
+        }
+        // A2/A3 cube supports KEEP_DTYPE FP32; HF32 remains a separate math mode.
     }
 
     // check bias
@@ -363,8 +383,8 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
     if (args.hasBias) {
         dtype.push_back(args.biasType);
     }
-    auto isValidDtype = [&args](const std::vector<ge::DataType>& dtypeList) -> ge::graphStatus {
-        const std::vector<std::vector<ge::DataType>> dtypeSuportList = {
+    auto isValidDtype = [&args, isFusedMatMul](const std::vector<ge::DataType>& dtypeList) -> ge::graphStatus {
+        std::vector<std::vector<ge::DataType>> dtypeSuportList = {
             // x1,              x2,             y,              bias
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT},
@@ -372,6 +392,9 @@ static ge::graphStatus OpSpecificCheck(const gert::TilingContext& context, const
             {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT},
             {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
             {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16}};
+        if (isFusedMatMul) {
+            dtypeSuportList.push_back({ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16});
+        }
         for (auto& supported : dtypeSuportList) {
             if (std::equal(dtypeList.begin(), dtypeList.end(), supported.begin())) {
                 return ge::GRAPH_SUCCESS;
@@ -765,7 +788,7 @@ bool MatmulV3BaseTiling::IsPowerOfTwo(uint64_t x) const { return x > 0UL && (x &
 void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 {
     OP_LOGI(args_.opName, "Optimize LoadBalance for BasicKernel");
-    // 判决门限
+    // 判断门限
     //  1. 需要tiling_key==10000000000000000001UL或10000000000000000000UL，表示时BasicKernel场景
     //  2. baseM==128或256，baseN==256或128, baseK==128/dtypesize，刚好将L0 cache的利用最大化
     //  3. 要求m,n方向分合小于4轮或调小m可以不增加轮次
@@ -807,7 +830,7 @@ void MatmulV3BaseTiling::OptimizeLoadBalanceBasicKernel()
 
 void MatmulV3BaseTiling::OptimizeBasicKernelStepK()
 {
-    // 判决门限
+    // 判断门限
     //  1. 需要tiling_key==10000000000000000001UL，表示时BasicKernel场景
     //  2. baseM==128或256，baseN==256或128,baseK==64，刚好将L0 cache的利用最大化
     //  3. 要求m,n是256的倍数且大于等于768, k是256的倍数但不能是2的幂次方 或者m=[10368, 18000] && n,k=[1280, 5120]
@@ -958,6 +981,10 @@ void MatmulV3BaseTiling::SetRunInfo()
 
 bool MatmulV3BaseTiling::GetTilingFromRepo()
 {
+    // MatMulV3 tuning bank may select split-K. ReLU must run on the final FixPipe, so skip the bank.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     OP_LOGI(args_.opName, "start get tiling from repo.");
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = nullptr;
     std::shared_ptr<void> inputArgs = nullptr;
@@ -980,7 +1007,7 @@ bool MatmulV3BaseTiling::GetTilingInputArgs(std::shared_ptr<void>& inputArgs, si
     try {
         matmulInputArgs = std::make_shared<tuningtiling::MatMulV3InputArgs>();
     } catch (const std::bad_alloc&) {
-        OP_LOGI(args_.opName, "get tiling from repo error: input args is nullptr.");
+        OP_LOGE(args_.opName, "get tiling from repo error: input args is nullptr.");
         return false;
     }
 
@@ -1077,7 +1104,6 @@ bool MatmulV3BaseTiling::TranslateAoeTiling(tuningtiling::TuningTilingDefPtr& tu
     tilingData_.matmulTiling.stepKb = aoeTiling->stepKb;
     tilingData_.matmulTiling.dbL0A = aoeTiling->dbL0A;
     tilingData_.matmulTiling.dbL0B = aoeTiling->dbL0B;
-    tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
     tilingData_.matmulTiling.dbL0C = aoeTiling->dbL0C;
     if (!compileInfo_.supportL0c2out) {
         tilingData_.matmulTiling.transLength = L0C_SIZE_256_KB / NUM_HALF;
@@ -2792,6 +2818,12 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
     DoTilingKey();
     L2Cache l2Cache(args_, tilingData_);
     l2Cache.SetL2CacheFlag(tilingEnable_, compileInfo_.l2Size, l2CacheFlag_);
+    // SetL2CacheFlag 写的是成员 l2CacheFlag_，需回写 tilingData 供 kernel 按 flag 开关 L2。
+    // 仅本模板消费该回写，避免改变其它模板对历史 flag=0 行为的依赖。
+    if (tilingEnable_.tilingEnableFullLoad == TilingEnableFullLoad::AL1_FULL_LOAD &&
+        tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
+        tilingData_.l2cacheUseInfo.l2CacheFlag = l2CacheFlag_;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -2963,6 +2995,11 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
         OP_LOGI(args_.opName, "Input only supports fp16/bf16, skip ScSplitK+AL1FullLoad template");
         return false;
     }
+    // Check bias dtype
+    if (args_.hasBias && args_.biasType != args_.aType) {
+        OP_LOGI(args_.opName, "Bias dtype differs from x1, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
 
     bool isNKAligned = (args_.kValue % BLOCK == 0 && args_.nValue % BLOCK == 0);
     if (!isNKAligned) {
@@ -2995,6 +3032,10 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
 
 bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
 {
+    // Split-K writes partial sums before the final cast. FixPipe ReLU on that path is incorrect.
+    if (context_->GetNodeType() != nullptr && strcmp(context_->GetNodeType(), "FusedMatMul") == 0) {
+        return false;
+    }
     OP_LOGI(args_.opName, "Start DoSingleCoreSplitKAL1FullLoadTiling");
 
     if (!IsSupportSingleCoreSplitKAL1FullLoad()) {

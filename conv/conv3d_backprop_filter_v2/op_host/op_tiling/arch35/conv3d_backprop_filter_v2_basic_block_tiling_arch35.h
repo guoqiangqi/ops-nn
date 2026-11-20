@@ -20,7 +20,6 @@
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_key.h"
 #include "op_host/tiling_base.h"
-#include "tbe_tiling_api.h"
 #include "conv3d_backprop_filter_v2_common.h"
 #include "../common/conv_backprop_filter_context_utils.h"
 #include "../../../op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2_tiling_data.h"
@@ -56,6 +55,7 @@ struct TilingValueDwArch35 {
 
 struct BasicBlockTilingParamsArch35 {
     uint32_t usedCoreNum = 0;
+    uint32_t coreNum = 0;
     uint32_t blockBaseM = 128;
     uint32_t blockBaseN = 128;
     uint32_t blockBaseK = 128;
@@ -133,7 +133,11 @@ protected:
     // Conv3DBackpropFilterV2Tiling orginial methods
     void Reset();
 
-    bool IsSocVersion91095();
+    bool IsArchAfter35();
+
+    bool IsSocVersion960();
+
+    bool CheckVectorCoreNum();
 
     ge::graphStatus SetPlatformCompileInfo();
 
@@ -238,6 +242,7 @@ protected:
     PlatformCompileInfo platformInfo_;
     uint32_t channelVal_ = 0;
     uint32_t libApiWorkSpaceSize_ = 0;
+    uint32_t coreNum_ = 1;
     bool isHiF8Flag_ = false;
     int32_t dtypeByte_ = 2;
     const char* opName_ = "";

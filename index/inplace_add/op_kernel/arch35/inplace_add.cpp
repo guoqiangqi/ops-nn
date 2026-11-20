@@ -93,16 +93,16 @@ __aicore__ inline void InplaceAddCopy(int64_t total, int64_t coreIdx, int64_t co
     constexpr int64_t chunkElems = static_cast<int64_t>(UB_CHUNK_BYTES / sizeof(T));
     constexpr int64_t alignElems = static_cast<int64_t>(GM_ALIGN_BYTES / sizeof(T));
 
-    int64_t perCore = (total + coreNum - 1) / coreNum;
+    // Alignment can put the last slice beyond INT64_MAX even when total is
+    // valid. Keep the intermediate bounds unsigned and clamp before narrowing.
+    const uint64_t totalElems = static_cast<uint64_t>(total);
+    const uint64_t cores = static_cast<uint64_t>(coreNum);
+    uint64_t perCore = (totalElems + cores - 1) / cores;
     perCore = ((perCore + alignElems - 1) / alignElems) * alignElems;
-    int64_t start = coreIdx * perCore;
-    int64_t end = start + perCore;
-    if (start > total) {
-        start = total;
-    }
-    if (end > total) {
-        end = total;
-    }
+    const uint64_t sliceStart = static_cast<uint64_t>(coreIdx) * perCore;
+    const uint64_t sliceEnd = sliceStart + perCore;
+    const int64_t start = static_cast<int64_t>(sliceStart < totalElems ? sliceStart : totalElems);
+    const int64_t end = static_cast<int64_t>(sliceEnd < totalElems ? sliceEnd : totalElems);
 
     // TQueBind and not TQue: the queue position picks the sync events, and a
     // VECIN-only queue inserts MTE2->V, which does not hold the store back until
@@ -114,7 +114,7 @@ __aicore__ inline void InplaceAddCopy(int64_t total, int64_t coreIdx, int64_t co
     xGlobal.SetGlobalBuffer(xGm);
     yGlobal.SetGlobalBuffer(yGm);
 
-    for (int64_t offset = start; offset < end; offset += chunkElems) {
+    for (int64_t offset = start; offset < end;) {
         int64_t len = end - offset;
         if (len > chunkElems) {
             len = chunkElems;
@@ -127,6 +127,7 @@ __aicore__ inline void InplaceAddCopy(int64_t total, int64_t coreIdx, int64_t co
         LocalTensor<T> outLocal = que.DeQue<T>();
         DataCopyPad(yGlobal[offset], outLocal, params);
         que.FreeTensor(outLocal);
+        offset += len;
     }
 }
 
@@ -142,8 +143,8 @@ __aicore__ inline void InplaceAddCopy(int64_t total, int64_t coreIdx, int64_t co
 //
 // No atomics: the operator's contract normalizes indices into [0, n) and
 // requires them to be unique there, so two elements of v never target the same
-// element of y. Duplicate indices are explicitly undefined behaviour (see
-// 03_spec.yaml) and are only required to stay memory-safe, which plain stores
+// element of y. Duplicate indices are explicitly undefined by the operator
+// contract and are only required to stay memory-safe, which plain stores
 // are. Sibling operators that do allow duplicates pay for asc_atomic_add, which
 // on GM covers only int32/uint32/int64/uint64/float and forces int8/int16 through
 // a widened workspace; staying non-atomic keeps all 13 dtypes on one path.
@@ -173,9 +174,10 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddAccum
 }
 
 // COMP_T is the flat element index type. Every offset in both phases is bounded
-// by max(n, k) * rowSize, so a single 32-bit test covers them all; the 64-bit
-// instantiation exists for the shapes that genuinely exceed it, where the wider
-// UintDiv is the cheaper of the two problems.
+// by max(n, k) * rowSize. The grid-stride loop additionally needs enough room
+// for its final increment; otherwise a uint32_t element near UINT32_MAX wraps
+// around and the loop never terminates. Only that narrow boundary region and
+// genuinely wider shapes use the 64-bit instantiation.
 template <typename T, typename COMP_T>
 __aicore__ inline void LaunchAccumulate(int64_t accTotal, int64_t rowSize, int32_t n, int64_t coreIdx, int64_t coreNum,
                                         __gm__ int32_t* indicesGm, __gm__ T* vGm, __gm__ T* yGm)
@@ -227,7 +229,10 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR v, GM_ADDR y,
     if (accTotal <= 0) {
         return;
     }
-    if (widest <= static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
+    const int64_t uint32Max = static_cast<int64_t>(std::numeric_limits<uint32_t>::max());
+    const int64_t accumulateStride = coreNum * static_cast<int64_t>(THREAD_NUM);
+    const int64_t uint32SafeAccTotal = uint32Max - accumulateStride + 1;
+    if (widest <= uint32Max && accTotal <= uint32SafeAccTotal) {
         LaunchAccumulate<T, uint32_t>(accTotal, rowSize, tilingData->n, coreIdx, coreNum, indicesGm, vGm, yGm);
     } else {
         LaunchAccumulate<T, uint64_t>(accTotal, rowSize, tilingData->n, coreIdx, coreNum, indicesGm, vGm, yGm);

@@ -4,11 +4,11 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
-- 算子功能：[aclnnSoftplus](../../softplus_v2/docs/aclnnSoftplus.md)的反向传播。
+- 算子功能：[aclnnSoftplus](../../softplus_v2/docs/aclnnSoftplusV2.md)的反向传播。
 
 - 计算公式：
   $$
@@ -163,8 +163,8 @@ aclnnStatus aclnnSoftplusBackward(
       <td>传入的gradOutput、self、beta、threshold、gradInput是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="2">161002</td>
       <td>gradOutput、self和gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -333,7 +333,7 @@ int main() {
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
   // 调用aclnnSoftplusBackward第二段接口
   ret = aclnnSoftplusBackward(workspaceAddr, workspaceSize, executor, stream);

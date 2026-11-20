@@ -25,6 +25,11 @@ namespace optiling {
 namespace {
 constexpr int64_t kSmallRTileChannels = 64;
 constexpr int64_t kBlockBytes = 32;
+constexpr int64_t kFp32Bytes = 4;
+constexpr int64_t kFp16Bytes = 2;
+constexpr int32_t kNchwRank = 4;
+constexpr int32_t kSmallRAxisNum = 2;
+constexpr std::array<int64_t, 4> kFirstRoundSmallRLens = {1, 3, 10, 17};
 
 struct BNTrainingReduceCompileInfo {};
 
@@ -36,10 +41,10 @@ ge::graphStatus TilingParseForBNTrainingReduce([[maybe_unused]] gert::TilingPars
 int64_t DTypeBytes(BNTrainingReducePublicDType dtype)
 {
     if (dtype == BNTrainingReducePublicDType::FLOAT32) {
-        return 4;
+        return kFp32Bytes;
     }
     if (dtype == BNTrainingReducePublicDType::FLOAT16 || dtype == BNTrainingReducePublicDType::BFLOAT16) {
-        return 2;
+        return kFp16Bytes;
     }
     return 0;
 }
@@ -48,48 +53,21 @@ int64_t AlignBytes(int64_t bytes) { return (bytes + kBlockBytes - 1) / kBlockByt
 
 bool IsFirstRoundSmallR(int64_t reduceLen)
 {
-    return reduceLen == 1 || reduceLen == 3 || reduceLen == 10 || reduceLen == 17;
+    return std::find(kFirstRoundSmallRLens.cbegin(), kFirstRoundSmallRLens.cend(), reduceLen) !=
+           kFirstRoundSmallRLens.cend();
 }
 
-bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
+static void FillSmallRTilingData(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result,
+                                 int64_t channels, int64_t reduceLen, int64_t tileCount, int32_t usedCores,
+                                 int64_t smallLoops, int32_t bigCores, int64_t inputBytes, int64_t outputBytes)
 {
-    const int64_t n = inputs.shape[0];
-    const int64_t channels = inputs.shape[1];
-    const int64_t h = inputs.shape[2];
-    const int64_t w = inputs.shape[3];
-    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
-    if (!inputs.inputPresent || inputs.rank != 4 || inputs.format != BNTrainingReducePublicFormat::NCHW || n != 1 ||
-        channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
-        h > std::numeric_limits<int64_t>::max() / w) {
-        return false;
-    }
-    const int64_t reduceLen = h * w;
-    if (!IsFirstRoundSmallR(reduceLen)) {
-        return false;
-    }
-
-    const int64_t inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
-    const int64_t outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
-    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
-        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
-        return false;
-    }
-
-    const int64_t tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
-    const int32_t usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
-    if (usedCores <= 0) {
-        return false;
-    }
-    const int64_t smallLoops = tileCount / usedCores;
-    const int32_t bigCores = static_cast<int32_t>(tileCount % usedCores);
-
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
     result.blockDim = static_cast<uint32_t>(usedCores);
     result.workspaceSize = inputs.systemWorkspaceSize;
     result.scheduleMode = 0;
     auto& td = result.tilingData;
-    td.axisNum = 2;
+    td.axisNum = kSmallRAxisNum;
     for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
         td.axisShape[i] = 1;
         td.axisStride[i] = 0;
@@ -120,9 +98,52 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     td.tmpBufUbSize = outputBytes;
     td.cacheBufUbSize = 0;
     td.rGroupCnt = 0;
-    return true;
 }
 
+bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
+{
+    int64_t reduceLen = 0;
+    int64_t inputBytes = 0;
+    int64_t outputBytes = 0;
+    int64_t tileCount = 0;
+    int32_t usedCores = 0;
+    int64_t smallLoops = 0;
+    int32_t bigCores = 0;
+
+    const int64_t n = inputs.shape[0];
+    const int64_t channels = inputs.shape[1];
+    const int64_t h = inputs.shape[2];
+    const int64_t w = inputs.shape[3];
+    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
+    if (!inputs.inputPresent || inputs.rank != kNchwRank || inputs.format != BNTrainingReducePublicFormat::NCHW ||
+        n != 1 || channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
+        h > std::numeric_limits<int64_t>::max() / w) {
+        return false;
+    }
+    reduceLen = h * w;
+    if (!IsFirstRoundSmallR(reduceLen)) {
+        return false;
+    }
+
+    inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
+    outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
+    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
+        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
+        return false;
+    }
+
+    tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
+    usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
+    if (usedCores <= 0) {
+        return false;
+    }
+    smallLoops = tileCount / usedCores;
+    bigCores = static_cast<int32_t>(tileCount % usedCores);
+
+    FillSmallRTilingData(inputs, result, inputs.shape[1], reduceLen, tileCount, usedCores, smallLoops, bigCores,
+                         inputBytes, outputBytes);
+    return true;
+}
 BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
 {
     switch (dtype) {
@@ -137,7 +158,7 @@ BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
     }
 }
 
-bool NormalizeOutputShape(const gert::Shape& outputShape, BNTrainingReducePublicFormat format, int32_t& rank,
+bool NormalizeOutputShape(const gert::Shape& outputShape, const BNTrainingReducePublicInputs& inputs, int32_t& rank,
                           int64_t& channel)
 {
     const size_t outputRank = outputShape.GetDimNum();
@@ -147,16 +168,56 @@ bool NormalizeOutputShape(const gert::Shape& outputShape, BNTrainingReducePublic
 
     rank = static_cast<int32_t>(outputRank);
     channel = rank == 1 ? outputShape.GetDim(0) : 0;
-    // ACLNN expands the public one-dimensional output to the input layout
-    // before the AICore launch and squeezes it back afterwards.
-    const bool isNchwOutput = format == BNTrainingReducePublicFormat::NCHW && rank == 4 && outputShape.GetDim(0) == 1 &&
-                              outputShape.GetDim(2) == 1 && outputShape.GetDim(3) == 1;
-    const bool isNhwcOutput = format == BNTrainingReducePublicFormat::NHWC && rank == 4 && outputShape.GetDim(0) == 1 &&
-                              outputShape.GetDim(1) == 1 && outputShape.GetDim(2) == 1;
-    if (isNchwOutput || isNhwcOutput) {
-        rank = 1;
-        channel = outputShape.GetDim(format == BNTrainingReducePublicFormat::NCHW ? 1 : 3);
+    if (rank == 1 || rank != inputs.rank) {
+        return true;
     }
+
+    // ACLNN expands its one-dimensional NCHW output before the AICore launch.
+    // GE may likewise retain the input format metadata on an expanded output.
+    const size_t channelIndex = inputs.format == BNTrainingReducePublicFormat::NHWC ? 3U : 1U;
+    for (size_t i = 0; i < outputRank; ++i) {
+        if (i != channelIndex && outputShape.GetDim(i) != 1) {
+            return true;
+        }
+    }
+    rank = 1;
+    channel = outputShape.GetDim(channelIndex);
+    return true;
+}
+
+static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
+                                    ge::Format& storageFormat)
+{
+    const auto* inputShape = context->GetInputShape(0);
+    const auto* inputDesc = context->GetInputDesc(0);
+    const auto& xShape = inputShape->GetStorageShape();
+    const size_t inputRank = xShape.GetDimNum();
+    if (inputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        return false;
+    }
+    inputs.rank = static_cast<int32_t>(inputRank);
+    if (inputRank > inputs.shape.size()) {
+        OP_LOGE(context, "BNTrainingReduce input rank must not exceed %zu, but got %zu.", inputs.shape.size(),
+                inputRank);
+        return false;
+    }
+    for (size_t i = 0; i < inputRank; ++i) {
+        inputs.shape[i] = xShape.GetDim(i);
+    }
+    storageFormat = inputDesc->GetStorageFormat();
+    if (storageFormat == ge::FORMAT_NCHW) {
+        inputs.format = BNTrainingReducePublicFormat::NCHW;
+    } else if (storageFormat == ge::FORMAT_NHWC) {
+        inputs.format = BNTrainingReducePublicFormat::NHWC;
+    } else if (storageFormat == ge::FORMAT_NCDHW) {
+        inputs.format = BNTrainingReducePublicFormat::NCDHW;
+    } else {
+        OP_LOGE(context, "BNTrainingReduce on Ascend 950 only supports NCHW, NHWC and NCDHW, but got format %d.",
+                static_cast<int32_t>(storageFormat));
+        return false;
+    }
+    inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
+
     return true;
 }
 
@@ -169,28 +230,10 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
         return true;
     }
 
-    const auto& xShape = inputShape->GetStorageShape();
-    const size_t inputRank = xShape.GetDimNum();
-    if (inputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+    ge::Format storageFormat = ge::FORMAT_ND;
+    if (!PopulateInputTensorInfo(context, inputs, storageFormat)) {
         return false;
     }
-    inputs.rank = static_cast<int32_t>(inputRank);
-    if (inputs.rank == 4) {
-        for (size_t i = 0; i < inputs.shape.size(); ++i) {
-            inputs.shape[i] = xShape.GetDim(i);
-        }
-    }
-    const ge::Format storageFormat = inputDesc->GetStorageFormat();
-    if (storageFormat == ge::FORMAT_NCHW) {
-        inputs.format = BNTrainingReducePublicFormat::NCHW;
-    } else if (storageFormat == ge::FORMAT_NHWC) {
-        inputs.format = BNTrainingReducePublicFormat::NHWC;
-    } else {
-        OP_LOGE(context, "BNTrainingReduce only supports NCHW and NHWC, but got format %d.",
-                static_cast<int32_t>(storageFormat));
-        return false;
-    }
-    inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
 
     const auto* sumShape = context->GetOutputShape(0);
     const auto* squareSumShape = context->GetOutputShape(1);
@@ -199,21 +242,24 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
     if (sumShape == nullptr || squareSumShape == nullptr || sumDesc == nullptr || squareSumDesc == nullptr) {
         return false;
     }
+    if (sumDesc->GetStorageFormat() != storageFormat || squareSumDesc->GetStorageFormat() != storageFormat) {
+        OP_LOGE(context, "BNTrainingReduce GE outputs must use the same format as x.");
+        return false;
+    }
 
     const auto& sumStorageShape = sumShape->GetStorageShape();
-    if (!NormalizeOutputShape(sumStorageShape, inputs.format, inputs.sumRank, inputs.sumDim0)) {
+    if (!NormalizeOutputShape(sumStorageShape, inputs, inputs.sumRank, inputs.sumDim0)) {
         return false;
     }
     inputs.sumDtype = ConvertDType(sumDesc->GetDataType());
     const auto& squareSumStorageShape = squareSumShape->GetStorageShape();
-    if (!NormalizeOutputShape(squareSumStorageShape, inputs.format, inputs.squareSumRank, inputs.squareSumDim0)) {
+    if (!NormalizeOutputShape(squareSumStorageShape, inputs, inputs.squareSumRank, inputs.squareSumDim0)) {
         return false;
     }
     inputs.squareSumDtype = ConvertDType(squareSumDesc->GetDataType());
     inputs.deterministic = context->GetDeterministic() == 1;
     return true;
 }
-
 bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
     auto* platformInfo = context->GetPlatformInfo();
@@ -249,6 +295,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (context == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
     BNTrainingReducePublicInputs inputs;
@@ -256,6 +303,11 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
         return ge::GRAPH_FAILED;
     }
+    if (ValidateBNTrainingReducePublicInputs(inputs) != BNTrainingReducePublicStatus::SUCCESS) {
+        OP_LOGE(context, "BNTrainingReduce input/output validation failed before route selection.");
+        return ge::GRAPH_FAILED;
+    }
+
     BNTrainingReducePublicResult result;
     if (!TryBuildSmallRConfig(inputs, result)) {
         result = ComputeBNTrainingReducePublicTiling(inputs);

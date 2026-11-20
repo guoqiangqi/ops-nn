@@ -45,8 +45,9 @@ static const int64_t AXIS_LIMIT = 8; // 底层算子不支持超过8维
 
 static inline bool CheckSocVersionIsSupportBf16(void)
 {
-    return GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-           GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E;
+    return (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+            GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+           Ops::NN::AclnnUtil::IsRegbase();
 }
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* output)
@@ -81,7 +82,7 @@ static bool CheckDim(const aclTensor* self, int64_t dim)
     return true;
 }
 
-static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, aclTensor* out)
+static bool CheckShape(const aclTensor* gradOutput, const aclTensor* output, const aclTensor* out)
 {
     OP_CHECK_MAX_DIM(gradOutput, AXIS_LIMIT, return false);
 
@@ -116,6 +117,7 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* out
 aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* output, int64_t dim,
                                                  aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnSoftmaxBackward, DFX_IN(gradOutput, output, dim), DFX_OUT(out));
 
     // 固定写法，参数检查
@@ -141,8 +143,24 @@ aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, co
     auto output_contiguous = l0op::Contiguous(output, uniqueExecutor.get());
     CHECK_RET(output_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // 混合精度场景按promote推断高精度dtype执行，避免低精度中转截断（仅regbase）
+    const aclTensor* gradOutputInput = grad_output_contiguous;
+    const aclTensor* outputInput = output_contiguous;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto promoteType = op::PromoteType(gradOutput->GetDataType(), out->GetDataType());
+        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, dtype_support_list) &&
+            promoteType != gradOutput->GetDataType()) {
+            auto gradOutputCasted = l0op::Cast(grad_output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto outputCasted = l0op::Cast(output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(outputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            gradOutputInput = gradOutputCasted;
+            outputInput = outputCasted;
+        }
+    }
+
     // 调用SoftmaxGrad算子kernel
-    auto op_out = l0op::SoftmaxGrad(grad_output_contiguous, output_contiguous, dim, uniqueExecutor.get());
+    auto op_out = l0op::SoftmaxGrad(gradOutputInput, outputInput, dim, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型

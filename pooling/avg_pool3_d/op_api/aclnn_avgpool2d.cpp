@@ -22,6 +22,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
+#include "op_api/level2_base_nn.h"
 
 #include "pooling/common/op_api/pooling.h"
 #include "pooling/common/op_api/avgpool_update.h"
@@ -37,6 +38,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transpose.h"
 #include "cube_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -263,10 +265,16 @@ static bool CheckNotNullPtr(const aclTensor* self, const aclIntArray* kernel, co
     return true;
 }
 
+static const std::initializer_list<op::DataType> ASCEND910BC_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                                  op::DataType::DT_FLOAT16};
+
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
-    // 根据API定义，需要列出所能支持的所有dtype
-    auto dtypeSupportList = GetDtypeSupportListBySocVersion();
+    // 根据API定义，需要列出所能支持的所有dtype，AvgPool2d不支持HIFLOAT8，不能复用cube的dtype支持列表
+    auto dtypeSupportList = GetDtypeSupportListV2(ASCEND910BC_DTYPE_SUPPORT_LIST, ASCEND310P_DTYPE_SUPPORT_LIST);
     // 检查self的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
 
@@ -324,7 +332,7 @@ static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 static bool IfSupport2dTo3d()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201) {
+    if (curArch == Ops::Base::DAV_2201) {
         return true;
     }
     return false;
@@ -368,7 +376,7 @@ static bool CheckPaddingValidAvgPool2D(const aclIntArray* kernelSize, const aclI
     if (kernelW < MULTIPLIER * paddingW) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "value of paddingW should be at most half of kernelW. Actual: paddingW is [%ld],"
-                "kernelW is [%ld].",
+                " kernelW is [%ld].",
                 paddingW, kernelW);
         return false;
     }
@@ -487,7 +495,7 @@ static bool CheckValue(const aclTensor* self, const aclIntArray* kernel, const a
 
     for (size_t i = 0; i < padding->Size(); i++) {
         if ((*padding)[i] < 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value of padding is negtive.");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value of padding is negative.");
             return false;
         }
     }
@@ -497,7 +505,7 @@ static bool CheckValue(const aclTensor* self, const aclIntArray* kernel, const a
 static bool CheckAvgPool2dCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType)
 {
     if (cubeMathType == USE_HF32) {
-        OP_LOGW("The function remains the same as 0(KEEP_DTYPE) when the cubeMathType is 3(USE_HF32)."
+        OP_LOGW("The function remains the same as 0(KEEP_DTYPE) when the cubeMathType is 3(USE_HF32). "
                 "This configuration is not recommended and will be deprecated in a future release.");
     }
     return CheckCubeMathType(cubeTensorDtype, cubeMathType);

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -19,8 +19,9 @@
 #include <numeric>
 
 #include "arch35/quant_batch_matmul_v3_tiling_strategy.h"
+#include "arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -810,8 +811,7 @@ ge::graphStatus QuantBatchMatmulV3Tiling::DoOpTiling()
     // 需要给aicoreParams_ 和libApiWorkSpaceSize赋值
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfoForTiling fail");
     if (!GetTbeTiling()) {
-        OP_LOGE(inputParams_.opName, "GetTbeTiling fail");
-        return ge::GRAPH_FAILED;
+        OP_LOGW(inputParams_.opName, "GetTbeTiling fail");
     }
     UpdateSmallMTbeTiling();
     PrintTbeTiling();
@@ -1603,9 +1603,8 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    if (!TilingPrepareForOpCache(context)) {
-        return ge::GRAPH_FAILED;
-    }
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec);
+    TilingPrepareForOpCache(context);
 
     return ge::GRAPH_SUCCESS;
 }

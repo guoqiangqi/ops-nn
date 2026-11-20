@@ -1,26 +1,24 @@
 # aclnnForeachExpm1
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/foreach/foreach_expm1)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -44,7 +42,7 @@
 ```Cpp
 aclnnStatus aclnnForeachExpm1GetWorkspaceSize(
   const aclTensorList *x,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -87,9 +85,9 @@ aclnnStatus aclnnForeachExpm1(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行指数运算然后减1运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与出参`out`的数据类型和数据格式一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据格式与出参`out`的数据格式一致。数据类型为BFLOAT16、FLOAT16、FLOAT32时与出参`out`的数据类型一致；数据类型为INT16、INT8、UINT8时，出参`out`的数据类型为FLOAT32。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32、INT16、INT8、UINT8</td>
-      <td>ND</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -97,9 +95,9 @@ aclnnStatus aclnnForeachExpm1(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行指数运算然后减1运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
-      <td>BFLOAT16、FLOAT16、FLOAT32、INT16、INT8、UINT8</td>
-      <td>ND</td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>当`x`的数据类型为INT16、INT8、UINT8时，数据类型为FLOAT32，其他情况下与入参`x`的数据类型一致。</li><li>数据格式与入参`x`的数据格式一致。</li><li>`out`包含的Tensor数量与`x`相等，且`out[i]`的shape与`x[i]`的shape相同。</li></ul></td>
+      <td>BFLOAT16、FLOAT16、FLOAT32</td>
+      <td>ND、NCHW、NHWC、HWCN、NDHWC、NCDHW</td>
       <td>0-8</td>
       <td>√</td>
     </tr>
@@ -151,20 +149,21 @@ aclnnStatus aclnnForeachExpm1(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x和out的数据类型不一致。</td>
-    </tr>
-    <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x与out的shape不满足约束。</td>
+      <td>out的数据类型不符合与x的数据类型映射关系：x为BFLOAT16、FLOAT16、FLOAT32时，out与x一致；x为INT16、INT8、UINT8时，out为FLOAT32。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x与out的Tensor数量不一致。</td>
+    </tr>
+    <tr>
+      <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
@@ -216,6 +215,9 @@ aclnnStatus aclnnForeachExpm1(
 
 ## 约束说明
 
+<!-- npu="950" id7 -->
+- 在<term>Ascend 950PR&950DT系列产品</term>的当前实现中，受tiling数据容量限制，输入张量列表`x`最多包含256个Tensor；超过上限时tiling失败，算子不执行。
+<!-- end id7 -->
 - 确定性计算：
   - aclnnForeachExpm1默认确定性实现。
 

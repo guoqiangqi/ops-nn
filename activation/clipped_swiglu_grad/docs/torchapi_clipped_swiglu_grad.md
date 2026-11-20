@@ -3,16 +3,16 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
 - <term>Atlas推理系列产品</term>：不支持
@@ -102,13 +102,21 @@ cann_ops_nn.clipped_swiglu_grad(
   ```python
   import torch
   import torch_npu
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   x = torch.randn(8, 512, dtype=torch.float16).npu()
   grad_y = torch.randn(8, 256, dtype=torch.float16).npu()
 
-  grad_x = torch.ops.cann_ops_nn.clipped_swiglu_grad(
-      grad_y, x, dim=-1, alpha=1.702, limit=7.0, bias=1.0, interleaved=True)
+  grad_x = cann_ops_nn.clipped_swiglu_grad(
+      grad_y, x,
+      group_index=None,
+      dim=-1,
+      alpha=1.702,
+      limit=7.0,
+      bias=1.0,
+      interleaved=True,
+      clamp_mode=0,
+  )
   print(grad_x.shape, grad_x.dtype)
   ```
 
@@ -118,11 +126,20 @@ cann_ops_nn.clipped_swiglu_grad(
   import torch
   import torch_npu
   import torchair
-  import cann_ops_nn.ops
+  import cann_ops_nn
 
   class Model(torch.nn.Module):
       def forward(self, grad_y, x):
-          return torch.ops.cann_ops_nn.clipped_swiglu_grad(grad_y, x)
+          return cann_ops_nn.clipped_swiglu_grad(
+              grad_y, x,
+              group_index=None,
+              dim=-1,
+              alpha=1.702,
+              limit=7.0,
+              bias=1.0,
+              interleaved=True,
+              clamp_mode=0,
+          )
 
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
   grad_y = torch.randn(8, 256, dtype=torch.float16).npu()

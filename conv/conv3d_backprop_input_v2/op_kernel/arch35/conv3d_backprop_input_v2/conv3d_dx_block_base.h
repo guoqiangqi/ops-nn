@@ -61,33 +61,41 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int
 }
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
-          uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX>
+          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode,
+          uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scale0Type = uint64_t,
+          int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
+          int scale1Format = scale0Format>
 class Conv3dDxBase {
 protected:
     static constexpr Convolution3DBackprop::CubeFormat filterCubeFormat = GetFormat(filterFormat);
     static constexpr Convolution3DBackprop::CubeFormat dedyCubeFormat = GetFormat(dedyFormat);
     static constexpr Convolution3DBackprop::CubeFormat yCubeFormat = GetFormat(yFormat);
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
-    static constexpr Convolution3DBackprop::CubeFormat scaleCubeFormat = GetScaleFormat(scaleFormat);
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
     using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
                                                             int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
+    using y1DxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, y1Type>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
-    using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
-    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
+    using scale0DxType = Convolution3DBackprop::ConvType<TPosition::GM, GetScaleFormat(scale0Format), scale0Type>;
+    using scale1DxType = Convolution3DBackprop::ConvType<TPosition::GM, GetScaleFormat(scale1Format), scale1Type>;
+    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, b1Condition, enableC04Flag};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
-                                               scaleDxType, conv3dConfig>
+                                               scale0DxType, conv3dConfig, y1DxType, scale1DxType>
         dedx_;
 
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
+#ifdef DTYPE_Y1
+    GlobalTensor<y1Type> y1Gm_;
+#endif
     GlobalTensor<biasType> biasGm_;
-    GlobalTensor<scaleType> scaleGm_;
+    GlobalTensor<scale0Type> scale0Gm_;
+#ifdef DTYPE_Y1
+    GlobalTensor<scale1Type> scale1Gm_;
+#endif
 
     uint64_t batchStrideA_ = 1;
     uint64_t batchStrideC_ = 1;
@@ -122,6 +130,9 @@ protected:
     bool hasBias_ = false;
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
+#ifdef DTYPE_Y1
+    bool hasSecondOutput_ = false;
+#endif
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
 
@@ -134,6 +145,7 @@ protected:
         } else {
             batchStrideA_ = static_cast<uint64_t>(tiling->dout) * tiling->ho * tiling->wo * tiling->cout;
         }
+        // FZ 直搬与通用 FRACTALZ 的 cinStrideB_ 同为 c0，统一走格式分支。
         if (this->enableVecTrans_) {
             cinStrideB_ = 1;
         } else {
@@ -157,14 +169,18 @@ protected:
 
         if (unlikely(tiling->group > 1)) {
             groupStrideA_ = coutStrideA_ * tiling->coutG;
-            if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
-                if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
+            if (tiling->loadB1FractalZ == 1) {
+                const uint64_t cinFractalZG = Convolution3DBackpropFunc::AlignUp16(tiling->cinG);
+                const uint64_t coutFractalZG = AlignUp(tiling->coutG, tiling->c0);
+                groupStrideB_ = coutFractalZG * tiling->hk * tiling->wk * cinFractalZG;
+            } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
+                if (tiling->enlarge > 1) {
                     groupStrideB_ = static_cast<uint64_t>(tiling->coutG) * tiling->cinG / tiling->enlarge * cinStrideB_;
                 } else {
                     groupStrideB_ = static_cast<uint64_t>(tiling->coutG) * tiling->cinG * cinStrideB_;
                 }
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
-                if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
+                if (tiling->enlarge > 1) {
                     groupStrideB_ = static_cast<uint64_t>(tiling->coutG) * tiling->dk * tiling->hk * tiling->wk *
                                     tiling->cinG / tiling->enlarge;
                 } else {
@@ -204,9 +220,10 @@ protected:
 
     __aicore__ inline void CalcBlockOffsetB()
     {
-        if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if (Convolution3DBackpropFunc::EnableVecGroupEnlarge(tiling_)) {
             offsetB_ = 0;
         } else {
+            // A16W8 fractal_z 保留 N 方向核内偏移。
             offsetB_ = cinStrideB_ * nCoreIdx_ * tiling_->singleCoreCin;
         }
     }
@@ -263,10 +280,12 @@ protected:
 
     __aicore__ inline void CalcScaleOffset(uint32_t groupIdx)
     {
-        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        if constexpr (GetScaleFormat(scale0Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT ||
+                      GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
+                tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 offsetScale_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
-            } else if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
+            } else {
                 offsetScale_ = 0;
             }
         }
@@ -285,4 +304,4 @@ protected:
 };
 } // namespace AscendC
 
-#endif // CONV3D_BACKPROP_INPUT_ROWC_BLOCK_ADVANCE_H
+#endif // CONV3D_DX_BLOCK_BASE_H

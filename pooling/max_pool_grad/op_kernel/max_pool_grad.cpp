@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,10 +10,10 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/max_pool_grad_struct.h"
-#include "arch35/max_pool_grad_simt.h"
-#include "arch35/max_pool_grad_nchw_big_kernel.h"
-#include "arch35/max_pool_grad_nchw_small_kernel.h"
+#include "../pool_grad_common/arch35/max_pool_grad_struct.h"
+#include "../pool_grad_common/arch35/max_pool_grad_simt.h"
+#include "../pool_grad_common/arch35/max_pool_grad_nchw_big_kernel.h"
+#include "../pool_grad_common/arch35/max_pool_grad_nchw_small_kernel.h"
 
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
@@ -27,14 +27,20 @@ template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FOR
 __global__ __aicore__ void max_pool_grad(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grads, GM_ADDR y, GM_ADDR workspace,
                                          GM_ADDR tiling)
 {
-    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+    // NCHW 大/小核模板不消费 workspace；判空只放在 SIMT 分支，避免 RegBase 置 0 后误返回。
+    if (g_coreType == AIC) {
         return;
     }
+
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
 
     if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
+        // SIMT 使用 workspace 作为 argmax 业务区并调用 SyncAll()，保留判空。
+        if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr) {
+            return;
+        }
         GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
         if constexpr (INDICES_DTYPE == TPL_INT32) {
             MaxPoolGrad::MaxPoolGradSIMT<DTYPE_X1, int32_t, FORMAT> op(&pipe, &tilingData);

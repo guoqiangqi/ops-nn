@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,6 +14,10 @@
 #include "opdev/format_utils.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#ifndef OP_LOG_LIBOPAPI_ONLY
+#define OP_LOG_LIBOPAPI_ONLY
+#endif
+#include "log/log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
@@ -36,7 +40,80 @@ constexpr int IDX_2 = 2;
 constexpr int IDX_3 = 3;
 constexpr int IDX_4 = 4;
 constexpr int OUTPUT_MASK_LEN = 2;
+constexpr size_t MIN_X_DIM_NUM = 2;
+constexpr size_t MAX_X_DIM_NUM = 8;
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
+
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE = {
+    op::DataType::DT_INT8, op::DataType::DT_INT4, op::DataType::DT_INT32};
+
+static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE = {op::DataType::DT_FLOAT16,
+                                                                                          op::DataType::DT_BF16};
+
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE = {
+    op::DataType::DT_INT8,          op::DataType::DT_HIFLOAT8, op::DataType::DT_FLOAT8_E5M2,
+    op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_INT4,     op::DataType::DT_INT32};
+
+static bool IsRegbase() { return Ops::NN::AclnnUtil::IsRegbase(); }
+
+static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                            const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional,
+                            const aclTensor* betaOptional, const aclTensor* y1Out, const aclTensor* y2Out,
+                            const aclTensor* xOut, const aclTensor* scale1Out, const aclTensor* scale2Out,
+                            bool processOut1, bool processOut2)
+{
+    OP_CHECK_DTYPE_NOT_SUPPORT(gamma, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x1, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT(x2, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    // 资料对 x 族一致性为无条件约束（md「shape和数据类型需要与x1/gamma保持一致」），
+    // 一致性检查不得被 IsRegbase 门控：非 RegBase（A2/A3）混配 dtype 修复前首段放行、
+    // 执行段以资料外内部码 561000 失败，须在首段按 161002 拒绝（issue #8730）。
+    const bool isRegbase = IsRegbase();
+    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+    if (nullptr != betaOptional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(betaOptional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false); // 校验可选beta
+        OP_CHECK_DTYPE_NOT_SAME(x1, betaOptional, return false);
+    }
+
+    if (nullptr != smoothScale1Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale1Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale1Optional, return false);
+    }
+
+    if (nullptr != smoothScale2Optional) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(smoothScale2Optional, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, smoothScale2Optional, return false);
+    }
+    // y 侧 dtype 校验按 outputMask/smoothScale 路由的有效性门控（资料 :328 一致性约束限定
+    // 「y1Out和y2Out都为有效输出时」；:223/:233 对无效输出仅约束 shape=[1]，占位 dtype
+    // 不受 y 侧白名单与一致性约束，与 Compute 的条件版一致性检查对齐，issue #8728）
+    if (isRegbase) {
+        if (processOut2) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
+        }
+        if (processOut1) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+        }
+    } else {
+        if (processOut2) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(y2Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false); // Mandatory output
+        }
+        if (processOut1) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(y1Out, ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE, return false);
+        }
+    }
+    if (processOut1 && processOut2) {
+        OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
+    }
+
+    OP_CHECK_DTYPE_NOT_SUPPORT(xOut, ASCEND910B_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
+
+    OP_CHECK_DTYPE_NOT_MATCH(scale1Out, op::DataType::DT_FLOAT, return false);
+    OP_CHECK_DTYPE_NOT_MATCH(scale2Out, op::DataType::DT_FLOAT, return false);
+    return true;
+}
 
 static bool CheckFlag(const aclTensor* smoothScale1Optional, const aclTensor* smoothScale2Optional,
                       const aclBoolArray* outputMask)
@@ -75,24 +152,21 @@ static bool CheckFlag(const aclTensor* smoothScale1Optional, const aclTensor* sm
 
 static bool CheckNotNull(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, aclTensor* y1Out,
                          aclTensor* y2Out, const aclTensor* xOut, const aclTensor* scale1Out,
-                         const aclTensor* scale2Out, bool processOut1, bool processOut2)
+                         const aclTensor* scale2Out)
 {
     OP_CHECK_NULL(x1, return false);
     OP_CHECK_NULL(x2, return false);
     OP_CHECK_NULL(gamma, return false);
+    OP_CHECK_NULL(y1Out, return false);
+    OP_CHECK_NULL(y2Out, return false);
     OP_CHECK_NULL(xOut, return false);
-    if (processOut1) {
-        OP_CHECK_NULL(y1Out, return false);
-        OP_CHECK_NULL(scale1Out, return false);
-    }
-    if (processOut2) {
-        OP_CHECK_NULL(y2Out, return false);
-        OP_CHECK_NULL(scale2Out, return false);
-    }
+    OP_CHECK_NULL(scale1Out, return false);
+    OP_CHECK_NULL(scale2Out, return false);
     return true;
 }
 
-static bool CheckShapeValid(const aclTensor* x1, aclTensor* y1Out, aclTensor* y2Out, bool processOut1, bool processOut2)
+static bool CheckShapeValid(const aclTensor* x1, const aclTensor* y1Out, const aclTensor* y2Out, bool processOut1,
+                            bool processOut2)
 {
     auto x1Shape = x1->GetViewShape();
     auto y1Shape = y1Out->GetViewShape();
@@ -116,6 +190,38 @@ static bool CheckShapeValid(const aclTensor* x1, aclTensor* y1Out, aclTensor* y2
     return true;
 }
 
+static bool CheckDimNumValid(const aclTensor* x1, const aclTensor* y1Out, const aclTensor* y2Out, bool processOut1,
+                             bool processOut2)
+{
+    auto x1DimNum = x1->GetViewShape().GetDimNum();
+    OP_CHECK(x1DimNum >= MIN_X_DIM_NUM && x1DimNum <= MAX_X_DIM_NUM,
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnAddRmsNormDynamicQuantV2", "x1", std::to_string(x1DimNum) + "D",
+                 "The rank must be between " + std::to_string(MIN_X_DIM_NUM) + " and " + std::to_string(MAX_X_DIM_NUM)),
+             return false);
+
+    if (processOut1) {
+        auto y1DimNum = y1Out->GetViewShape().GetDimNum();
+        OP_CHECK(
+            y1DimNum >= MIN_X_DIM_NUM && y1DimNum <= MAX_X_DIM_NUM,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "aclnnAddRmsNormDynamicQuantV2", "y1Out", std::to_string(y1DimNum) + "D",
+                "The rank must be between " + std::to_string(MIN_X_DIM_NUM) + " and " + std::to_string(MAX_X_DIM_NUM)),
+            return false);
+    }
+
+    if (processOut2) {
+        auto y2DimNum = y2Out->GetViewShape().GetDimNum();
+        OP_CHECK(
+            y2DimNum >= MIN_X_DIM_NUM && y2DimNum <= MAX_X_DIM_NUM,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "aclnnAddRmsNormDynamicQuantV2", "y2Out", std::to_string(y2DimNum) + "D",
+                "The rank must be between " + std::to_string(MIN_X_DIM_NUM) + " and " + std::to_string(MAX_X_DIM_NUM)),
+            return false);
+    }
+    return true;
+}
+
 static bool CheckInt4Compatibility(const aclTensor* outTensor, int64_t xLastDim)
 {
     auto outShape = outTensor->GetViewShape();
@@ -125,6 +231,26 @@ static bool CheckInt4Compatibility(const aclTensor* outTensor, int64_t xLastDim)
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "For INT32 (packed int4) output, output last dim (%ld) must be 1/%ld of input x1 last dim (%ld).",
                      outLastDim, INT4_NUMS_IN_INT32_SPACE, xLastDim),
+             return false);
+    return true;
+}
+
+// INT4 原生输出按 2 个 INT4/字节打包，奇数尾轴必然产生无法成对的尾半字节，取值无契约保证；
+// 资料 :143 明确约束「当输出y1Out或y2Out的数据类型为INT4时，x1的尾轴必须能被2整除」，
+// 修复前该约束在 host 侧无对应实现，违约形态被完整放行并返回成功（issue #8732）。
+static bool CheckInt4LastDimEven(const aclTensor* x1, const aclTensor* y1Out, const aclTensor* y2Out, bool processOut1,
+                                 bool processOut2)
+{
+    bool hasInt4Output = (processOut1 && y1Out->GetDataType() == op::DataType::DT_INT4) ||
+                         (processOut2 && y2Out->GetDataType() == op::DataType::DT_INT4);
+    if (!hasInt4Output) {
+        return true;
+    }
+    auto x1Shape = x1->GetViewShape();
+    int64_t xLastDim = x1Shape.GetDim(x1Shape.GetDimNum() - 1);
+    OP_CHECK(xLastDim % 2 == 0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "When y1Out or y2Out dtype is INT4, x1 last dim must be divisible by 2, but got %ld.", xLastDim),
              return false);
     return true;
 }
@@ -145,6 +271,36 @@ static aclnnStatus AddRmsNormDynamicQuantV2Int42Int32PackedTensor(bool processOu
     y = outTemp;
     OP_LOGD("AddRmsNormDynamicQuantV2ACLNN output real dtype is int4, pack to int32 to out.");
 
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CopyAddRmsNormV2Results(aclTensor* y1ComputeOut, aclTensor* y2ComputeOut, aclTensor* xComputeOut,
+                                           aclTensor* scale1ComputeOut, aclTensor* scale2ComputeOut, aclTensor* y1Out,
+                                           aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
+                                           aclTensor* scale2Out, aclOpExecutor* executor, bool processOut1,
+                                           bool processOut2)
+{
+    // 无效输出为占位（资料对占位仅约束 shape、不约束 dtype），不得向其拷贝计算结果：
+    // 占位 dtype/shape 与计算结果不一致时 ViewCopy 会失败（561103）或错写，
+    // 故 y1/y2 的回写按 outputMask/smoothScale 路由的有效性跳过（PR #14629 检视意见）。
+    if (processOut1) {
+        auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
+        CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, executor);
+    CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    if (processOut2) {
+        auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
+        CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, executor);
+    CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyXResult = l0op::ViewCopy(xComputeOut, xOut, executor);
+    CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -182,6 +338,8 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
     } else {
         CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckShapeValid(x1, y1Out, y2Out, processOut1, processOut2),
                   ACLNN_ERR_INNER_TILING_ERROR);
+        CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckInt4LastDimEven(x1, y1Out, y2Out, processOut1, processOut2),
+                  ACLNN_ERR_PARAM_INVALID);
     }
     auto addRmsNormQuantOuts = l0op::AddRmsNormDynamicQuant(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
                                                             betaOptional, epsilon, outputMask, dstType, xOut, scale1Out,
@@ -204,24 +362,13 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
     }
 
     // 将结果拷贝到输出tensor
-    auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
-    CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, executor);
-    CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
-    CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, executor);
-    CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyXResult = l0op::ViewCopy(xComputeOut, xOut, executor);
-    CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(
+        CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut, scale2ComputeOut, y1Out,
+                                y2Out, xOut, scale1Out, scale2Out, executor, processOut1, processOut2) == ACLNN_SUCCESS,
+        ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
-
 static const aclTensor* ContiguousTensor(const aclTensor* opt, aclOpExecutor* executor)
 {
     if (nullptr == opt) {
@@ -236,6 +383,7 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     const aclBoolArray* outputMask, aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
     aclTensor* scale2Out, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     OP_LOGD("Enter aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormDynamicQuantV2,
                    DFX_IN(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional, betaOptional, epsilon, outputMask),
@@ -245,26 +393,40 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // CheckFlag: validate outputMask parameter
+    // 必选 Tensor 指针必须在 dtype 和 shape 解引用前校验。outputMask 只标记输出是否有效，
+    // 不会将输出 Tensor 变为可选指针。
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out, scale2Out),
+              ACLNN_ERR_PARAM_NULLPTR);
+
+    // CheckFlag: validate outputMask parameter（须先于 processOut 计算执行，保证 outputMask
+    // 长度合法后才可安全下标访问）
     CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckFlag(smoothScale1Optional, smoothScale2Optional, outputMask),
               ACLNN_ERR_PARAM_INVALID);
 
-    // Compute output flags
-    bool processOut1 = (outputMask == nullptr) ? true : (*outputMask)[0];
-    bool processOut2 = (outputMask == nullptr) ? (smoothScale1Optional != nullptr && smoothScale2Optional != nullptr) :
-                                                 (*outputMask)[1];
+    // Compute output flags（前移至 dtype 校验前：y 侧校验需按输出有效性门控，issue #8728）
+    const bool processOut1 = (outputMask == nullptr) ? true : (*outputMask)[0];
+    const bool processOut2 = (outputMask == nullptr) ?
+                                 (smoothScale1Optional != nullptr && smoothScale2Optional != nullptr) :
+                                 (*outputMask)[1];
 
-    // CheckNotNull: validate non-null inputs/outputs
-    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckNotNull(x1, x2, gamma, y1Out, y2Out, xOut, scale1Out, scale2Out,
-                                                          processOut1, processOut2),
-              ACLNN_ERR_PARAM_NULLPTR);
+    // CheckDtype: validate dtype
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDtypeValid(x1, x2, gamma, smoothScale1Optional, smoothScale2Optional,
+                                                             betaOptional, y1Out, y2Out, xOut, scale1Out, scale2Out,
+                                                             processOut1, processOut2),
+              ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDimNumValid(x1, y1Out, y2Out, processOut1, processOut2),
+              ACLNN_ERR_INNER_TILING_ERROR);
 
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     if (isRegbase && gamma->IsEmpty()) {
         // A5 norm axis empty: go through kernel empty template, do not return early
     } else {
-        // A2/A3 any empty or A5 non-norm axis empty: return directly
-        if (x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty()) {
+        // 输入侧任一为空：整体 no-op 早退。y2Out->IsEmpty() 不再参与判据（issue #8729）：
+        // y2Out 为无效输出占位传空时应继续计算其余有效输出，而非静默跳过全部写出；
+        // y2Out 为有效输出却传空则放行到后续 shape 校验（y2Shape != x1Shape → 561002），
+        // 与 y1Out 空的既有行为对称。
+        if (x1->IsEmpty() || x2->IsEmpty() || gamma->IsEmpty()) {
             OP_LOGW("Got empty tensor in aclnnAddRmsNormQuantV2!");
             *workspaceSize = 0;
             uniqueExecutor.ReleaseTo(executor);

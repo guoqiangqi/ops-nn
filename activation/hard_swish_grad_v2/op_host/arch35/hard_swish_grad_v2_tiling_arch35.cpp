@@ -43,6 +43,10 @@ constexpr int64_t SIZE_5 = 5;
 constexpr int64_t SIZE_8 = 8;
 constexpr int64_t SIZE_11 = 11;
 constexpr size_t MAX_DIM_NUM = 8;
+constexpr int64_t MASK_ALIGN_BYTES = 256;
+constexpr uint32_t SCH_MODE_FP32 = 0;
+constexpr uint32_t SCH_MODE_FP16 = 1;
+constexpr uint32_t SCH_MODE_BF16 = 2;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -54,9 +58,9 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+static ge::graphStatus GetPlatformInfo(const gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    auto platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -69,7 +73,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 // grad_output/self/out 三者 shape 必须相同,且维度数不超过 8;输出 shapeGradOutput 供后续计算 totalIdx。
-static ge::graphStatus CheckShapeInfo(gert::TilingContext* context, gert::Shape& shapeGradOutput)
+static ge::graphStatus CheckShapeInfo(const gert::TilingContext* context, gert::Shape& shapeGradOutput)
 {
     auto inputGradOutput = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGradOutput);
@@ -104,7 +108,7 @@ static ge::graphStatus CheckShapeInfo(gert::TilingContext* context, gert::Shape&
 }
 
 // grad_output dtype 须为 float32/float16/bfloat16,且 self/out 与 grad_output 一致。
-static ge::graphStatus CheckDtypeInfo(gert::TilingContext* context, ge::DataType& dataType)
+static ge::graphStatus CheckDtypeInfo(const gert::TilingContext* context, ge::DataType& dataType)
 {
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
@@ -147,6 +151,20 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     return ge::GRAPH_SUCCESS;
 }
 
+static void SetEmptyTiling(gert::TilingContext* context, HardSwishGradV2Arch35TilingData* tiling, ge::DataType dataType)
+{
+    tiling->totalNum = 0;
+    tiling->blockFactor = 0;
+    tiling->ubFactor = 0;
+    tiling->ioBufferBytes = 0;
+    tiling->f32BufferBytes = 0;
+    tiling->maskBufferBytes = 0;
+    context->SetBlockDim(1);
+    const uint32_t schMode = dataType == ge::DT_FLOAT ? SCH_MODE_FP32 :
+                                                        (dataType == ge::DT_FLOAT16 ? SCH_MODE_FP16 : SCH_MODE_BF16);
+    ASCENDC_TPL_SEL_PARAM(context, schMode, 0ULL);
+}
+
 static ge::graphStatus HardSwishGradV2TilingFunc(gert::TilingContext* context)
 {
     // 1. Get platform info
@@ -157,7 +175,7 @@ static ge::graphStatus HardSwishGradV2TilingFunc(gert::TilingContext* context)
 
     // 2. Get shape and dtype
     int64_t totalIdx;
-    ge::DataType dataType;
+    ge::DataType dataType = ge::DT_UNDEFINED;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
@@ -174,12 +192,7 @@ static ge::graphStatus HardSwishGradV2TilingFunc(gert::TilingContext* context)
         OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Set tiling data failed"), return ge::GRAPH_FAILED);
 
     if (totalIdx == 0) {
-        tiling->totalNum = 0;
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        context->SetBlockDim(1);
-        uint32_t dTypeX = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX, 0ULL);
+        SetEmptyTiling(context, tiling, dataType);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -201,11 +214,16 @@ static ge::graphStatus HardSwishGradV2TilingFunc(gert::TilingContext* context)
     int64_t ubBlockSize = GetUbBlockSize(context);
     int64_t alignUnit = std::max(ubBlockSize, VECTOR_ALIGN_ELEM);
     tiling->ubFactor = FloorAlign(FloorDiv((static_cast<int64_t>(ubSize) / typeSize), bufferNum), alignUnit);
+    tiling->ioBufferBytes = tiling->ubFactor * typeSize;
+    tiling->f32BufferBytes = (dataType == ge::DT_FLOAT) ? 0 : tiling->ubFactor * static_cast<int64_t>(sizeof(float));
+    int64_t maskBytes = (tiling->ubFactor + 7) / 8;
+    tiling->maskBufferBytes = (maskBytes + MASK_ALIGN_BYTES - 1) / MASK_ALIGN_BYTES * MASK_ALIGN_BYTES;
 
     context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    const uint32_t schMode = dataType == ge::DT_FLOAT ? SCH_MODE_FP32 :
+                                                        (dataType == ge::DT_FLOAT16 ? SCH_MODE_FP16 : SCH_MODE_BF16);
+    ASCENDC_TPL_SEL_PARAM(context, schMode, useDoubleBuffer);
 
     return ge::GRAPH_SUCCESS;
 }

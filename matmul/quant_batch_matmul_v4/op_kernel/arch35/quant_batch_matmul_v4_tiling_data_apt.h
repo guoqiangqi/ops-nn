@@ -71,6 +71,9 @@ struct L2cacheTileParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+// 与 DequantBmm::SlidingWindowParams（quant_batch_matmul_v3）保持布局兼容：
+// v4 CMCT pretile 路径将该结构指针交给 v3 的 QbmmCmctPertileKernel 按 DequantBmm 结构解析，
+// windowLen 字段必须与 v3 同步存在
 struct SlidingWindowParams {
     uint32_t mTailTile = 0;
     uint32_t nTailTile = 0;
@@ -78,6 +81,8 @@ struct SlidingWindowParams {
     uint32_t nBaseTailSplitCnt = 1;
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
+    uint32_t windowLen = 4;
+    uint32_t reserved = 0;
 };
 #pragma pack(pop)
 
@@ -174,15 +179,20 @@ struct QuantBatchMatmulV4TilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
+// tiling data 整体需满足 8 字节对齐（与 host 侧 tilingDataSize_ 按 sizeof(uint64_t) 对齐校验保持一致）
+struct alignas(sizeof(uint64_t)) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;
 
+    // MMAD/L0 base block.
     uint32_t baseM = 0;
     uint32_t baseN = 0;
     uint32_t baseK = 0;
-    uint32_t tileShapeKL1 = 0;
+    // L1 staging block.
+    uint32_t mL1 = 0;
+    uint32_t nL1 = 0;
+    uint32_t kL1 = 0;
     uint32_t tileShapeScaleKL1 = 0;
 
     uint32_t usedCoreNum = 1;
@@ -205,7 +215,20 @@ struct alignas(8) QuantBatchMatmulV4WeightQuantMxSwatTilingData {
     uint32_t weightNz = 0;
     uint32_t yDtype = 0;
     uint32_t l1BufferNum = 0;
-    uint32_t reserved = 0;
+    uint32_t ubBufferNum = 0;
+    uint32_t scaleBufferNum = 0;
+    uint32_t disableWeightL2 = 0;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+struct QuantBatchMatmulV4PerGroupTilingDataParams {
+    uint16_t cubeBlockDimN = 0;
+    uint16_t cubeBlockDimM = 0;
+    uint16_t scaleFactor = 0;
+    uint16_t enablePreAlloc = 0;
+    uint64_t groupSize = 0;
+    TCubeTiling matmulTiling;
 };
 #pragma pack(pop)
 } // namespace qbmmv4_tiling

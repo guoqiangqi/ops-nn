@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_matmul_v3_asw_basic_tiling.cc
+ * \file batch_matmul_v3_asw_basic_tiling.cpp
  * \brief
  */
 
@@ -18,7 +18,7 @@
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
-#include "matmul/common/op_host/math_util.h"
+#include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace optiling {
@@ -26,6 +26,8 @@ namespace batch_matmul_v3_advanced {
 using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_3510, ASW_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_9201, ASW_BASIC);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_9202, ASW_BASIC);
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3AswBasicTiling, DAV_RESV, ASW_BASIC); // supportMmadS8S4平台
 
 bool BatchMatMulV3AswBasicTiling::IsCapable()
@@ -66,7 +68,7 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
     // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
     uint64_t abL1TensorSize = runInfo_.baseK * runInfo_.stepKa * (runInfo_.baseM + runInfo_.baseN) * args_.aDtypeSize;
     if (args_.hasBias) {
-        abL1TensorSize += runInfo_.baseN * sizeof(args_.biasType);
+        abL1TensorSize += runInfo_.baseN * GetSizeByDataType(args_.biasType);
     }
     if (abL1TensorSize * NUM_FOUR <= compileInfo_.l1Size) {
         runInfo_.l1BufferNum = NUM_FOUR;

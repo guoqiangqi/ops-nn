@@ -25,6 +25,7 @@
 #include "opdev/framework_op.h"
 #include "op_api/aclnn_util.h"
 #include "pooling/pool_3d_common/op_api/pool_3d_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 using namespace Pool3DCommon;
 using namespace op;
 #ifdef __cplusplus
@@ -67,11 +68,13 @@ static const std::initializer_list<op::DataType> GetDtypeSupportListBySocVersion
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
-        case NpuArch::DAV_3510:
-        case NpuArch::DAV_2201: {
+        case Ops::Base::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_3510:
+        case Ops::Base::DAV_2201: {
             return GRAD_DTYPE_SUPPORT_LIST;
         }
-        case NpuArch::DAV_1001: {
+        case Ops::Base::DAV_1001: {
             return NULL_DTYPE_SUPPORT_LIST;
         }
         default: {
@@ -187,8 +190,9 @@ static bool CheckParamsValid(const aclIntArray* kernelSize, const aclIntArray* s
              return false);
     OP_CHECK(((paddingD <= (kernelD / ratioKernelPad)) && (paddingH <= (kernelH / ratioKernelPad)) &&
               (paddingW <= (kernelW / ratioKernelPad))),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "padding should be smaller than or equal to half of kernel size,\
-                    but got kernelD:%ld, kernelH:%ld, kernelW:%ld, paddingD:%ld, paddingH:%ld, paddingW:%ld",
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "padding should be smaller than or equal to half of kernel size, "
+                     "but got kernelD:%ld, kernelH:%ld, kernelW:%ld, paddingD:%ld, paddingH:%ld, paddingW:%ld",
                      kernelD, kernelH, kernelW, paddingD, paddingH, paddingW),
              return false);
 
@@ -222,7 +226,7 @@ static bool CheckSelfShapeSupport(const aclTensor* self)
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK((selfSize <= MAX_INT32),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "The size of self should be less than or equal to 2^32 - 1, but got selfSize:%ld", selfSize),
+                         "The size of self should be less than or equal to 2^31 - 1, but got selfSize:%ld", selfSize),
                  return false);
     }
 

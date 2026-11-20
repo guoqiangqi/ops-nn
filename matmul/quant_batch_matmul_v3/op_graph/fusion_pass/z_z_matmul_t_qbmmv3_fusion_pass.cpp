@@ -49,6 +49,7 @@ constexpr char kOpTypeBatchMatMulV3[] = "BatchMatMulV3";
 constexpr int64_t kV3ScaleIdx = 2;
 constexpr int64_t kV3BiasIdx = 4;
 constexpr uint64_t kScaleOneValue = 0x3F800000;
+constexpr int32_t kGeCompilerVersion900 = 90000000;
 
 bool IsBatchMatMulType(const GNode& node)
 {
@@ -146,8 +147,7 @@ bool CheckInputDtype(const GNode& matchedNode)
         OPS_LOG_W(kPassName, "Get platform info failed.");
         return false;
     }
-    const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950") {
+    if (!IsNpuArch3510Series()) {
         return notHif8;
     }
     bool notSupportInt8ToInt32 = !(x1Dtype == DT_INT8 && x2Dtype == DT_INT8 && yDtype == DT_INT32);
@@ -199,7 +199,7 @@ std::vector<PatternUniqPtr> ZZMatMulTOQBMMV3FusionPass::Patterns()
 bool ZZMatMulTOQBMMV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do ZZMatMulTOQBMMV3FusionPass MeetRequirements.");
-    if (GetGeCompilerVersionNum() < 90000000) {
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
         OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion (compat empty run).");
         return false;
     }

@@ -235,7 +235,7 @@ static ge::graphStatus CELossGradCoreSplitInfo(gert::TilingContext* context, uin
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetTilingInput(gert::TilingContext* context, uint64_t& weightKey)
+static ge::graphStatus GetTilingInput(const gert::TilingContext* context, uint64_t& weightKey)
 {
     const gert::StorageShape* gradLossShape = context->GetInputShape(INPUT_GRAD_LOSS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradLossShape);
@@ -255,6 +255,10 @@ static ge::graphStatus GetTilingInput(gert::TilingContext* context, uint64_t& we
 
     auto weightTensor = context->GetOptionalInputTensor(INPUT_WEIGHT_IDX);
     if (weightTensor != nullptr) {
+        const auto* weightDesc = context->GetOptionalInputDesc(INPUT_WEIGHT_IDX);
+        if (weightDesc != nullptr && weightDesc->GetDataType() != ge::DT_FLOAT) {
+            OP_LOGW(context->GetNodeName(), "weight only support FLOAT.");
+        }
         auto weightShape = weightTensor->GetStorageShape();
         OP_CHECK_IF(
             (weightShape.GetDim(0) != logProbShape->GetStorageShape().GetDim(1)),

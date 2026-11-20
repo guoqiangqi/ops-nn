@@ -69,6 +69,61 @@ constexpr uint16_t G_MTE1_EVENT_BASE = 6;
 __aicore__ inline uint32_t GCeilDiv(uint32_t a, uint32_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
 __aicore__ inline uint32_t GAlignUp(uint32_t a, uint32_t b) { return GCeilDiv(a, b) * b; }
 
+template <typename IndexT>
+__simd_vf__ inline void DwSetIndexVf(__ubuf__ IndexT* indexAddr, uint16_t repeatTimes, IndexT nStride, uint8_t k0)
+{
+    Reg::RegTensor<IndexT> indexReg;
+    Reg::LoadAlign<IndexT>(indexReg, indexAddr);
+    uint32_t maskL = k0;
+    Reg::MaskReg maskReg = Reg::UpdateMask<IndexT>(maskL);
+
+    uint8_t dstOffset = k0;
+    uint8_t elesPerRepeat = k0;
+    for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
+        Reg::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
+        Reg::StoreAlign<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
+        dstOffset += elesPerRepeat;
+    }
+}
+
+template <typename T, typename IndexT>
+struct DwTransND2NZVfParams {
+    uint16_t ciLoopTimes;
+    uint16_t khkwLoopTimes;
+    uint16_t coLoopTimes;
+    uint32_t srcCiStride;
+    uint32_t srcKhKwStride;
+    uint32_t srcCoStride;
+    uint32_t dstCiStride;
+    uint32_t dstKhKwStride;
+    uint32_t dstCoStride;
+    __ubuf__ T* srcAddr;
+    __ubuf__ T* dstAddr;
+    __ubuf__ IndexT* indexAddr;
+};
+
+template <typename T, typename IndexT>
+__simd_vf__ inline void DwTransND2NZVf(const DwTransND2NZVfParams<T, IndexT> params)
+{
+    Reg::RegTensor<IndexT> indexReg;
+    Reg::MaskReg maskReg = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
+    Reg::LoadAlign<IndexT>(indexReg, params.indexAddr);
+
+    for (uint16_t ci1OptIndex = 0; ci1OptIndex < params.ciLoopTimes; ++ci1OptIndex) {
+        for (uint16_t khkwIndex = 0; khkwIndex < params.khkwLoopTimes; ++khkwIndex) {
+            for (uint16_t coOptIndex = 0; coOptIndex < params.coLoopTimes; ++coOptIndex) {
+                uint32_t srcOffset = ci1OptIndex * params.srcCiStride + khkwIndex * params.srcKhKwStride +
+                                     coOptIndex * params.srcCoStride;
+                uint32_t dstOffset = ci1OptIndex * params.dstCiStride + khkwIndex * params.dstKhKwStride +
+                                     coOptIndex * params.dstCoStride;
+                Reg::RegTensor<T> gatherReg;
+                Reg::Gather<T, T, IndexT>(gatherReg, params.srcAddr + srcOffset, indexReg, maskReg);
+                Reg::StoreAlign<T>(params.dstAddr + dstOffset, gatherReg, maskReg);
+            }
+        }
+    }
+}
+
 // Default CONV_CFG for standalone direct-invoke builds (OPT_GROUP + M_MODE)
 struct DefaultConvCfg {
     static constexpr int8_t groupType = 3;    // OPT_GROUP_CONV
@@ -77,12 +132,10 @@ struct DefaultConvCfg {
     static constexpr int8_t weightTiling = 0; // FULLLOAD_BL1
     static constexpr int8_t l1PingPong = 3;   // ALL_OPEN
     static constexpr int8_t l0PingPong = 3;   // ALL_OPEN
-    static constexpr int8_t iterOrder = 0;
     static constexpr int8_t enableSmallChannel = 0;
     static constexpr int8_t weightUbTrans = 0;
     static constexpr int8_t fmapCopyMode = 0;
     static constexpr int8_t innerBatch = 0;
-    static constexpr int8_t disContinuous = 0;
 };
 
 template <class CONV_CFG = DefaultConvCfg, typename DTYPE = half, ConvFormat FmapFormat = ConvFormat::NCHW>
@@ -201,7 +254,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     }
 
     uint32_t totalM = static_cast<uint32_t>(t.hout * t.wout);
-    uint32_t maxMPerCore = GAlignUp(GCeilDiv(totalM, t.hoDim), GM0);
+    uint32_t maxMPerCore = GAlignUp(GCeilDiv(totalM, t.hoDim), M0);
     mIdxStart_ = mDimIdx * maxMPerCore;
     if (mIdxStart_ >= totalM) {
         coreActive_ = false;
@@ -230,8 +283,8 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     kUbSize_ = cinAligned_ * khkw;
     kTotal_ = kUbSize_;
     uint32_t K1 = GCeilDiv(kTotal_, K0_VAL);
-    uint32_t N1 = GCeilDiv(t.coutOpt, GN0);
-    nzBufElems_ = K1 * N1 * GN0 * K0_VAL;
+    uint32_t N1 = GCeilDiv(t.coutOpt, N0);
+    nzBufElems_ = K1 * N1 * N0 * K0_VAL;
 
     // L1 buffers: both AIC and AIV allocate in same order/size for address agreement
     uint32_t hiAL1 = t.aL1SpaceSize / (orgWin_ * cinAligned_ * sizeof(DTYPE));
@@ -350,9 +403,9 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
             WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
 
             if constexpr (aFormat == ConvFormat::NHWC) {
-                uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
-                uint32_t coOptAlign = co1Opt * GN0;
-                MultiCopyParams<DTYPE, G_NDDMA_HWC_DIMS> copyParamsHWC;
+                uint32_t co1Opt = GCeilDiv(t.coutOpt, N0);
+                uint32_t coOptAlign = co1Opt * N0;
+                NdDmaParams<DTYPE, G_NDDMA_HWC_DIMS> copyParamsHWC;
                 copyParamsHWC.loopInfo.loopSize[G_NDDMA_LOOP0_INDEX] = (t.cout / t.groups);
                 copyParamsHWC.loopInfo.loopSrcStride[G_NDDMA_LOOP0_INDEX] = 1;
                 copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP0_INDEX] = 1;
@@ -371,7 +424,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                 copyParamsHWC.loopInfo.loopDstStride[G_NDDMA_LOOP3_INDEX] = coOptAlign * cinAligned_;
                 DataCopy<DTYPE, G_NDDMA_HWC_DIMS, kDefaultMultiCopyConfig>(ubNd, filterGm_[0], copyParamsHWC);
             } else {
-                MultiCopyParams<DTYPE, G_NDDMA_DIMS> copyParams;
+                NdDmaParams<DTYPE, G_NDDMA_DIMS> copyParams;
                 uint64_t srcKSize = (t.cin / t.groups) * khkw;
                 copyParams.loopInfo.loopSize[G_NDDMA_LOOP0_INDEX] = static_cast<uint32_t>(srcKSize);
                 copyParams.loopInfo.loopSrcStride[G_NDDMA_LOOP0_INDEX] = 1;
@@ -404,10 +457,10 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                 CrossCoreWaitFlag<G_CV_ENHANCE_MODE, PIPE_MTE3>(syncMte1Mte3);
             }
 
-            uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
+            uint32_t co1Opt = GCeilDiv(t.coutOpt, N0);
             DataCopyParams nzCp;
             nzCp.blockCount = static_cast<uint16_t>(kTotal_ / K0_VAL);
-            nzCp.blockLen = static_cast<uint16_t>(co1Opt * GN0 * K0_VAL * sizeof(DTYPE) / BLOCK_BYTES);
+            nzCp.blockLen = static_cast<uint16_t>(co1Opt * N0 * K0_VAL * sizeof(DTYPE) / BLOCK_BYTES);
             nzCp.srcStride = 0;
             nzCp.dstStride = 0;
             DataCopy(bl1, ubNz, nzCp);
@@ -419,7 +472,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         const uint64_t hwIn = static_cast<uint64_t>(t.hin) * t.win;
         const uint64_t hwOut = static_cast<uint64_t>(t.hout) * t.wout;
         const uint32_t batchCount = static_cast<uint32_t>(GCeilDiv(t.batch, t.batchDim));
-        const uint32_t mAL1 = t.hoL1;
+        const uint32_t mAL1 = t.hoL1 < t.singleCoreHo ? t.hoL1 : static_cast<uint32_t>(t.singleCoreHo);
         const uint32_t coutOpt = t.coutOpt;
         const uint32_t cinOpt = t.cinOpt;
         const uint32_t nL0 = t.nL0;
@@ -471,7 +524,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                     WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(l1BufId));
 
                     LocalTensor<DTYPE> al1(TPosition::A1, l1BufId * al1HalfSize_ * sizeof(DTYPE), al1HalfSize_);
-                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_;
+                    uint32_t curNVal = (enlargeActual_ == t.enlarge) ? coutOpt : enlargeActual_ * (t.cout / t.groups);
                     ComputeL0(al1, bl1, mGlobal, curMAL1, 0, curNVal, kTotal_);
                     SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(l1BufId));
                     if constexpr (AL1_PINGPONG) {
@@ -505,8 +558,8 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     const auto& t = Tiling();
     LocalTensor<IndexT> indexTensor(TPosition::VECIN, ubIndexOffBytes_, G_REG_SIZE / sizeof(IndexT));
     uint32_t khkw = t.kh * t.kw;
-    uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
-    uint32_t coOptAlign = co1Opt * GN0;
+    uint32_t co1Opt = GCeilDiv(t.coutOpt, N0);
+    uint32_t coOptAlign = co1Opt * N0;
     IndexT curValue = 0;
     uint32_t gatherStep = (aFormat == ConvFormat::NHWC) ? coOptAlign : khkw;
     for (uint8_t idx = 0; idx < K0_VAL; ++idx) {
@@ -517,25 +570,10 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
-    __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+    __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
     uint16_t repeatTimes = static_cast<uint16_t>(G_REG_SIZE / sizeof(IndexT) / K0_VAL - 1);
-    uint8_t dstOffset = K0_VAL;
-    uint8_t elesPerRepeat = K0_VAL;
-    uint32_t maskL = K0_VAL;
-    uint16_t nStride = static_cast<uint16_t>((aFormat == ConvFormat::NHWC) ? 1 : kUbSize_);
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<IndexT> indexReg;
-        MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<IndexT>(maskL);
-        MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
-
-        for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
-            MicroAPI::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
-            MicroAPI::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
-            dstOffset += elesPerRepeat;
-        }
-    }
+    IndexT nStride = static_cast<IndexT>((aFormat == ConvFormat::NHWC) ? 1 : kUbSize_);
+    DwSetIndexVf(indexAddr, repeatTimes, nStride, static_cast<uint8_t>(K0_VAL));
 }
 
 template <class CONV_CFG, typename DTYPE, ConvFormat FmapFormat>
@@ -546,9 +584,9 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     LocalTensor<IndexT> indexTensor(TPosition::VECIN, ubIndexOffBytes_, G_REG_SIZE / sizeof(IndexT));
 
     uint32_t khkw = t.kh * t.kw;
-    uint32_t co1Opt = GCeilDiv(t.coutOpt, GN0);
-    uint32_t coOptAlign = co1Opt * GN0;
-    uint16_t coPerReg = GN0 / G_CO0_LOOP_TIMES;
+    uint32_t co1Opt = GCeilDiv(t.coutOpt, N0);
+    uint32_t coOptAlign = co1Opt * N0;
+    uint16_t coPerReg = N0 / G_CO0_LOOP_TIMES;
     uint16_t ciLoopTimes = GCeilDiv(cinAligned_, K0_VAL);
     uint16_t coLoopTimes = co1Opt * G_CO0_LOOP_TIMES;
     uint16_t khkwLoopTimes = khkw;
@@ -564,40 +602,22 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         srcKhKwStride = 1;
         srcCoStride = coPerReg * kUbSize_;
     }
-    uint32_t dstCiStride = khkw * K0_VAL * coOptAlign;
-    uint32_t dstKhKwStride = K0_VAL * coOptAlign;
-    uint32_t dstCoStride = coPerReg * K0_VAL;
 
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<DTYPE> gatherReg;
-        MicroAPI::RegTensor<IndexT> indexReg;
-        MicroAPI::MaskReg gatherMaskReg = MicroAPI::CreateMask<DTYPE, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg vstsMaskReg = MicroAPI::CreateMask<DTYPE, MicroAPI::MaskPattern::ALL>();
-
-        __local_mem__ DTYPE* srcAddr = (__local_mem__ DTYPE*)ndTensor.GetPhyAddr();
-        LocalTensor<DTYPE> nzTmp(TPosition::VECIN, ubNzOffBytes_, nzBufElems_);
-        __local_mem__ DTYPE* dstAddr = (__local_mem__ DTYPE*)nzTmp.GetPhyAddr();
-        __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
-
-        MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
-
-        for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
-            for (uint16_t khkwIndex = 0; khkwIndex < khkwLoopTimes; ++khkwIndex) {
-                for (uint16_t coOptIndex = 0; coOptIndex < coLoopTimes; ++coOptIndex) {
-                    uint32_t srcOffset = ci1OptIndex * srcCiStride + khkwIndex * srcKhKwStride +
-                                         coOptIndex * srcCoStride;
-                    uint32_t dstOffset = ci1OptIndex * dstCiStride + khkwIndex * dstKhKwStride +
-                                         coOptIndex * dstCoStride;
-
-                    MicroAPI::DataCopyGather<DTYPE, DTYPE, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
-                                                                   gatherMaskReg);
-
-                    MicroAPI::DataCopy<DTYPE>(dstAddr + dstOffset, (MicroAPI::RegTensor<DTYPE>&)gatherReg, vstsMaskReg);
-                }
-            }
-        }
-    }
+    DwTransND2NZVfParams<DTYPE, IndexT> params;
+    params.ciLoopTimes = ciLoopTimes;
+    params.khkwLoopTimes = khkwLoopTimes;
+    params.coLoopTimes = coLoopTimes;
+    params.srcCiStride = srcCiStride;
+    params.srcKhKwStride = srcKhKwStride;
+    params.srcCoStride = srcCoStride;
+    params.dstCiStride = khkw * K0_VAL * coOptAlign;
+    params.dstKhKwStride = K0_VAL * coOptAlign;
+    params.dstCoStride = coPerReg * K0_VAL;
+    params.srcAddr = (__ubuf__ DTYPE*)ndTensor.GetPhyAddr();
+    LocalTensor<DTYPE> nzTmp(TPosition::VECIN, ubNzOffBytes_, nzBufElems_);
+    params.dstAddr = (__ubuf__ DTYPE*)nzTmp.GetPhyAddr();
+    params.indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
+    DwTransND2NZVf(params);
 }
 
 template <class CONV_CFG, typename DTYPE, ConvFormat FmapFormat>
@@ -726,7 +746,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         // GM→L1: MTE2 writes bias to L1
         uint64_t biasByteNum = curN * sizeof(DTYPE);
         LocalTensor<DTYPE> biasL1(TPosition::A1, biasL1OffBytes_, t.coutOpt);
-        InitConstValueParams<DTYPE> initParams(1, static_cast<uint16_t>(AlignB(curN, GN0) * sizeof(DTYPE) / C0_SIZE), 0,
+        InitConstValueParams<DTYPE> initParams(1, static_cast<uint16_t>(AlignB(curN, N0) * sizeof(DTYPE) / C0_SIZE), 0,
                                                0);
         WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
         InitConstValue<DTYPE>(biasL1, initParams);
@@ -741,7 +761,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         // L1→C2: MTE1 reads L1, writes biasTable
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID3);
         LocalTensor<L0cT> biasBT(TPosition::C2, 0, btElemNum);
-        uint32_t blkCnt = GAlignUp(curN, GN0) * sizeof(DTYPE) / BLOCK_BYTES;
+        uint32_t blkCnt = GAlignUp(curN, N0) * sizeof(DTYPE) / BLOCK_BYTES;
         DataCopyParams cp(1, blkCnt, 0, 0);
         DataCopy(biasBT, biasL1[nIter], cp);
         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
@@ -753,13 +773,13 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         uint32_t curML0 = mL0;
         if (mL0It + curML0 > curMAL1)
             curML0 = curMAL1 - mL0It;
-        uint32_t curML0Align = GAlignUp(curML0, GM0);
+        uint32_t curML0Align = GAlignUp(curML0, M0);
         uint32_t mL0Pos = mL0It + (mGlobal % orgWo_);
         uint32_t safeMAlign = curML0Align;
         if (mL0Pos + safeMAlign > maxLocalM && maxLocalM > mL0Pos) {
-            safeMAlign = GAlignUp(maxLocalM - mL0Pos, GM0);
-            if (safeMAlign < GM0)
-                safeMAlign = GM0;
+            safeMAlign = GAlignUp(maxLocalM - mL0Pos, M0);
+            if (safeMAlign < M0)
+                safeMAlign = M0;
         }
         uint32_t loadMValue = safeMAlign;
         if (mL0Pos + safeMAlign > maxLocalM && maxLocalM > mL0Pos) {
@@ -767,7 +787,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         }
 
         // Set Load3D repeat register (once per mL0 block)
-        LoadDataRepeatParamWithStride repeatParams = {0, 1, 0, static_cast<uint16_t>(safeMAlign / GM0)};
+        LoadDataRepeatParamWithStride repeatParams = {0, 1, 0, static_cast<uint16_t>(safeMAlign / M0)};
         SetLoadDataRepeatWithStride(repeatParams);
         // Cache xmTmp (mStep + posM)
         load3dXmTmp_ = ((static_cast<uint64_t>(loadMValue) & G_MASK_16) << G_MSTEP_OFFSET) |
@@ -841,13 +861,13 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
 {
     const auto& t = Tiling();
     uint32_t kStep = GCeilDiv(curK, K0_VAL);
-    uint32_t mStep = GCeilDiv(curN, GN0);
+    uint32_t mStep = GCeilDiv(curN, N0);
     Load2DBitModeParam param;
-    param.SetMStartPosition(nOff / GN0);
+    param.SetMStartPosition(nOff / N0);
     param.SetKStartPosition(kOff / K0_VAL);
     param.SetMStep(static_cast<uint16_t>(mStep));
     param.SetKStep(static_cast<uint16_t>(kStep));
-    param.SetSrcStride(static_cast<int32_t>(GCeilDiv(t.coutOpt, GN0)));
+    param.SetSrcStride(static_cast<int32_t>(GCeilDiv(t.coutOpt, N0)));
     param.SetDstStride(static_cast<uint16_t>(mStep));
     param.SetIfTranspose(false);
     LoadData<TPosition::B2, TPosition::B1, DTYPE>(bl0, bl1, param);
@@ -877,7 +897,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     uint64_t hwOut = static_cast<uint64_t>(t.hout) * t.wout;
     if constexpr (aFormat == ConvFormat::NHWC) {
         uint64_t outOff = static_cast<uint64_t>(mGlobal) * t.cout + nStart;
-        FixpipeParamsC310<CO2Layout::ROW_MAJOR> fp;
+        FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> fp;
         fp.nSize = curN;
         fp.mSize = curM;
         fp.srcStride = mAligned;
@@ -898,7 +918,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
         return;
     }
     uint64_t outOff = static_cast<uint64_t>(nStart) * hwOut + mGlobal;
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fp;
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fp;
     fp.nSize = curN;
     fp.mSize = curM;
     fp.srcStride = mAligned;
@@ -913,7 +933,7 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
     fp.deqScalar = FP32_ONE_BITS;
     fp.reluEn = false;
     fp.params.dnNum = 1;
-    fp.params.srcNzMatrixStride = (curN + GN0 - 1) / GN0 * (GAlignUp(curM, GN0) / GN0);
+    fp.params.srcNzMatrixStride = (curN + N0 - 1) / N0 * (GAlignUp(curM, N0) / N0);
     fp.params.dstDnMatrixStride = hwOut;
     fp.params.srcNzC0Stride = 1;
     Fixpipe<DTYPE, L0cT, CFG_COLUMN_MAJOR>(outputGm_[outOff], cl0, fp);

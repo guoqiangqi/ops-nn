@@ -23,24 +23,24 @@
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
 using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 
 template <typename T>
 class SoftmaxGradARA {
     static constexpr int32_t BUFFER_NUM = 2;
     static constexpr int32_t BUFFER_DEPTH = 1;
 
-    static constexpr uint16_t VECTOR_LENGTH = platform::GetVRegSize();
+    static constexpr uint16_t VECTOR_LENGTH = Ops::Base::GetVRegSize();
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
-    static constexpr int64_t BLOCK_SIZE = platform::GetUbBlockSize();
+    static constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize();
 
 public:
     __aicore__ inline SoftmaxGradARA(){};
@@ -173,9 +173,14 @@ private:
                     LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
                     LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                    Mul(x1Reg, x0Reg, x1Reg, pregMask);
+                    FusedMulSubDst(x1Reg, x0Reg, sumReg, pregMask);
+#else
                     Mul(x1Reg, x0Reg, x1Reg, pregMask);
                     Neg(x0Reg, x0Reg, pregMask);
                     MulAddDst(x1Reg, x0Reg, sumReg, pregMask);
+#endif
 
                     if constexpr (IsSameType<T, float>::value) {
                         StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);

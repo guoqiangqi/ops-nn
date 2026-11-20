@@ -4,7 +4,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品</term>     |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
 
 ## 功能说明
 
@@ -55,7 +55,7 @@ aclnnStatus aclnnSwishBackward(
   uint64_t         workspaceSize,
   aclOpExecutor*   executor,
   aclrtStream      stream)
-```l
+```
 
 ## aclnnSwishBackwardGetWorkspaceSize
 
@@ -107,7 +107,7 @@ aclnnStatus aclnnSwishBackward(
       <td>betaOptional</td>
       <td>输入</td>
       <td>表示可调节参数，用于控制Swish函数的形状和斜率的标量，公式中的β。</td>
-      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../docs/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>当betaOptional为空指针时，接口以1.0进行计算。</li></ul></td>
+      <td><ul><li>数据类型需要是可转换为FLOAT的数据类型（参见<a href="../../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>当betaOptional为空指针时，接口以1.0进行计算。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -169,8 +169,8 @@ aclnnStatus aclnnSwishBackward(
       <td>传入的gradOutput、self或gradInput是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="3">161002</td>
       <td>gradOutput、self、betaOptional或gradInput的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>

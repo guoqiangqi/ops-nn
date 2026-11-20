@@ -12,13 +12,17 @@ add_all_modules_sources(
     ACLNNTYPE aclnn_exclude
 )
 
+if(TARGET ${OPHOST_NAME}_tiling_obj)
+    target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/op_host/sparse_tensor_dense_mat_mul_def.cpp)
+endif()
+
 add_kernel_sources(
     AUTO_SYNC false
 )
 
 add_kernel_sources(
     KERNEL_SRC arch35/sparse_tensor_dense_mat_mul.cpp
-    COMPUTE_UNITS ascend950 ascend350
+    COMPUTE_UNITS dav_3510 dav_9201 dav_9202
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
 )
