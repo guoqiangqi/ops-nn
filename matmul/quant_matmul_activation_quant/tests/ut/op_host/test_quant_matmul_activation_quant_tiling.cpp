@@ -293,12 +293,23 @@ TEST(QuantMatmulActivationQuantTailSplit, SwiGluAFullLoadKeepsTailRoundUnsplit)
 
 TEST(QuantMatmulActivationQuantTailSplit, Arch92ClearsUnsafeNResplit)
 {
-    auto rawTiling = gert::TilingData::CreateCap(4096);
+    auto rawTiling = gert::TilingData::CreateCap(sizeof(QMMAQ::QMMAQArch92TilingData));
     ASSERT_NE(rawTiling, nullptr);
-    auto
-        holder = gert::TilingContextFaker().SetOpType("QuantMatmulActivationQuant").TilingData(rawTiling.get()).Build();
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    fe::PlatFormInfos platformInfo;
+
+    // The tiling constructor clears the output buffer. Only placeholder tensors are needed to build the context.
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("QuantMatmulActivationQuant")
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platformInfo)
+                      .TilingData(rawTiling.get())
+                      .Build();
     auto* context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(context->GetRawTilingData(), nullptr);
+    ASSERT_NE(context, nullptr);
 
     for (const auto arch : {Ops::Base::DAV_9201, Ops::Base::DAV_9202}) {
         SCOPED_TRACE(static_cast<int32_t>(arch));
