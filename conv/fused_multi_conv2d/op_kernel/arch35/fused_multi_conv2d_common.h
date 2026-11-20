@@ -32,6 +32,8 @@ constexpr int EVID_BAND_COMPUTE_DONE = 0, EVID_L0FREE1_A = 1, EVID_L0FREE1_B = 2
 constexpr int EVID_L0READY0 = 0, EVID_L0READY1_A = 1, EVID_L0READY1_B = 2, EVID_L0BREADY = 3, EVID_L0BREADY_B = 4;
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
+// MTE2→FIX 方向：后置的定标表（dequant/quant）落 L1 完成事件，Fixpipe 读表前等待。
+constexpr int EVID_SCALEREADY = 0;
 
 // unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
 // Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、

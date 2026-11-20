@@ -353,7 +353,8 @@ protected:
         accumulatorSlotCount = (tiling.l0cStride == 0) ? 1 : 2;
     }
 
-    // 预载常驻权重、偏置与定标表，并将两层偏置写入各自 BT 区域；无参数。
+    // 预载常驻权重并登记后置表搬运任务；偏置/定标表的 GM→L1 与 BT 写均已后置（见
+    // LaunchBiasScaleLoad/EnsureBiasTableReady），构造期不再为其串行等待；无参数。
     __aicore__ inline void PreloadBootstrap(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
                                             GM_ADDR bias2Address, GM_ADDR dequant2Address, GM_ADDR quant1Address,
                                             GM_ADDR quant2Address)
@@ -403,40 +404,17 @@ protected:
         dequant2Global.SetGlobalBuffer((__gm__ uint64_t*)dequant2Address);
         quant1Global.SetGlobalBuffer((__gm__ uint64_t*)quant1Address);
         quant2Global.SetGlobalBuffer((__gm__ uint64_t*)quant2Address);
-        constexpr int SEG_TENSOR_ALIGN = 64;
-        const int bias1Elements = S::Align(tiling.cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
-        const int bias2Elements = S::Align(tiling.cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
-        const int dequant2Elements =
-            S::Align(tiling.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-        const int quant1Elements =
-            S::Align(tiling.cout1 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-        const int quant2Elements =
-            S::Align(tiling.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-        bias1L1 = TensorAt<TPosition::A1, BiasT>(tiling.b1Addr, bias1Elements);
-        bias2L1 = TensorAt<TPosition::A1, BiasT>(tiling.b2Addr, bias2Elements);
-        dequant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.dq2Addr, dequant2Elements);
-        quant1L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q1Addr, quant1Elements);
-        quant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q2Addr, quant2Elements);
-        biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
 
-        if (tiling.hasBias1 != 0) {
-            GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
+        // 登记后置表搬运任务：偏置/定标表（小数据、晚消费）不再前置，其 GM→L1 后置到
+        // 首个 Load3D 之后（LaunchBiasScaleLoad，与 A/B 的 MTE1 装载并行），BT 写延至
+        // 首次带偏置矩阵乘前（EnsureBiasTableReady）、定标表就绪等待延至首次 Fixpipe 前，
+        // 避免构造期串行等待阻塞 scalar 流。
+        biasTableInitPending = (tiling.hasBias1 != 0) || (tiling.hasBias2 != 0);
+        tablesLoadPending = biasTableInitPending;
+        if constexpr (C::NEEDS_DEQ_TABLE || C::NEEDS_Q1_TABLE || C::NEEDS_Q2_TABLE) {
+            tablesLoadPending = true;
+            scaleTableReadyPending = true;
         }
-
-        if (tiling.hasBias2 != 0) {
-            GM2L1PAD(bias2L1, bias2Global, 1, tiling.cout2 * (int)sizeof(BiasT), 0, 0);
-        }
-
-        if constexpr (C::NEEDS_DEQ_TABLE) {
-            GM2L1PAD(dequant2L1, dequant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
-        }
-        if constexpr (C::NEEDS_Q1_TABLE) {
-            GM2L1PAD(quant1L1, quant1Global, 1, tiling.cout1 * (int)sizeof(uint64_t), 0, 0);
-        }
-        if constexpr (C::NEEDS_Q2_TABLE) {
-            GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
-        }
-        initialL1Ready.set();
 
         if (preloadW1 && FirstWeightResident()) {
             firstWeightL0BPreloaded = true;
@@ -446,16 +424,6 @@ protected:
             weightL0BReady.set();
             weightL0BReady.wait();
         }
-        initialL1Ready.wait();
-
-        if (tiling.hasBias1 != 0) {
-            L1_TO_BT(biasTable.get(0), bias1L1, tiling.cout1, biasShift1);
-        }
-        if (tiling.hasBias2 != 0) {
-            L1_TO_BT(biasTable.get(1), bias2L1, tiling.cout2, biasShift2);
-        }
-        biasTableReady.set();
-        biasTableReady.wait();
     }
 
     // 推导当前窗口和 M 分块；整宽专用路径的第二层分块由固定尺寸直接生成，无参数。
@@ -1008,6 +976,7 @@ protected:
             const uint8_t unitFlag = (kIter + 1 == kCount) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
             if (kIter == 0) {
                 ++accumulatorSlotSequence;
+                EnsureBiasTableReady();
                 if (tiling.hasBias1 != 0) {
                     MMAD_BIAS(tile.accumulator, curTile, weightL0B[weightOff], biasTable.get(0),
                               tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
@@ -1125,12 +1094,86 @@ protected:
 
 
 
-    // 在首个 Load3D 完成后补齐剩余输入行或通道，并落位共载 landed 模式的整套 w1（2.6）；
-    // firstOperation 表示首个 K 块。w1 落位不经 deferredLoadReady 屏障——该屏障的 set 在
-    // MTE1 上排于 B 装载侧的 w1L1Ready 等待之后，若 w1 排在屏障后会形成 MTE1/MTE2 互等；
-    // w1 本就位于 MTE2 队列的 fmap 之后、ring 补装之前，直接先行即可。
+    // 后置下发偏置与定标表（仅首个 K 块执行一次）：视图建立与搬运参数的 scalar 计算
+    // 一并下沉至此，构造期 scalar 流不再被其阻塞；GM→L1 排在首个 fmap 之后，与 A/B
+    // 的 MTE1 装载并行。initialL1Ready（EVID_L1READY0）供 BT 写（MTE1）前等待，
+    // EVID_SCALEREADY 供 Fixpipe 读表前等待。无参数。
+    __aicore__ inline void LaunchBiasScaleLoad()
+    {
+        constexpr int SEG_TENSOR_ALIGN = 64;
+        const int bias1Elements = S::Align(tiling.cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+        const int bias2Elements = S::Align(tiling.cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+        bias1L1 = TensorAt<TPosition::A1, BiasT>(tiling.b1Addr, bias1Elements);
+        bias2L1 = TensorAt<TPosition::A1, BiasT>(tiling.b2Addr, bias2Elements);
+
+        const int dequant2Elements = S::Align(tiling.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                     (int)sizeof(uint64_t);
+        dequant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.dq2Addr, dequant2Elements);
+        const int quant1Elements = S::Align(tiling.cout1 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                   (int)sizeof(uint64_t);
+        quant1L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q1Addr, quant1Elements);
+        const int quant2Elements = S::Align(tiling.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                   (int)sizeof(uint64_t);
+        quant2L1 = TensorAt<TPosition::A1, uint64_t>(tiling.q2Addr, quant2Elements);
+
+        // 表搬运前先排空 MTE2：fmap/w1/预填段等数据搬运不与表共享 MTE2 带宽（数据先
+        // 加载完，表再上）；屏障仅在 MTE2 队列内生效，不阻塞 scalar、无跨管等待
+        PipeBarrier<PIPE_MTE2>();
+        if (tiling.hasBias1 != 0) {
+            GM2L1(bias1L1, bias1Global, 1, tiling.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
+        }
+        if (tiling.hasBias2 != 0) {
+            GM2L1PAD(bias2L1, bias2Global, 1, tiling.cout2 * (int)sizeof(BiasT), 0, 0);
+        }
+        if (biasTableInitPending) {
+            initialL1Ready.set();
+        }
+        if constexpr (C::NEEDS_DEQ_TABLE) {
+            GM2L1PAD(dequant2L1, dequant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q1_TABLE) {
+            GM2L1PAD(quant1L1, quant1Global, 1, tiling.cout1 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q2_TABLE) {
+            GM2L1PAD(quant2L1, quant2Global, 1, tiling.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if (scaleTableReadyPending) {
+            SetFlag<HardEvent::MTE2_FIX>((event_t)EVID_SCALEREADY);
+        }
+        tablesLoadPending = false;
+    }
+
+    // 首次带偏置矩阵乘前写 BT 并等待就绪（仅执行一次）：偏置的 GM→L1 在此之前早已
+    // 排入 MTE2，等待通常被 A/B 装载流水覆盖；biasTableReady 保证 Cube 侧 BT 可读。
+    // 无参数。
+    __aicore__ inline void EnsureBiasTableReady()
+    {
+        if (!biasTableInitPending) {
+            return;
+        }
+        biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
+        initialL1Ready.wait();
+        if (tiling.hasBias1 != 0) {
+            L1_TO_BT(biasTable.get(0), bias1L1, tiling.cout1, biasShift1);
+        }
+        if (tiling.hasBias2 != 0) {
+            L1_TO_BT(biasTable.get(1), bias2L1, tiling.cout2, biasShift2);
+        }
+        biasTableReady.set();
+        biasTableReady.wait();
+        biasTableInitPending = false;
+    }
+
+    // 在首个 Load3D 完成后补齐剩余输入行或通道、后置偏置/定标表搬运，并落位共载
+    // landed 模式的整套 w1（2.6）；firstOperation 表示首个 K 块。w1 落位不经
+    // deferredLoadReady 屏障——该屏障的 set 在 MTE1 上排于 B 装载侧的 w1L1Ready
+    // 等待之后，若 w1 排在屏障后会形成 MTE1/MTE2 互等；w1 本就位于 MTE2 队列的
+    // fmap 之后、ring 补装之前，直接先行即可。
     __aicore__ inline void LaunchDeferredTransfers(bool firstOperation)
     {
+        if (firstOperation && tablesLoadPending) {
+            LaunchBiasScaleLoad();
+        }
         if (firstOperation && (splitFirstInputLoad || initialInputRows > 0 || w1L1LoadPending)) {
             if (w1L1LoadPending) {
                 GM2L1(weight1L1, weight1Global, 1, tiling.w1Elems * WEIGHT_BYTES / 32, 0, 0);
@@ -1252,6 +1295,7 @@ protected:
         // 硬件同步（2.7），槽序仅用于 DB 槽位选择。
         if constexpr (FIRST_K) {
             ++accumulatorSlotSequence;
+            EnsureBiasTableReady();
             if (tiling.hasBias1 != 0) {
                 MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(0),
                           tile.positionCount, tiling.tileK1, tiling.alignedCout1, fixShiftIn1, unitFlag);
@@ -1267,6 +1311,12 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+        // 定标表 GM→L1 已随偏置后置下发；首次 Fixpipe 前等待其就绪（Fixpipe API 自身
+        // 不同步 MTE2），此后全部表的完成均已被本次等待覆盖。
+        if (scaleTableReadyPending) {
+            WaitFlag<HardEvent::MTE2_FIX>((event_t)EVID_SCALEREADY);
+            scaleTableReadyPending = false;
+        }
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
@@ -1706,7 +1756,7 @@ protected:
     }
 
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free; // 初始装载及已读输入前缀的复用许可。
-    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 初始 L1 数据就绪。
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 后置偏置/定标表 L1 落位就绪。
     SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_W1L1READY> w1L1Ready;      // 构造期预载w1的L1就绪。
     SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
     SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
@@ -1796,6 +1846,9 @@ protected:
     bool landW1AfterInput = false;             // 2.6：共载 landed 模式 w1 延迟到首块 Load3D 后落位。
     bool w1L1LoadPending = false;               // 本块待发射的 w1 延迟落位。
     bool w1L1WaitPending = false;               // 待执行的 w1 落位就绪等待（B 装载侧）。
+    bool tablesLoadPending = false;             // 偏置/定标表待后置下发（首个 Load3D 后，与 MTE1 装载并行）。
+    bool biasTableInitPending = false;          // 偏置 BT 写待执行（首次带偏置矩阵乘前）。
+    bool scaleTableReadyPending = false;        // 定标表就绪待等待（首次 Fixpipe 前）。
     bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
     bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
     bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
