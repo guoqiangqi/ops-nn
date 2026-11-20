@@ -37,16 +37,14 @@ struct ReduceOpTilingDataDef {
     uint64_t basicBlock;
     uint64_t resultBlock;
     int32_t coreNum;
-    int32_t realCoreNum;
     int32_t useNddma;
     float meanVar;
-    // Keep layout in sync with Ops::Base::ReduceOpTilingDataNonContiguous (MAX_DIM=9).
-    uint64_t shape[9];
-    int64_t stride[9];
-    int64_t dstStride[9];
-    uint64_t sliceNum[9];
-    uint64_t sliceShape[9];
-    uint64_t sliceStride[9];
+    uint64_t shape[8];
+    int64_t stride[8];
+    int64_t dstStride[8];
+    uint64_t sliceNum[8];
+    uint64_t sliceShape[8];
+    uint64_t sliceStride[8];
 };
 
 struct LpNormV2TilingData {

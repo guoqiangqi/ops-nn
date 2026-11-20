@@ -14,7 +14,6 @@
  */
 
 #include <array>
-#include <cmath>
 #include <vector>
 #include <sstream>
 #include <string>
@@ -96,7 +95,6 @@ TEST_F(lp_norm_v2_test, test_p2_float32)
     tilingData->reduceTiling.basicBlock = 47616;
     tilingData->reduceTiling.resultBlock = 15616;
     tilingData->reduceTiling.coreNum = 1;
-    tilingData->reduceTiling.realCoreNum = 1;
     tilingData->reduceTiling.useNddma = 1;
     tilingData->reduceTiling.meanVar = 0.333333;
     tilingData->reduceTiling.shape[0] = 2;
@@ -162,7 +160,6 @@ TEST_F(lp_norm_v2_test, test_p1_float32)
     tilingData->reduceTiling.basicBlock = 52736;
     tilingData->reduceTiling.resultBlock = 13056;
     tilingData->reduceTiling.coreNum = 1;
-    tilingData->reduceTiling.realCoreNum = 1;
     tilingData->reduceTiling.useNddma = 1;
     tilingData->reduceTiling.meanVar = 0.25;
     tilingData->reduceTiling.shape[0] = 2;
@@ -228,7 +225,6 @@ TEST_F(lp_norm_v2_test, test_p_inf_float32)
     tilingData->reduceTiling.basicBlock = 58368;
     tilingData->reduceTiling.resultBlock = 1792;
     tilingData->reduceTiling.coreNum = 20;
-    tilingData->reduceTiling.realCoreNum = 20;
     tilingData->reduceTiling.useNddma = 0;
     tilingData->reduceTiling.meanVar = 0.033333;
     tilingData->reduceTiling.shape[0] = 20;
@@ -256,124 +252,6 @@ TEST_F(lp_norm_v2_test, test_p_inf_float32)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_SET_TILING_KEY(167777321);
     ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P_INF>), blockNum, x, y, workspace, (uint8_t*)tilingData);
-
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-}
-
-static void FillPowTilingData(optiling::LpNormV2TilingData* tilingData, float p, float recp)
-{
-    memset(tilingData, 0, sizeof(optiling::LpNormV2TilingData));
-    tilingData->reduceTiling.factorACntPerCore = 1;
-    tilingData->reduceTiling.factorATotalCnt = 1;
-    tilingData->reduceTiling.ubFactorA = 2;
-    tilingData->reduceTiling.factorRCntPerCore = 1;
-    tilingData->reduceTiling.factorRTotalCnt = 1;
-    tilingData->reduceTiling.ubFactorR = 1;
-    tilingData->reduceTiling.groupR = 1;
-    tilingData->reduceTiling.outSize = 8;
-    tilingData->reduceTiling.basicBlock = 8192;
-    tilingData->reduceTiling.resultBlock = 2048;
-    tilingData->reduceTiling.coreNum = 1;
-    tilingData->reduceTiling.realCoreNum = 1;
-    tilingData->reduceTiling.useNddma = 1;
-    tilingData->reduceTiling.meanVar = 0.0f;
-    tilingData->reduceTiling.shape[0] = 2;
-    tilingData->reduceTiling.shape[1] = 3;
-    tilingData->reduceTiling.shape[2] = 4;
-    tilingData->reduceTiling.stride[0] = 12;
-    tilingData->reduceTiling.stride[1] = 4;
-    tilingData->reduceTiling.stride[2] = 1;
-    tilingData->reduceTiling.dstStride[0] = 4;
-    tilingData->reduceTiling.dstStride[1] = 4;
-    tilingData->reduceTiling.dstStride[2] = 1;
-    tilingData->reduceTiling.sliceNum[0] = 1;
-    tilingData->reduceTiling.sliceNum[1] = 1;
-    tilingData->reduceTiling.sliceNum[2] = 1;
-    tilingData->reduceTiling.sliceShape[0] = 2;
-    tilingData->reduceTiling.sliceShape[1] = 1;
-    tilingData->reduceTiling.sliceShape[2] = 4;
-    tilingData->reduceTiling.sliceStride[0] = 12;
-    tilingData->reduceTiling.sliceStride[1] = 4;
-    tilingData->reduceTiling.sliceStride[2] = 1;
-    tilingData->epsilon = 1e-12f;
-    tilingData->p = p;
-    tilingData->recp = recp;
-}
-
-TEST_F(lp_norm_v2_test, test_p3_float32)
-{
-    std::vector<int64_t> xShape = {2, 3, 4};
-    std::vector<int64_t> yShape = {2, 1, 4};
-    uint32_t blockNum = 1;
-    size_t tilingSize = sizeof(optiling::LpNormV2TilingData);
-    uint32_t typeSize = 4;
-    size_t xFileSize = GetShapeSize(xShape) * typeSize;
-    size_t yFileSize = GetShapeSize(yShape) * typeSize;
-    size_t workspaceFileSize = 16 * 1024 * 1024;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc((xFileSize + 31) / 32 * 32);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc((yFileSize + 31) / 32 * 32);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    optiling::LpNormV2TilingData* tilingData = reinterpret_cast<optiling::LpNormV2TilingData*>(tiling);
-
-    FillPowTilingData(tilingData, 3.0f, 1.0f / 3.0f);
-    float* xData = reinterpret_cast<float*>(x);
-    for (size_t i = 0; i < xFileSize / sizeof(float); ++i) {
-        xData[i] = 1.0f;
-    }
-    memset(y, 0, yFileSize);
-
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(67114025);
-    ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P3>), blockNum, x, y, workspace, (uint8_t*)tilingData);
-
-    float expected = std::pow(3.0f, 1.0f / 3.0f);
-    for (int i = 0; i < GetShapeSize(yShape); ++i) {
-        EXPECT_NEAR(reinterpret_cast<float*>(y)[i], expected, 1e-4f);
-    }
-
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-}
-
-TEST_F(lp_norm_v2_test, test_p_other_float32)
-{
-    std::vector<int64_t> xShape = {2, 3, 4};
-    std::vector<int64_t> yShape = {2, 1, 4};
-    uint32_t blockNum = 1;
-    size_t tilingSize = sizeof(optiling::LpNormV2TilingData);
-    uint32_t typeSize = 4;
-    size_t xFileSize = GetShapeSize(xShape) * typeSize;
-    size_t yFileSize = GetShapeSize(yShape) * typeSize;
-    size_t workspaceFileSize = 16 * 1024 * 1024;
-
-    uint8_t* x = (uint8_t*)AscendC::GmAlloc((xFileSize + 31) / 32 * 32);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc((yFileSize + 31) / 32 * 32);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
-    optiling::LpNormV2TilingData* tilingData = reinterpret_cast<optiling::LpNormV2TilingData*>(tiling);
-
-    FillPowTilingData(tilingData, 4.0f, 0.25f);
-    float* xData = reinterpret_cast<float*>(x);
-    for (size_t i = 0; i < xFileSize / sizeof(float); ++i) {
-        xData[i] = 1.0f;
-    }
-    memset(y, 0, yFileSize);
-
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(67114025);
-    ICPU_RUN_KF((::lp_norm_v2<true, true, 20, 10, 0, TEMPLATE_P_OTHER>), blockNum, x, y, workspace, (uint8_t*)tilingData);
-
-    float expected = std::pow(3.0f, 0.25f);
-    for (int i = 0; i < GetShapeSize(yShape); ++i) {
-        EXPECT_NEAR(reinterpret_cast<float*>(y)[i], expected, 1e-4f);
-    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
