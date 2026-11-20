@@ -11,11 +11,6 @@
 #ifndef CATLASS_GEMM_TILE_COPY_GM_TO_L1_HPP
 #define CATLASS_GEMM_TILE_COPY_GM_TO_L1_HPP
 
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 2201)
-#include "catlass/gemm/tile/atlasa2/copy_gm_to_l1.hpp"
-#endif
-#if (defined(CATLASS_ARCH) && CATLASS_ARCH == 3510)
 #include "catlass/gemm/tile/ascend950/copy_gm_to_l1.hpp"
-#endif
 
 #endif
