@@ -74,33 +74,17 @@ __aicore__ inline void ProcessSmallWholeBlockBatchTask(int64_t outerStart, int64
     SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     LocalTensor<T> output = outQueue_.AllocTensor<T>();
-    const float invReduce = 1.0f / static_cast<float>(reduceCount);
-    int64_t numSlots = tiling_->numAccSlots;
-    if (numSlots < 1) {
-        numSlots = 1;
-    } else if (numSlots > static_cast<int64_t>(kMaxAccSlots)) {
-        numSlots = static_cast<int64_t>(kMaxAccSlots);
-    }
     for (int64_t outer = 0; outer < outerCount; ++outer) {
         const int64_t outerBase = outer * blockElements;
         for (int64_t inner = 0; inner < innerCount; ++inner) {
-            float slots[kMaxAccSlots] = {};
-            uint16_t slot = 0;
+            LargeCompensatedSum sum{0.0f, 0.0f};
             for (int64_t r = 0; r < reduceCount; ++r) {
-                slots[slot] += static_cast<float>(input.GetValue(outerBase + r * innerCount + inner));
-                slot = static_cast<uint16_t>((slot + 1 == numSlots) ? 0 : (slot + 1));
+                AddLargeCompensated(sum, static_cast<float>(input.GetValue(outerBase + r * innerCount + inner)));
             }
-            for (uint16_t active = static_cast<uint16_t>(numSlots); active > 1;
-                 active = static_cast<uint16_t>(active / 2)) {
-                const uint16_t half = static_cast<uint16_t>(active / 2);
-                for (uint16_t g = 0; g < half; ++g) {
-                    slots[g] += slots[g + half];
-                }
-            }
-            const float mean = slots[0] * invReduce;
+            const MeanHiLo mean = FinalizeMeanHiLo(sum, reduceCount);
             for (int64_t r = 0; r < reduceCount; ++r) {
                 const float value = static_cast<float>(input.GetValue(outerBase + r * innerCount + inner));
-                output.SetValue(outerBase + r * innerCount + inner, static_cast<T>(value - mean));
+                output.SetValue(outerBase + r * innerCount + inner, static_cast<T>((value - mean.hi) - mean.lo));
             }
         }
     }

@@ -52,7 +52,8 @@ public:
         WaitFlag<HardEvent::V_MTE3>(eventVToMte3_);
         for (int64_t offset = begin_; offset < end_; offset += bufferElems) {
             const int64_t valid = Min(bufferElems, end_ - offset);
-            DataCopy(yGm_[offset], zeros, static_cast<uint32_t>(valid * sizeof(T)));
+            DataCopyExtParams copy{1, static_cast<uint32_t>(valid * sizeof(T)), 0, 0, 0};
+            DataCopyPad(yGm_[offset], zeros, copy);
         }
         SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);
         WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2_);

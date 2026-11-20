@@ -45,7 +45,6 @@ constexpr size_t kSystemWorkspaceBytes = 16UL * 1024UL * 1024UL;
 // UB 预留：TPipe 元数据、事件与对齐开销不参与 buffer 均分。
 constexpr size_t kUbReservedBytes = 8UL * 1024UL;
 constexpr size_t kUbAlignBytes = 32UL;
-constexpr uint32_t kZeroFillKey = 9000;
 constexpr uint32_t kEmptyKey = 8000;
 constexpr uint32_t kFastKey = 7000;
 constexpr uint32_t kGenericKey = 0;
@@ -720,7 +719,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, const gert:
     // 归一化后的模式判定（替代原始 axes 视角的 IsTrailingAxes / IsContinuousAxes）：
     //   至多一个 reduce 段 = 连续（contiguous 家族可用）；唯一 reduce 段位于末尾 = 尾轴。
     continuousAxes = reduceIndex <= 1;
-    trailing = reduceIndex == 0 || lastReducePos == normRank - 1;
+    trailing = reduceIndex == 0 || (reduceIndex == 1 && lastReducePos == normRank - 1);
 
     if (reduceIndex == 1) {
         tiling->contiguousOuterCount = 1;
@@ -983,8 +982,8 @@ static void ApplyContiguousGenericPath(CentralizationTilingData* tiling, int64_t
     tiling->rowsPerBatch = 1;
 }
 
-static void ApplyIrregularVectorPath(gert::TilingContext* context, CentralizationTilingData* tiling, int64_t coreNum,
-                                     size_t* workspace, uint32_t& key, uint32_t& blockDim, uint64_t ubSize)
+static void ApplyIrregularVectorPath(CentralizationTilingData* tiling, int64_t coreNum,
+                                     size_t* workspace, uint32_t& key, uint32_t& blockDim)
 {
     key = kGenericKey;
     tiling->largePath = 0;
@@ -996,43 +995,7 @@ static void ApplyIrregularVectorPath(gert::TilingContext* context, Centralizatio
     const int64_t taskCount = tiling->irregularVectorTaskCount;
     blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, taskCount)));
     workspace[0] = 0;
-    if (tiling->irregularVectorizable != 1 || taskCount >= coreNum || tiling->reduceSegmentCount < 2) {
-        return;
-    }
-    // reduce 分片三阶段（task = (irregularTask, chunk)）：欠并行时按 outer reduce 段切
-    // chunk，partial/mean 落 workspace 后 SyncAll 合并——对齐 Plane 的三段结构。
-    const int64_t chunks = std::min(tiling->reduceSegmentCount, CeilDiv(coreNum, taskCount));
-    if (chunks <= 1) {
-        return;
-    }
-    // partial 块 = 任务内 sum 区镜像：[keepLocal*sumStride+col] sum，[corrBase+...] corr；
-    // 步进按 keepTile × sumStride 上限取 32B 对齐（kernel 侧 Store/Merge 用同一布局）
-    const int64_t strideMax = AlignToVectorElements(
-        std::min(tiling->irregularVectorTileElements, tiling->irregularVectorInnerCount));
-    const int64_t keepMax = tiling->irregularKeepTileElements;
-    const int64_t blockStride = CeilDiv(2 * keepMax * strideMax, static_cast<int64_t>(8)) * 8;
-    const size_t perBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
-    if (blockStride <= 0 || perBuffer < static_cast<size_t>(blockStride) * sizeof(float)) {
-        return;  // 块放不进队列缓冲：退回不分片
-    }
-    int64_t totalTasks = 0;
-    int64_t partialFloats = 0;
-    int64_t meanFloats = 0;
-    if (CheckedMul(context, "irregular parallel task count", taskCount, chunks, kMaxShapeElements, totalTasks) !=
-            GRAPH_SUCCESS ||
-        CheckedMul(context, "irregular partial floats", totalTasks, blockStride, kMaxShapeElements,
-                   partialFloats) != GRAPH_SUCCESS ||
-        CheckedMul(context, "irregular mean floats", taskCount, blockStride, kMaxShapeElements, meanFloats) !=
-            GRAPH_SUCCESS) {
-        return;
-    }
-    const int64_t userBytes = (partialFloats + meanFloats) * static_cast<int64_t>(sizeof(float));
-    workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(CeilDiv(userBytes, static_cast<int64_t>(32)) * 32);
-    tiling->irregularReduceChunks = chunks;
-    tiling->irregularPartialStride = blockStride;
-    blockDim = static_cast<uint32_t>(std::max<int64_t>(1, std::min<int64_t>(coreNum, totalTasks)));
-    // SyncAll requires every launched core to be co-resident.
-    context->SetScheduleMode(1);
+
 }
 
 static bool SmallContiguousFitsUb(const CentralizationTilingData* tiling, int64_t blockElements, size_t elementBytes,
@@ -1271,7 +1234,7 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
     } else if (useContiguousGeneric) {
         ApplyContiguousGenericPath(tiling, coreNum, contiguousTaskCount, lcsiFits, workspace, key, blockDim);
     } else if (useIrregularVector) {
-        ApplyIrregularVectorPath(context, tiling, coreNum, workspace, key, blockDim, ubSize);
+        ApplyIrregularVectorPath(tiling, coreNum, workspace, key, blockDim);
     } else if (tiling->largePath) {
         // LargeTrailing 的 tile 固定 1024 元素；放不下时回退到 Generic large（7020）。
         const bool useLargeTrailing = trailing && LargeTrailingUbFits(elementBytes, ubSize);
@@ -1288,7 +1251,8 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
             return GRAPH_FAILED;
         }
     } else if (trailing && tiling->reduceCount <= kFastReduceLimit) {
-        if (FastUbFits(tiling, elementBytes, ubSize, fastPerBufferBytes)) {
+        if ((dtype != DT_FLOAT || tiling->reduceCount <= kRegbaseVectorElements) &&
+            FastUbFits(tiling, elementBytes, ubSize, fastPerBufferBytes)) {
             ApplyFastPath(tiling, coreNum, workspace, key, blockDim, fastPerBufferBytes, elementBytes);
         } else {
             // Fast 的列宽不能切分，放不下时回退到按 reduce 分块的 LargeTrailing / Generic large。
@@ -1345,14 +1309,7 @@ static ge::graphStatus CentralizationTilingFunc(gert::TilingContext* context)
     if (GetPlatform(context, ubSize, coreNum) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    // reduceRank == 0（空 axes 或全部 reduce 维为 1 被吸收）：mean(x)==x，y ≡ 0。
-    // 短路到填零 kernel——只写不读，消灭 empty-axes 族的全部输入带宽与计算。
-    if (tiling->reduceRank == 0 && totalCount > 0) {
-        context->SetTilingKey(kZeroFillKey);
-        context->SetBlockDim(static_cast<uint32_t>(std::min<int64_t>(coreNum,
-            CeilDiv(totalCount, static_cast<int64_t>(32768)))));
-        return GRAPH_SUCCESS;
-    }
+    // Singleton reductions use the normal one-column path, including x - x for nonfinite inputs.
     return ConfigurePath(context, tiling, dtype, coreNum, ubSize, trailing, continuousAxes, totalCount);
 }
 

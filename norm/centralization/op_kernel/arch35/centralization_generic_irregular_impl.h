@@ -476,14 +476,37 @@ __aicore__ inline void AccumulateIrregularReduceSuffixTile(int64_t keepBase, int
                                                                           currentReduceOffset;
         for (int64_t keepLocal = 0; keepLocal < validKeepElements; ++keepLocal) {
             const int64_t segmentBase = keepBase + keepLocal * keepStride + reduceOffset;
+            LargeCompensatedSum segment{};
             for (int64_t segmentOffset = 0; segmentOffset < tiling_->irregularReduceSuffixElements;
                  segmentOffset += kLargeChunkElements) {
                 const int64_t validElements = Min(kLargeChunkElements,
                                                   tiling_->irregularReduceSuffixElements - segmentOffset);
                 CopyInContiguous(segmentBase + segmentOffset, validElements);
                 LocalTensor<T> input = inQueue_.DeQue<T>();
-                AddLargeCompensated(sums[keepLocal], ReduceSegmentToScalar(input, validElements));
+                if constexpr (IsSameType<T, float>::value) {
+                    LocalTensor<float> values = input.template ReinterpretCast<float>();
+                    LocalTensor<float> partial = sumBuf_.Get<float>();
+                    ReduceTileWithResidual(values, partial, static_cast<uint32_t>(validElements));
+                    SetFlag<HardEvent::V_S>(eventVToS_);
+                    WaitFlag<HardEvent::V_S>(eventVToS_);
+                    const float high = partial.GetValue(0);
+                    AddLargeCompensated(segment, high);
+                    if (high <= 3.4028235e38f && high >= -3.4028235e38f) {
+                        AddLargeCompensated(segment, partial.GetValue(kResidualOffset));
+                    }
+                } else {
+                    AddLargeCompensated(sums[keepLocal], ReduceSegmentToScalar(input, validElements));
+                }
                 inQueue_.FreeTensor(input);
+            }
+            if constexpr (IsSameType<T, float>::value) {
+                const float high = segment.sum + segment.correction;
+                AddLargeCompensated(sums[keepLocal], high);
+                if (high <= 3.4028235e38f && high >= -3.4028235e38f) {
+                    const float recovered = high - segment.sum;
+                    const float low = (segment.sum - (high - recovered)) + (segment.correction - recovered);
+                    AddLargeCompensated(sums[keepLocal], low);
+                }
             }
         }
         if (tiling_->useReduceOffsetTable == 0) {

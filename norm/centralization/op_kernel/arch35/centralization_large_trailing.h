@@ -10,6 +10,8 @@
 #ifndef OPS_NORM_CENTRALIZATION_LARGE_TRAILING_H_
 #define OPS_NORM_CENTRALIZATION_LARGE_TRAILING_H_
 #include "kernel_operator.h"
+#include "../../norm_common/reduce_common_regbase.h"
+#include "centralization_compensated_sum.h"
 #include "centralization_tiling_data.h"
 
 namespace Centralization {
@@ -52,7 +54,6 @@ public:
 
 private:
     static constexpr int64_t kTileElements = 1024;
-    static constexpr int64_t kReduceLayerElements = 256;
     static constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
     static constexpr uint16_t kMaxAccSlots = 16;
     static constexpr bool kUseCompensatedReduce = IsSameType<T, float>::value || IsSameType<T, half>::value;
@@ -103,6 +104,11 @@ private:
     __aicore__ inline void AddCompensated(CompensatedSum& acc, float value) const
     {
         const float next = acc.sum + value;
+        if (!(Abs(next) <= 3.4028235e38f)) {
+            acc.sum = next;
+            acc.correction = 0.0f;
+            return;
+        }
         if (Abs(acc.sum) >= Abs(value)) {
             acc.correction += (acc.sum - next) + value;
         } else {
@@ -166,7 +172,9 @@ private:
             return out;
         }
         const float r = ExactSubProduct(out.hi, n, acc.sum);
-        out.lo = (r + acc.correction) / n;
+        // Recover the low part of the integer divisor after FP32 rounding.
+        const float countLo = static_cast<float>(count - static_cast<int64_t>(n));
+        out.lo = ((r + acc.correction) - out.hi * countLo) / n;
         return out;
     }
 
@@ -236,16 +244,12 @@ private:
         Muls(calc, calc, inputScale_, static_cast<uint32_t>(alignedElements));
         PipeBarrier<PIPE_V>();
         LocalTensor<float> sum = sumBuf_.Get<float>();
-        CompensatedSum partial{0.0f, 0.0f};
-        for (int64_t layer = 0; layer < validElements; layer += kReduceLayerElements) {
-            const int64_t layerElements = Min(kReduceLayerElements, validElements - layer);
-            const int64_t alignedLayerElements = AlignToBlock(layerElements);
-            uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignedLayerElements)};
-            ReduceSum<float, Pattern::Reduce::AR, true>(sum, calc[static_cast<uint32_t>(layer)], srcShape, true);
-            SetFlag<HardEvent::V_S>(eventVToS_);
-            WaitFlag<HardEvent::V_S>(eventVToS_);
-            AddCompensated(partial, sum.GetValue(0));
-        }
+        ReduceTileWithResidual(calc, sum, static_cast<uint32_t>(validElements));
+        SetFlag<HardEvent::V_S>(eventVToS_);
+        WaitFlag<HardEvent::V_S>(eventVToS_);
+        const float high = sum.GetValue(0);
+        const float low = Abs(high) <= 3.4028235e38f ? sum.GetValue(kWorkspaceElements) : 0.0f;
+        const CompensatedSum partial{high, low};
         inQueue_.FreeTensor(input);
         return partial;
     }
