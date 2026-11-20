@@ -16,11 +16,6 @@ SRC_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SHADOW="${SRC_ROOT}/build/impl_only_shadow"
 MANIFEST="${SHADOW}/build/impl_only_manifest.json"
 
-if [[ "${OPS_NN_IMPL_ONLY_ACTIVE:-}" == "1" ]]; then
-  echo "[ERROR] recursive impl-only build detected" >&2
-  exit 1
-fi
-
 ROOT_OPS="${OPS_NN_ROOT_OPS:-}"
 if [[ -z "${ROOT_OPS}" ]]; then
   echo "[ERROR] OPS_NN_ROOT_OPS is not set" >&2
@@ -275,8 +270,7 @@ fi
 set +e
 (
   cd "${SHADOW}"
-  OPS_NN_IMPL_ONLY_ACTIVE=1 \
-    bash ./build.sh "${ARGS[@]}" --cann_3rd_lib_path="${CANN3RD}"
+  bash ./build.sh "${ARGS[@]}" --cann_3rd_lib_path="${CANN3RD}"
 )
 RC=$?
 set -e
