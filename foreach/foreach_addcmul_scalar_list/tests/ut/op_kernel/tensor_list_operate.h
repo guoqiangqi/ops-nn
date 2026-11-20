@@ -15,6 +15,7 @@
 
 #ifndef TENSOR_LIST_OPERATE_H
 #define TENSOR_LIST_OPERATE_H
+#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -55,10 +56,14 @@ uint8_t* CreateTensorListForeachAddcmulScalarList(const std::vector<std::vector<
         addrIndex++;
         uint64_t dataSize = shapeSizeList[i] * sizeof(T);
         uint8_t* dataPtr = (uint8_t*)AscendC::GmAlloc(CeilA2B(dataSize, 32) * 32);
-        std::stringstream fileName;
-        fileName << "./addcmul_scalar_list_data/" << d_type << "_" << tensor_name << "_t_foreach_addcmul" << i
-                 << ".bin";
-        ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        if (std::string(tensor_name) == "output") {
+            std::memset(dataPtr, 0, dataSize);
+        } else {
+            std::stringstream fileName;
+            fileName << "./addcmul_scalar_list_data/" << d_type << "_" << tensor_name << "_t_foreach_addcmul" << i
+                     << ".bin";
+            ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        }
         *(tensorListDesc + addrIndex) = (uint64_t)dataPtr;
     }
     return (uint8_t*)tensorListDesc;
