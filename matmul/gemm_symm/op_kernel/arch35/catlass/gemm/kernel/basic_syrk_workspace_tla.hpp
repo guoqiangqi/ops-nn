@@ -659,10 +659,11 @@ private:
         CopyOut{}(tileD, tensorDUb);
     }
 
-    // fp32 fixpipe rows are 32-byte aligned, so the edge is a multiple of 8 floats.
+    // fp32 Fixpipe into UB stores the edge in 16-float units. Rounding only to 8
+    // leaves widths such as 120, and that store scrambles the whole tile.
     CATLASS_DEVICE static uint32_t AlignFp32(uint32_t n)
     {
-        return (n + 7u) / 8u * 8u;
+        return (n + 15u) / 16u * 16u;
     }
 
     // Same dual-write as the 16-bit path, but the UB image stays fp32.
