@@ -16,25 +16,40 @@ import os
 
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
+
 def compare_data(golden_file_lists, output_file_lists, d_type):
     np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
-        precision = 1/1000
+        precision = 1 / 1000
     elif d_type == "float32":
-        precision = 1/10000
+        precision = 1 / 10000
     elif d_type == "int32":
         np_dtype = np.int32
-        precision = 1/10000
+        precision = 1 / 10000
     else:
-        precision = 1/1000
-    
+        precision = 1 / 1000
+
     data_same = True
+    if len(golden_file_lists) == 0 or len(golden_file_lists) != len(output_file_lists):
+        print(
+            f"FAILED! golden/output file count mismatch: "
+            f"golden={len(golden_file_lists)}, output={len(output_file_lists)}"
+        )
+        return False
+
     for gold, out in zip(golden_file_lists, output_file_lists):
         tmp_out = np.fromfile(out, np_dtype)
         tmp_gold = np.fromfile(gold, np_dtype)
+        if tmp_out.size == 0 or tmp_gold.size == 0 or tmp_out.size != tmp_gold.size:
+            print(
+                f"FAILED! element count mismatch: golden={tmp_gold.size}, "
+                f"output={tmp_out.size}, file={out}"
+            )
+            data_same = False
+            continue
         diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(diff_res != True)[0]
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print("PASSED!")
         else:
@@ -44,14 +59,17 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
             data_same = False
     return data_same
 
+
 def get_file_lists(dtype):
     golden_file_lists = sorted(glob.glob(curr_dir + "/*golden*.bin"))
     output_file_lists = sorted(glob.glob(curr_dir + "/*output*.bin"))
     return golden_file_lists, output_file_lists
 
+
 def process(d_type):
     golden_file_lists, output_file_lists = get_file_lists(d_type)
-    result = compare_data(golden_file_lists, output_file_lists, d_type)
+    return compare_data(golden_file_lists, output_file_lists, d_type)
 
-if __name__ == '__main__':
-    process(sys.argv[1])
+
+if __name__ == "__main__":
+    sys.exit(0 if process(sys.argv[1]) else 1)
