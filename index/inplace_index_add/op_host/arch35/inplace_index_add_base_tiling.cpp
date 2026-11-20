@@ -142,7 +142,7 @@ ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
     int64_t dimMax = std::max(-1 * rank_, rank_ - 1);
     int64_t dimMin = std::min(-1 * rank_, rank_ - 1);
     OP_CHECK_IF((dim > dimMax || dim < dimMin),
-                OP_LOGE_WITH_INVALID_ATTR(
+                OP_LOGE_FOR_INVALID_VALUE(
                     context_->GetNodeName(), "axis", std::to_string(dim).c_str(),
                     ("in range of [" + std::to_string(dimMin) + ", " + std::to_string(dimMax) + "]").c_str()),
                 return ge::GRAPH_FAILED);
