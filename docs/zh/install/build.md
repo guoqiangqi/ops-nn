@@ -67,7 +67,8 @@ bash build.sh --help
 | --genop_aicpu    | 可选     | 创建AI CPU自定义算子初始目录，格式为--genop_aicpu=op_class/op_name。                    |
 | --opkernel_aicpu | 可选     | 编译AICPU二进制内核。                                                          |
 | --opkernel_aicpu_test | 可选 | 编译并执行AICPU算子内核单元测试。                                                        |
-| --no_force       | 可选     | 不强制编译依赖算子的内核，仅编译指定的算子。                                                          |
+| --no_force       | 可选     | 不强制编译依赖算子的内核，仅编译指定算子。 |
+| --no_dependency  | 可选     | 以 impl-only 方式打包：依赖算子仅保留 L0/tiling 实现，剥离其 def/aclnn/op_graph/infershape/tiling 注册；需同时指定 --pkg 与 --ops，且不能与 --no_force、-u/--run_example 同时使用。 |
 | --torch_extension | 可选    | 仅编译torch_extension的whl安装包，支持配合--ops指定单个算子打包。                           |
 | --experimental   | 可选     | 编译experimental目录下的用户算子。                                                           |
 | --mssanitizer    | 可选     | 开启kernel侧mssanitizer内存检测功能，不可与--oom、--bisheng_flags同时使用。              |
