@@ -255,8 +255,16 @@ def kda_prolog_metadata(
         raise ValueError("positive batch/tokens and complete D128 QKV heads are required")
     if (conv_state.dim() != 3 or conv_state.dtype != torch.bfloat16
         or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[2] != 3 * heads * HEAD_DIM
-        or conv_state.device != hidden_states.device or not conv_state.is_contiguous()):
-        raise ValueError("conv_state must be contiguous BF16 [pool,L,3*N*128], L>=3")
+        or conv_state.layout != torch.strided or conv_state.device != hidden_states.device
+        or conv_state.is_conj() or conv_state.is_neg()):
+        raise ValueError("conv_state must be a BF16 strided [pool,L,3*N*128], L>=3")
+    expected = 1
+    for axis in range(conv_state.ndim - 1, 0, -1):
+        if conv_state.stride(axis) != expected:
+            raise ValueError(f"conv_state axis {axis} must be contiguous")
+        expected *= conv_state.shape[axis]
+    if conv_state.stride(0) < expected:
+        raise ValueError("conv_state slot stride must not overlap blocks")
     for name, tensor, shape in (("cu_seqlens", cu_seqlens, (batch + 1,)),
                                 ("cache_indices", cache_indices, (batch,)),
                                 ("initial_state_mode", initial_state_mode, (batch,))):
