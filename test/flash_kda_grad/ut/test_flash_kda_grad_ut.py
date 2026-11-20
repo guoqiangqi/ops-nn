@@ -7418,7 +7418,7 @@ def test_recompute_remains_opt_in_and_not_a_backward_kernel_argument():
         not in inspect.signature(integration.FlashKDAGrad.run).parameters
     )
     specs, scalars = integration.backward_dynamic_compile_request()
-    assert len(specs) == 91 and len(specs) + len(scalars) == 108
+    assert len(specs) == 91 and len(specs) + len(scalars) == 109
 
 
 @pytest.mark.parametrize("failure", (None, "launch", "record", "synchronize"))
@@ -8827,7 +8827,7 @@ def test_dynamic_export_matches_pooled_workspace_abi(
     )
     names = [argument.arg for argument in run.args.args[1:]]
     assert names.index("stage_two_scale") == len(concrete) == len(dynamic) == 91
-    assert len(names) == len(dynamic) + len(scalars) == 108
+    assert len(names) == len(dynamic) + len(scalars) == 109
     specs = dict(zip(names, concrete))
     slots = integration.MAX_AIC_CORES
     rows = slots * integration.CHUNK_SIZE
@@ -8852,6 +8852,7 @@ def test_dynamic_export_matches_pooled_workspace_abi(
     assert scalars == (
         integration.dtypes.float32,
         *integration._backward_scalar_specs(config),
+        0,  # Generic state-part specialization.
         integration.dtypes.int64,
     )
 
@@ -8919,12 +8920,13 @@ def test_masked_workspace_is_omitted_only_when_every_chunk_is_full(length):
     assert config[11] is True
     assert config[12] == bool(masked_cores)
     assert config[13] is False
-    # 新增 cube_causal 后，core_num 前共有四个编译开关。
-    assert names[-5:-1] == [
+    # State-part specialization follows the four scheduling switches.
+    assert names[-6:-1] == [
         "use_full_chunks",
         "needs_masked_chunks",
         "staged",
         "cube_causal",
+        "plan_parts",
     ]
     assert specs["stage_two_gm_state_gradients"].shape == (masked_cores * 2 * 128, 128)
     assert specs["stage_two_gm_masked_aqk"].shape == (masked_cores * 64, 64)
@@ -9001,14 +9003,22 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     variants = list(integration._backward_variants())
     assert len(variants) == 36
     assert set(variants) == expected_variants
-    assert len(calls) == len(closed) == 78
-    for args, variant in zip(calls[:36], variants):
-        specs, scalars = integration.backward_dynamic_compile_request(*variant)
+    saved_variants = [
+        (variant, parts)
+        for variant in variants
+        for parts in ((0, 1, 2) if variant[4] else (0,))
+    ]
+    assert len(saved_variants) == 48
+    assert len(calls) == len(closed) == 90
+    for args, (variant, parts) in zip(calls[:48], saved_variants):
+        specs, scalars = integration.backward_dynamic_compile_request(*variant, plan_parts=parts)
+        inspect.signature(integration.FlashKDAGrad.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[36:72], variants):
+    for args, variant in zip(calls[48:84], variants):
         specs, scalars = integration._recompute_dynamic_compile_request(*variant)
+        inspect.signature(integration._RecomputeBackward.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[72:], integration._scalar_replay_variants()):
+    for args, variant in zip(calls[84:], integration._scalar_replay_variants()):
         specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
@@ -9038,6 +9048,7 @@ def test_dynamic_request_specializes_only_beta_and_chunk_paths(
         "needs_masked_chunks",
         "staged",
         "cube_causal",
+        "plan_parts",
     ]
     dimensions = {dimension.name for dimension in bound.contract.dimensions}
     assert {
@@ -9074,8 +9085,17 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     """Worker partitions must preserve both cache modes and every dtype/path."""
     variants = list(integration._backward_variants())
     expected = [
-        (recompute, variant) for recompute in (False, True) for variant in variants
-    ] + [("scalar", variant) for variant in integration._scalar_replay_variants()]
+        (index, (False, variant, parts))
+        for index, variant in enumerate(variants)
+        for parts in ((0, 1, 2) if variant[4] else (0,))
+    ] + [
+        (index, (True, variant, None))
+        for index, variant in enumerate(variants, start=36)
+    ] + [
+        (index, ("scalar", variant, None))
+        for index, variant in enumerate(integration._scalar_replay_variants(), start=72)
+    ]
+    assert len(expected) == 90
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
         integration, "_recompute_dynamic_compile_request", lambda *v: (v, ())
@@ -9092,19 +9112,21 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
         monkeypatch.setattr(
             integration,
             "_compile_backward_program",
-            lambda *v: calls.append((False, v)),
+            lambda *v, plan_parts=0: calls.append((False, v, plan_parts)),
         )
         monkeypatch.setattr(
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append(("scalar" if fn is integration._run_scalar_gradient_replay else True, args)) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar" if fn is integration._run_scalar_gradient_replay else True, args, None)) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
-        assert calls == expected[shard::shards]
-        seen.extend(shard + i * shards for i in range(len(calls)))
-    assert sorted(seen) == list(range(78))
+        assigned = [(position, call) for position, (index, call) in enumerate(expected)
+                    if index % shards == shard]
+        assert calls == [call for _, call in assigned]
+        seen.extend(position for position, _ in assigned)
+    assert sorted(seen) == list(range(90))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9161,6 +9183,7 @@ def test_dynamic_specs_accept_prepared_layouts_and_cache_capacities(
         "needs_masked_chunks",
         "staged",
         "cube_causal",
+        "plan_parts",
     }
     runtime_signature = signature.replace(
         parameters=[
@@ -9538,7 +9561,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """Publish 72 main and 6 parameter-replay providers, all loadable."""
+    """Publish 48 saved, 36 recompute and 6 parameter-replay providers."""
     import subprocess
     import sys
 
@@ -9562,7 +9585,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 78
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 90
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))
@@ -11279,7 +11302,11 @@ def _metadata_reference_units(lengths, query_heads, ratio, plan, parts):
         count = max(chunks, 1)
         if plan == 0:
             for n in range(query_heads):
-                units.append(((b, n, 0, 0), count * ratio,
+                weight = count * ratio
+                chunk_work = sum(max((size + 63) // 64, 1) for size in lengths)
+                if chunk_work * query_heads * ratio <= ((1 << 31) - 1) // 25:
+                    weight = (16 * count + 1 + (8 if length % 64 else 0)) * ratio
+                units.append(((b, n, 0, 0), weight,
                               token_prefix, chunk_prefix, valid_prefix))
         elif plan == 1:
             for n in range(query_heads):
@@ -11688,6 +11715,31 @@ def test_metadata_schedule_matches_independent_reference(metadata_x86, cores):
         assert plan.balanced == bool(table[metadata.HEADER_PERSIST_BALANCED])
         assert not plan.words and not plan.loads
         assert metadata.backward_schedule(table, heads, heads * ratio, cores) is plan
+
+
+@pytest.mark.parametrize("cores", [1, 2, 4, 8])
+@pytest.mark.parametrize("lengths", [[0], [63, 64, 65], [1, 128, 1025], [0, 1, 63, 64, 65]])
+def test_persistent_contiguous_partition_has_optimal_max_load(metadata_x86, cores, lengths):
+    """Check the AICPU partition against an independent exhaustive-cut DP."""
+    heads = 3
+    ratio = 2
+    table = _table(metadata_x86, lengths, heads * ratio, query_heads=heads, cores=cores)
+    _assert_fixed_plans(table, lengths, heads, ratio, cores)
+    weights = [
+        (16 * max((length + 63) // 64, 1) + 1 + (8 if length % 64 else 0)) * ratio
+        for length in lengths for _ in range(heads)
+    ]
+    prefix = [0]
+    for weight in weights:
+        prefix.append(prefix[-1] + weight)
+    best = [0] + [float("inf")] * len(weights)
+    for _ in range(cores):
+        best = [0] + [
+            min(max(best[cut], prefix[end] - prefix[cut]) for cut in range(end))
+            for end in range(1, len(weights) + 1)
+        ]
+    summary = metadata.HEADER_PLAN_SUMMARIES + metadata.PLAN_PERSISTENT * metadata.PLAN_SUMMARY_WORDS
+    assert table[summary + metadata.PLAN_MAX_LOAD].item() == best[-1]
 
 
 @pytest.mark.parametrize("heads,cores,expected", [(3,5,"staged"),(4,5,"persistent"),(25,32,"staged"),(26,32,"persistent"),(28,32,"persistent"),(29,32,"persistent"),(30,32,"persistent"),(31,32,"persistent"),(32,32,"persistent"),(96,32,"persistent")])
@@ -12773,7 +12825,7 @@ def test_deterministic_parameter_storage_preserves_scalar_abi(staged, determinis
     rebuilt, rebuilt_scalars = integration._recompute_dynamic_compile_request(True, staged=staged, deterministic=deterministic)
     assert len(rebuilt) == 93
     assert rebuilt[58].shape[1] == specs[58].shape[1]
-    assert len(rebuilt_scalars) == len(scalars) + 1
+    assert len(rebuilt_scalars) == len(scalars)
 
 
 @pytest.mark.npu

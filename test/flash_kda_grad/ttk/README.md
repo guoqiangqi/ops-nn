@@ -21,7 +21,9 @@ CANNBotDSL；本文件同时包含 NPU 与工具链测试，按原有 marker 筛
 CPU whitebox 的前端与 lowering 校验共用一次编译，保留 8 个代表用例，覆盖
 保存缓存/重算两种模式下的 masked、full、mixed、staged 路径，以及 beta 输入/
 梯度的三种 dtype 配对和两种 gate dtype；不再逐一编译它们的全部交叉组合。
-全部 72 个导出变体的参数及 ABI 仍由轻量测试枚举检查；完整 AOT 编译检查仍由
+保存缓存路径导出 48 个变体（staged 包含通用及 state 分片数 1/2 三种特化），
+重算路径导出 36 个变体，另有 6 个参数梯度 replay 变体。参数及 ABI 由轻量测试
+枚举检查；完整 AOT 编译检查仍由
 带 `ascendc_toolchain` 标记的测试承担。
 
 原 `test/flash_kda_grad/test_flash_kda_grad.py` 的参考公式、缓存适配和精度检查
