@@ -35,8 +35,6 @@ public:
             .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend910_93", aicoreConfig);
-        // A5 (ascend910_95) devices report Short_SoC_version=Ascend950 at framework level, so the
-        // ascend950 registration covers both.
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
