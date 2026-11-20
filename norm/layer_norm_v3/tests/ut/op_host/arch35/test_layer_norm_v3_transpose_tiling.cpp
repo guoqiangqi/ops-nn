@@ -17,7 +17,7 @@
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../op_host/arch35/layer_norm_v3_tiling_arch35.h"
+#include "../../../../op_host/arch35/layer_norm_v3_tiling_arch35.h"
 #include "norm/layer_norm/op_host/arch35/layer_norm_tiling_arch35.h"
 
 namespace {
