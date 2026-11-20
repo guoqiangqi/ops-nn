@@ -15,11 +15,6 @@
 
 #include "gru_fp32.h"
 #include "gru_tiling_data.h"
-
-#ifndef GRU_HIPATH_READ
-#define GRU_HIPATH_READ 0
-#endif
-
 #include "gru_tiling_key.h"
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"

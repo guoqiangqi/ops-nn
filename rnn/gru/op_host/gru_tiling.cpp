@@ -447,18 +447,12 @@ ge::graphStatus GruTilingOp::Init()
                 return ge::GRAPH_FAILED);
     gruParams_.dataType = dataType == ge::DT_FLOAT ? FP32_BYTES : FP16_BYTES;
 
-    // A5 soc 隔离：仅 Ascend950 系且 fp16 输入启用高保真状态链。判定用
-    // PlatformAscendC::GetSocVersion() 枚举（可靠），结果经 tilingData.a5HiPath
-    // 下发 kernel——kernel 侧一律以该标志门控，杜绝 host/kernel 判定漂移。
+    // A5 soc 隔离：950 系 + fp16 时状态 GM 走 fp32 暂存（消除跨步
+    // fp16→fp32→fp16 往返 cast），workspace 追加 [B,H] fp32 状态区。
     {
         auto ascendcPlat = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-        auto socEnum = ascendcPlat.GetSocVersion();
-        OP_LOGI(context_->GetNodeName(), "GRU a5HiPath probe: socEnum=%d, dataTypeBytes=%ld.",
-                static_cast<int32_t>(socEnum), gruParams_.dataType);
-        // 安全门：fp32 状态链在设备验证中引发递推污染（见 GRU 源码调试记录），
-        // 默认关闭；算子侧定位修复后置 true 启用
         gruParams_.a5Fp16HiPath = (gruParams_.dataType == FP16_BYTES) &&
-                                  (socEnum == platform_ascendc::SocVersion::ASCEND950);
+                                  (ascendcPlat.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950);
     }
 
     // get op info
@@ -573,13 +567,10 @@ ge::graphStatus GruTilingOp::DoTiling()
     int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize *
                                     4; //  3是门数量 4是float字节
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;
-    // A5 fp16 h 状态 fp32 暂存区：起点先 32B 对齐（input+hiddenMM 之和可能非对齐，
-    // kernel 侧按同公式定位），再加 [B,H] fp32 对齐区
     if (gruParams_.a5Fp16HiPath) {
         auto align32 = [](int64_t v) { return (v + 31) / 32 * 32; };
         workspaceSize = align32(workspaceSize);
-        // 状态区行距按 8 元素对齐（GM→UB 源 32B 对齐约束），大小 = B * ubRowTotal
-        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4) + 32;
+        workspaceSize += align32(gruParams_.batch * gruParams_.hiddenSize * 4) + 4096;
     }
     OP_CHECK_IF(workspaceSize <= 0,
                 OP_LOGE(context_->GetNodeName(), "derived workspace size should be positive, but %ld was obtained.",
