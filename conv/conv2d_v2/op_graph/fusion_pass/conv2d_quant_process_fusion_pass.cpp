@@ -17,6 +17,7 @@
 #include <fstream>
 #include <limits.h>
 #include <map>
+#include <set>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "acl/acl_platform.h"
@@ -58,6 +59,108 @@ bool ResolveAippArch(NpuArch& npuArch)
     }
     npuArch = static_cast<NpuArch>(std::atoi(npuArchStr));
     return true;
+}
+
+// 各 NpuArch 算子信息库的 x/filter/bias/offset_w 支持 dtype 白名单（老 CheckInputSupported 全输入
+// dtype 校验的等价实现）与 x/filter 支持 format 白名单，数据源：
+// - DAV_3510/9201/9202（950/350/960dt/960pr）：conv2d_def.cpp（opdef 对三 arch 注册同一份配置，
+//   与 IR 声明 conv2d_proto.h REG_OP(Conv2D) 集合一致，不含 DT_INT4）
+// - DAV_2201（910b/910_93）：信息库为动态格式查询（canndev ini 无静态列表），dtype/format 集合取
+//   老 FE 动态查询 op_select_format 实测结果（ST plog SelectTbeOpFormat 输出：x/filter
+//   {FP16, BF16, F32, INT8}、bias {FP16, F32, INT32}、offset_w {INT8}），不含 DT_INT4
+// 其余 SoC 信息库为动态格式查询且无实测依据，不做白名单校验
+struct Conv2DQuantWhitelist {
+    std::vector<ge::DataType> supportedDtypes;
+    std::vector<ge::DataType> biasDtypes;
+    std::vector<ge::DataType> offsetWDtypes;
+    std::vector<ge::Format> fmapFormats;
+    std::vector<ge::Format> filterFormats;
+};
+
+const Conv2DQuantWhitelist* GetConv2DWhitelist(const NpuArch arch)
+{
+    static const std::map<NpuArch, Conv2DQuantWhitelist> whitelistTable = {
+        {NpuArch::DAV_3510,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_9201,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_9202,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_NCHW, ge::FORMAT_NHWC},
+          {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}},
+        {NpuArch::DAV_2201,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        // DAV_1001（910）/DAV_2002（310p）/DAV_3002（310b）信息库动态查询无静态列表，
+        // dtype/format 集合取老 FE 动态查询 op_select_format ST 基线实测结果
+        // （910/310p: x/filter {FP16, INT8} NC1HWC0/FRACTAL_Z；310b: x/filter {FP16, BF16, F32, INT8}）
+        {NpuArch::DAV_1001,
+         {{ge::DT_FLOAT16, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_2002,
+         {{ge::DT_FLOAT16, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+        {NpuArch::DAV_3002,
+         {{ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT8},
+          {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT32},
+          {ge::DT_INT8},
+          {ge::FORMAT_ND},
+          {ge::FORMAT_ND}}},
+    };
+    const auto iter = whitelistTable.find(arch);
+    return iter == whitelistTable.end() ? nullptr : &iter->second;
+}
+
+// 老 FE CheckFormatSupported 等价（sub_ops_store.cc DTYPE_FORMAT_MODE）：origin format 非 ND 直接
+// 放行（量化图 x/filter origin 为 NCHW/NHWC/HWCN 等原生布局，不做列表校验）；origin format 为 ND 时，
+// 算子信息库 format 列表须含 ND 可转格式（ND/FRACTAL_NZ/ND_RNN_BIAS/FRACTAL_ZN_RNN/FRACTAL_Z），
+// conv 家族列表均不含 → 拒绝
+bool IsOriginFormatSupported(const ge::TensorDesc& inputDesc, const std::vector<ge::Format>& supportedFormats)
+{
+    if (supportedFormats.empty()) {
+        return true;
+    }
+    const ge::Format originFormat = inputDesc.GetOriginFormat();
+    if (originFormat != ge::FORMAT_ND) {
+        return true;
+    }
+    static const std::vector<ge::Format> ndTransableFormats = {
+        ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND_RNN_BIAS, ge::FORMAT_FRACTAL_ZN_RNN, ge::FORMAT_FRACTAL_Z};
+    const auto transIter = std::find_first_of(supportedFormats.begin(), supportedFormats.end(),
+                                              ndTransableFormats.begin(), ndTransableFormats.end());
+    return transIter != supportedFormats.end();
+}
+
+// 运行时解析当前 NpuArch（与 matmul IsNpuArch3510Series 同款实现，UT 经 acl_platform_stub 回
+// platform_info_map_ 的 soc_info.arch_type）
+NpuArch GetCurNpuArch()
+{
+    constexpr uint32_t kNpuArchStrLen = 32;
+    char npuArchStr[kNpuArchStrLen] = {};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+        OP_LOGW("GetNpuArch", "Get npu arch failed.");
+        return NpuArch::DAV_RESV;
+    }
+    return static_cast<NpuArch>(std::atoi(npuArchStr));
 }
 } // namespace
 
@@ -168,6 +271,47 @@ ge::GNodePtr Conv2DQuantProcessFusionPass::GetCubeNodeInputNode(const ge::GNodeP
     return cubeNode;
 }
 
+// 本地 dtype/format 白名单校验（老 FE CheckOpSupported 的 DTYPE_FORMAT_MODE 等价实现）：
+// 校验量化链决策相关输入（x、filter）的 dtype 是否在算子信息库支持列表内（如 DT_INT4 不在，须走量化
+// 回退），origin format 按 IsOriginFormatSupported 老语义校验
+// 本地 dtype/format 白名单校验（老 FE CheckOpSupported 的 DTYPE_FORMAT_MODE 等价实现）：
+// 按当前 NpuArch 取算子信息库支持列表，校验量化链决策相关输入（x、filter、bias、offset_w）的
+// dtype 是否在支持列表内（如 DT_INT4 不在，须走量化回退），origin format 按
+// IsOriginFormatSupported 老语义校验；表外 SoC（动态格式查询无实测依据）不校验
+bool Conv2DQuantProcessFusionPass::CheckOpSupported(const ge::GNode& node) const
+{
+    const Conv2DQuantWhitelist* whitelist = GetConv2DWhitelist(GetCurNpuArch());
+    if (whitelist == nullptr) {
+        return true;
+    }
+    const int32_t biasIndex = static_cast<int32_t>(GetBiasInputIndex());
+    const int32_t offsetWIndex = biasIndex + 1;
+    const int32_t inputIndexes[] = {INPUT_INDEX_0, static_cast<int32_t>(GetWeightInputIndex()), biasIndex,
+                                    offsetWIndex};
+    const std::vector<ge::DataType>* inputDtypes[] = {&whitelist->supportedDtypes, &whitelist->supportedDtypes,
+                                                      &whitelist->biasDtypes, &whitelist->offsetWDtypes};
+    const std::vector<ge::Format>* inputFormats[] = {&whitelist->fmapFormats, &whitelist->filterFormats, nullptr,
+                                                     nullptr};
+    for (size_t i = 0; i < sizeof(inputIndexes) / sizeof(inputIndexes[0]); ++i) {
+        ge::TensorDesc inputDesc;
+        if (node.GetInputDesc(inputIndexes[i], inputDesc) != ge::GRAPH_SUCCESS) {
+            continue;
+        }
+        const ge::DataType dtype = inputDesc.GetDataType();
+        if (std::find(inputDtypes[i]->begin(), inputDtypes[i]->end(), dtype) == inputDtypes[i]->end()) {
+            OP_LOGD(convDescInfo.nodeNameStr, "Node input[%d] dtype[%s] is not in Conv2D supported dtypes.",
+                    inputIndexes[i], ge::TypeUtils::DataTypeToSerialString(dtype).c_str());
+            return false;
+        }
+        if (inputFormats[i] != nullptr && !IsOriginFormatSupported(inputDesc, *inputFormats[i])) {
+            OP_LOGD(convDescInfo.nodeNameStr, "Node input[%d] origin format is ND without transable format.",
+                    inputIndexes[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
 // 基类默认判定（不支持→ROLLBACK；C unknown→跳过；
 // C>16 或不支持 fp16→BIAS_OPTIMIZE）+ conv2d 特化
 ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
@@ -180,6 +324,12 @@ ge::Status Conv2DQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr&
     }
     if (quantProcessMode == QuantProcessMode::QUANT_UNDEFINED) {
         OP_LOGD(convDescInfo.nodeNameStr, "Quant input is unknown shape, skip fusion.");
+        return ge::SUCCESS;
+    }
+    // 能力不支持（dtype 不在白名单，如 int4）时必须强制回退，不能被下面的 TinyProduct/AIPP 分支改回 BIAS_OPTIMIZE
+    if (!CheckOpSupported(*cubeNode)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Cube node dtype is unsupported, force quant rollback.");
+        quantProcessMode = QuantProcessMode::QUANT_ROLLBACK;
         return ge::SUCCESS;
     }
     if (quantProcessMode == QuantProcessMode::QUANT_ROLLBACK && IsTinyProduct()) {
