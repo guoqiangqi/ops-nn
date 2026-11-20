@@ -333,11 +333,6 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
         y_shape->AppendDim(output_h);
         y_shape->AppendDim(output_w);
         y_shape->AppendDim(shapes.kc * attrs.groups);
-    } else {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "y",
-                                               ge::TypeUtils::FormatToAscendString(x_format).GetString(),
-                                               "the format of output y is not supported.");
-        return false;
     }
     return true;
 }
