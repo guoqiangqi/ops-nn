@@ -122,40 +122,6 @@ private:
         float lo;
     };
 
-    __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
-    {
-        constexpr float kSplitSafe = 8.0e34f;
-        float scale = 1.0f;
-        float value = a;
-        float absValue = value < 0.0f ? -value : value;
-        while (absValue > kSplitSafe) {
-            value *= 0.5f;
-            absValue *= 0.5f;
-            scale *= 2.0f;
-        }
-        volatile float c = 4097.0f * value;
-        const float h = c - (c - value);
-        hi = h * scale;
-        lo = (value - h) * scale;
-    }
-
-    __aicore__ inline float ExactSubProduct(float a, float b, float acc) const
-    {
-        float aHi = 0.0f;
-        float aLo = 0.0f;
-        float bHi = 0.0f;
-        float bLo = 0.0f;
-        SplitFloat(a, aHi, aLo);
-        SplitFloat(b, bHi, bLo);
-        volatile float p = a * b;
-        volatile float t1 = aHi * bHi - p;
-        volatile float t2 = aHi * bLo;
-        volatile float t3 = aLo * bHi;
-        volatile float t4 = aLo * bLo;
-        const float e = ((t1 + t2) + t3) + t4;
-        return (acc - p) - e;
-    }
-
     __aicore__ inline MeanHiLo FinalizeMeanHiLo(const CompensatedSum& acc, int64_t count) const
     {
         const float n = static_cast<float>(count);
@@ -171,7 +137,7 @@ private:
             out.lo = 0.0f;
             return out;
         }
-        const float r = ExactSubProduct(out.hi, n, acc.sum);
+        const float r = MeanProductResidual(out.hi, n, acc.sum);
         // Recover the low part of the integer divisor after FP32 rounding.
         const float countLo = static_cast<float>(count - static_cast<int64_t>(n));
         out.lo = ((r + acc.correction) - out.hi * countLo) / n;

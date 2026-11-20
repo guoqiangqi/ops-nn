@@ -134,40 +134,6 @@ private:
         sum = next;
     }
 
-    __aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
-    {
-        constexpr float kSplitSafe = 8.0e34f;
-        float scale = 1.0f;
-        float value = a;
-        float absValue = value < 0.0f ? -value : value;
-        while (absValue > kSplitSafe) {
-            value *= 0.5f;
-            absValue *= 0.5f;
-            scale *= 2.0f;
-        }
-        volatile float c = 4097.0f * value;
-        const float h = c - (c - value);
-        hi = h * scale;
-        lo = (value - h) * scale;
-    }
-
-    __aicore__ inline float ExactSubProduct(float a, float b, float acc) const
-    {
-        float aHi = 0.0f;
-        float aLo = 0.0f;
-        float bHi = 0.0f;
-        float bLo = 0.0f;
-        SplitFloat(a, aHi, aLo);
-        SplitFloat(b, bHi, bLo);
-        volatile float p = a * b;
-        volatile float t1 = aHi * bHi - p;
-        volatile float t2 = aHi * bLo;
-        volatile float t3 = aLo * bHi;
-        volatile float t4 = aLo * bLo;
-        const float e = ((t1 + t2) + t3) + t4;
-        return (acc - p) - e;
-    }
-
     __aicore__ inline void FinalizeMeanHiLo(float sum, float corr, int64_t count, float& hi, float& lo) const
     {
         const float n = static_cast<float>(count);
@@ -177,7 +143,7 @@ private:
             lo = 0.0f;
             return;
         }
-        const float r = ExactSubProduct(hi, n, sum);
+        const float r = MeanProductResidual(hi, n, sum);
         lo = (r + corr) / n;
     }
 
@@ -290,11 +256,13 @@ private:
             RegTensor<float> meanHiDup;
             RegTensor<float> meanLoDup;
             RegTensor<float> nReg;
+            RegTensor<float> zero;
             RegTensor<float> negMean;
             RegTensor<float> tmp;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             Duplicate(nReg, static_cast<float>(cols_), pregOne);
+            Duplicate(zero, 0.0f, pregOne);
 
             for (uint16_t row = 0; row < static_cast<uint16_t>(validRows); ++row) {
                 const uint32_t base = row * alignedCount;
@@ -304,6 +272,10 @@ private:
                 MulDstAdd<float, AscendC::Reg::MaskMergeMode::ZEROING>(negMean, nReg, sum, pregOne);
                 Add(tmp, negMean, corr, pregOne);
                 Div(meanLow, tmp, nReg, pregOne);
+                Abs(tmp, meanHigh, pregOne);
+                MaskReg finite;
+                Compares<float, CMPMODE::LE>(finite, tmp, 3.4028235e38f, pregOne);
+                Select(meanLow, meanLow, zero, finite);
                 Duplicate(meanHiDup, meanHigh, pregFull);
                 Duplicate(meanLoDup, meanLow, pregFull);
                 CentralizeRow(inputAddr, outputAddr, meanHiDup, meanLoDup, base, colLoops, validCount);

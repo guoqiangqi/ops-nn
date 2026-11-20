@@ -214,45 +214,6 @@ __aicore__ inline void AddLargeCompensated(LargeCompensatedSum& acc, float value
     acc.sum = next;
 }
 
-// Dekker 拆分：a = hi + lo，hi 保留高 12 位尾数。
-__aicore__ inline void SplitFloat(float a, float& hi, float& lo) const
-{
-    // Dekker 拆分 (2^12+1) 会临时把指数抬高 12 位；|a| > FLT_MAX/4097 时 4097*a 会溢出成 inf，
-    // 进而 hi = inf-inf = NaN。先按 2 的幂缩放到安全区间，拆分后再精确放大回去（缩放不引入误差）。
-    constexpr float kSplitSafe = 8.0e34f; // < FLT_MAX/4097
-    float scale = 1.0f;
-    float value = a;
-    float absValue = value < 0.0f ? -value : value;
-    while (absValue > kSplitSafe) {
-        value *= 0.5f;
-        absValue *= 0.5f;
-        scale *= 2.0f;
-    }
-    volatile float c = 4097.0f * value; // 2^12 + 1
-    const float h = c - (c - value);
-    hi = h * scale;
-    lo = (value - h) * scale;
-}
-
-// 精确计算 acc - a*b（Dekker 两积）。设备端无 fmaf，用它替代 FMA 得到无舍入的乘法。
-__aicore__ inline float ExactSubProduct(float a, float b, float acc) const
-{
-    float aHi = 0.0f;
-    float aLo = 0.0f;
-    float bHi = 0.0f;
-    float bLo = 0.0f;
-    SplitFloat(a, aHi, aLo);
-    SplitFloat(b, bHi, bLo);
-    volatile float p = a * b;
-    volatile float t1 = aHi * bHi - p;
-    volatile float t2 = aHi * bLo;
-    volatile float t3 = aLo * bHi;
-    volatile float t4 = aLo * bLo;
-    const float e = ((t1 + t2) + t3) + t4;
-    // a*b == p + e（无舍入）
-    return (acc - p) - e;
-}
-
 // 双 FP32 均值：sum + correction ≈ Σx（Neumaier）。
 //   mean  = sum / N
 //   r     = sum - mean*N（精确，Dekker） // 除法本身的舍入残差
@@ -268,7 +229,7 @@ __aicore__ inline MeanHiLo FinalizeMeanHiLo(const LargeCompensatedSum& acc, int6
         out.lo = 0.0f;
         return out;
     }
-    const float r = ExactSubProduct(out.hi, n, acc.sum);
+    const float r = MeanProductResidual(out.hi, n, acc.sum);
     out.lo = (r + acc.correction) / n;
     return out;
 }
@@ -595,10 +556,7 @@ __aicore__ inline int64_t PlanePartialStride(int64_t inner) const { return Plane
 
 // Reusing the same lane pattern for reduction and output requires each vector to start at column zero.
 // Of the supported widths up to four, only 1, 2 and 4 divide the 64-lane vector.
-__aicore__ inline bool PlaneSubBlock(int64_t inner) const
-{
-    return inner == 1 || inner == 2 || inner == 4;
-}
+__aicore__ inline bool PlaneSubBlock(int64_t inner) const { return inner == 1 || inner == 2 || inner == 4; }
 
 // 子块归约：slice 的 flat 范围 [begin*inner, end*inner) 按 chunk 连续搬运，
 // 每列经 pattern 分离后 Reg Reduce，chunk 末标量 Neumaier 折叠。
@@ -631,23 +589,26 @@ __aicore__ inline void ReduceSubBlockSlice(int64_t planeBase, int64_t begin, int
         {
             RegTensor<float> xReg;
             RegTensor<float> patReg;
-            RegTensor<float> prodReg;
+            RegTensor<float> selected;
+            RegTensor<float> zero;
             RegTensor<float> partialReg;
             RegTensor<float> colReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            Duplicate(zero, 0.0f, pregFull);
             for (uint16_t i = 0; i < static_cast<uint16_t>(inner); ++i) {
                 Duplicate(colReg, static_cast<float>(0.0f), pregOne);
+                LoadRegForDtype<float>(sumAddr, patReg, pregFull, static_cast<uint32_t>(patternBase + i * V_LENGTH));
+                MaskReg column;
+                Compares<float, CMPMODE::EQ>(column, patReg, 1.0f, pregFull);
                 for (uint16_t loop = 0; loop < loops; ++loop) {
                     const uint32_t offset = static_cast<uint32_t>(loop) * V_LENGTH;
                     const uint32_t remaining = static_cast<uint32_t>(valid) - offset;
                     uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
                     MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
                     LoadRegForDtype<T>(inputAddr, xReg, pregLoop, offset);
-                    LoadRegForDtype<float>(sumAddr, patReg, pregFull,
-                                           static_cast<uint32_t>(patternBase + i * V_LENGTH));
-                    Mul(prodReg, xReg, patReg, pregLoop);
-                    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, prodReg, pregLoop);
+                    Select(selected, xReg, zero, column);
+                    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, selected, pregLoop);
                     Add(colReg, colReg, partialReg, pregOne);
                 }
                 StoreRegForDtype<float>(sumAddr, colReg, pregOne, static_cast<uint32_t>(scratchBase + i * 8));

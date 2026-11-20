@@ -14,6 +14,35 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace Centralization {
+__aicore__ inline void SplitMeanProductOperand(float value, float& high, float& low)
+{
+    volatile float split = 4097.0f * value;
+    high = split - (split - value);
+    low = value - high;
+}
+
+// Compute sum - mean * count. Keep both the split and the high-part product in range
+// by scaling sum and mean together; restore the scale only after cancellation.
+__aicore__ inline float MeanProductResidual(float mean, float count, float sum)
+{
+    float restoreScale = 1.0f;
+    if (sum > 0x1p110f || sum < -0x1p110f) {
+        sum *= 0x1p-16f;
+        mean *= 0x1p-16f;
+        restoreScale = 0x1p16f;
+    }
+    float meanHi, meanLo, countHi, countLo;
+    SplitMeanProductOperand(mean, meanHi, meanLo);
+    SplitMeanProductOperand(count, countHi, countLo);
+    volatile float product = mean * count;
+    volatile float highError = meanHi * countHi - product;
+    volatile float crossHi = meanHi * countLo;
+    volatile float crossLo = meanLo * countHi;
+    volatile float lowProduct = meanLo * countLo;
+    const float productError = ((highError + crossHi) + crossLo) + lowProduct;
+    return ((sum - product) - productError) * restoreScale;
+}
+
 // Knuth's TwoSum keeps the rounding error of each vector addition.
 __simd_callee__ inline void AddWithResidual(AscendC::Reg::RegTensor<float>& sum,
                                             AscendC::Reg::RegTensor<float>& correction,
