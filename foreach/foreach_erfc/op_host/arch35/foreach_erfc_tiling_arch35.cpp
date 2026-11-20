@@ -166,39 +166,44 @@ static ge::graphStatus ForeachErfcTilingFunc(gert::TilingContext* context)
     int64_t coreNum = 0;
     int64_t ubSize = 0;
     OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
-                return ge::GRAPH_FAILED);
+        OP_LOGE(context, "Failed to get platform info"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE),
+        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+        return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
     auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
-    uint64_t instanceNum = idxInstanceInfoPtr->GetInstanceNum();
-    // 窄化前校验数量上限，防止超界实例数经 int32 截断绕过定长数组边界
-    OP_CHECK_IF(instanceNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_ERFC),
-                OP_LOGE_FOR_INVALID_TENSORNUM(
-                    context->GetNodeName(), "x", static_cast<int64_t>(instanceNum),
-                    ("within the range [0, " + std::to_string(MAX_TENSOR_NUM_FOREACH_ERFC) + "]").c_str()),
-                return ge::GRAPH_FAILED);
-    int32_t tensorNum = static_cast<int32_t>(instanceNum);
+    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    if (ValidateForeachErfc(context, tensorNum) != ge::GRAPH_SUCCESS) {
+    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ERFC),
+        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_ERFC %d", tensorNum, MAX_TENSOR_NUM_FOREACH_ERFC),
+        return ge::GRAPH_FAILED);
+
+    if (ValidateForeachErfc(context, static_cast<int32_t>(tensorNum)) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     ForeachErfcTilingData* tilingData = context->GetTilingData<ForeachErfcTilingData>();
+    // rf-07: exact uniform 0-dim detection in the shape loop. cumOffsets[t]=t+1
+    // holds iff every dynamic input tensor has numel==1; the flag is never
+    // inferred from totalElements==tensorCount alone (empty/mixed lists would
+    // take the identity fast path out of bounds).
+    bool allScalarTensors = true;
 
-    for (int32_t i = 0; i < tensorNum; i++) {
+    for (uint64_t i = 0; i < tensorNum; i++) {
         auto idxTensorShapePtr = context->GetDynamicInputShape(INPUT_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
         int64_t numel = idxTensorShape.GetShapeSize();
         totalElements += numel;
         tilingData->cumulativeOffsets[i] = totalElements;
+        allScalarTensors = allScalarTensors && (numel == 1);
 
         if (i == 0) {
             auto idxTensorDtypePtr = context->GetDynamicInputDesc(INPUT_IDX, i);
@@ -207,8 +212,24 @@ static ge::graphStatus ForeachErfcTilingFunc(gert::TilingContext* context)
         }
     }
 
-    int64_t maxNeededCoreNum = (totalElements + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS;
-    int64_t needCoreNum = std::min(coreNum, maxNeededCoreNum);
+    // rf-07: uniformIdentity=1 only for all-0-dim lists (identity mapping
+    // flatIdx -> tensorId is exact); 0 otherwise (bounded binary search path).
+    tilingData->uniformIdentity = allScalarTensors ? 1 : 0;
+
+    // rf-08: uniform 0-dim multi-core flat distribution (64 < N <= 1024):
+    // K = ceil(N / kFlatMulticoreThreadsPerCore) cores (capped by coreNum,
+    // >= 1); the kernel launches dim3(kFlatMulticoreThreadsPerCore) and the
+    // existing grid-stride loop covers [0, N) exactly once across the K
+    // cores. All other shapes keep the original single-core formula.
+    int64_t needCoreNum;
+    if (allScalarTensors && totalElements > 64 && totalElements <= SINGLE_CORE_MIN_ELEMENTS) {
+        int64_t maxMulticoreNum =
+            (totalElements + kFlatMulticoreThreadsPerCore - 1) / kFlatMulticoreThreadsPerCore;
+        needCoreNum = std::min(coreNum, maxMulticoreNum);
+    } else {
+        int64_t maxNeededCoreNum = (totalElements + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS;
+        needCoreNum = std::min(coreNum, maxNeededCoreNum);
+    }
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
     int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, needCoreNum);
 
@@ -225,8 +246,9 @@ static ge::graphStatus ForeachErfcTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(tilingKey);
 
     auto res = context->SetLocalMemorySize(static_cast<uint64_t>(ubSize));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+        return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = 0;
