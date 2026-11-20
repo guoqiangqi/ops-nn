@@ -45,8 +45,7 @@ struct L2NormalizeGradTilingData {
     int64_t reduceBufBytes = 0; // reduceBufSq_/reduceBufS_ (7000/7010)
     int64_t accumBufBytes = 0;  // accumBufSq_/accumBufS_ (7010) / 每列累加器 (7030)
     int64_t tmpBufBytes = 0;    // tmpSumSqBuf_/tmpSumSBuf_ (7000/7010)
-    int64_t ubFactorElems = 0;  // 单次处理元素数(7000 的 ubFactor / 7010 的 ubFactorD):
-                                // 由 host 从平台实际 ubSize 反推,**不是写死常量**
+    int64_t ubFactorElems = 0;  // 单次处理元素数。7020 非零表示合并多个 outer 组，零走通用跨步路径。
     // ---- 对齐后的量:一律 host 算好,内核直接取用,不在内核再 AlignUp/除法 ----
     // (对齐值若两边各算一套,就又回到 host 预算与内核分配不同源的老问题)
     int64_t colsAlignBlock = 0;    // AlignUp(D, block)      —— 7000 的 GM 行宽

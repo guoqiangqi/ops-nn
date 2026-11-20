@@ -276,6 +276,32 @@ TEST_F(L2NormalizeGradTiling, tilingkey_strided_7020)
     EXPECT_EQ(key, 7020U);
 }
 
+TEST_F(L2NormalizeGradTiling, strided_batched_tile_scales_with_platform_ub)
+{
+    auto shape = MakeShape({1000003, 2, 2});
+    const FakePlatform largeUb;
+    FakePlatform smallUb = largeUb;
+    smallUb.ubSize /= 2;
+    L2NormalizeGradTilingData largeTile;
+    L2NormalizeGradTilingData smallTile;
+    uint64_t key = 0;
+    auto tile = [&](const FakePlatform& platform, L2NormalizeGradTilingData& actual) {
+        return RunTiling(shape, shape, shape, shape, {1}, key, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                         ge::DT_FLOAT16, ge::DT_FLOAT16, ge::FORMAT_ND, platform, &actual);
+    };
+    ASSERT_EQ(tile(largeUb, largeTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7020U);
+    ASSERT_EQ(tile(smallUb, smallTile), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 7020U);
+    EXPECT_GT(smallTile.ubFactorElems, 0);
+    EXPECT_LT(smallTile.ubFactorElems, largeTile.ubFactorElems);
+    EXPECT_EQ(smallTile.ubFactorElems % (smallUb.vecRegWidth / sizeof(float)), 0);
+    EXPECT_EQ(smallTile.independentTasksPerCore % 4, 0);
+    EXPECT_LE(8 * smallTile.qBufBytes + 8192, smallUb.ubSize);
+    EXPECT_EQ(smallTile.midBufBytes, 0);
+    EXPECT_EQ(smallTile.sumBufBytes, 0);
+}
+
 // 元素总数为 0 -> empty
 TEST_F(L2NormalizeGradTiling, tilingkey_empty_8000)
 {

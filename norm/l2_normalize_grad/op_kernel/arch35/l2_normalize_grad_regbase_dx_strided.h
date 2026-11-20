@@ -72,9 +72,10 @@ public:
             return; // 本核无任务
         }
 
-        // tile = D_ * AlignUp(colFactor, block) + V_LENGTH slack(末行整 VL 载入不越界);
-        // 该尺寸由 host 一次算准下发(qBufBytes),内核不自行推算(见 tiling_data 注释)。
         InitQueues(inQueueX_, inQueueY_, inQueueDy_, outQueueDx_);
+        if (UseBatchedOuter()) {
+            return;
+        }
         // 平台 ReduceSum 的输入需为 fp32 LocalTensor,故另开两块 fp32 中间量 tile(x^2 / y*dy)
         // 与两块每列规约结果;尺寸同样由 host 算好下发。
         Ppipe_->InitBuffer(sqBuf_, tiling_->midBufBytes);
@@ -87,6 +88,10 @@ public:
     {
         uint32_t coreIdx = GetBlockIdx();
         if (coreIdx >= usedCoreNum_) {
+            return;
+        }
+        if (UseBatchedOuter()) {
+            ProcessBatchedOuter(coreIdx);
             return;
         }
         const int64_t colTiles = DivCeil(inner_, colFactor_);
@@ -256,6 +261,83 @@ public:
     }
 
 private:
+    static constexpr int64_t BATCHED_GROUP_ELEMENTS = 4;
+
+    __aicore__ inline bool UseBatchedOuter() const
+    {
+        return IsSameType<T_X, half>::value && tiling_->ubFactorElems > 0;
+    }
+
+    __aicore__ inline void ProcessBatchedOuter(uint32_t coreIdx)
+    {
+        const int64_t firstGroup = static_cast<int64_t>(coreIdx) * tasksPerCore_;
+        const int64_t start = firstGroup * BATCHED_GROUP_ELEMENTS;
+        const int64_t end = Min(firstGroup + tasksPerCore_, outer_) * BATCHED_GROUP_ELEMENTS;
+        const int64_t tileElements = tiling_->ubFactorElems;
+        for (int64_t offset = start; offset < end; offset += tileElements) {
+            const int64_t elements = Min(tileElements, end - offset);
+            CopyIn2D(inQueueX_, xGm_, offset, 1, elements, 0);
+            CopyIn2D(inQueueY_, yGm_, offset, 1, elements, 0);
+            CopyIn2D(inQueueDy_, dyGm_, offset, 1, elements, 0);
+
+            LocalTensor<T_X> x = inQueueX_.DeQue<T_X>();
+            LocalTensor<T_X> y = inQueueY_.DeQue<T_X>();
+            LocalTensor<T_X> dy = inQueueDy_.DeQue<T_X>();
+            LocalTensor<T_X> dx = outQueueDx_.AllocTensor<T_X>();
+            ComputeBatchedTile((__ubuf__ T_X*)x.GetPhyAddr(), (__ubuf__ T_X*)y.GetPhyAddr(),
+                               (__ubuf__ T_X*)dy.GetPhyAddr(), (__ubuf__ T_X*)dx.GetPhyAddr(),
+                               static_cast<uint32_t>(elements));
+
+            inQueueX_.FreeTensor(x);
+            inQueueY_.FreeTensor(y);
+            inQueueDy_.FreeTensor(dy);
+            outQueueDx_.EnQue(dx);
+            CopyOut2D(outQueueDx_, offset, 1, elements, 0);
+        }
+    }
+
+    __aicore__ inline void ComputeBatchedTile(__local_mem__ T_X* xAddr, __local_mem__ T_X* yAddr,
+                                            __local_mem__ T_X* dyAddr, __local_mem__ T_X* dxAddr,
+                                            uint32_t elements)
+    {
+        const float eps = eps_;
+        const uint16_t repeatCount = static_cast<uint16_t>(DivCeil(elements, V_LENGTH));
+        __VEC_SCOPE__
+        {
+            // Each group has lanes [d0c0, d0c1, d1c0, d1c1]. Bit 1 selects its D row.
+            MaskReg fullMask = CreateMask<float>();
+            RegTensor<int32_t> row0Index, row1Index, clearRowBit;
+            Arange(row0Index, static_cast<int32_t>(0));
+            Duplicate(clearRowBit, static_cast<int32_t>(~2), fullMask);
+            And(row0Index, row0Index, clearRowBit, fullMask);
+            Adds(row1Index, row0Index, static_cast<int32_t>(2), fullMask);
+
+            uint32_t remaining = elements;
+            for (uint16_t repeat = 0; repeat < repeatCount; ++repeat) {
+                const uint32_t offset = repeat * V_LENGTH;
+                MaskReg mask = UpdateMask<float>(remaining);
+                RegTensor<float> x, y, dy, sumSq, sumS, row0, row1, norm, ys, sub, dx;
+                LoadAndCast(x, xAddr, mask, offset);
+                LoadAndCast(y, yAddr, mask, offset);
+                LoadAndCast(dy, dyAddr, mask, offset);
+                Mul(sumSq, x, x, mask);
+                Mul(sumS, y, dy, mask);
+                Gather<float, uint32_t>(row0, sumSq, (RegTensor<uint32_t>&)row0Index);
+                Gather<float, uint32_t>(row1, sumSq, (RegTensor<uint32_t>&)row1Index);
+                Add(sumSq, row0, row1, mask);
+                Gather<float, uint32_t>(row0, sumS, (RegTensor<uint32_t>&)row0Index);
+                Gather<float, uint32_t>(row1, sumS, (RegTensor<uint32_t>&)row1Index);
+                Add(sumS, row0, row1, mask);
+                Sqrt(norm, sumSq, mask);
+                Maxs(norm, norm, eps, mask);
+                Mul(ys, y, sumS, mask);
+                Sub(sub, dy, ys, mask);
+                Div(dx, sub, norm, mask);
+                StoreDx<T_X>(dxAddr, offset, dx, mask);
+            }
+        }
+    }
+
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueX_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueY_;
     TQue<QuePosition::VECIN, DEPTH_TWO> inQueueDy_;

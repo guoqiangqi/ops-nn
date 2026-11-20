@@ -21,6 +21,7 @@
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <numeric>
 #include <graph/utils/type_utils.h>
 #include "l2_normalize_grad_tiling.h"
 #include "register/op_def_registry.h"
@@ -55,6 +56,8 @@ constexpr int64_t FLOAT_BYTE = 4;
 constexpr int64_t UB_RESERVED = 8 * 1024;
 constexpr int64_t FP32_BLOCK = 8;  // FLOAT_NUM_BLOCK(fp32 每 32B 块元素数)
 constexpr int64_t FP16_BLOCK = 16; // HALF_NUM_BLOCK(fp16 每 32B 块元素数)
+constexpr int64_t DMA_BLOCK_BYTES = FP16_BLOCK * sizeof(uint16_t);
+constexpr int64_t BATCHED_STRIDED_GROUP_ELEMS = 4; // FP16 [D=2, inner=2]
 constexpr uint32_t EMPTY_TILING_KEY = 8000;
 constexpr uint32_t FULL_LOAD_KEY = 7000;
 constexpr uint32_t SPLIT_D_KEY = 7010;
@@ -395,6 +398,38 @@ struct TilingPlan {
     int64_t chunkSlots = 1;
 };
 
+static int64_t BatchedStridedGuardBytes(int64_t vlElems)
+{
+    return CeilDiv(vlElems * FLOAT_BYTE, DMA_BLOCK_BYTES) * DMA_BLOCK_BYTES;
+}
+
+static void TryBatchStridedGroups(int64_t outer, uint64_t ubSize, int64_t vlElems, TilingPlan& plan)
+{
+    if (vlElems < BATCHED_STRIDED_GROUP_ELEMS || vlElems % BATCHED_STRIDED_GROUP_ELEMS != 0 ||
+        ubSize <= UB_RESERVED) {
+        return;
+    }
+    constexpr int64_t groupsPerBlock = FP16_BLOCK / BATCHED_STRIDED_GROUP_ELEMS;
+    constexpr int64_t bytesPerGroup = BATCHED_STRIDED_GROUP_ELEMS * sizeof(uint16_t);
+    const int64_t groupsPerVector = vlElems / BATCHED_STRIDED_GROUP_ELEMS;
+    const int64_t groupAlign = std::lcm(groupsPerBlock, groupsPerVector);
+    const int64_t perBufferBudget = (static_cast<int64_t>(ubSize) - UB_RESERVED) / (STRIDED_BUF_NUM * BUFFER_NUM);
+    const int64_t availablePayload = perBufferBudget - BatchedStridedGuardBytes(vlElems);
+    if (availablePayload < groupAlign * bytesPerGroup || plan.tasksPerCore < groupAlign) {
+        return;
+    }
+    const int64_t maxTileGroups = (availablePayload / bytesPerGroup / groupAlign) * groupAlign;
+
+    // Align the start of each core's contiguous GM range, then balance its UB tiles.
+    const int64_t groupsPerCore = CeilDiv(plan.tasksPerCore, groupsPerBlock) * groupsPerBlock;
+    const int64_t maxCoreGroups = std::min(groupsPerCore, outer);
+    const int64_t tileCount = CeilDiv(maxCoreGroups, maxTileGroups);
+    const int64_t tileGroups = CeilDiv(CeilDiv(maxCoreGroups, tileCount), groupAlign) * groupAlign;
+    plan.ubFactorElems = tileGroups * BATCHED_STRIDED_GROUP_ELEMS;
+    plan.tasksPerCore = groupsPerCore;
+    plan.usedCoreNum = CeilDiv(outer, groupsPerCore);
+}
+
 static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t inner, int64_t totalNum,
                                        int64_t coreNum, uint64_t ubSize, int64_t block, int64_t vlElems)
 {
@@ -419,6 +454,9 @@ static TilingPlan BuildIndependentPlan(int64_t outer, int64_t dimLen, int64_t in
     }
     plan.tasksPerCore = CeilDiv(tasks, coreNum);
     plan.usedCoreNum = CeilDiv(tasks, plan.tasksPerCore);
+    if (plan.key == STRIDED_KEY && block == FP16_BLOCK && dimLen == 2 && inner == 2 && plan.colFactor == inner) {
+        TryBatchStridedGroups(outer, ubSize, vlElems, plan);
+    }
     return plan;
 }
 
@@ -513,6 +551,9 @@ static void ComputeBufBytes(uint32_t tilingKey, int64_t dimLen, int64_t colFacto
         reduceBufBytes = ubFactorElems * FLOAT_BYTE;
         accumBufBytes = std::max(K_SPLIT_D_MAX_CHUNKS, K_SPLIT_D_DF_SCRATCH_VLS * vlElems) * FLOAT_BYTE;
         tmpBufBytes = vlElems * FLOAT_BYTE;
+    } else if (tilingKey == STRIDED_KEY && ubFactorElems > 0) {
+        // The batched path computes both column sums in registers, using only the queues in UB.
+        qBufBytes = ubFactorElems * sizeof(uint16_t) + BatchedStridedGuardBytes(vlElems);
     } else if (tilingKey == STRIDED_KEY || tilingKey == STRIDED_SPLIT_KEY) {
         // 归约改用平台 ReduceSum<Pattern::Reduce::RA>,需要两块 **fp32** 中间量 tile(x^2 / y*dy)
         // 与两块每列规约结果;不再有手写 Kahan 的补偿量缓冲。
@@ -696,9 +737,11 @@ static ge::graphStatus L2NormalizeGradTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(plan.key);
     OP_LOGI(context->GetNodeName(),
             "L2NormalizeGrad tiling: key=%u outer=%ld D=%ld inner=%ld tasksPerCore=%ld usedCore=%ld "
-            "coresPerGroup=%ld coreDimLen=%ld colFactor=%ld dFactor=%ld userWorkspace=%zu eps=%f orderedDotBlocks=%ld",
+            "coresPerGroup=%ld coreDimLen=%ld colFactor=%ld dFactor=%ld userWorkspace=%zu eps=%f "
+            "orderedDotBlocks=%ld ubFactorElems=%ld qBufBytes=%ld",
             plan.key, outer, dimLen, inner, plan.tasksPerCore, plan.usedCoreNum, tiling->coresPerGroup,
-            tiling->coreDimLen, plan.colFactor, plan.dFactor, userWorkspace, eps, tiling->orderedDotBlocks);
+            tiling->coreDimLen, plan.colFactor, plan.dFactor, userWorkspace, eps, tiling->orderedDotBlocks,
+            plan.ubFactorElems, tiling->qBufBytes);
     return ge::GRAPH_SUCCESS;
 }
 
