@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import logging
 import numpy as np
 import torch
 from atk.configs.dataset_config import InputDataset
@@ -19,13 +20,25 @@ from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
 try:
     import torch_npu
-except Exception as e:
-    logging.warning("import torch_npu failed!!!")
+
+    _ = torch_npu
+except Exception as err:
+    logging.warning("import torch_npu failed: %s", err)
 
 alpha = 0.3
 eps = 1e-6
 
-def compute_golden(input_x, input_gx, input_beta, input_gamma, input_dtype, calc_alpha=0.3, eps=1e-06, reduce_axis=-1):
+
+def compute_golden(
+    input_x,
+    input_gx,
+    input_beta,
+    input_gamma,
+    input_dtype,
+    calc_alpha=0.3,
+    eps=1e-06,
+    reduce_axis=-1,
+):
     # 计算标杆时，都需要先转成fp32计算标杆,最后再转回来
     calc_x = input_x
     calc_gx = input_gx
@@ -40,7 +53,7 @@ def compute_golden(input_x, input_gx, input_beta, input_gamma, input_dtype, calc
     res = calc_gamma * (diff) * rstd + calc_beta
     if torch.bfloat16 == input_dtype:
         golden_res = torch.from_numpy(res.astype(np.float32)).to(torch.bfloat16)
-    elif  torch.float16 == input_dtype:
+    elif torch.float16 == input_dtype:
         golden_res = torch.from_numpy(res.astype(np.float32)).to(torch.float16)
     else:
         golden_res = torch.from_numpy(res.astype(np.float32))
@@ -57,6 +70,7 @@ class DeepNormFunctionApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         if self.device == "npu":
             import torch_npu
+
             torch_npu.npu.set_compile_mode(jit_compile=False)
 
         calc_x = input_data.kwargs["x"]
@@ -73,7 +87,6 @@ class DeepNormFunctionApi(BaseApi):
 
         eps = 1e-6
 
-
         print(calc_x.dtype)
         if calc_x.dtype in [torch.bfloat16]:
             calc_x = calc_x.float()
@@ -82,11 +95,16 @@ class DeepNormFunctionApi(BaseApi):
             calc_gamma = calc_gamma.float()
 
         if self.device == "cpu" or self.device == "gpu":
-            return compute_golden(calc_x.detach().clone().cpu().numpy(),
-                                  calc_gx.detach().clone().cpu().numpy(),
-                                  calc_beta.detach().clone().cpu().numpy(),
-                                  calc_gamma.detach().clone().cpu().numpy(),
-                                  dtype, calc_alpha, eps, reduce_axis)
+            return compute_golden(
+                calc_x.detach().clone().cpu().numpy(),
+                calc_gx.detach().clone().cpu().numpy(),
+                calc_beta.detach().clone().cpu().numpy(),
+                calc_gamma.detach().clone().cpu().numpy(),
+                dtype,
+                calc_alpha,
+                eps,
+                reduce_axis,
+            )
 
 
 @register("pyaclnn_deep_norm")
