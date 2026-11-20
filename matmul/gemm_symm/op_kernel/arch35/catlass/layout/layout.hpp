@@ -11,8 +11,9 @@
 #ifndef CATLASS_LAYOUT_LAYOUT_HPP
 #define CATLASS_LAYOUT_LAYOUT_HPP
 
-#include "../catlass.hpp"
-#include "matrix.hpp"
-#include "vector.hpp"
+#include "catlass/catlass.hpp"
+#include "catlass/layout/matrix.hpp"
+#include "catlass/layout/vector.hpp"
+#include "catlass/layout/tensor.hpp"
 
-#endif // CATLASS_LAYOUT_LAYOUT_HPP
+#endif  // CATLASS_LAYOUT_LAYOUT_HPP

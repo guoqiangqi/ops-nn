@@ -11,7 +11,7 @@
 #ifndef CATLASS_ARCH_ARCH_HPP
 #define CATLASS_ARCH_ARCH_HPP
 
-#include "../catlass.hpp"
+#include "catlass/catlass.hpp"
 
 namespace Catlass::Arch {
 
@@ -25,13 +25,11 @@ struct AtlasA2 {
     static constexpr uint32_t L0C_SIZE = 128 * 1024;
 };
 
-// Ascend950
+//Ascend950
 struct Ascend950 {
     static constexpr uint32_t BIAS_SIZE = 4 * 1024;
     static constexpr uint32_t FIXBUF_SIZE = 16 * 1024;
-    // Physical UB is 256KB. The usual 248KB leaves 8KB for a vector spill; this
-    // build uses the whole buffer for one bf16 tile plus its x3 tile.
-    static constexpr uint32_t UB_SIZE = 256 * 1024;
+    static constexpr uint32_t UB_SIZE = 248 * 1024;
     static constexpr uint32_t L1_SIZE = 512 * 1024;
     static constexpr uint32_t L0A_SIZE = 64 * 1024;
     static constexpr uint32_t L0B_SIZE = 64 * 1024;

@@ -1,9 +1,0 @@
-/**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * CATLASS sources under op_kernel/arch35/catlass and op_kernel/arch35/tla are a
- * trimmed copy of the catlass repository headers used by template 85.
- * Kept: Ascend950 bf16 symmetric GEMM (Fixpipe into UB, row/column layouts).
- * Dropped: Atlas A2 tile implementations, convolution layouts, and the cast
- * helpers that only those paths included.
- * Kernel entry: arch35/gemm_symm.cpp.
- */

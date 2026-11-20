@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_ARCH_RESOURCE_HPP
-#define CATLASS_ARCH_RESOURCE_HPP
+#ifndef INCLUDE_CATLASS_ARCH_RESOURCE_HPP
+#define INCLUDE_CATLASS_ARCH_RESOURCE_HPP
 
-#include "../catlass.hpp"
-#include "local_tensor_buffer.hpp"
+#include "catlass/catlass.hpp"
+#include "catlass/arch/local_tensor_buffer.hpp"
 
 namespace Catlass::Arch {
 
-template <class ArchTag>
+template<class ArchTag>
 struct Resource {
 public:
     AscendC::TPipe pipe;
@@ -40,4 +40,4 @@ public:
 
 } // namespace Catlass::Arch
 
-#endif // CATLASS_ARCH_RESOURCE_HPP
+#endif // INCLUDE_CATLASS_ARCH_RESOURCE_HPP

@@ -11,7 +11,7 @@
 #ifndef CATLASS_GEMM_GEMM_TYPE_HPP
 #define CATLASS_GEMM_GEMM_TYPE_HPP
 
-#include "../catlass.hpp"
+#include "catlass/catlass.hpp"
 
 namespace Catlass::Gemm {
 

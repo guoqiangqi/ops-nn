@@ -17,3 +17,11 @@ add_kernel_sources(
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )
+
+# v1.5.0 headers use "catlass/..." and "tla/...". tla lives under catlass/, so
+# both the kernel root and that directory are include roots.
+add_ops_compile_options(
+    GemmSymm
+    OPTIONS -I${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/arch35
+            -I${CMAKE_CURRENT_SOURCE_DIR}/op_kernel/arch35/catlass
+)

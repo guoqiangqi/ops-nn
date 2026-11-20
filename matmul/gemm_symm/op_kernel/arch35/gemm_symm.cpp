@@ -20,10 +20,10 @@
 
 #include "gemm_symm_tiling_key.h"
 
-#include "catlass/epilogue/block/block_epilogue_syrk_axpby.hpp"
-#include "catlass/gemm/block/block_mmad_syrk_tla.hpp"
-#include "catlass/gemm/block/block_scheduler_syrk.h"
-#include "catlass/gemm/kernel/basic_syrk_workspace_tla.hpp"
+#include "gemm_symm_epilogue.hpp"
+#include "gemm_symm_block_mmad.hpp"
+#include "gemm_symm_scheduler.hpp"
+#include "gemm_symm_kernel.hpp"
 
 using namespace Catlass;
 using namespace tla;
