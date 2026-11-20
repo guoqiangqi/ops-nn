@@ -377,10 +377,12 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     }
     const uint64_t stepKaTailKIdx = self->ctx.kIterStepKaTail;
     const uint64_t stepKbTailKIdx = self->ctx.kIterStepKbTail;
-    // B 窗口总数: 轮边界屏障据此判定 slot1 是否被本轮使用
-    const uint32_t b1WinTotal = (stepKbTailKIdx == 0) ?
-                                    1 :
-                                    (static_cast<uint32_t>(stepKbTailKIdx) / self->ctx.curStepKb_ + 1);
+    // WAR 事件精确计数: Set/Wait 逐次计数, 轮末屏障只等各事件未被生产等待
+    // 消费的余量 — 任何窗口几何下构造性平衡, 不依赖窗口数/奇偶推导
+    uint32_t warSetCnt0 = 0;
+    uint32_t warSetCnt1 = 0;
+    uint32_t warWaitCnt0 = 0;
+    uint32_t warWaitCnt1 = 0;
 
     // ---- Phase 4: 精简 K 循环 ----
     uint32_t l0aKIdx = 0;
@@ -453,6 +455,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                             const bool slot1Next = ((b1WinIdx + 1) & 1) != 0;
                             WaitFlag<HardEvent::MTE1_MTE2>(slot1Next ? self->ctx.fastB1WarEv1_ :
                                                                        self->ctx.fastB1WarEv0_);
+                            if (slot1Next) {
+                                ++warWaitCnt1;
+                            } else {
+                                ++warWaitCnt0;
+                            }
                             const bool slot1 = slot1Next;
                             IssueB1LoadDirect<Intf>(self, srcBOffT, szB, slot1 ? b1Slot1 : b1Slot0,
                                                     slot1 ? self->ctx.fastB1ReadyEv1_ : self->ctx.fastB1ReadyEv0_);
@@ -525,7 +532,13 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 // 顺序依赖: 标量直发的 SetFlag 无此依赖会提前置位, WAR 等待穿透
                 if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast) {
                     PipeBarrier<PIPE_MTE1>();
-                    SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
+                    if (b1WinIdx & 1) {
+                        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv1_);
+                        ++warSetCnt1;
+                    } else {
+                        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv0_);
+                        ++warSetCnt0;
+                    }
                 }
             }
             if ASCEND_IS_AIC_SCALAR {
@@ -607,7 +620,13 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 // 同常规段; stepKb==1 的窗口仅经此提前装载路径
                 if (unlikely(l0bKIdx + 1 == curStepKb) && b1Fast) {
                     PipeBarrier<PIPE_MTE1>();
-                    SetFlag<HardEvent::MTE1_MTE2>((b1WinIdx & 1) ? self->ctx.fastB1WarEv1_ : self->ctx.fastB1WarEv0_);
+                    if (b1WinIdx & 1) {
+                        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv1_);
+                        ++warSetCnt1;
+                    } else {
+                        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv0_);
+                        ++warSetCnt0;
+                    }
                 }
             }
             if ASCEND_IS_AIC_SCALAR {
@@ -618,13 +637,15 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         isFirstDk = false;
     }
 
-    // 轮(kd/块)边界屏障: 直写绕过簿记后 TQue 空闲表已失真, 末两窗的 MTE1 读
-    // 与 MTE2 写须全部排空, 下一轮 Phase3 的 Alloc 才真实安全。配对: 每窗
-    // 1 Set, 直写生产 N-2 次 + 此处 2 次 = N, 轮内严格平衡无跨轮残留
+    // 轮(kd/块)边界屏障: 只等各事件未被生产等待消费的余量 Set — 精确计数下
+    // 任何窗口几何均构造性平衡, 不依赖窗口数/奇偶推导; 直写绕过簿记后 TQue
+    // 空闲表失真, 本屏障同时恢复下一轮 Phase3 Alloc 的真实安全性
     if ASCEND_IS_AIC_SCALAR {
         if (b1Fast) {
-            WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv0_);
-            if (b1WinTotal > 1) {
+            for (int32_t r = static_cast<int32_t>(warSetCnt0 - warWaitCnt0); r > 0; --r) {
+                WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv0_);
+            }
+            for (int32_t r = static_cast<int32_t>(warSetCnt1 - warWaitCnt1); r > 0; --r) {
                 WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.fastB1WarEv1_);
             }
         }
