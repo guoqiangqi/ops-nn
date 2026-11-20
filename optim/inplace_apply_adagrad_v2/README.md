@@ -98,9 +98,3 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | 图模式 | [test_geir_inplace_apply_adagrad_v2](./examples/arch35/test_geir_inplace_apply_adagrad_v2.cpp) | 通过 [算子IR](./op_graph/inplace_apply_adagrad_v2_proto.h) 构图方式调用 InplaceApplyAdagradV2 算子。 |
-
-参考[Kernel调用](../../docs/zh/invocation/quick_op_invocation.md)中的图模式调用说明，安装算子包后执行：
-
-```bash
-bash build.sh --run_example inplace_apply_adagrad_v2 graph --soc=ascend950
-```

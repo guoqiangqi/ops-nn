@@ -100,9 +100,3 @@ English | [简体中文](./README.md)
 | Invocation method | Invocation sample | Description |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | Graph mode | [test_geir_inplace_apply_adagrad_v2](./examples/arch35/test_geir_inplace_apply_adagrad_v2.cpp) | Invoke the InplaceApplyAdagradV2 operator through graph construction using the [operator IR](./op_graph/inplace_apply_adagrad_v2_proto.h). |
-
-For the graph-mode invocation description in [Kernel invocation](../../docs/zh/invocation/quick_op_invocation.md), install the operator package and run:
-
-```bash
-bash build.sh --run_example inplace_apply_adagrad_v2 graph --soc=ascend950
-```
