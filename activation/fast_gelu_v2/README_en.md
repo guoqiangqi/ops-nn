@@ -65,4 +65,5 @@ None.
 
 | Invocation method   | Sample code           | Description                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
+| ACLNN  | [test_aclnn_fast_gelu_v2.cpp](../../experimental/activation/fast_gelu_v2/examples/arch35/test_aclnn_fast_gelu_v2.cpp) | Calls the FastGeluV2 operator through the [aclnnFastGeluV2](../../experimental/activation/fast_gelu_v2/docs/aclnnFastGeluV2.md) API. |
 | Graph mode  | [test_geir_fast_gelu_v2.cpp](examples/arch35/test_geir_fast_gelu_v2.cpp) | Calls the FastGeluV2 operator in GE IR graph mode through the [operator IR](./op_graph/fast_gelu_v2_proto.h). |

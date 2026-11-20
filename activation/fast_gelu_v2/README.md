@@ -63,4 +63,5 @@ $$
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
+| aclnn调用  | [test_aclnn_fast_gelu_v2.cpp](../../experimental/activation/fast_gelu_v2/examples/arch35/test_aclnn_fast_gelu_v2.cpp) | 通过[aclnnFastGeluV2](../../experimental/activation/fast_gelu_v2/docs/aclnnFastGeluV2.md) 接口方式调用FastGeluV2算子。 |
 | 图模式  | [test_geir_fast_gelu_v2.cpp](examples/arch35/test_geir_fast_gelu_v2.cpp) | 通过[算子IR](./op_graph/fast_gelu_v2_proto.h)以GE IR图模式方式调用FastGeluV2算子。 |
