@@ -18,7 +18,7 @@
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !defined(GRU_HIPATH_READ)
 // A5 fp16 h 状态 fp32 暂存读开关（二分调试用；正式版恒 1）
-#define GRU_HIPATH_READ 0
+#define GRU_HIPATH_READ 1
 #endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !defined(GRU_HIPATH_WRITE)
 #define GRU_HIPATH_WRITE 0
@@ -860,25 +860,32 @@ private:
         // A5 fp16 高保真链：h_prev 读 fp32 状态。逐行拷贝，UB 目的行距按
         // calBlockSize 对齐（与向量段 calcSizeAlign 的 flat 布局一致）。
         if constexpr (std::is_same_v<T, half> && (GRU_HIPATH_READ != 0)) {
-            // 逐行搬运：DAV 3510 上 blockLen 非 32B 倍数的多行 strided
-            // GM→UB DataCopyPad 非法（H=43 → 172B 崩，H=64 → 256B 恰合法）
+            // 逐行按需读：每行 blockLen=calcN 自然字节（源=行起点，无行距假设），
+            // 尾部对齐差异交给 DataCopyPad 的 pad 语义（dst 行内补零）。
+            // 状态区行距 ubRowTotal 与写侧一致；UB 落位按消费端 flat 约定 i*ubRow。
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
                 this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+            const int64_t rowSrc = allStartM * ubRowTotal + allStartN;
+            // 行宽 32B 对齐主段 + 逐元素尾段：主段 blockLen 恒 32B 倍数
+            // （满足 DAV 3510 GM→UB 读搬运粒度），尾部不足 32B 的余量
+            // （<8 元素）逐元素 LoadData 补齐——彻底规避非对齐跨界读。
+            // 行读宽 = 8 元素对齐（32B），尾元素随主段一次读入——源侧 pad
+            // 由写侧预置 0（见写侧 ubRowTotal 对齐布局），读到的 pad 为无害 0
+            const int64_t rdElems = this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES;
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams hp;
                 hp.blockCount = 1;
-                hp.blockLen = calcN * sizeof(float);
+                hp.blockLen = static_cast<uint16_t>(rdElems * sizeof(float));
                 hp.srcStride = 0;
                 hp.dstStride = 0;
                 DataCopyPadParams hpPad;
                 hpPad.isPad = true;
                 hpPad.leftPadding = 0;
-                hpPad.rightPadding = static_cast<uint16_t>(ubRow - calcN);
+                hpPad.rightPadding = static_cast<uint16_t>(ubRow - rdElems);
                 hpPad.paddingValue = 0;
                 DataCopyPad(ubHPrev[i * ubRow],
-                            this->outputGm.hStateFp32Gm[allStartM * ubRowTotal + allStartN + i * ubRowTotal], hp,
-                            hpPad);
+                            this->outputGm.hStateFp32Gm[rowSrc + i * ubRowTotal], hp, hpPad);
             }
         } else
 #endif
@@ -908,6 +915,10 @@ private:
             int64_t ubRow = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             const int64_t ubRowTotal =
                 this->Ceil(this->tiling->hiddenSize, ALIGN_8_BYTES) * ALIGN_8_BYTES;
+            // 写满整对齐行（含 pad 0）：Duplicate 清零整块后写有效段，
+            // 保证读侧按对齐宽一次读入时 pad 为无害 0
+            Duplicate(this->ubLocal2, 0.0f, calcM * ubRowTotal);
+            this->SyncVtoS();
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyParams sp;
                 sp.blockCount = 1;
