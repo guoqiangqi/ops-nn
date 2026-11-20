@@ -34,10 +34,7 @@ _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
-    # 量化输出判据：绝对误差 <= 1 LSB。ptol 取 0.1%（TTK 文档中 PerTokenQuant 的推荐值）：
-    # 量化末步是阶跃函数，x 与 mean 在 fp32 上恰好相等时 (x-mean) 精确为 0 而参考侧非 0，
-    # 量化后必然 0 vs ±127，任何 fp32 实现都无法规避（实测 L0_119 约 39M 元素里有 3 个）。
-    "int8": {"standard": "quant", "ptol": 0.001},
+    "int8": {"standard": "quant"},  # 量化输出判据：绝对误差 <= 1 LSB
 }
 
 
@@ -208,16 +205,9 @@ def _compute(*tensors, **kwargs):
     # 统计量按「先除后求和」两遍归约（与内核 VFCalcMeanVar 及三方参考同算法）：
     # 直接 xf.mean() 是先求和再除，x1 接近 dtype 上界时 n*|x1| 会在 fp32 里溢出成 inf，
     # 继而使 (x-mean)=nan、整行输出失真（实测 L0_005: x1≡3.39e38、row=286 → 820624/820624 行 inf）。
-    # 先减去行首元素 x0 再归约（与内核同一中心化口径）：x 量级远大于行内波动时（实测 L0_126
-    # x1≡-65504、波动 ~1e-3），x-mean 的减法会在 x 的量级上舍入，误差盖过波动本身。
     nf = float(row)
-    xd = xf - xf[:, :1]
-    # 统计量取「fp64 精确行和 → 窄回 fp32」：与 kernel 侧 welford 补偿累加 / full-load 精化同口径
-    # 先除以行宽再精确求和（与 kernel 的 Div→Reduce 同口径）：累加原始和会在行值接近 dtype
-    # 上限时于 fp32 溢出（n*|x| > FLT_MAX）
-    x_mean = _exact_row_sum(xd / nf).to(torch.float32)
-    x_dev = xd - x_mean
-    x_var = _exact_row_sum((x_dev * x_dev) / nf).to(torch.float32)
+    x_mean = (xf / nf).sum(dim=-1, keepdim=True)
+    x_var = (((xf - x_mean) ** 2) / nf).sum(dim=-1, keepdim=True)
     g = gamma.reshape(1, -1).to(xf.dtype)
     b = beta.reshape(1, -1).to(xf.dtype)
     y = x_dev / torch.sqrt(x_var + epsilon) * g + b
