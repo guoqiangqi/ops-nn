@@ -238,6 +238,9 @@ public:
     // 中段循环体为纯净的稳态流水（band 切换 scalar 优化）。
     __aicore__ inline void Run()
     {
+        if constexpr (FC2D_ABL_NULL_KERNEL) {
+            return;
+        }
         if (taskBegin >= taskEnd) {
             initialL1Free.set();
             return;
@@ -249,6 +252,11 @@ public:
         } else if (RunBand<true, false>()) {
             bool alive = true;
             for (taskIndex = taskBegin + 1; taskIndex < lastTask; ++taskIndex) {
+                if constexpr (FC2D_ABL_CUT_TASKS >= 0) {
+                    if (taskIndex - taskBegin >= FC2D_ABL_CUT_TASKS) {
+                        return;
+                    }
+                }
                 if (!RunBand<false, false>()) {
                     alive = false;
                     break;

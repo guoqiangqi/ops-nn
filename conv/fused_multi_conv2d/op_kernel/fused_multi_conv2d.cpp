@@ -41,6 +41,9 @@ extern "C" __global__ __aicore__ void fused_multi_conv2d(GM_ADDR x, GM_ADDR filt
         return;
     }
     SetSysWorkspace(workspace);
+    if constexpr (FusedMultiConv2d::FC2D_ABL_NULL_ENTRY) {
+        return;
+    }
 
     GM_ADDR filter1 = TensorListAt(filters, 0);
     GM_ADDR filter2 = TensorListAt(filters, 1);

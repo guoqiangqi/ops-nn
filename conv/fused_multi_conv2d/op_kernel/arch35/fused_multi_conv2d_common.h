@@ -33,6 +33,14 @@ constexpr int EVID_L0READY0 = 0, EVID_L0READY1_A = 1, EVID_L0READY1_B = 2, EVID_
 
 constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
 
+// ==== 性能消融开关（仅测量用，默认关闭）====
+// 入口即返回：只测设备侧 launch + tiling 解析 + 128 路分派。
+constexpr bool FC2D_ABL_NULL_ENTRY = false;
+// 构造后即返回：再加构造阶段（InitGeometry/PreloadBootstrap/InitGlobalTensors/InitLocalTensors）。
+constexpr bool FC2D_ABL_NULL_KERNEL = false;
+// 每核只跑前 N 个 task（-1 = 全部），用于拟合 "总时间 vs task 数" 的斜率与截距。
+constexpr int FC2D_ABL_CUT_TASKS = -1;
+
 // unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
 // Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、
 // 末个 MMAD 带 WITH_FLIP，Fixpipe 带 WITH_FLIP——FIX 指令提前入队预热，硬件仅在访问 L0C
