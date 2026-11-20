@@ -93,7 +93,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>数据类型需要与mat2满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -104,7 +104,7 @@ aclnnStatus aclnnBatchMatMul(
       </td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -114,7 +114,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>数据类型需要与self与mat2推导之后的数据类型满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>-</td>
     </tr>
     <tr>
@@ -266,9 +266,9 @@ aclnnStatus aclnnBatchMatMul(
 
   <!-- npu="910,310p" id9 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnBatchMatMul默认确定性实现。
-
-- 当self、mat2或out的维度超过8维，或out的维度不等于max(self维度, mat2维度)时，返回ACLNN_ERR_PARAM_INVALID（161002）。
   <!-- end id9 -->
+
+- 当self、mat2或out的维度不在3~8维范围内，或out的维度不等于max(self维度, mat2维度)时，返回ACLNN_ERR_PARAM_INVALID（161002）。
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnBatchMatMul默认确定性实现。
 

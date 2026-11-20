@@ -95,7 +95,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>The data type needs to satisfy the data type deduction rules with mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -106,7 +106,7 @@ aclnnStatus aclnnBatchMatMul(
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>√</td>
     </tr>
     <tr>
@@ -116,7 +116,7 @@ aclnnStatus aclnnBatchMatMul(
       <td>The data type needs to satisfy the deduction rules with the data type derived from self and mat2 (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
-      <td>3</td>
+      <td>3~8</td>
       <td>-</td>
     </tr>
     <tr>
@@ -263,6 +263,8 @@ aclnnStatus aclnnBatchMatMul(
   aclnnStatus: Return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
+
+- When the rank of self, mat2, or out is not in the range of 3 to 8, or the rank of out is not max(rank(self), rank(mat2)), ACLNN_ERR_PARAM_INVALID (161002) is returned.
 
 - Deterministic computation
 

@@ -15,6 +15,8 @@
 
 #include "batch_matmul_v3_tiling_advanced.h"
 
+#include <limits>
+
 #include "register/op_def_registry.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -61,10 +63,10 @@ ge::graphStatus BatchMatMulV3Tiling::ExtractMatrixBatchInfo()
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
     size_t cDims = cShape.GetDimNum();
-    if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX) {
+    if (aDims > BATCH_DIM_MAX || bDims > BATCH_DIM_MAX || cDims > BATCH_DIM_MAX) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            args_.opName, "self, mat2", Ops::NN::FormatString("%zu, %zu", aDims, bDims).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %s %llu", "self, mat2", "less than or equal to",
+            args_.opName, "self, mat2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDims, bDims, cDims).c_str(),
+            Ops::NN::FormatString("The shape dims of %s must be %s %llu", "self, mat2, out", "less than or equal to",
                                   BATCH_DIM_MAX)
                 .c_str());
         return ge::GRAPH_FAILED;
@@ -99,14 +101,16 @@ ge::graphStatus BatchMatMulV3Tiling::ExtractMatrixBatchInfo()
 // ====== Phase 8-2: ValidateMatrixBatchInfo ======
 ge::graphStatus BatchMatMulV3Tiling::ValidateMatrixBatchInfo()
 {
+    constexpr uint64_t MAX_BATCH_DIM_ALL = std::numeric_limits<uint32_t>::max();
     bool isBatchZero = (batchInfo_.batchA == 0UL || batchInfo_.batchB == 0UL);
-    if (isBatchZero) {
+    if (isBatchZero || batchInfo_.batchA > MAX_BATCH_DIM_ALL || batchInfo_.batchB > MAX_BATCH_DIM_ALL ||
+        batchInfo_.batchC > MAX_BATCH_DIM_ALL) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             args_.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(context_->GetInputShape(0)->GetOriginShape()).c_str(),
                                   Ops::Base::ToString(context_->GetInputShape(1)->GetOriginShape()).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be a positive number", "Batch-axis", "x1, x2").c_str());
+            Ops::NN::FormatString("%s of %s must be positive and fit in uint32", "Batch-axis", "x1, x2, y").c_str());
         return ge::GRAPH_FAILED;
     }
 
