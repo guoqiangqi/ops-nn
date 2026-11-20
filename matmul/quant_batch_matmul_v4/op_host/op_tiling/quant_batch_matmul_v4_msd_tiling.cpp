@@ -43,6 +43,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
 {
     if (context_->GetOptionalInputShape(Y_OFFSET_IDX) == nullptr ||
         context_->GetOptionalInputDesc(Y_OFFSET_IDX) == nullptr) {
+        OP_LOGD(context_->GetNodeName(), "Skip MSD tiling: yOffset shape or descriptor is missing.");
         return ge::GRAPH_PARAM_INVALID;
     }
     inputParams_.opName = context_->GetNodeName();

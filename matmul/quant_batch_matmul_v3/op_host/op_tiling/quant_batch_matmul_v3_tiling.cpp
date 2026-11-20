@@ -24,6 +24,7 @@
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "matmul/common/op_host/matmul_error_report.h"
 #include "register/op_impl_registry.h"
 #include "arch20/pp_matmul_int8_tiling.h"
 #include "error_util.h"
@@ -880,7 +881,11 @@ ge::graphStatus QuantBatchMatmulV3Tiling::InitTilingData(matmul_tiling::MatmulAp
     }
     mm.SetBufferSpace(compileInfo_.l1Size, compileInfo_.l0cSize, compileInfo_.ubSize);
     if (mm.GetTiling(tilingData_.matmulTiling) == -1) {
-        OP_LOGE(inputParams_.opName, "Quant MatmulV3 Get Tiling Failed!");
+        if (fallback) {
+            Ops::NN::ReportMatmulTilingError(inputParams_.opName, "Fallback Matmul GetTiling failed (rc=-1).");
+        } else {
+            OP_LOGD(inputParams_.opName, "Basic Matmul GetTiling failed (rc=-1); trying another tiling template.");
+        }
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

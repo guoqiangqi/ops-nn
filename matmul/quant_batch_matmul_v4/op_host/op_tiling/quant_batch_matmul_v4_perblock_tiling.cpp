@@ -25,6 +25,7 @@ namespace optiling {
 ge::graphStatus QuantBatchMatmulV4PerblockTiling::GetShapeAttrsInfo()
 {
     if (context_->GetOptionalInputShape(BIAS_IDX) == nullptr) {
+        OP_LOGD(context_->GetNodeName(), "Skip PerBlock tiling: bias shape is missing.");
         return ge::GRAPH_PARAM_INVALID;
     }
     inputParams_.opName = context_->GetNodeName();
