@@ -40,6 +40,8 @@ static constexpr uint64_t TILING_KEY_HALF = 10001;
 static constexpr uint64_t TILING_KEY_FLOAT = 10002;
 static constexpr uint64_t TILING_KEY_INT = 10003;
 static constexpr uint64_t TILING_KEY_BF16 = 10004;
+static constexpr uint64_t TILING_KEY_SIGN_INT8 = 10007;
+static constexpr uint64_t TILING_KEY_SIGN_INT64 = 10010;
 static constexpr int64_t SINGLE_CORE_PROCESS_DATA = 4096;
 static constexpr int64_t MIN_SINGLE_CORE_PROCESS_DATA = 256;
 static constexpr int64_t FIRST_INPUT_IDX = 0;
@@ -600,6 +602,54 @@ ge::graphStatus ForeachRegbaseTilingUnary::GetShapeAttrsInfo()
                 OP_LOGE_WITHOUT_REPORT(context_, "Base tiling failed."), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
+}
+ge::graphStatus ForeachRegbaseTilingSign::DoOpTiling()
+{
+    OP_CHECK_IF(ForeachRegbaseTiling::DoOpTiling() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_, "Base tiling failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ForeachRegbaseTiling::CheckOutput() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context_, "check output info failed."), return ge::GRAPH_FAILED);
+    int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
+    int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
+    OP_CHECK_IF(sizePerElem <= 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "x", std::to_string(static_cast<int>(dataType_)).c_str(),
+                    ("The datatype size is neg: " + std::to_string(sizePerElem) + ".")),
+                return ge::GRAPH_FAILED);
+    // Sign is computed in the native dtype for half/float/int32/int64 (the vector Sign
+    // implementation supports them directly). bf16 is promoted to fp32 and int8 to fp16,
+    // so those two need one extra share of cast buffer in the UB budget.
+    int64_t ubSizePerNumber = sizePerElem * DOUBLE_BUFFER + DOUBLE_BUFFER * sizePerElem;
+    if (dataType_ == ge::DT_BF16) {
+        ubSizePerNumber += sizeof(float);
+    } else if (dataType_ == ge::DT_INT8) {
+        ubSizePerNumber += sizeof(uint16_t);
+    }
+    int64_t ubSizeCanUse = aicoreParams_.ubSize;
+    int64_t inputsTensorUbSize = ubSizeCanUse / ubSizePerNumber;
+    inputsTensorUbSize = Ops::Base::FloorAlign(inputsTensorUbSize * sizePerElem, blockSize) / sizePerElem;
+    foreachSoloTilingData_.set_inputsTensorUbSize(inputsTensorUbSize);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t ForeachRegbaseTilingSign::GetTilingKey() const
+{
+    switch (dataType_) {
+        case ge::DT_FLOAT16:
+            return TILING_KEY_HALF;
+        case ge::DT_FLOAT:
+            return TILING_KEY_FLOAT;
+        case ge::DT_INT32:
+            return TILING_KEY_INT;
+        case ge::DT_BF16:
+            return TILING_KEY_BF16;
+        case ge::DT_INT8:
+            return TILING_KEY_SIGN_INT8;
+        case ge::DT_INT64:
+            return TILING_KEY_SIGN_INT64;
+        default:
+            return 0;
+    }
 }
 
 ge::graphStatus ForeachRegbaseTilingUnaryScalarList::GetShapeAttrsInfo()
@@ -1293,4 +1343,5 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachAddListInplace, ForeachRegbaseTilingBinary, 
 REGISTER_OPS_TILING_TEMPLATE(ForeachSubListInplace, ForeachRegbaseTilingBinary, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachACosInplace, ForeachRegbaseTilingUnary, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachLogInplace, ForeachRegbaseTilingUnary, TPL_REGISTER_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(ForeachSign, ForeachRegbaseTilingSign, TPL_REGISTER_PRIORITY);
 } // namespace optiling
