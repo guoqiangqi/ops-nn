@@ -14,22 +14,28 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
+
 def gen_golden_data_simple(shape_str, alpha, scale, dtype):
     dtype_dict = {
         "float32": np.float32,
         "float16": np.float16,
     }
+    # dtype 契约校验（issue #9491）：此前裸 KeyError 无合法取值提示。
+    if dtype not in dtype_dict:
+        raise ValueError(
+            f"unsupported dtype '{dtype}', expected one of {sorted(dtype_dict)}"
+        )
     np_dtype = dtype_dict[dtype]
-    
-    shape_list = [int(x) for x in shape_str.strip('(').strip(')').split(",")]
+
+    shape_list = [int(x) for x in shape_str.strip("(").strip(")").split(",")]
     shape = tuple(shape_list)
-    
+
     data_x = np.random.uniform(-2, 2, shape).astype(np_dtype)
-    
+
     tensor_x = torch.tensor(data_x.astype(np.float32), dtype=torch.float32)
     golden = F.elu(tensor_x, alpha=alpha) * scale
     tmp_golden = np.array(golden).astype(np_dtype)
-    
+
     data_x.tofile("./input_x.bin")
     tmp_golden.tofile("./golden.bin")
 
@@ -39,4 +45,7 @@ if __name__ == "__main__":
         print("Usage: python gen_data.py <shape> <alpha> <scale> <dtype>")
         print("Example: python gen_data.py '(128, 64)' 1.0 1.0 float32")
         exit(1)
-    gen_golden_data_simple(sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4])
+    gen_golden_data_simple(
+        sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+    )
+
