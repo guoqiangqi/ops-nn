@@ -92,7 +92,11 @@ static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const c
     auto gradShape = inputGrad->GetStorageShape();
 
     if (varShape != accumShape || varShape != linearShape || varShape != gradShape) {
-        OP_LOGE(opName, "var, accum, linear, grad shapes must be identical");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(opName, "var, accum, linear, grad",
+                                               Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(accumShape) +
+                                                   ", " + Ops::Base::ToString(linearShape) + ", " +
+                                                   Ops::Base::ToString(gradShape),
+                                               "var, accum, linear and grad shapes must be identical");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -108,7 +112,8 @@ static ge::graphStatus ValidateScalarInputs(gert::TilingContext* context, const 
         const bool isLogicalScalar = shape.GetDimNum() == 0;
         const bool isSingleElementStorage = shape.GetDimNum() == 1 && shape.GetShapeSize() == 1;
         if (!isLogicalScalar && !isSingleElementStorage) {
-            OP_LOGE(opName, "%s must be rank-0 or shape [1]", scalarNames[i]);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, scalarNames[i], std::to_string(shape.GetDimNum()),
+                                                     "scalar inputs must be rank-0 or shape [1]");
             return ge::GRAPH_FAILED;
         }
     }
@@ -132,7 +137,10 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != *dataType) {
-            OP_LOGE(opName, "input %zu dtype mismatch, expected same as var", i);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                opName, "input " + std::to_string(i),
+                Ops::Base::ToString(desc->GetDataType()) + ", " + Ops::Base::ToString(*dataType),
+                "all input dtypes must match var dtype");
             return ge::GRAPH_FAILED;
         }
     }
@@ -140,7 +148,10 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
         auto desc = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != *dataType) {
-            OP_LOGE(opName, "output %zu dtype mismatch, expected same as var", i);
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                opName, "output " + std::to_string(i),
+                Ops::Base::ToString(desc->GetDataType()) + ", " + Ops::Base::ToString(*dataType),
+                "all output dtypes must match var dtype");
             return ge::GRAPH_FAILED;
         }
     }
@@ -153,7 +164,9 @@ static ge::graphStatus ValidateFormats(gert::TilingContext* context, const char*
         const auto inputDesc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         if (inputDesc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(opName, "input %zu only supports FORMAT_ND", i);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(opName, "input " + std::to_string(i),
+                                                   Ops::Base::ToString(inputDesc->GetStorageFormat()),
+                                                   "only FORMAT_ND is supported");
             return ge::GRAPH_FAILED;
         }
     }
@@ -161,7 +174,9 @@ static ge::graphStatus ValidateFormats(gert::TilingContext* context, const char*
         const auto outputDesc = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         if (outputDesc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(opName, "output %zu only supports FORMAT_ND", i);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(opName, "output " + std::to_string(i),
+                                                   Ops::Base::ToString(outputDesc->GetStorageFormat()),
+                                                   "only FORMAT_ND is supported");
             return ge::GRAPH_FAILED;
         }
     }
@@ -188,7 +203,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *totalElements = varShape.GetShapeSize();
 
     if (varShape.GetDimNum() > MAX_DIM_NUM) {
-        OP_LOGE(opName, "var dim num %zu exceeds max %zu", varShape.GetDimNum(), MAX_DIM_NUM);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, "var", std::to_string(varShape.GetDimNum()),
+                                                 "rank must not exceed 8");
         return ge::GRAPH_FAILED;
     }
 

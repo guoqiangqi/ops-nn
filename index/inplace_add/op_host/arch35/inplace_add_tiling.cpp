@@ -282,7 +282,7 @@ static ge::graphStatus BuildTilingData(gert::TilingContext* context, int32_t n, 
         return ge::GRAPH_FAILED;
     }
     OP_CHECK_IF(context->SetBlockDim(tiling->needCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to set the block dimension."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to set the block dim"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetTilingKey(0) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "Failed to set the tiling key."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
@@ -314,14 +314,14 @@ static ge::graphStatus SetLocalMemoryAndWorkspace(gert::TilingContext* context,
                                                       "localMemorySize must fit in uint32"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetLocalMemorySize(static_cast<uint32_t>(localMemorySize)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to set the local memory size."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to set the local memory size"), return ge::GRAPH_FAILED);
     auto workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     workspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     // kernel 的两个相位之间用 SyncAll 做跨核屏障，必须设为 batch mode 让所有核同时启动；
     // 不设的话核不共驻，SyncAll 直接返回，累加相会读到还没被拷贝相写过的 y。
     OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to set the schedule mode"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

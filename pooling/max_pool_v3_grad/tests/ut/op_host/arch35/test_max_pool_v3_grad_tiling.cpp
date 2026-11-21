@@ -24,6 +24,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "../error_code_test_utils.h"
 
 using namespace ut_util;
 using namespace std;
@@ -51,6 +52,8 @@ struct TilingTestCase {
     bool ceilMode = false;
     ge::graphStatus expectResult = ge::GRAPH_SUCCESS;
     uint64_t expectTilingKey = 258;
+    std::string expectErrorId;
+    std::map<std::string, std::string> expectErrorArgs;
 };
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
@@ -152,7 +155,11 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
                       .Build();
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
 
+    mpool_test::ClearErrorMessages();
     EXPECT_EQ(tiling_func(tiling_context), tc.expectResult);
+    if (!tc.expectErrorId.empty()) {
+        mpool_test::ExpectSingleError(tc.expectErrorId, tc.expectErrorArgs);
+    }
     if (tc.expectResult != ge::GRAPH_SUCCESS) {
         return;
     }
@@ -228,5 +235,72 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_fail_strides_length2)
     TilingTestCase tc;
     tc.strides = {2, 2};
     tc.expectResult = ge::GRAPH_FAILED;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+// ============================================================================
+// 错误码负向用例: 校验 E*9*** 整改后上报的结构化错误码
+// ============================================================================
+
+TEST_F(MaxPoolV3GradTilingTest, errmsg_data_format_unsupported_ez0026)
+{
+    TilingTestCase tc;
+    tc.dataFormat = "NCDHW";
+    tc.expectResult = ge::GRAPH_FAILED;
+    tc.expectErrorId = "EZ0026";
+    tc.expectErrorArgs = {{"param_name", "data_format"},
+                          {"op_name", "fakeOp"},
+                          {"incorrect_value", "NCDHW"},
+                          {"reason", "data_format only supports NCHW or NHWC"}};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, errmsg_padding_mode_unsupported_ez0026)
+{
+    TilingTestCase tc;
+    tc.paddingMode = "SAME_OR_VALID";
+    tc.expectResult = ge::GRAPH_FAILED;
+    tc.expectErrorId = "EZ0026";
+    tc.expectErrorArgs = {{"param_name", "padding_mode"},
+                          {"op_name", "fakeOp"},
+                          {"incorrect_value", "SAME_OR_VALID"},
+                          {"reason", "padding_mode only supports SAME, VALID or CALCULATED"}};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, errmsg_strides_nc_not_one_ez0026)
+{
+    TilingTestCase tc;
+    tc.strides = {2, 2, 2, 2};
+    tc.expectResult = ge::GRAPH_FAILED;
+    tc.expectErrorId = "EZ0026";
+    tc.expectErrorArgs = {{"param_name", "strides"},
+                          {"op_name", "fakeOp"},
+                          {"incorrect_value", "N=2, C=2"},
+                          {"reason", "the N/C dimensions of strides must be 1"}};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, errmsg_ksize_hw_out_of_range_ez0026)
+{
+    TilingTestCase tc;
+    tc.ksize = {1, 1, 256, 2};
+    tc.expectResult = ge::GRAPH_FAILED;
+    tc.expectErrorId = "EZ0026";
+    tc.expectErrorArgs = {{"param_name", "ksize"},
+                          {"op_name", "fakeOp"},
+                          {"incorrect_value", "H=256, W=2"},
+                          {"reason", "the H/W dimensions of ksize must be in [1, 255]"}};
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, errmsg_orig_input_not_4d_ez0012)
+{
+    TilingTestCase tc;
+    tc.origInput = {4, 4};
+    tc.expectResult = ge::GRAPH_FAILED;
+    tc.expectErrorId = "EZ0012";
+    tc.expectErrorArgs = {
+        {"param_name", "orig_input"}, {"op_name", "fakeOp"}, {"incorrect_dim", "2"}, {"reason", "the rank must be 4"}};
     DoTilingTest(ge::DT_FLOAT, tc);
 }

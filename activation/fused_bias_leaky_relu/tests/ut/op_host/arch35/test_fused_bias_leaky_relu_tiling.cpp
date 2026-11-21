@@ -21,6 +21,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "ut_op_common.h"
+#include "../error_code_test_utils.h"
 
 using namespace ut_util;
 using namespace std;
@@ -235,4 +236,12 @@ TEST_F(FusedBiasLeakyReluTilingTest, dtype_mismatch_rejected)
 TEST_F(FusedBiasLeakyReluTilingTest, dtype_unsupported_rejected)
 {
     FusedBiasLeakyReluTilingTestCase({8}, ge::DT_INT32, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
+}
+
+// dtype unsupported -> EZ0020
+TEST_F(FusedBiasLeakyReluTilingTest, errmsg_dtype_unsupported_ez0020)
+{
+    fblr_test::ClearErrorMessages();
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_INT32, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
+    fblr_test::ExpectFirstError("EZ0020", {{"op_name", "FusedBiasLeakyRelu"}});
 }

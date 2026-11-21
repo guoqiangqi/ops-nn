@@ -193,7 +193,7 @@ static ge::graphStatus TilingUBAndBlockBase(EmbeddingDenseGradACTilingParam& til
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_LOGE("EmbeddingDenseGrad", "Cal tiling failed, can not find one way to cut UB.");
+    OP_LOGE(context->GetNodeName(), "tiling calculation failed; cannot find a way to cut UB. Check the input shape ");
     return ge::GRAPH_FAILED;
 }
 
@@ -302,7 +302,7 @@ static ge::graphStatus TilingUB4Freq(EmbeddingDenseGradACTilingParam& tilingPara
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_LOGE("EmbeddingDenseGrad", "[Freq] Cal tiling failed, can not find one way to cut UB.");
+    OP_LOGE(context->GetNodeName(), "[Freq] tiling calculation failed; cannot find a way to cut UB. Check the input ");
     return ge::GRAPH_FAILED;
 }
 
@@ -394,7 +394,7 @@ static ge::graphStatus TilingUB4Cast(EmbeddingDenseGradACTilingParam& tilingPara
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_LOGE("EmbeddingDenseGrad", "[Cast] Cal tiling failed, can not find one way to cut UB.");
+    OP_LOGE(context->GetNodeName(), "[Cast] tiling calculation failed; cannot find a way to cut UB. Check the input ");
     return ge::GRAPH_FAILED;
 }
 

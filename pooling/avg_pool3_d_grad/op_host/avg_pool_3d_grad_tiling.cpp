@@ -88,10 +88,7 @@ auto max(T a, T b) -> T
 inline std::unique_ptr<nlohmann::json> GetCompileInfoJson(gert::TilingParseContext* context)
 {
     auto json_str = context->GetCompiledJson();
-    OP_CHECK_IF(json_str == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{context->GetNodeName(), "json_str is nullptr!"})),
-                return nullptr);
+    OP_CHECK_IF(json_str == nullptr, OP_LOGE(context, "json_str is nullptr!"), return nullptr);
     std::unique_ptr<nlohmann::json> parsed_object_cinfo = std::make_unique<nlohmann::json>(
         nlohmann::json(nlohmann::json::parse(json_str)));
     return parsed_object_cinfo;
@@ -569,11 +566,7 @@ ge::graphStatus AvgPool3dGradTiling::Init()
 {
     OP_LOGD(tilingContext_->GetNodeName(), "Tiling initing");
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(tilingContext_->GetCompileInfo());
-    OP_CHECK_IF(
-        compileInfo == nullptr,
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{tilingContext_->GetNodeName(), "compile info is nullptr"})),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context, "compile info is nullptr"), return ge::GRAPH_FAILED);
 
     gert::Shape gradShape;
     ge::DataType dtype;
@@ -594,11 +587,7 @@ ge::graphStatus AvgPool3dGradTiling::Init()
     SetWorkspace(dtype, ncShape);
     CalcCoreNumAndDetermineFlag(compileInfo, ncShape, ndhwShape, gradShape.GetDim(0));
 
-    OP_CHECK_IF(
-        coreNum_ == 0UL,
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{tilingContext_->GetNodeName(), "CoreNum is zero, error."})),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum_ == 0UL, OP_LOGE(context, "CoreNum is zero, error"), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatform = compileInfo->ub_size;
     DispatchTilingStrategy(ubSizePlatform, dtype, cShape, ndhwShape);
     if (dtype == ge::DT_BF16 || dtype == ge::DT_FLOAT16) {
@@ -886,26 +875,17 @@ ge::graphStatus TilingPrepareForAvgPool3dGradVec(gert::TilingParseContext* conte
 {
     OP_LOGD(context->GetNodeName(), "Tiling Prepare For AvgPool3dGrad start");
     auto compileInfo = context->GetCompiledInfo<AvgPool3DGradCubeCompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
-                                                                    "compileInfo is null; Tiling cannot continue"})),
+    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context, "compileInfo is null; Tiling cannot continue"),
                 return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
-                                                                    "platformInfo is null; Tiling cannot continue"})),
+    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(context, "platformInfo is null; Tiling cannot continue"),
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->core_num = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ub_size = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ub_size <= 0),
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{context->GetNodeName(), "Failed to get ub size"})),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ub_size <= 0), OP_LOGE(context, "Failed to get ub size"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ub_size);
     uint64_t totalUbSize = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, totalUbSize);
@@ -923,10 +903,7 @@ ge::graphStatus TilingForAvgPool3DGrad(gert::TilingContext* context)
         return TilingRegistry::GetInstance().DoTilingImpl(context);
     }
     auto compileInfo = static_cast<const AvgPool3DGradCubeCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_IF(compileInfo == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
-                                                                    "compileInfo is null; Tiling cannot continue"})),
+    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context, "compileInfo is null; Tiling cannot continue"),
                 return ge::GRAPH_FAILED);
     if (compileInfo->is_ascend_c) {
         return TilingAvgPool3dGradVec(context);

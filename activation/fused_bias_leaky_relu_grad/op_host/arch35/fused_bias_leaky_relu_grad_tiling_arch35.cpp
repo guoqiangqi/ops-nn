@@ -430,14 +430,15 @@ static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* con
     float scale = (scalePtr != nullptr) ? *scalePtr : kDefaultScale;
 
     constexpr float kAttrValueLimit = 1.0e38f;
-    OP_CHECK_IF(std::isnan(negativeSlope) || std::isinf(negativeSlope) || std::fabs(negativeSlope) > kAttrValueLimit,
-                OP_LOGE_WITH_INVALID_ATTR(context->GetNodeName(), "negative_slope",
-                                          std::to_string(negativeSlope).c_str(), "[-1e38, 1e38]"),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        std::isnan(scale) || std::isinf(scale) || std::fabs(scale) > kAttrValueLimit,
-        OP_LOGE_WITH_INVALID_ATTR(context->GetNodeName(), "scale", std::to_string(scale).c_str(), "[-1e38, 1e38]"),
+        std::isnan(negativeSlope) || std::isinf(negativeSlope) || std::fabs(negativeSlope) > kAttrValueLimit,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "negative_slope", std::to_string(negativeSlope),
+                                              "negative_slope must be in range [-1e38, 1e38]"),
         return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::isnan(scale) || std::isinf(scale) || std::fabs(scale) > kAttrValueLimit,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale", std::to_string(scale),
+                                                      "scale must be in range [-1e38, 1e38]"),
+                return ge::GRAPH_FAILED);
 
     std::vector<int64_t> maximum_bro_shape;
     std::vector<std::vector<int64_t>> normal_input_shapes, normal_output_shapes;
@@ -450,8 +451,8 @@ static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* con
     // stack buffers in FillIOStrides/ComputeStrides are sized kRank. A rank>8
     // shape would overflow those fixed-size arrays.
     OP_CHECK_IF(rank > FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8,
-                OP_LOGE(context, "Squeezed rank %ld exceeds maximum supported rank %d", rank,
-                        FUSED_BIAS_LEAKY_RELU_GRAD_RANK_8),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(rank),
+                                                         "rank must not exceed 8"),
                 return ge::GRAPH_FAILED);
 
     bool isEmpty = false;

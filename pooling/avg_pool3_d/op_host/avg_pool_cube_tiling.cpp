@@ -125,37 +125,25 @@ static void GetVarFlagsFromCompileInfo(const nlohmann::json& compile_info, uint3
 
 bool CubeCompileInfo::AnalyzeCompileInfo(const char* op_name, const char* compile_info_str)
 {
-    OP_CHECK_IF(compile_info_str == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{op_name, "null compile info"})),
-                return false);
+    OP_CHECK_IF(compile_info_str == nullptr, OP_LOGE(context->GetNodeName(), "null compile info"), return false);
     OP_LOGD(op_name, "compile info: %s", compile_info_str);
     try {
         auto compile_info = json::parse(compile_info_str);
         if (compile_info.type() == json::value_t::object) {
             OP_CHECK_IF(!(AnalyzeExtendInfo(compile_info) && AnalyzeCommonCompileInfo(compile_info)),
-                        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                                  (std::vector<const char*>{op_name, "Parse compile value fail"})),
-                        return false);
+                        OP_LOGE(context->GetNodeName(), "Parse compile value fail"), return false);
         } else {
             for (size_t idx = 0; idx < compile_info.size(); ++idx) {
                 OP_CHECK_IF(!(AnalyzeExtendInfo(compile_info[idx]) && AnalyzeCommonCompileInfo(compile_info[idx])),
-                            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                                      (std::vector<const char*>{op_name, "Parse compile value fail"})),
-                            return false);
+                            OP_LOGE(context->GetNodeName(), "Parse compile value fail"), return false);
             }
         }
     } catch (const std::exception& e) {
         OP_LOGE_WITHOUT_REPORT(op_name, "get json exception: %s, please check compile info json.", e.what());
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{op_name,
-                                      "get json exception: (see diagnostic), please check compile info json."}));
+        OP_LOGE(context->GetNodeName(), "get json exception: (see diagnostic), please check compile info json");
         return false;
     } catch (...) {
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{op_name, "get unknown exception, please check compile info json."}));
+        OP_LOGE(context->GetNodeName(), "get unknown exception, please check compile info json");
         return false;
     }
 
@@ -501,7 +489,8 @@ ge::graphStatus CubeTiling(const int64_t* input_shape, size_t intput_shape_dim_n
 
     auto it = compile_info.block_dim.find(tiling_id);
     OP_CHECK_IF(it == compile_info.block_dim.end(),
-                OP_LOGE(op_name, "failed to get block dim for tiling id %lu", tiling_id), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "failed to get the block dim for the tiling id"),
+                return ge::GRAPH_FAILED);
 
     context->SetBlockDim(it->second);
     context->SetTilingKey(tiling_id);
@@ -617,24 +606,23 @@ ge::graphStatus Tiling4AvgPool3DCube(gert::TilingContext* context, const gert::S
 {
     const auto op_name = context->GetNodeName();
     const auto compile_info = reinterpret_cast<const AvgPool3DCubeCompileInfo*>(context->GetCompileInfo());
-    OP_CHECK_IF(compile_info == nullptr,
-                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                          (std::vector<const char*>{op_name, "compile_info is null"})),
+    OP_CHECK_IF(compile_info == nullptr, OP_LOGE(context->GetNodeName(), "compile_info is null"),
                 return ge::GRAPH_FAILED);
 
     OP_LOGD(op_name, "%s", DebugTilingContext(context).c_str());
 
-    OP_CHECK_IF(
-        fmap_shape == nullptr || out_shape == nullptr,
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{op_name, "input/output shape or descriptor is missing; cannot continue"})),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(fmap_shape == nullptr || out_shape == nullptr,
+                OP_LOGE(context->GetNodeName(), "input/output shape or descriptor is missing; cannot continue"),
+                return ge::GRAPH_FAILED);
 
     const auto& fmap_storage_shape = fmap_shape->GetStorageShape();
     const auto& out_storage_shape = out_shape->GetStorageShape();
     OP_CHECK_IF((fmap_storage_shape.GetDimNum() < kShapeSize6HD) || (out_storage_shape.GetDimNum() < kShapeSize6HD),
-                OP_LOGE(op_name, "invalid fmap/out dim size"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, "x, y",
+                                                         std::to_string(fmap_storage_shape.GetDimNum()) + ", " +
+                                                             std::to_string(out_storage_shape.GetDimNum()),
+                                                         "the ranks of x and y must be at least 6"),
+                return ge::GRAPH_FAILED);
 
     gert::Shape var_value;
     int64_t shape_for_range_match[4]; // 4: ndhw

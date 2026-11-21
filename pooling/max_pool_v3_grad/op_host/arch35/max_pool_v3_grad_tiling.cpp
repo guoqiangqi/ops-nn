@@ -85,7 +85,8 @@ template <typename ShapeType>
 ge::graphStatus ValidateConcreteShape(gert::TilingContext* context, const ShapeType& shape, const char* inputName)
 {
     if (shape.GetDimNum() != 4) {
-        OP_LOGE(context->GetNodeName(), "%s must be a 4D tensor.", inputName);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputName, std::to_string(shape.GetDimNum()),
+                                                 "the rank must be 4");
         return ge::GRAPH_FAILED;
     }
 
@@ -124,7 +125,7 @@ ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, 
 
     coreNum = platform.GetCoreNumAiv();
     if (coreNum <= 0 || coreNum > static_cast<int64_t>(std::numeric_limits<int32_t>::max())) {
-        OP_LOGE(context->GetNodeName(), "The AIV core number is invalid.");
+        OP_LOGE(context->GetNodeName(), "the AIV core number is invalid");
         return ge::GRAPH_FAILED;
     }
 
@@ -143,12 +144,14 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
                               const int64_t* strides, const int64_t* pads)
 {
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
-        OP_LOGE(context->GetNodeName(), "data_format must be NCHW or NHWC.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "data_format", dataFormat,
+                                              "data_format only supports NCHW or NHWC");
         return ge::GRAPH_FAILED;
     }
 
     if (paddingMode != "SAME" && paddingMode != "VALID" && paddingMode != "CALCULATED") {
-        OP_LOGE(context->GetNodeName(), "padding_mode must be SAME, VALID or CALCULATED.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "padding_mode", paddingMode,
+                                              "padding_mode only supports SAME, VALID or CALCULATED");
         return ge::GRAPH_FAILED;
     }
 
@@ -157,38 +160,55 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
     const int32_t widthIndex = dataFormat == "NCHW" ? 3 : 2;
 
     if (strides[0] != 1 || strides[channelIndex] != 1) {
-        OP_LOGE(context->GetNodeName(), "The N/C dimensions of strides must be 1.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "strides",
+            "N=" + std::to_string(strides[0]) + ", C=" + std::to_string(strides[channelIndex]),
+            "the N/C dimensions of strides must be 1");
         return ge::GRAPH_FAILED;
     }
 
     if (strides[heightIndex] < 1 || strides[heightIndex] > 63 || strides[widthIndex] < 1 || strides[widthIndex] > 63) {
-        OP_LOGE(context->GetNodeName(), "The H/W dimensions of strides must be in [1, 63].");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "strides",
+            "H=" + std::to_string(strides[heightIndex]) + ", W=" + std::to_string(strides[widthIndex]),
+            "the H/W dimensions of strides must be in [1, 63]");
         return ge::GRAPH_FAILED;
     }
 
     if (!globalPooling) {
         if (ksize[0] != 1 || ksize[channelIndex] != 1) {
-            OP_LOGE(context->GetNodeName(), "The N/C dimensions of ksize must be 1.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context->GetNodeName(), "ksize",
+                "N=" + std::to_string(ksize[0]) + ", C=" + std::to_string(ksize[channelIndex]),
+                "the N/C dimensions of ksize must be 1");
             return ge::GRAPH_FAILED;
         }
 
         if (ksize[heightIndex] < 1 || ksize[heightIndex] > 255 || ksize[widthIndex] < 1 || ksize[widthIndex] > 255) {
-            OP_LOGE(context->GetNodeName(), "The H/W dimensions of ksize must be in [1, 255].");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context->GetNodeName(), "ksize",
+                "H=" + std::to_string(ksize[heightIndex]) + ", W=" + std::to_string(ksize[widthIndex]),
+                "the H/W dimensions of ksize must be in [1, 255]");
             return ge::GRAPH_FAILED;
         }
 
         if (paddingMode == "CALCULATED" && (pads[0] < 0 || pads[1] < 0 || pads[2] < 0 || pads[3] < 0)) {
-            OP_LOGE(context->GetNodeName(), "pads must be nonnegative under CALCULATED mode.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
+                                                  std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " +
+                                                      std::to_string(pads[2]) + ", " + std::to_string(pads[3]),
+                                                  "pads must be nonnegative under CALCULATED mode");
             return ge::GRAPH_FAILED;
         }
 
         // 该约束与正向 MaxPoolV3 保持一致。
         if (paddingMode == "CALCULATED" && (pads[0] >= ksize[heightIndex] || pads[1] >= ksize[heightIndex] ||
                                             pads[2] >= ksize[widthIndex] || pads[3] >= ksize[widthIndex])) {
-            OP_LOGE(context->GetNodeName(),
-                    "pads must be less than the corresponding ksize under CALCULATED mode, "
-                    "ksize H=%ld, W=%ld.",
-                    ksize[heightIndex], ksize[widthIndex]);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                context->GetNodeName(), "pads, ksize",
+                "pads=" + std::to_string(pads[0]) + ", " + std::to_string(pads[1]) + ", " + std::to_string(pads[2]) +
+                    ", " + std::to_string(pads[3]) + "; ksize H=" + std::to_string(ksize[heightIndex]) +
+                    ", W=" + std::to_string(ksize[widthIndex]),
+                "pads must be less than the corresponding ksize under CALCULATED mode");
             return ge::GRAPH_FAILED;
         }
     }
@@ -229,7 +249,10 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
 
     if (SubOverflow(inputSize, kernelSize, inputMinusKernel) ||
         ge::AddOverflow(inputMinusKernel, padBefore, numerator) || ge::AddOverflow(numerator, padAfter, numerator)) {
-        OP_LOGE(context->GetNodeName(), "Overflow occurred while computing the output size.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ksize, strides, pads",
+                                              "the combination overflows while computing the output size",
+                                              "the computed output size overflows int64; reduce ksize, strides or "
+                                              "pads");
         return ge::GRAPH_FAILED;
     }
 
@@ -238,7 +261,10 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
     const int64_t quotient = useCeilMode ? Ops::Base::CeilDiv(numerator, stride) : FloorDiv(numerator, stride);
 
     if (ge::AddOverflow(quotient, 1, outputSize)) {
-        OP_LOGE(context->GetNodeName(), "Overflow occurred while computing the output size.");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ksize, strides, pads",
+                                              "the combination overflows while computing the output size",
+                                              "the computed output size overflows int64; reduce ksize, strides or "
+                                              "pads");
         return ge::GRAPH_FAILED;
     }
 
@@ -249,7 +275,10 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
         int64_t inputWithPadBefore = 0;
         if (ge::MulOverflow(outputSize - 1, stride, lastWindowStart) ||
             ge::AddOverflow(inputSize, padBefore, inputWithPadBefore)) {
-            OP_LOGE(context->GetNodeName(), "Overflow occurred while computing the output size.");
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ksize, strides, pads",
+                                                  "the combination overflows while computing the output size",
+                                                  "the computed output size overflows int64; reduce ksize, strides or "
+                                                  "pads");
             return ge::GRAPH_FAILED;
         }
         if (lastWindowStart >= inputWithPadBefore) {
@@ -296,7 +325,7 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 
     const uint64_t localMemorySize = ubSize - DCACHE_SIZE;
     if (localMemorySize > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE(context->GetNodeName(), "The local memory size exceeds uint32_t.");
+        OP_LOGE(context->GetNodeName(), "the local memory size exceeds uint32_t");
         return ge::GRAPH_FAILED;
     }
 
@@ -323,12 +352,18 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     }
 
     if (!IsSameShape(origOutputShape, gradShape)) {
-        OP_LOGE(context->GetNodeName(), "grad shape must equal orig_output shape.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "grad, orig_output",
+            Ops::Base::ToString(gradShape) + ", " + Ops::Base::ToString(origOutputShape),
+            "grad shape must equal orig_output shape");
         return ge::GRAPH_FAILED;
     }
 
     if (!IsSameShape(origInputShape, outGradShape)) {
-        OP_LOGE(context->GetNodeName(), "out_grad shape must equal orig_input shape.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "out_grad, orig_input",
+            Ops::Base::ToString(outGradShape) + ", " + Ops::Base::ToString(origInputShape),
+            "out_grad shape must equal orig_input shape");
         return ge::GRAPH_FAILED;
     }
 
@@ -392,7 +427,10 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     const int64_t outputWidth = origOutputShape.GetDim(widthIndex);
 
     if (n != outputN || c != outputC) {
-        OP_LOGE(context->GetNodeName(), "orig_output N/C dimensions must match orig_input.");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "orig_input, orig_output",
+                                               "N=" + std::to_string(n) + ", C=" + std::to_string(c) + " vs N=" +
+                                                   std::to_string(outputN) + ", C=" + std::to_string(outputC),
+                                               "orig_output N/C dimensions must match orig_input");
         return ge::GRAPH_FAILED;
     }
 
@@ -414,8 +452,9 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 
     if (inputHeight == 0 || inputWidth == 0) {
         if (totalOutputElements != 0) {
-            OP_LOGE(context->GetNodeName(), "orig_output must be empty when the input spatial "
-                                            "area is empty.");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "orig_output",
+                                                      std::to_string(totalOutputElements),
+                                                      "orig_output must be empty when the input spatial area is empty");
             return ge::GRAPH_FAILED;
         }
 
@@ -440,8 +479,10 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         }
 
         if (outputHeight != computedOutputHeight || outputWidth != computedOutputWidth) {
-            OP_LOGE(context->GetNodeName(), "orig_output spatial dimensions do not match "
-                                            "the pooling attributes.");
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "orig_output",
+                "H=" + std::to_string(outputHeight) + ", W=" + std::to_string(outputWidth),
+                "orig_output spatial dimensions do not match the pooling attributes");
             return ge::GRAPH_FAILED;
         }
     }

@@ -21,6 +21,7 @@
 #include "test_cube_util.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
+#include "../error_code_test_utils.h"
 
 using namespace ge;
 using namespace ut_util;

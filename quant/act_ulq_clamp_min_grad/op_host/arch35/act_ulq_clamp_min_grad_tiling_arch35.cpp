@@ -145,13 +145,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, Ctx& ctx)
     uint64_t ub = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
     ctx.ubSize = static_cast<int64_t>(ub);
-    OP_CHECK_IF(ctx.ubSize == 0, OP_LOGE(context, "GetCoreMemSize(UB) returned 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ctx.ubSize == 0, OP_LOGE(context->GetNodeName(), "GetCoreMemSize(UB) returned 0"),
+                return ge::GRAPH_FAILED);
 
     ctx.blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
     ctx.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
     OP_CHECK_IF(ctx.blockSize == 0 || ctx.cacheLineSize == 0,
-                OP_LOGE(context, "blockSize=%ld or cacheLineSize=%ld is 0", ctx.blockSize, ctx.cacheLineSize),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "blockSize or cacheLineSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -173,10 +173,18 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
 
     // 三输入 shape 必须完全相同（broadcast.kind: none）
     OP_CHECK_IF(yS.GetDimNum() != mS.GetDimNum() || yS.GetDimNum() != xS.GetDimNum(),
-                OP_LOGE(context, "ActULQClampMinGrad: three inputs must have same rank"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "y_grad, clamp_min_mask, x_clamped_loss",
+                    std::to_string(yS.GetDimNum()) + ", " + std::to_string(mS.GetDimNum()) + ", " +
+                        std::to_string(xS.GetDimNum()),
+                    "the three inputs must have the same rank"),
+                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < yS.GetDimNum(); ++i) {
         OP_CHECK_IF(yS.GetDim(i) != mS.GetDim(i) || yS.GetDim(i) != xS.GetDim(i),
-                    OP_LOGE(context, "ActULQClampMinGrad: three inputs shape mismatch at dim %zu", i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context->GetNodeName(), "y_grad, clamp_min_mask, x_clamped_loss",
+                        Ops::Base::ToString(yS) + ", " + Ops::Base::ToString(mS) + ", " + Ops::Base::ToString(xS),
+                        "the three inputs must have identical shape (no broadcast)"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -186,10 +194,11 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
         ctx.inShape.push_back(1); // scalar → 1-element
     } else {
         for (size_t i = 0; i < rank; ++i) {
-            OP_CHECK_IF(
-                yS.GetDim(i) < 0,
-                OP_LOGE(context, "y_grad dim[%zu]=%ld negative (dynamic shape not allowed at tiling)", i, yS.GetDim(i)),
-                return ge::GRAPH_FAILED);
+            OP_CHECK_IF(yS.GetDim(i) < 0,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context->GetNodeName(), "y_grad", Ops::Base::ToString(yS),
+                            "each dim must be non-negative at tiling; dynamic shapes are not allowed here"),
+                        return ge::GRAPH_FAILED);
             ctx.inShape.push_back(yS.GetDim(i));
         }
     }
@@ -201,55 +210,65 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, Ctx& ctx)
     // dtype 校验（来源：proto.h:40-44, def.cpp:39-65）
     // y_grad ∈ {fp16, fp32}；clamp_min_mask ∈ {bool, fp16, fp32}；x_clamped_loss ∈ {fp16, fp32}
     const std::set<ge::DataType> yGradDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
-    OP_CHECK_IF(
-        yGradDtypes.count(ctx.dtype) == 0,
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "y_grad", "unsupported", "DT_FLOAT16, DT_FLOAT"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(yGradDtypes.count(ctx.dtype) == 0,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "y_grad", Ops::Base::ToString(ctx.dtype),
+                                                      "y_grad only supports DT_FLOAT16 and DT_FLOAT"),
+                return ge::GRAPH_FAILED);
 
     auto maskDesc = context->GetInputDesc(kInputMaskIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, maskDesc);
     auto maskDtype = maskDesc->GetDataType();
     const std::set<ge::DataType> maskDtypes = {ge::DT_BOOL, ge::DT_FLOAT16, ge::DT_FLOAT};
-    OP_CHECK_IF(maskDtypes.count(maskDtype) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "clamp_min_mask", "unsupported",
-                                                 "DT_BOOL, DT_FLOAT16, DT_FLOAT"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        maskDtypes.count(maskDtype) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "clamp_min_mask", Ops::Base::ToString(maskDtype),
+                                              "clamp_min_mask only supports DT_BOOL, DT_FLOAT16 and "
+                                              "DT_FLOAT"),
+        return ge::GRAPH_FAILED);
 
     auto xDesc = context->GetInputDesc(kInputXLossIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     auto xDtype = xDesc->GetDataType();
     const std::set<ge::DataType> xDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT};
-    OP_CHECK_IF(xDtypes.count(xDtype) == 0,
-                OP_LOGE_WITH_INVALID_INPUT_DTYPE(context->GetNodeName(), "x_clamped_loss", "unsupported",
-                                                 "DT_FLOAT16, DT_FLOAT"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDtypes.count(xDtype) == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x_clamped_loss", Ops::Base::ToString(xDtype),
+                                              "x_clamped_loss only supports DT_FLOAT16 and DT_FLOAT"),
+        return ge::GRAPH_FAILED);
 
     // 4 组合法 dtype 组合校验（来源：def.cpp:39-65 按列对位）
     //   (fp16, fp16, fp16) / (fp32, fp32, fp32) / (fp16, bool, fp16) / (fp32, bool, fp32)
     //   规则：x_clamped_loss dtype 必须等于 y_grad dtype；mask 为 bool 或等于 y_grad dtype
-    OP_CHECK_IF(xDtype != ctx.dtype,
-                OP_LOGE(context, "ActULQClampMinGrad: x_clamped_loss dtype(%d) must equal y_grad dtype(%d)",
-                        static_cast<int>(xDtype), static_cast<int>(ctx.dtype)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(maskDtype != ge::DT_BOOL && maskDtype != ctx.dtype,
-                OP_LOGE(context, "ActULQClampMinGrad: clamp_min_mask dtype(%d) must be BOOL or equal y_grad dtype(%d)",
-                        static_cast<int>(maskDtype), static_cast<int>(ctx.dtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        xDtype != ctx.dtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x_clamped_loss, y_grad",
+                                               Ops::Base::ToString(xDtype) + ", " + Ops::Base::ToString(ctx.dtype),
+                                               "x_clamped_loss dtype must equal y_grad dtype"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        maskDtype != ge::DT_BOOL && maskDtype != ctx.dtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "clamp_min_mask, y_grad",
+                                               Ops::Base::ToString(maskDtype) + ", " + Ops::Base::ToString(ctx.dtype),
+                                               "clamp_min_mask dtype must be DT_BOOL or equal y_grad dtype"),
+        return ge::GRAPH_FAILED);
 
     // 格式校验（来源：def.cpp:42,49,56,63 FORMAT_ND）
     auto yFormat = yDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(yFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "y_grad format must be ND, got %d", static_cast<int32_t>(yFormat)),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "y_grad", Ops::Base::ToString(yFormat),
+                                                       "the format of y_grad must be ND"),
                 return ge::GRAPH_FAILED);
     auto maskFormat = maskDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(
-        maskFormat != ge::FORMAT_ND,
-        OP_LOGE(context->GetNodeName(), "clamp_min_mask format must be ND, got %d", static_cast<int32_t>(maskFormat)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(maskFormat != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "clamp_min_mask",
+                                                       Ops::Base::ToString(maskFormat),
+                                                       "the format of clamp_min_mask must be ND"),
+                return ge::GRAPH_FAILED);
     auto xFormat = xDesc->GetFormat().GetStorageFormat();
     OP_CHECK_IF(
         xFormat != ge::FORMAT_ND,
-        OP_LOGE(context->GetNodeName(), "x_clamped_loss format must be ND, got %d", static_cast<int32_t>(xFormat)),
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x_clamped_loss", Ops::Base::ToString(xFormat),
+                                               "the format of x_clamped_loss must be ND"),
         return ge::GRAPH_FAILED);
 
     ctx.dtypeSize = static_cast<int64_t>(ge::GetSizeByDataType(ctx.dtype));
@@ -361,9 +380,7 @@ static ge::graphStatus PreprocessPattern(gert::TilingContext* context, Ctx& ctx)
     for (int32_t i = 0; i < ctx.axisNum; ++i) {
         const bool wantR = (i % 2 == 1);
         OP_CHECK_IF(ctx.isReduceAxis[static_cast<size_t>(i)] != wantR,
-                    OP_LOGE(context, "axis[%d] type mismatch (isR=%d want=%d)", i,
-                            static_cast<int>(ctx.isReduceAxis[i]), static_cast<int>(wantR)),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(context->GetNodeName(), "axis type mismatch after preprocessing"), return ge::GRAPH_FAILED);
     }
     ctx.isTailR = (ctx.axisNum % 2 == 0); // All Reduce 恒 true
     return ge::GRAPH_SUCCESS;
@@ -503,7 +520,7 @@ static int64_t ComputeRiMax(const Ctx& ctx)
 static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, Ctx& ctx)
 {
     const int32_t lastR = LastRAxisIdx(ctx);
-    OP_CHECK_IF(lastR < 0, OP_LOGE(context, "no R axis after preprocessing"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(lastR < 0, OP_LOGE(context->GetNodeName(), "no R axis after preprocessing"), return ge::GRAPH_FAILED);
 
     const int64_t rIMax = ComputeRiMax(ctx);
     OP_CHECK_IF(rIMax < 1,
@@ -925,8 +942,8 @@ static ge::graphStatus ActULQClampMinGradTilingFunc(gert::TilingContext* context
 
     if (ShouldUseGroup(ctx)) {
         ComputeGroupSplit(ctx);
-        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Failed to set ScheduleMode!"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "SetScheduleMode failed"), return ge::GRAPH_FAILED);
     }
     ComputeUbSizes(ctx);
 

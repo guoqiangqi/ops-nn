@@ -57,7 +57,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, simtTiling);
     OP_CHECK_IF(
         memset_s(simtTiling, sizeof(SwigluGroupGradSimtTilingData), 0, sizeof(SwigluGroupGradSimtTilingData)) != EOK,
-        OP_LOGE(context_->GetNodeName(), "memset simt tiling data error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "failed to memset the simt tiling data"), return ge::GRAPH_FAILED);
 
     if (inputData.totalRows == 0 || inputData.H == 0) {
         simtTiling->totalRows = 0;

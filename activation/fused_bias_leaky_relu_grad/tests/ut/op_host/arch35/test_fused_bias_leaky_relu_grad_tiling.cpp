@@ -24,6 +24,7 @@
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
+#include "../error_code_test_utils.h"
 
 using namespace std;
 using namespace ge;
@@ -232,4 +233,13 @@ TEST_F(FusedBiasLeakyReluGradTilingTest, rank_exceed_max_rejected)
     FusedBiasLeakyReluGradTilingTestCase({2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2},
                                          {2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT, ge::DT_FLOAT, 0.2f, 1.414213562373f,
                                          ge::GRAPH_FAILED);
+}
+
+// dtype unsupported -> EZ0020
+TEST_F(FusedBiasLeakyReluGradTilingTest, errmsg_dtype_unsupported_ez0020)
+{
+    fused_bias_l_test::ClearErrorMessages();
+    FusedBiasLeakyReluGradTilingTestCase({1024}, {1024}, {1024}, ge::DT_INT32, ge::DT_FLOAT, 0.2f, 1.414213562373f,
+                                         ge::GRAPH_FAILED);
+    fused_bias_l_test::ExpectFirstError("EZ0020", {{"op_name", "FusedBiasLeakyReluGrad"}});
 }

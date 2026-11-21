@@ -49,15 +49,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
                 OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(*ubSize)),
                 return ge::GRAPH_FAILED);
     *blockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(
-        (*blockSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Get block Size failed, block size: %u", static_cast<uint32_t>(*blockSize)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((*blockSize <= 0), OP_LOGE(context->GetNodeName(), "failed to get the block size"),
+                return ge::GRAPH_FAILED);
 
     *vectorLength = Ops::Base::GetVRegSize(context);
-    OP_CHECK_IF((*vectorLength < SIZE_FLOAT),
-                OP_LOGE(context->GetNodeName(), "Get vector Length failed, vector Length: %u",
-                        static_cast<uint32_t>(*vectorLength)),
+    OP_CHECK_IF((*vectorLength < SIZE_FLOAT), OP_LOGE(context->GetNodeName(), "failed to get the vector length"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

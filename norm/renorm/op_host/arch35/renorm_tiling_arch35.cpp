@@ -266,7 +266,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto storageShape = inputShape->GetStorageShape();
     int64_t dimNum = static_cast<int64_t>(storageShape.GetDimNum());
-    OP_CHECK_IF(dimNum < 2, OP_LOGE(context, "Renorm: dim num must be >= 2, got %lld", dimNum),
+    OP_CHECK_IF(dimNum < 2,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(dimNum),
+                                                         "dim num must be at least 2"),
                 return ge::GRAPH_FAILED);
 
     totalElements = storageShape.GetShapeSize();
@@ -286,7 +288,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         dim += dimNum;
     }
     OP_CHECK_IF(dim < 0 || dim >= dimNum,
-                OP_LOGE(context, "Renorm: dim out of range, dim=%lld, dimNum=%lld", dim, dimNum),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "dim", std::to_string(dim),
+                    "dim must be in range [-" + std::to_string(dimNum) + ", " + std::to_string(dimNum) + ")"),
                 return ge::GRAPH_FAILED);
     dimPositive = dim;
 
@@ -307,8 +311,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     // 校验 totalElements == sliceCount * blockSize * numBlocks
     OP_CHECK_IF(totalElements != sliceCount * blockSize * numBlocks,
-                OP_LOGE(context, "Renorm: shape mismatch, totalElements=%lld, expected=%lld", totalElements,
-                        sliceCount * blockSize * numBlocks),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context->GetNodeName(), "x",
+                    std::to_string(totalElements) + ", " + std::to_string(sliceCount * blockSize * numBlocks),
+                    "totalElements must equal sliceCount * blockSize * numBlocks"),
                 return ge::GRAPH_FAILED);
 
     // 获取 dtype
@@ -318,7 +324,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "Renorm: unsupported dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(dataType),
+                                              "x only supports DT_FLOAT, DT_FLOAT16 and DT_BF16");
         return ge::GRAPH_FAILED;
     }
 

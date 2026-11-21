@@ -29,6 +29,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
+#include "../error_code_test_utils.h"
 
 using namespace ut_util;
 using namespace std;
@@ -260,4 +261,12 @@ TEST_F(TestInplaceApplyAdamWithAmsgradTiling, tiling_scalar_shape_rank0_accept)
     // rank-0 scalar or shape [1]).
     const std::vector<int64_t> scalarShape = {};
     DoTilingCase({4, 8}, ge::DT_FLOAT, ge::DT_FLOAT, nullptr, ge::GRAPH_SUCCESS, &scalarShape);
+}
+
+// dtype unsupported -> EZ0020
+TEST_F(TestInplaceApplyAdamWithAmsgradTiling, errmsg_dtype_unsupported_ez0020)
+{
+    inplaceapp_t::ClearErrorMessages();
+    DoTilingCase({64, 10, 10, 32}, ge::DT_INT32, ge::DT_FLOAT, nullptr, ge::GRAPH_FAILED);
+    inplaceapp_t::ExpectFirstError("EZ0020", {{"op_name", "InplaceApplyAdamWithAmsgrad"}});
 }

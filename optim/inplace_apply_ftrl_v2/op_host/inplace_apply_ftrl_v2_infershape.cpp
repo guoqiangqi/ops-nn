@@ -37,14 +37,19 @@ static ge::graphStatus InferShape4InplaceApplyFtrlV2(gert::InferShapeContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
 
     if (*varShape != *accumShape || *varShape != *linearShape || *varShape != *gradShape) {
-        OP_LOGE(context, "var, accum, linear, grad shapes must be identical");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "var, accum, linear, grad",
+            Ops::Base::ToString(*varShape) + ", " + Ops::Base::ToString(*accumShape) + ", " +
+                Ops::Base::ToString(*linearShape) + ", " + Ops::Base::ToString(*gradShape),
+            "var, accum, linear and grad shapes must be identical");
         return ge::GRAPH_FAILED;
     }
     for (size_t i = 0; i < NUM_TENSOR_INPUTS; i++) {
         const gert::Shape* shape = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
         if (shape->GetDimNum() > MAX_DIM_NUM) {
-            OP_LOGE(context, "input %zu dim num %zu exceeds max %zu", i, shape->GetDimNum(), MAX_DIM_NUM);
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "input " + std::to_string(i),
+                                                     std::to_string(shape->GetDimNum()), "rank must not exceed 8");
             return ge::GRAPH_FAILED;
         }
     }

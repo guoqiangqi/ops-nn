@@ -22,6 +22,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "array_ops.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "../error_code_test_utils.h"
 
 using namespace std;
 using namespace ge;

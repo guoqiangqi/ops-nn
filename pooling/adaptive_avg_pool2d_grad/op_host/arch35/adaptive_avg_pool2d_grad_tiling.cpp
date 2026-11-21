@@ -34,7 +34,7 @@ ge::graphStatus TilingPrepareForAdaptiveAvgPool2dGrad(gert::TilingParseContext* 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSize = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "Failed to get ub size"),
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "failed to get the UB size"),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "Tiling prepare for AdaptiveAvgPool2dGrad end");
     return ge::GRAPH_SUCCESS;

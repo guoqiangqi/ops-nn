@@ -57,7 +57,7 @@ ge::graphStatus MaskedScatterWithPositionTiling::GetPlatformInfo() // 1、获取
 
     totalCoreNum_ = static_cast<int64_t>(compileInfo->totalCoreNum);
     ubSize_ = compileInfo->ubSize - DCACHE_SIZE;
-    OP_CHECK_IF((ubSize_ <= 0), OP_LOGE(opName_, "ub size is invalid."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize_ <= 0), OP_LOGE(context->GetNodeName(), "the UB size is invalid"), return ge::GRAPH_FAILED);
     OP_LOGI(opName_, "MaskedScatterWithPositionTiling::GetPlatformInfo ubSize_=%d, totalCoreNum_=%d", ubSize_,
             totalCoreNum_);
     return ge::GRAPH_SUCCESS;
@@ -331,13 +331,13 @@ static ge::graphStatus TilingParse4MaskedScatterWithPosition(gert::TilingParseCo
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0),
-                OP_LOGE(context, "Tiling4MaskedScatterWithPosition fail to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(context->GetNodeName(), "failed to get the AIV core num"),
+                return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Tiling4MaskedScatterWithPosition fail to get ub size."),
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "failed to get the UB size"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

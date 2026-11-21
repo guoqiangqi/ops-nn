@@ -66,11 +66,11 @@ static ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDa
     const ge::DataType vhatDtype = context->GetInputDataType(3);               // vhat
     const ge::DataType gradDtype = context->GetInputDataType(kGradInputIndex); // grad
     if (varDtype != mDtype || varDtype != vDtype || varDtype != vhatDtype || varDtype != gradDtype) {
-        OP_LOGE("InplaceApplyAdamWithAmsgrad",
-                "InferDataType failed: element-wise tensors must share one dtype, "
-                "got var=%d m=%d v=%d vhat=%d grad=%d.",
-                static_cast<int>(varDtype), static_cast<int>(mDtype), static_cast<int>(vDtype),
-                static_cast<int>(vhatDtype), static_cast<int>(gradDtype));
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "InplaceApplyAdamWithAmsgrad", "var, m, v, vhat, grad",
+            Ops::Base::ToString(varDtype) + ", " + Ops::Base::ToString(mDtype) + ", " + Ops::Base::ToString(vDtype) +
+                ", " + Ops::Base::ToString(vhatDtype) + ", " + Ops::Base::ToString(gradDtype),
+            "element-wise tensors must share one dtype");
         return ge::GRAPH_FAILED;
     }
     // The six scalar inputs must be DT_FLOAT per _def.cpp:78-107.
@@ -79,11 +79,9 @@ static ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDa
         if (scalarDtype != ge::DT_FLOAT) {
             const char* scalarNames[kScalarInputCount] = {"beta1_power", "beta2_power", "lr",
                                                           "beta1",       "beta2",       "epsilon"};
-            OP_LOGE("InplaceApplyAdamWithAmsgrad",
-                    "InferDataType failed: scalar input %s (index %zu) must be DT_FLOAT(%d), "
-                    "got dtype %d.",
-                    scalarNames[i - kScalarInputFirst], i, static_cast<int>(ge::DT_FLOAT),
-                    static_cast<int>(scalarDtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("InplaceApplyAdamWithAmsgrad", scalarNames[i - kScalarInputFirst],
+                                                  Ops::Base::ToString(scalarDtype),
+                                                  "scalar inputs only support DT_FLOAT");
             return ge::GRAPH_FAILED;
         }
     }

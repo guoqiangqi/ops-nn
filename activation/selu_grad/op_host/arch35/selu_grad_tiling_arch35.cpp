@@ -71,15 +71,27 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outputY);
     auto yShape = outputY->GetStorageShape();
 
-    OP_CHECK_IF(gradShape.GetDimNum() == 0 || gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "gradients rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        gradShape.GetDimNum() == 0 || gradShape.GetDimNum() > MAX_SUPPORTED_RANK,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gradients",
+                                                 std::to_string(gradShape.GetDimNum()), "rank must be in [1, 8]"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(outShape.GetDimNum() == 0 || outShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "outputs rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "outputs", std::to_string(outShape.GetDimNum()), "rank must be in [1, 8]"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(yShape.GetDimNum() == 0 || yShape.GetDimNum() > MAX_SUPPORTED_RANK,
-                OP_LOGE(context, "y rank must be in [1, %zu]", MAX_SUPPORTED_RANK), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "y",
+                                                         std::to_string(yShape.GetDimNum()), "rank must be in [1, 8]"),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(gradShape != outShape || gradShape != yShape,
-                OP_LOGE(context, "gradients, outputs and y must have the same shape"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        gradShape != outShape || gradShape != yShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "gradients, outputs, y",
+            Ops::Base::ToString(gradShape) + ", " + Ops::Base::ToString(outShape) + ", " + Ops::Base::ToString(yShape),
+            "gradients, outputs and y must have the same shape"),
+        return ge::GRAPH_FAILED);
 
     // 计算输出总元素数
     if (yShape.GetDimNum() == 0) {
@@ -92,11 +104,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
     auto outputsDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputsDesc);
-    OP_CHECK_IF(
-        outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
-        OP_LOGE(context, "gradients and outputs must have the same dtype, gradients=%d, outputs=%d",
-                static_cast<int32_t>(gradientsDesc->GetDataType()), static_cast<int32_t>(outputsDesc->GetDataType())),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "gradients, outputs",
+                                                       Ops::Base::ToString(gradientsDesc->GetDataType()) + ", " +
+                                                           Ops::Base::ToString(outputsDesc->GetDataType()),
+                                                       "gradients and outputs must have the same dtype"),
+                return ge::GRAPH_FAILED);
     *dataType = gradientsDesc->GetDataType();
     return ge::GRAPH_SUCCESS;
 }

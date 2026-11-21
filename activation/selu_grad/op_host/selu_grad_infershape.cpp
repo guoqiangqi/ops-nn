@@ -74,17 +74,18 @@ static ge::graphStatus InferShape4SeluGrad(gert::InferShapeContext* context)
         OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
                                "InferShape framework object yShape is unavailable; check the operator registration and "
                                "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object yShape is unavailable; check the "
-                                                         "operator registration and context construction."}));
+        OP_LOGE(context->GetNodeName(), "InferShape framework object yShape is unavailable");
         return ge::GRAPH_FAILED;
     };
 
-    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*gradShape) && gradShape->GetDimNum() == 0,
-                OP_LOGE(context, "The rank of gradients must be at least 1"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*outShape) && outShape->GetDimNum() == 0,
-                OP_LOGE(context, "The rank of outputs must be at least 1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !Ops::Base::IsUnknownRank(*gradShape) && gradShape->GetDimNum() == 0,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "gradients", "0", "rank must be at least 1"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !Ops::Base::IsUnknownRank(*outShape) && outShape->GetDimNum() == 0,
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "outputs", "0", "rank must be at least 1"),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF(!Ops::Base::IsUnknownRank(*gradShape) && gradShape->GetDimNum() > MAX_SUPPORTED_RANK,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                     context->GetNodeName(), "gradients", std::to_string(gradShape->GetDimNum()),

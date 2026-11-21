@@ -58,7 +58,8 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = TILING_KEY_BF16;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input1", Ops::Base::ToString(dtype),
+                                                  "only DT_FLOAT, DT_FLOAT16 and DT_BFLOAT16 are supported");
             return ge::GRAPH_FAILED;
     }
 }
@@ -119,7 +120,12 @@ static ge::graphStatus ComputeMaxTensorElements(gert::TilingContext* context, ui
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto idxTensorShapePtr = context->GetDynamicInputShape(INPUT_IDX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
+        OP_CHECK_IF(idxTensorShapePtr == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "input1",
+                        "the shape of dynamic input " + std::to_string(i) +
+                            " is missing in the tiling context; check that the graph node provides all inputs"),
+                    return ge::GRAPH_FAILED);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
         int64_t numel = idxTensorShape.GetShapeSize();
         tilingData->tensorElements[i] = numel;
@@ -128,7 +134,12 @@ static ge::graphStatus ComputeMaxTensorElements(gert::TilingContext* context, ui
         }
         if (i == 0) {
             auto idxTensorDtypePtr = context->GetDynamicInputDesc(INPUT_IDX, i);
-            OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorDtypePtr);
+            OP_CHECK_IF(idxTensorDtypePtr == nullptr,
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                            context->GetNodeName(), "input1",
+                            "the desc of dynamic input 0 is missing in the tiling context; check that the graph "
+                            "node provides all inputs"),
+                        return ge::GRAPH_FAILED);
             dataType = idxTensorDtypePtr->GetDataType();
         }
     }
@@ -228,7 +239,7 @@ static ge::graphStatus ForeachAddcmulScalarListTilingFunc(gert::TilingContext* c
     int64_t perCoreElements = 0;
 
     if (GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context, "Failed to get platform info");
+        OP_LOGE(context->GetNodeName(), "failed to get the platform info");
         return ge::GRAPH_FAILED;
     }
     auto* tilingData = context->GetTilingData<ForeachAddcmulScalarListTilingData>();
@@ -264,11 +275,13 @@ static ge::graphStatus TilingParseForForeachAddcmulScalarList(gert::TilingParseC
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "failed to get the AIV core num"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context->GetNodeName(), "failed to get the UB size"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

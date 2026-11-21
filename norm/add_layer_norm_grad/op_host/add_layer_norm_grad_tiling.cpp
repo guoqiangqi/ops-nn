@@ -237,10 +237,12 @@ void AddLayerNormGradGetTilingKey(GetTilingKeyParam& tilingKeyParam, const Tilin
 static bool CheckDimNumLimit(size_t x1DimNum, size_t gammaDimNum)
 {
     OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-                OP_LOGE("CheckDimNumLimit", "Input x1's dim num should not greater than 8 or smaller than 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AddLayerNormGrad", "x1", std::to_string(x1DimNum),
+                                                         "dim num must be in range [1, 8]"),
                 return false);
     OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-                OP_LOGE("CheckDimNumLimit", "Input gamma's dim num should not greater than 8 or smaller than 1."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AddLayerNormGrad", "gamma", std::to_string(gammaDimNum),
+                                                         "dim num must be in range [1, 8]"),
                 return false);
     return true;
 }
@@ -273,8 +275,10 @@ static inline bool CheckEqualsAll(std::initializer_list<T> gradElements)
 static inline bool HasNoZero(const gert::StorageShape* shapePtr, size_t shapeDim)
 {
     for (uint32_t i = 0; i < shapeDim; i++) {
-        OP_CHECK_IF(shapePtr->GetStorageShape().GetDim(i) == 0,
-                    OP_LOGE("HasNoZero", "Invaild shape which have zero dim."), return false);
+        OP_CHECK_IF(
+            shapePtr->GetStorageShape().GetDim(i) == 0,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON("AddLayerNormGrad", "x1, mean", "0", "zero dim is not allowed"),
+            return false);
     }
     return true;
 }
@@ -285,16 +289,27 @@ static inline bool CheckDyGammaMean(const gert::StorageShape* dyShape, const ger
     for (uint32_t i = 0; i < gammaDimNum; i++) {
         OP_CHECK_IF(
             gammaShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i),
-            OP_LOGE("CheckAddLn", "Gamma shape invaild, gamma shape is not equal dy last few dim."), return false);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("AddLayerNormGrad", "gamma, dy",
+                                                   Ops::Base::ToString(gammaShape->GetStorageShape()) + ", " +
+                                                       Ops::Base::ToString(dyShape->GetStorageShape()),
+                                                   "gamma shape must equal dy last few dims"),
+            return false);
     }
     for (uint32_t i = 0; i < dyDimNum; i++) {
         if (i < dyDimNum - gammaDimNum) {
-            OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i),
-                        OP_LOGE("CheckAddLn", "Output mean/rstd reduce dim is not equal dy first few dim."),
-                        return false);
+            OP_CHECK_IF(
+                meanShape->GetStorageShape().GetDim(i) != dyShape->GetStorageShape().GetDim(i),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("AddLayerNormGrad", "mean, dy",
+                                                       Ops::Base::ToString(meanShape->GetStorageShape()) + ", " +
+                                                           Ops::Base::ToString(dyShape->GetStorageShape()),
+                                                       "mean/rstd reduce dims must equal dy first few dims"),
+                return false);
         } else {
             OP_CHECK_IF(meanShape->GetStorageShape().GetDim(i) != 1,
-                        OP_LOGE("CheckAddLn", "Output mean/rstd reduce dim is not equal 1."), return false);
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                            "AddLayerNormGrad", "mean", std::to_string(meanShape->GetStorageShape().GetDim(i)),
+                            "mean/rstd reduce dim must be 1"),
+                        return false);
         }
     }
     return true;
@@ -324,18 +339,38 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
 
     OP_CHECK_IF(!CheckDimNumLimit(x1DimNum, gammaDimNum), OP_LOGE("CheckShape", "Bad x1/gamma dim"), return false);
     OP_CHECK_IF(!CheckEqualsAll<size_t>({dyDimNum, rstdDimNum, meanDimNum}),
-                OP_LOGE("CheckShape", "Dim num of dy/mean/rstd not same."), return false);
-    OP_CHECK_IF(!CheckEqualsAll<size_t>({dgammaDimNum, gammaDimNum, dbetaDimNum}),
-                OP_LOGE("CheckShape", "Dim num of gamma/dgamma/dbeta not same."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    "AddLayerNormGrad", "dy, rstd, mean",
+                    std::to_string(dyDimNum) + ", " + std::to_string(rstdDimNum) + ", " + std::to_string(meanDimNum),
+                    "dim nums of dy, mean and rstd must be the same"),
+                return false);
+    OP_CHECK_IF(
+        !CheckEqualsAll<size_t>({dgammaDimNum, gammaDimNum, dbetaDimNum}),
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            "AddLayerNormGrad", "gamma, dgamma, dbeta",
+            std::to_string(dgammaDimNum) + ", " + std::to_string(gammaDimNum) + ", " + std::to_string(dbetaDimNum),
+            "dim nums of gamma, dgamma and dbeta must be the same"),
+        return false);
     OP_CHECK_IF(dyDimNum < gammaDimNum,
-                OP_LOGE("CheckShape", "Input gamma shape invaild, dim num bigger than dy dim num."), return false);
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("AddLayerNormGrad", "gamma", std::to_string(gammaDimNum),
+                                                         "gamma dim num must not exceed dy dim num"),
+                return false);
     bool x1NoZeroDim = HasNoZero(x1Shape, x1DimNum);
     bool meanNoZeroDim = HasNoZero(meanShape, meanDimNum);
     OP_CHECK_IF(!(x1NoZeroDim && meanNoZeroDim), OP_LOGE("CheckShape", "Bad x1/mean which have 0 dim."), return false);
     bool x1x2dydxEqs = CheckEqualsAll<const gert::StorageShape>({*(dyShape), *(x1Shape), *(x2Shape), *(dxShape)});
     bool meanRstdEqs = CheckEqualsAll<const gert::StorageShape>({*(meanShape), *(rstdShape)});
-    OP_CHECK_IF(!(x1x2dydxEqs && meanRstdEqs),
-                OP_LOGE("CheckShape", "Tensor x1/x2/dy/dx OR mean/rstd should have same shape."), return false);
+    OP_CHECK_IF(
+        !(x1x2dydxEqs && meanRstdEqs),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("AddLayerNormGrad", "x1, x2, dy, dx, mean, rstd",
+                                               "x1=" + Ops::Base::ToString(x1Shape->GetStorageShape()) +
+                                                   ", x2=" + Ops::Base::ToString(x2Shape->GetStorageShape()) +
+                                                   ", dy=" + Ops::Base::ToString(dyShape->GetStorageShape()) +
+                                                   ", dx=" + Ops::Base::ToString(dxShape->GetStorageShape()) +
+                                                   ", mean=" + Ops::Base::ToString(meanShape->GetStorageShape()) +
+                                                   ", rstd=" + Ops::Base::ToString(rstdShape->GetStorageShape()),
+                                               "x1/x2/dy/dx must share one shape and mean/rstd must share one shape"),
+        return false);
     bool checkDyGammaMean = CheckDyGammaMean(dyShape, gammaShape, meanShape, dyDimNum, gammaDimNum);
     OP_CHECK_IF(!checkDyGammaMean, OP_LOGE("CheckShape", "Tensor dy/gamma/mean have bad rels."), return false);
     for (uint32_t i = 0; i < gammaDimNum; i++) {
@@ -344,7 +379,11 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
         int64_t dyDimValue = dyShape->GetStorageShape().GetDim(dyDimNum - gammaDimNum + i);
         int64_t dbetaDimValue = dbetaShape->GetStorageShape().GetDim(i);
         OP_CHECK_IF(!CheckEqualsAll<int64_t>({gammaDimValue, dgammaDimValue, dyDimValue, dbetaDimValue}),
-                    OP_LOGE("CheckShape", "Shape of gamma/dgamma/dbeta should equal to dy last few dim."),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        "AddLayerNormGrad", "gamma, dgamma, dy, dbeta",
+                        "gamma=" + std::to_string(gammaDimValue) + ", dgamma=" + std::to_string(dgammaDimValue) +
+                            ", dy=" + std::to_string(dyDimValue) + ", dbeta=" + std::to_string(dbetaDimValue),
+                        "gamma/dgamma/dbeta shapes must equal dy last few dims"),
                     return false);
     }
     return true;
@@ -385,7 +424,11 @@ bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, 
     if (hasDxInput) {
         OP_LOGI(context, "hasDxInput");
         OP_CHECK_IF(dxInputShape->GetStorageShape() != dyShape->GetStorageShape(),
-                    OP_LOGE(context, "dsum shape must be the same as dy shape."), return false);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dsum, dy",
+                                                           Ops::Base::ToString(dxInputShape->GetStorageShape()) + ", " +
+                                                               Ops::Base::ToString(dyShape->GetStorageShape()),
+                                                           "dsum shape must be the same as dy shape"),
+                    return false);
         int64_t DxInputSize = 1;
         for (size_t i = 0; i < dxInputShape->GetStorageShape().GetDimNum(); i++) {
             DxInputSize *= dxInputShape->GetStorageShape().GetDim(i);
@@ -514,7 +557,8 @@ static inline bool CheckAndSetDtype(ge::DataType dyDataType, uint32_t& dtypeKey,
         dtypeKey = BFLOAT16_DTYPE_KEY;
         blockNumberTdtype = BLOCK_ALIGN / SIZE_OF_BF16_FP16;
     } else {
-        OP_LOGE("CheckAndSetDtype", "dtype is not support");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("AddLayerNormGrad", "dy", Ops::Base::ToString(dyDataType),
+                                              "dy only supports DT_FLOAT, DT_FLOAT16 and DT_BF16");
         return false;
     }
     return true;
@@ -552,7 +596,9 @@ static ge::graphStatus Tiling4AddLayerNormGradMembase(gert::TilingContext* conte
     auto dyDataType = dyTensor->GetDataType();
     uint32_t dtypeKey = 0;
     uint32_t blockNumberTdtype = 0;
-    OP_CHECK_IF(!CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype), OP_LOGE(context, "Dtype is not support."),
+    OP_CHECK_IF(!CheckAndSetDtype(dyDataType, dtypeKey, blockNumberTdtype),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "dy", Ops::Base::ToString(dyDataType),
+                                                      "dy only supports DT_FLOAT, DT_FLOAT16 and DT_BF16"),
                 return ge::GRAPH_FAILED);
     uint32_t numFirstDim = 1;
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
