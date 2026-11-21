@@ -793,3 +793,34 @@ def reduce_grad(
     if async_finish:
         return home_views, event
     return home_views
+
+
+try:
+    from cannbotdsl import aot
+except ImportError:
+    aot = None
+
+if aot is not None and hasattr(aot, "export"):
+
+    @aot.export("moonep_reduce_grad")
+    def export_moonep_reduce_grad():
+        """预编译推荐配置（R=8, epn=28, 3 组 bf16, W=3584）。"""
+        widths = (3584, 3584, 3584)
+        w_elems = 3584
+        _get_pull_program(
+            _PullSpec(
+                epn=28,
+                w_elems=w_elems,
+                chunk=pick_weight_chunk(w_elems, 65536),
+                slot_off=grad_slot_off(
+                    28, widths=widths, scale_widths=None,
+                    weight_bytes=2, slots=1,
+                ),
+                rank_size=8,
+                grad_bf16=True,
+                blocks=8,
+                dual=1,
+                seg_k=5,
+                scratch_cols=w_elems,
+            )
+        )

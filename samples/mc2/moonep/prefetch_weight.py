@@ -869,3 +869,25 @@ def prefetch_weight(
     if async_finish:
         return (views, scale_views), event
     return views, scale_views
+
+
+try:
+    from cannbotdsl import aot
+except ImportError:
+    aot = None
+
+if aot is not None and hasattr(aot, "export"):
+
+    @aot.export("moonep_prefetch_weight")
+    def export_moonep_prefetch_weight():
+        """预编译推荐配置（R=8, epn=28, 3 组 bf16, W=3584）。"""
+        weight_sizes = (3584, 3584, 3584)
+        weight_bytes = 2
+        _get_push_program(
+            28,
+            weight_sizes,
+            (),
+            weight_bytes,
+            slot_stride_bytes(28, weight_sizes, None, weight_bytes),
+            8,
+        )
