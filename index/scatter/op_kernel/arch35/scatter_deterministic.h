@@ -176,6 +176,10 @@ __aicore__ inline void ScatterDeterministic<VAR_T, INDICES_T>::Process()
         for (int32_t j = 0; j < indicesCount; j += INDICES_DIM2) {
             INDICES_T indicesDim0Value = indicesLocal.GetValue(j);
             INDICES_T indicesDim1Value = indicesLocal.GetValue(j + 1);
+            if (indicesDim0Value < 0 || indicesDim0Value >= tilingData_->inputDim0 || indicesDim1Value < 0 ||
+                indicesDim1Value > tilingData_->inputDim2 - tilingData_->updatesDim2) {
+                continue;
+            }
             int64_t outOffsetBase = indicesDim0Value * varLast3DimSize;
             int64_t updatesOffsetBase = (indicesOffset + j) / INDICES_DIM2 * updatesLast3DimSize;
             ProcessUpdates(outOffsetBase, updatesOffsetBase, indicesDim1Value);

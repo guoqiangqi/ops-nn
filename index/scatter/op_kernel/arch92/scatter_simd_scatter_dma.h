@@ -156,6 +156,11 @@ public:
     __aicore__ inline void NoSplitColProcessForMode0(int64_t colsAlign);
     template <const uint16_t IDX_DIM>
     __aicore__ inline void NoSplitColProcessForMode1(int64_t colsAlign);
+    template <const uint16_t IDX_DIM>
+    __aicore__ inline bool GetValidIndex(LocalTensor<IDX_T> indicesLocal, int64_t localBatch, int64_t batchI,
+                                         int64_t& batchDst, int64_t& scatterIndex);
+    __aicore__ inline void CopyOutRow(LocalTensor<int8_t> srcLocal, int64_t srcOffset, int64_t dstOffset,
+                                      uint32_t copyLen);
 
 private:
     GlobalTensor<IDX_T> indicesGm_;
@@ -222,6 +227,36 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
 
 template <typename IDX_T, const uint16_t SIMD_MODE>
 template <const uint16_t IDX_DIM>
+__aicore__ inline bool ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::GetValidIndex(LocalTensor<IDX_T> indicesLocal,
+                                                                              int64_t localBatch, int64_t batchI,
+                                                                              int64_t& batchDst, int64_t& scatterIndex)
+{
+    if constexpr (IDX_DIM == DIM_2) {
+        batchDst = static_cast<int64_t>(indicesLocal.GetValue(localBatch * DIM_2));
+        scatterIndex = static_cast<int64_t>(indicesLocal.GetValue(localBatch * DIM_2 + 1));
+    } else {
+        batchDst = batchI;
+        scatterIndex = static_cast<int64_t>(indicesLocal.GetValue(localBatch));
+    }
+    return batchDst >= 0 && batchDst < tilingData_->inputDim0 && scatterIndex >= 0 &&
+           scatterIndex <= tilingData_->inputDim2 - tilingData_->updatesDim2;
+}
+
+template <typename IDX_T, const uint16_t SIMD_MODE>
+__aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::CopyOutRow(LocalTensor<int8_t> srcLocal,
+                                                                           int64_t srcOffset, int64_t dstOffset,
+                                                                           uint32_t copyLen)
+{
+    DataCopyExtParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = copyLen;
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPad(yGm_[dstOffset], srcLocal[srcOffset], copyParams);
+}
+
+template <typename IDX_T, const uint16_t SIMD_MODE>
+template <const uint16_t IDX_DIM>
 __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProcessForMode0(int64_t colsAlign)
 {
     int64_t maxRowsOnce = tilingData_->maxRowsOnce;
@@ -245,15 +280,27 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
         LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
         __ubuf__ IDX_T* idxLocalPtr = (__ubuf__ IDX_T*)idxLocal.GetPhyAddr();
         __ubuf__ int64_t* offsetLocalPtr = (__ubuf__ int64_t*)offsetLocal.GetPhyAddr();
-        ComputeOffsetForMode0VecImpl<IDX_T, IDX_DIM>(
-            idxLocalPtr, offsetLocalPtr, rowsStart, batchStart, static_cast<uint32_t>(rows), vfLen, loopCnt,
-            tilingData_->updatesDim1, tilingData_->inputDim1, tilingData_->inputDim2,
-            tilingData_->inputDim3 * tilingData_->dtypeSize);
-        indexQue_.FreeTensor<IDX_T>(idxLocal);
-
-        event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventV2MT3);
-        WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+        event_t eventMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventMTE2toS);
+        WaitFlag<HardEvent::MTE2_S>(eventMTE2toS);
+        bool allIndicesValid = true;
+        for (int64_t batchI = batchStart; batchI <= batchEnd; ++batchI) {
+            int64_t batchDst = batchI;
+            int64_t scatterIndex = 0;
+            if (!GetValidIndex<IDX_DIM>(idxLocal, batchI - batchStart, batchI, batchDst, scatterIndex)) {
+                allIndicesValid = false;
+                break;
+            }
+        }
+        if (allIndicesValid) {
+            ComputeOffsetForMode0VecImpl<IDX_T, IDX_DIM>(
+                idxLocalPtr, offsetLocalPtr, rowsStart, batchStart, static_cast<uint32_t>(rows), vfLen, loopCnt,
+                tilingData_->updatesDim1, tilingData_->inputDim1, tilingData_->inputDim2,
+                tilingData_->inputDim3 * tilingData_->dtypeSize);
+            event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventV2MT3);
+            WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+        }
 
         // Load updates
         LocalTensor<int8_t> xLocal = inQueue_.AllocTensor<int8_t>();
@@ -263,12 +310,33 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
 
         LocalTensor<int8_t> yLocal = inQueue_.DeQue<int8_t>();
         ScatterParams scatterParams(rows, cols * tilingData_->dtypeSize, colsAlign);
-        ScatterDataCopy(yGm_, yLocal, offsetLocal, scatterParams);
-        inQueue_.FreeTensor(yLocal);
-        offsetQue_.FreeTensor(offsetLocal);
+        if (allIndicesValid) {
+            ScatterDataCopy(yGm_, yLocal, offsetLocal, scatterParams);
+        } else {
+            event_t eventMTE2toMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+            SetFlag<HardEvent::MTE2_MTE3>(eventMTE2toMTE3);
+            WaitFlag<HardEvent::MTE2_MTE3>(eventMTE2toMTE3);
+            for (int64_t row = 0; row < rows; ++row) {
+                int64_t srcIdx = rowsStart + row;
+                int64_t batchI = srcIdx / tilingData_->updatesDim1;
+                int64_t outerI = srcIdx - batchI * tilingData_->updatesDim1;
+                int64_t batchDst = batchI;
+                int64_t scatterIndex = 0;
+                if (!GetValidIndex<IDX_DIM>(idxLocal, batchI - batchStart, batchI, batchDst, scatterIndex)) {
+                    continue;
+                }
+                int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 +
+                                     scatterIndex) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
+                CopyOutRow(yLocal, row * colsAlign, dstOffset, cols * tilingData_->dtypeSize);
+            }
+        }
         event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMTE32V);
         WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
+        indexQue_.FreeTensor<IDX_T>(idxLocal);
+        inQueue_.FreeTensor(yLocal);
+        offsetQue_.FreeTensor(offsetLocal);
     }
 }
 
@@ -299,15 +367,27 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
         LocalTensor<int64_t> offsetLocal = offsetQue_.AllocTensor<int64_t>();
         __ubuf__ IDX_T* idxLocalPtr = (__ubuf__ IDX_T*)idxLocal.GetPhyAddr();
         __ubuf__ int64_t* offsetLocalPtr = (__ubuf__ int64_t*)offsetLocal.GetPhyAddr();
-        ComputeOffsetForMode1VecImpl<IDX_T, IDX_DIM>(
-            idxLocalPtr, offsetLocalPtr, rowsStart, batchStart, static_cast<uint32_t>(rows), vfLen, loopCnt, dim12,
-            tilingData_->updatesDim2, tilingData_->inputDim1, tilingData_->inputDim2,
-            tilingData_->inputDim3 * tilingData_->dtypeSize);
-        indexQue_.FreeTensor<IDX_T>(idxLocal);
-
-        event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventV2MT3);
-        WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+        event_t eventMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventMTE2toS);
+        WaitFlag<HardEvent::MTE2_S>(eventMTE2toS);
+        bool allIndicesValid = true;
+        for (int64_t batchI = batchStart; batchI <= batchEnd; ++batchI) {
+            int64_t batchDst = batchI;
+            int64_t scatterIndex = 0;
+            if (!GetValidIndex<IDX_DIM>(idxLocal, batchI - batchStart, batchI, batchDst, scatterIndex)) {
+                allIndicesValid = false;
+                break;
+            }
+        }
+        if (allIndicesValid) {
+            ComputeOffsetForMode1VecImpl<IDX_T, IDX_DIM>(
+                idxLocalPtr, offsetLocalPtr, rowsStart, batchStart, static_cast<uint32_t>(rows), vfLen, loopCnt, dim12,
+                tilingData_->updatesDim2, tilingData_->inputDim1, tilingData_->inputDim2,
+                tilingData_->inputDim3 * tilingData_->dtypeSize);
+            event_t eventV2MT3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(eventV2MT3);
+            WaitFlag<HardEvent::V_MTE3>(eventV2MT3);
+        }
 
         // Load updates
         LocalTensor<int8_t> xLocal = inQueue_.AllocTensor<int8_t>();
@@ -317,12 +397,35 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
 
         LocalTensor<int8_t> yLocal = inQueue_.DeQue<int8_t>();
         ScatterParams scatterParams(rows, cols * tilingData_->dtypeSize, colsAlign);
-        ScatterDataCopy(yGm_, yLocal, offsetLocal, scatterParams);
-        inQueue_.FreeTensor(yLocal);
-        offsetQue_.FreeTensor(offsetLocal);
+        if (allIndicesValid) {
+            ScatterDataCopy(yGm_, yLocal, offsetLocal, scatterParams);
+        } else {
+            event_t eventMTE2toMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+            SetFlag<HardEvent::MTE2_MTE3>(eventMTE2toMTE3);
+            WaitFlag<HardEvent::MTE2_MTE3>(eventMTE2toMTE3);
+            for (int64_t row = 0; row < rows; ++row) {
+                int64_t srcIdx = rowsStart + row;
+                int64_t batchI = srcIdx / dim12;
+                int64_t batchRes = srcIdx - batchI * dim12;
+                int64_t outerI = batchRes / tilingData_->updatesDim2;
+                int64_t scatterI = batchRes - outerI * tilingData_->updatesDim2;
+                int64_t batchDst = batchI;
+                int64_t scatterIndex = 0;
+                if (!GetValidIndex<IDX_DIM>(idxLocal, batchI - batchStart, batchI, batchDst, scatterIndex)) {
+                    continue;
+                }
+                int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 +
+                                     scatterIndex + scatterI) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
+                CopyOutRow(yLocal, row * colsAlign, dstOffset, cols * tilingData_->dtypeSize);
+            }
+        }
         event_t eventMTE32V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMTE32V);
         WaitFlag<HardEvent::MTE3_V>(eventMTE32V);
+        indexQue_.FreeTensor<IDX_T>(idxLocal);
+        inQueue_.FreeTensor(yLocal);
+        offsetQue_.FreeTensor(offsetLocal);
     }
 }
 

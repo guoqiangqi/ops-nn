@@ -34,7 +34,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute0(
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
-        int32_t dstOffset = addr + i * coefArr[0] + j * coefArr[1] + (int32_t)(indicesGm[i]) * coefArr[7];
+        int64_t scatterIndex = static_cast<int64_t>(indicesGm[i]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
+        int32_t dstOffset = addr + i * coefArr[0] + j * coefArr[1] + scatterIndex * coefArr[7];
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }
@@ -51,8 +55,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
-
-        int32_t dstOffset = addr + i * coefArr[4] + j * coefArr[5] + k * coefArr[6] + (int32_t)indicesGm[i];
+        int64_t scatterIndex = static_cast<int64_t>(indicesGm[i]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > coefArr[6]) {
+            continue;
+        }
+        int32_t dstOffset = addr + i * coefArr[4] + j * coefArr[5] + k * coefArr[6] + scatterIndex;
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }
@@ -68,8 +75,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
-        uint32_t dstOffset = addr + (uint32_t)indicesGm[i * 2] * coefArr[2] - i * coefArr[3] + j * coefArr[1] +
-                             ((uint32_t)indicesGm[i * 2 + 1]) * coefArr[7];
+        int64_t batchIndex = static_cast<int64_t>(indicesGm[i * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesGm[i * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
+        uint32_t dstOffset = addr + static_cast<uint32_t>(batchIndex) * coefArr[2] - i * coefArr[3] + j * coefArr[1] +
+                             static_cast<uint32_t>(scatterIndex) * coefArr[7];
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }
@@ -86,8 +99,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
-        int32_t dstOffset = addr + (int32_t)indicesGm[i * 2] * coefArr[2] - i * factorArr[0] + j * coefArr[5] +
-                            k * coefArr[6] + (int32_t)indicesGm[i * 2 + 1];
+        int64_t batchIndex = static_cast<int64_t>(indicesGm[i * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesGm[i * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > coefArr[6]) {
+            continue;
+        }
+        int32_t dstOffset = addr + static_cast<int32_t>(batchIndex) * coefArr[2] - i * factorArr[0] + j * coefArr[5] +
+                            k * coefArr[6] + static_cast<int32_t>(scatterIndex);
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }
@@ -162,6 +181,7 @@ public:
         coef3 = (T3)(tiling->updatesDim2 * tiling->inputDim1 * tiling->inputDim3);
         coef4 = (T3)((tiling->inputDim3 - tiling->updatesDim3) * tiling->inputDim1 * tiling->inputDim2);
         coef5 = (T3)((tiling->inputDim3 - tiling->updatesDim3) * tiling->inputDim2);
+        // Inclusive last valid start: the whole updates slice must fit in dim3.
         coef6 = (T3)(tiling->inputDim3 - tiling->updatesDim3);
         coef7 = (T3)(tiling->inputDim3);
 
@@ -186,6 +206,8 @@ public:
             factorArr(INDEX_ZERO) = factor0;
             factorArr(INDEX_ONE) = factor1;
             factorArr(INDEX_TWO) = factor4;
+            factorArr(INDEX_THREE) = static_cast<T3>(tiling->inputDim0 - 1);
+            factorArr(INDEX_FOUR) = static_cast<T3>(tiling->inputDim2 - tiling->updatesDim2);
             coefArr(INDEX_ZERO) = coef0;
             coefArr(INDEX_ONE) = coef1;
             coefArr(INDEX_TWO) = coef2;
