@@ -166,8 +166,22 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
     // 避免小shape准入抢占后丢失知识库调优结果
     if (Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()) {
         OP_LOGD(opName_, "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling success.");
-        PrintBasickBlockTilingData();
         blockTiling_.coreNum = platformInfo_.core_num;
+        // KB回填usedCoreNum（host用于SetBlockDim）：小shape模板blockDim必须等于
+        // totalCnt(不切K)或2*totalCnt(切K)，缺省0会回退coreNum=64，多出的无活核导致
+        // 新模板kernel越界/同步失败；老条目(cbd=STREAM_K)不受影响，保持coreNum回退。
+        // translate只回填dwt.*，blockTiling_.singleCoreM/N需先同步，CalTotalCnt才正确
+        blockTiling_.singleCoreM = tilingData_.dwTiling.singleCoreM;
+        blockTiling_.singleCoreN = tilingData_.dwTiling.singleCoreN;
+        if (blockTiling_.coreBindDirection == TPL_SMALL_SHAPE_STREAMK) {
+            blockTiling_.usedCoreNum = static_cast<uint32_t>(2 * CalTotalCnt());
+        } else if (blockTiling_.coreBindDirection == TPL_SMALL_SHAPE) {
+            blockTiling_.usedCoreNum = static_cast<uint32_t>(CalTotalCnt());
+        }
+        OP_LOGD(opName_, "KB restore usedCoreNum[%u], singleCoreM[%u], singleCoreN[%u], cbd[%u].",
+                blockTiling_.usedCoreNum, blockTiling_.singleCoreM, blockTiling_.singleCoreN,
+                blockTiling_.coreBindDirection);
+        PrintBasickBlockTilingData();
         isGetTilingFromRepo = true;
         return ge::GRAPH_SUCCESS;
     }
