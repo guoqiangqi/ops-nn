@@ -82,7 +82,7 @@ TEST_F(mse_loss_v2_test, test_case_mean_fp16_01)
     AscendC::GmFree(tiling);
     free(path_);
 
-    // int res = system("cd ./gen_data/ && python3 mse_loss_v2_data_compare.py 'float16'");
+    int res = system("cd ./gen_data/ && python3 mse_loss_v2_data_compare.py 'float16'");
     system("rm -rf gen_data");
-    // ASSERT_EQ(res, 0);
+    ASSERT_EQ(res, 0);
 }
