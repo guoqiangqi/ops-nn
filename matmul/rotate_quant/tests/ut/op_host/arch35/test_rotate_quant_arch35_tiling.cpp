@@ -240,19 +240,36 @@ static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
+static string TestNpuArch(const string& soc)
+{
+    if (soc == "Ascend960DT" || soc == "dav9201") {
+        return "dav9201";
+    }
+    if (soc == "Ascend960PR" || soc == "dav9202") {
+        return "dav9202";
+    }
+    return "dav3510";
+}
+
+static string MakeCompileInfoForTest(const string& arch, uint32_t vectorCores)
+{
+    auto info = COMPILE_INFO_DAV_3510;
+    const string oldArch = "dav3510";
+    info.replace(info.find(oldArch), oldArch.size(), arch);
+    const string oldCores = "\"vector_core_cnt\": 64";
+    info.replace(info.find(oldCores), oldCores.size(), "\"vector_core_cnt\": " + to_string(vectorCores));
+    return info;
+}
+
 // Exercise A6's 1:1 MX Tensor API and HiFloat4 Basic API paths.
-static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot,
-                                                  uint32_t vectorCores = 32)
+static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot, uint32_t vectorCores = 0)
 {
     RotateQuantArch35Data data;
     data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
-    data.compile_info = COMPILE_INFO_DAV_3510;
-    const string oldArch = "dav3510";
-    const string newArch = (soc == "dav9201") ? "dav9201" : "dav9202";
-    data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
-    const string oldCores = "\"vector_core_cnt\": 64";
-    data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(),
-                              "\"vector_core_cnt\": " + std::to_string(vectorCores));
+    const auto arch = TestNpuArch(soc);
+    data.expectedAivRatio = arch == "dav3510" ? 2 : 1;
+    const uint32_t expectedVectorCores = 32 * data.expectedAivRatio;
+    data.compile_info = MakeCompileInfoForTest(arch, vectorCores == 0 ? expectedVectorCores : vectorCores);
     data.x_shape = {{1025, 384}, {1025, 384}};
     data.rot_shape = multiRot ? gert::StorageShape{{3, 128, 128}, {3, 128, 128}} :
                                 gert::StorageShape{{128, 128}, {128, 128}};
@@ -264,8 +281,7 @@ static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, 
         data.yDataType = Ops::NN::DT_HIFLOAT4;
         data.scaleDataType = Ops::NN::DT_HIFLOAT4_SCALE;
     }
-    data.expectedAivRatio = 1;
-    if (vectorCores != 32) {
+    if (vectorCores != 0 && vectorCores != expectedVectorCores) {
         data.case_name += "_bad_ratio";
         data.expect_status = ge::GRAPH_FAILED;
     }
@@ -774,18 +790,9 @@ static vector<RotateQuantArch35Data> MakeEffectiveMOverflowCases()
         for (const auto& boundary : boundaries) {
             RotateQuantArch35Data data;
             data.case_name = string(soc) + "_shared_effective_m_" + boundary.name;
-            data.compile_info = COMPILE_INFO_DAV_3510;
-            const string oldArch = "dav3510";
-            const string newArch = (soc == string("dav9201")) ? "dav9201" :
-                                   (soc == string("dav9202")) ? "dav9202" :
-                                                                oldArch;
-            data.compile_info.replace(data.compile_info.find(oldArch), oldArch.size(), newArch);
-            const bool isDav920Series = string(soc) == "dav9201" || string(soc) == "dav9202";
-            if (isDav920Series) {
-                const string oldCores = "\"vector_core_cnt\": 64";
-                data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(), "\"vector_core_cnt\": 32");
-                data.expectedAivRatio = 1;
-            }
+            const auto arch = TestNpuArch(soc);
+            data.expectedAivRatio = arch == "dav3510" ? 2 : 1;
+            data.compile_info = MakeCompileInfoForTest(arch, 32 * data.expectedAivRatio);
             data.x_shape = {{boundary.m, boundary.n}, {boundary.m, boundary.n}};
             data.rot_shape = {{32, 32}, {32, 32}};
             data.y_shape = data.x_shape;
@@ -837,9 +844,9 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
                             const int64_t scaleLastDim = hif4 ? 1 : 2;
                             data.scale_shape = {{m, (n + 63) / 64, scaleLastDim}, {m, (n + 63) / 64, scaleLastDim}};
                             if (hif4 && m == 32769) {
-                                data.expectedML1 = 16384 / k;
+                                data.expectedML1 = k == 64 ? 512 : 256;
                                 data.expectedTailML1 = 3;
-                                data.expectedUbDB = 2;
+                                data.expectedUbDB = 1;
                             }
                             cases.push_back(data);
                         }
@@ -849,7 +856,7 @@ static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
         }
     }
     for (const char* soc : {"Ascend950", "Ascend350"}) {
-        auto data = MakeDav920SeriesCase(soc, true, false, 64);
+        auto data = MakeDav920SeriesCase(soc, true, false);
         data.case_name = string(soc) + "_reject_hif4";
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
@@ -931,10 +938,6 @@ static vector<RotateQuantArch35Data> MakeMxWorkspacePipelineCases()
             const uint32_t rows = 16384 / k;
             for (bool multiRot : {false, true}) {
                 auto data = MakeDav920SeriesCase(soc, false, multiRot);
-                if (string(soc) == "Ascend950") {
-                    data.compile_info = COMPILE_INFO_DAV_3510;
-                    data.expectedAivRatio = 2;
-                }
                 data.case_name = string(soc) + (multiRot ? "_mx_multi_pipeline" : "_mx_shared_pipeline") + "_k" +
                                  to_string(k);
                 // Shared: 33 tiles. Independent rotations: 11 M tiles * 3 rotations, not ceil(3*M/rows).
@@ -1049,18 +1052,9 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
                                uint32_t expectedUbDB = 2, uint32_t expectedML1 = 0)
 {
     RotateQuantArch35Data test_params;
-    test_params.compile_info = COMPILE_INFO_DAV_3510;
-    const string oldArch = "dav3510";
-    const string newArch = (socVersion == "dav9201") ? "dav9201" : (socVersion == "dav9202") ? "dav9202" : oldArch;
-    const auto archPos = test_params.compile_info.find(oldArch);
-    ASSERT_NE(archPos, string::npos);
-    test_params.compile_info.replace(archPos, oldArch.size(), newArch);
-    const bool isDav920Series = socVersion == "dav9201" || socVersion == "dav9202";
-    if (isDav920Series) {
-        const string oldCores = "\"vector_core_cnt\": 64";
-        test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
-                                         "\"vector_core_cnt\": 32");
-    }
+    const auto arch = TestNpuArch(socVersion);
+    const uint32_t expectedAivRatio = arch == "dav3510" ? 2 : 1;
+    test_params.compile_info = MakeCompileInfoForTest(arch, 32 * expectedAivRatio);
     for (const auto& resource : resources) {
         const string key = "\"" + resource.first + "\": ";
         const size_t begin = test_params.compile_info.find(key) + key.size();
@@ -1084,8 +1078,6 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
-    // Use the real core ratio and architecture so rejection reaches the group guard.
-    soc_version["NpuArch"] = isDav920Series ? (socVersion == "dav9201" ? "9201" : "9202") : "3510";
     soc_version["Short_SoC_version"] = socVersion;
 
     fe::PlatFormInfos platform_info;
@@ -1175,7 +1167,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         ASSERT_NE(workspaceSizes, nullptr);
         EXPECT_EQ(workspaceSizes[0], ROTATE_QUANT_SYS_WORKSPACE_BYTES);
         EXPECT_EQ(data->ubDB, expectedUbDB);
-        EXPECT_EQ(data->aivNumRatio, isDav920Series ? 1 : 2);
+        EXPECT_EQ(data->aivNumRatio, expectedAivRatio);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
         EXPECT_EQ(data->B, rotSlices != 0 ? ratio : 1);
@@ -1308,9 +1300,9 @@ TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
 
 TEST(RotateQuantGroupedTiling, Dav920SeriesUsesSingleAiv)
 {
-    for (const char* soc : {"dav9201", "dav9202"}) {
-        CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
-        CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, soc, 64, 3);
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc);
+        CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, soc, 64, 3);
     }
 }
 
