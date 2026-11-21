@@ -215,6 +215,7 @@ static ge::graphStatus CheckAttrParams(const gert::TilingContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     OP_CHECK_IF(
         (*numGroups <= 0),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "num_groups", std::to_string(*numGroups).c_str(),
@@ -238,6 +239,10 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
         return 0;
     }
     auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
+    if (compileInfo == nullptr) {
+        OP_LOGW(context->GetNodeName(), "compileInfo is nullptr, take size of input[%ld] as 0.", index);
+        return 0;
+    }
     int64_t blockSize = compileInfo->blockSize;
     auto dtypeSize = ge::GetSizeByDataType(tensorDesc->GetDataType());
     if (specifiedValue != 0) {
@@ -245,7 +250,10 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
     }
 
     auto storageShape = context->GetInputShape(index);
-    OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
+    if (storageShape == nullptr) {
+        OP_LOGW(context->GetNodeName(), "storageShape of input[%ld] is nullptr, take its size as 0.", index);
+        return 0;
+    }
     auto shape = storageShape->GetStorageShape();
     int64_t num = 1;
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
@@ -284,6 +292,7 @@ static ge::graphStatus SetAttrParams(const gert::TilingContext* context, GroupNo
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numGroups = attrs->GetAttrPointer<int64_t>(INDEX_NUM_GROUPS);
+    OP_CHECK_NULL_WITH_CONTEXT(context, numGroups);
     const float* epsilonPtr = attrs->GetAttrPointer<float>(INDEX_EPSILON);
     float eps = epsilonPtr == nullptr ? DEFAULT_EPS : *epsilonPtr;
     tilingData.set_numGroups(*numGroups);
@@ -558,8 +567,8 @@ static void SetUbTiling4WelfordGeneralized(const gert::TilingContext* context, G
                         count * result.hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     while (curUbSize > ubRemain && count >= 1) {
         count--;
-        int64_t gammaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_GAMMA, count);
-        int64_t betaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_BETA, count);
+        gammaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_GAMMA, count);
+        betaRealSize = GetOptionalInputTensorSize(context, INPUT_IDX_BETA, count);
         curUbSize = gammaRealSize + betaRealSize + count * result.hwNumAlign * xDtypeSize * BUFFER_NUM * DOUBLE_BUFFER;
     }
     if (count >= 1) {
