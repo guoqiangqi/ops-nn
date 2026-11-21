@@ -283,6 +283,10 @@ struct MxL0CPingpongEligibility {
 
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,
                                                      bool tensorApiEnabled);
+// 9201 需要 compileInfo.socSpec/aicNum 做动态 cube bound 判定，生产路径使用该重载。
+MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams,
+                                                     const QuantBatchMatmulV3CompileInfo& compileInfo,
+                                                     bool tensorApiEnabled);
 
 // 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
 // 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
