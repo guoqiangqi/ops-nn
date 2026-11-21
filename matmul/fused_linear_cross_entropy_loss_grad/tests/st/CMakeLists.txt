@@ -21,6 +21,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(USE_MOCK "Use mock aclnn (CPU golden self-test, no NPU/operator package required)" OFF)
 
+# CSV 驱动全量（run.sh --csv）含 514 条用例的 CPU FP64 golden 计算（Σ BT·V·H ≈ 1.8e12），
+# 默认 Release（-O3，FP64 严格语义不受影响）保障执行时长；显式传入 CMAKE_BUILD_TYPE 时不覆盖。
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
+
 if(USE_MOCK)
     add_definitions(-DUSE_MOCK_ACLNN)
     message(STATUS "Building with MOCK aclnn + CPU golden - self-test without NPU")

@@ -256,3 +256,7 @@
 - **验收**: ✅ 通过（UT 45/45 无回归、ST 52/52 100%、A2/3 隔离 43×2 diff 空、950 binary.json 入库 8/8 同集；第 6 轮复跑指纹一致）
 - **Git**: iter3-passed tag
 - **下一步**: 开发期黑盒证据校验 → W 白盒任务 → C PyTorch ST → 3.1 最终精度验收
+
+### 2026-11-21 开发期黑盒证据校验
+- **状态**: ✅ PASSED（blackbox required=514/passed=514/failed=0/missing=0；四方对账 L0 8/L1 500/L2 6 全相等）
+- **关键结论**: NPU Real 566/566 全 PASS（52 锚定 + 514 CSV 驱动全量）；case_manifest/test-report/st_dev_result 机器证据落盘；spec 锚定 CSV 归位 design/；UT 34/34

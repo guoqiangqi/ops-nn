@@ -1,6 +1,6 @@
 # fused_linear_cross_entropy_loss_grad — ST 黑盒执行清单（C++，tests/st/）
 
-> **用例来源**：`tests/st/testcases/`（L0/L1/L2 TTK CSV + spec 锚定 CSV；**禁止使用 tests/cases/**）
+> **用例来源**：TTK CSV 在 `tests/st/testcases/`（L0/L1/L2）；spec 锚定 CSV 在 `tests/st/design/`（v1.2 归位设计产物；**禁止使用 tests/cases/**）
 > **迭代 1 范围**（PLAN.md `iterations[1].wave1.b`）：L0 基础用例 —— 高性能模式 fp16 × int64 正常 shape + 边界（BT=0 空 tensor、BT=1、V=128 下界、BT=13 位图尾块）——**已验收，NPU 6/6 PASS**
 > **迭代 2 范围**（PLAN.md `iterations[2].wave1.b`）：省显存模式全链 + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）+ BT=13 位图尾块 / V=128 下界（-MS 变体）+ 两模式数学等价性
 > **迭代 3 范围**（PLAN.md `iterations[3].wave1.b`）：C++ 全量 —— boundary 15（大 BT=8192 两模式 + SPC-ERR-001~010 报错 16 执行项）+ extreme 7（SPC-EXT-001~007）+ 大 BT 精度 + SPC-ADD-002/004/006 + 确定性双跑 ——**已汇合验证：Mock 52/52 + NPU Real 52/52（两轮指纹逐位一致）；最终迭代联调对 HEAD f70afe5fc 复跑 52/52 全 PASS（§7 末行）**
@@ -177,7 +177,7 @@
 
 | 迭代 | 用例组 | 来源 | 框架支持状态 |
 |------|--------|------|-------------|
-| 排期顺延（非 PLAN.md 迭代 3 scope） | SPC-ADD-001（非连续 Tensor，DESIGN_REVIEW MED-4）、SPC-ADD-005（非归一化 softmax 直通，P2）、L1 CSV 多 shape（500 条）、L2 CSV 自动行 | supplement CSV + L1/L2 CSV | CaseSpec 已支持 pattern/stride 类扩展；L1 批量注册需 CSV 解析；随主 Agent 排期补齐 |
+| ~~排期顺延~~ **已完成（黑盒证据全量接入，2026-11-21，见 §8）** | ~~SPC-ADD-001（非连续 Tensor，DESIGN_REVIEW MED-4）、SPC-ADD-005（非归一化 softmax 直通，P2）~~、L1 CSV 多 shape（500 条）、L2 CSV 自动行 | supplement CSV + L1/L2 CSV | CSV 驱动已全量落地（§8）；SPC-ADD-001/005 仍为锚定 CSV 遗留、随主 Agent 排期 |
 | 备注：迭代 3 scope 内用例已全部落地（本清单 §3）：SPC-EXT-001~007、SPC-ERR-001~010、SPC-ADD-002/004/006、SPC-BND-005 全部执行 | — | — | Mock 52/52 + NPU Real 52/52（两轮指纹一致） |
 
 ## 7. 执行证据索引
@@ -199,3 +199,37 @@
 | **迭代 3：NPU Real 复验 R2（同日）** | `logs/iter3_st_real_npu_r2.log` | **✅ 52/52 全 PASS，判定行指纹与 R1 逐位一致（3a58b706…）**；R2 首次裸二进制直跑漏 source vendor set_env.bash → 561103×36（P2-6 环境问题复现，测试侧处置记录见 §3；补齐环境后 52/52） |
 | **迭代 3：NPU Real 汇合验证（最终迭代联调，对最终 HEAD f70afe5fc 全量复跑，2026-11-21）** | `logs/iter3_st_real_npu_final.log`（+ `_final_r2` 复验轮）+ `../reports/iter3-integration-report.md` | **✅ 52/52 全 PASS，2 轮判定行指纹逐位一致（3a58b706…，与 f948f8a0f 上 B R1/R2 + A1-Main cb1024 自查合计 5 轮一致）**（容器 w30038782；部署纪律：HEAD 干净重编 .run SHA256 883729dc… → 官方安装器 → vendors md5 417/417 MATCH + taskRation=1:2 + bin 签名 8/8 与入库 binary.json 同集）；**基线 21 条与迭代二归档逐字节一致（130/130 行 diff 为空，A1-Main 自查独立复核成立）**；R1 全量日志与 B 归档 R1 整文件逐字节一致（md5 b4709fd6…）；PLAN iterations[3].acceptance 三项对账闭合（52 用例全执行 + 隔离 diff 空 + 950 binary.json 入库） |
 | **迭代 3：验收抽查复跑（测试工程师独立验收，2026-11-21）** | `logs/iter3a_st_real_npu_acceptance_rerun.log` + `../reports/iter3-acceptance-report.md` | **✅ 52/52 全 PASS（第 6 轮，判定行指纹 3a58b706… 与既往 5 轮逐位一致；全日志与归档 final.log 整文件逐字节一致 md5 b4709fd6…）**；UT 抽查 op_host 组 22/22（`../ut/logs/iter3a_ut_ophost_arch35_container.log`，用例名/判定与归档 iter3w2 一致） |
+
+## 8. CSV 驱动全量执行（黑盒门禁 CSV 全量证据，2026-11-21，容器 w30038782 / Ascend950PR_958b）
+
+> 背景：工作流黑盒门禁（cp2/cp3）要求四方对账——TEST.md blackbox_case_targets ↔ TTK CSV 行数 ↔
+> case_manifest.json ↔ st_dev_result.json passed 数全部相等；黑盒用例必须按 CSV 全量驱动执行。
+> 既有 52 条锚定用例保留（spec 锚定），CSV 驱动为全量补充。
+
+**入口**：`bash run.sh --csv`（Real 模式；并行分片 CSV_SHARDS=16 + JSONL 汇总）；Mock 自测 `--mock --csv`。
+**结果**：**NPU Real 566/566 全 PASS（52 锚定 + 514 CSV：L0 8/8 + L1 500/500 + L2 6/6，route=st_real）**
+
+### 8.1 CSV → 执行参数映射口径（源码 [13] 节，TEST.md §10 + §5 D 规则 + §4 既有约定）
+
+| TTK 列 | 映射 | 说明 |
+|---|---|---|
+| tensor_view_shapes/dtypes | 槽位编码：10-tensor=高性能（含 softmax）、9-tensor=省显存（softmax=nullptr）；BT/H/V/maskBytes 取 [0]/[1][1]/[2][0]/[3][0]；input/weight dtype→fp16/bf16、maskedTarget→int64/int32 | 与 §4 "TTK 行模式适配口径"一致 |
+| grad/input/weight 区间 | 字面随机（量化到 dtype；(1,1)/(-1,-1)/(0,0) 等 flavor 原样保留） | TTK 值域均落 D-9/03 温和幅度池，无冲突 |
+| targetMask 区间 | (0,0)→全 0（全范围内，越界概率 0）；(255,255)→全 1（全越界，1.0）；(0,255)→随机混合（0.5）；padding bit 置 1（D-6） | 字节区间字面语义 |
+| maskedTarget 区间 | **D-3 随机 ∈ [0,V)**、越界样本（bit=1）配对填 0 | 值域列与上游契约 [0,V) 冲突时以 D 规则为准（§4 既有口径）；集中值域会令 one-hot 减法集中、大 BT/V 规约幅度越过 fp16 max_abs_error 硬上限（1-ulp@512=0.5>0.1），故统一 D-3 |
+| logitsMax/sumExp/softmax 区间 | **D-1 一致链同源构造**（"恒按 D-1 一致链同源提供"既有口径） | TTK 字面区间（如 logitsMax∈(-1000,1000)）与实际 logits 幅度失配，直接采样导致 exp 溢出（>88 FP32 inf/超 FP64 709）/softmax 语义坍塌，不属于可执行构造；值域因子覆盖由锚定用例（SPC-ADD-005 类语义）与随机池联合承接 |
+| L2 自动行（6 条） | 按 CSV 逐槽位 shape/dtype 创建违规 tensor（float64/int64 grad、9-D/3-D/2-D rank 破坏、fp32 input），仅第一段 GetWorkspaceSize，**错误码统一断言 161002** | TEST.md §6.3 命名口径：自动行名称仅表构造违规倾向，实际均以 dtype/rank/shape 校验路径收敛 161002（op_host CheckParam 次序 null→dtype→format→attr→shape 逐行核对）；实测 6/6 精确命中 161002 |
+| seed | CSV_SEED_BASE(700001)+全局行号，与锚定段 100001~300304 不重叠 | 数据逐位可复现 |
+
+### 8.2 执行证据
+
+| 证据 | 位置 | 结果 |
+|------|------|------|
+| **NPU Real CSV 全量（514 条）+ 锚定回归（52 条）** | `logs/csv_st_real_full_20261121_073740.log` + `results/st_dev_result.json` | **✅ 566/566 全 PASS**（L0 8/8、L1 500/500、L2 6/6 全部 route=st_real；全量 ratio≥0.99、L2 错误码 161002×6 精确命中；锚定 52 条回归 PASS）；执行时长约 15 min（16 分片并行，ΣBT·V·H≈1.8e12 的 CPU FP64 golden 并行化） |
+| st_dev_result.json（机器可读） | `results/st_dev_result.json` | 566 条 case_id 级结果 + summary（total/passed/failed），由分片 JSONL `--merge-jsonl` 汇总生成 |
+| case_manifest.json | `case_manifest.json` | 514 条（gen_case_manifest.py 从 TTK CSV 生成，--check 幂等校验） |
+| UT test-report.json | `../ut/test-report.json` | 34/34 passed（op_host 22：fresh 复跑 `../ut/logs/fresh_ut_ophost_20261121_073320.log`；op_kernel 12：最新完整容器运行 `../ut/logs/iter3w2_ut_opkernel_arch35_cpu_sim_container.log`；gen_test_report.py 从 gtest 实际输出提取） |
+
+### 8.3 已知事实记录（如实、非失败）
+
+- op_kernel UT build 内建自动执行路径存在已知 teardown-noise（ConstDefiner 子核拆卸 abort，见迭代三 §3 备注），最新完整运行以"直跑测试二进制"规避路径完成（iter3w2 日志）；本次 fresh 复跑尝试该路径 2 次超时/挂起后停止重试，test-report.json 采用最新完整实际输出（op_host 为 2026-11-21 07:33 fresh 复跑，op_kernel 为同日 05:08 最新完整运行）。

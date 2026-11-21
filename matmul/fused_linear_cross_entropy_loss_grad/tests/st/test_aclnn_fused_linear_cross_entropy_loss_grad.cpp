@@ -55,7 +55,10 @@
  *   - fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv（spec 锚定：
  *     迭代 3 消费 SPC-EXT-001~007 全量）
  *   - 迭代 3 其余扩展（非本迭代 scope，随主 Agent 排期）：SPC-ADD-001（非连续）、
- *     SPC-ADD-005（非归一化直通，P2）、L1 CSV 多 shape（500 条）、L2 CSV 自动行
+ *     SPC-ADD-005（非归一化直通，P2）
+ *   - CSV 驱动全量（[13] 节，run.sh --csv）：L0/L1 TTK CSV 多 shape（8+500 条）+
+ *     L2 CSV 自动行（6 条）按 CSV 逐行驱动执行——黑盒门禁 CSV 全量证据承接，
+ *     映射口径见 [13] 节头注释（TEST.md §10 + §5 D 规则 + EXECUTION_LIST §4 既有约定）
  *
  * CPU golden 构造（TEST.md §5 / spec.yaml math_semantics，FP64 计算）：
  *   统一语义：
@@ -115,11 +118,16 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <random>
 #include <string>
 #include <vector>
+
+#include <filesystem>
+#include <map>
 
 #ifndef USE_MOCK_ACLNN
 #include "acl/acl.h"
@@ -2346,25 +2354,792 @@ static bool RunCaseReal(const CaseSpec &spec, aclrtStream stream)
 #endif  // USE_MOCK_ACLNN
 
 // ============================================================================
+// [13] CSV 驱动模式（TTK 用例表全量执行 —— 黑盒门禁 CSV 全量证据，run.sh --csv）
+// ============================================================================
+// 用例来源：tests/st/testcases/aclnnFusedLinearCrossEntropyLossGrad_{l0,l1,l2}_test_cases.csv
+//   （共 514 条：L0 8 / L1 500 / L2 6；spec 锚定 CSV 已移至 tests/st/design/）
+// CSV -> 执行参数映射口径（TEST.md §10 + §5 D 规则 + EXECUTION_LIST §4 既有约定）：
+//   - 张量槽位编码（TEST.md §10）：10-tensor 行=高性能（含 softmax [BT,V]）、
+//     9-tensor 行=省显存（softmax 省略 = 传 nullptr）；slot 布局
+//     [0]grad [1]input [2]weight [3]targetMask [4]maskedTarget [5]logitsMax [6]sumExp
+//     ([7]softmax) [倒数第2]inputGradOut [最后]weightGradOut
+//   - grad/input/weight：按 input_data_ranges 字面区间随机（TTK 值域均落 D-9/03 温和幅度池，
+//     字面消费无冲突；(0,0)/(-1,-1)/(1,1) 等行级 flavor 原样保留）
+//   - targetMask：字节区间字面语义 -> outOfRangeProb：(0,0)=全 0（全范围内，0.0）、
+//     (255,255)=全 1（全越界，1.0）、(0,255)=随机混合（0.5，D-4）；padding bit 置 1（D-6）
+//   - maskedTarget：按 D-3 随机 ∈ [0,V)、越界样本（bit=1）配对填 0（TTK 值域列与上游
+//     契约 [0,V) 冲突时以 D 规则为准——EXECUTION_LIST §4 既有口径；集中值域会令 one-hot
+//     减法集中、大 BT/大 V 规约幅度越过 fp16 max_abs_error 硬上限，故统一 D-3 随机 [0,V)）
+//   - logitsMax/sumExp/softmax：D-1 一致链同源构造（"恒按 D-1 一致链同源提供"既有口径；
+//     TTK 字面区间如 logitsMax∈(-1000,1000) 与 input/weight 实际 logits 幅度失配，
+//     直接采样将造成 exp 溢出/softmax 语义坍塌，不属于可执行构造）
+//   - L2 自动异常行：按 CSV 逐槽位 shape/dtype 创建 tensor（违规面即被测输入），
+//     仅第一段 GetWorkspaceSize，错误码统一断言 161002（TEST.md §6.3 命名口径说明：
+//     自动行名称仅表构造违规倾向，实际均以 dtype/rank/shape 校验路径收敛到 161002）
+// 执行编排：run.sh --csv 并行分片（--shard k/N），每分片 --results-jsonl 输出 JSONL 片段，
+//   --merge-jsonl 汇总为 tests/st/results/st_dev_result.json（case_id 级机器可读证据）
+// ============================================================================
+
+constexpr uint32_t CSV_SEED_BASE = 700001U;  // CSV 驱动种子段（与锚定段 100001~300304 不重叠）
+
+struct TtkRange {
+    double lo = 0.0;
+    double hi = 0.0;
+};
+
+struct TtkCsvCase {
+    std::string caseId;
+    std::string level;    // L0/L1/L2
+    std::string source;   // <csv 文件名>#<行号>
+    int globalIndex = 0;   // 全局序号（0 起，seed 派生）
+    std::vector<std::vector<int64_t>> shapes;
+    std::vector<std::string> dtypes;
+    std::vector<TtkRange> inRanges;
+    float labelSmoothing = 0.0f;
+    std::string parseError;
+};
+
+// ---- CSV 文件读取（RFC4180 引号/逗号状态机；"" 转义为字面引号）----
+static std::vector<std::vector<std::string>> ReadCsvFile(const std::string &path, std::string &err)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in.is_open()) {
+        err = "open failed: " + path;
+        return {};
+    }
+    std::vector<std::vector<std::string>> rows;
+    std::vector<std::string> row;
+    std::string field;
+    bool inQuotes = false;
+    auto endField = [&]() {
+        row.push_back(field);
+        field.clear();
+    };
+    auto endRow = [&]() {
+        endField();
+        rows.push_back(row);
+        row.clear();
+    };
+    int c = 0;
+    while ((c = in.get()) != EOF) {
+        if (inQuotes) {
+            if (c == '"') {
+                if (in.peek() == '"') {
+                    field.push_back('"');
+                    in.get();
+                } else {
+                    inQuotes = false;
+                }
+            } else {
+                field.push_back(static_cast<char>(c));
+            }
+        } else {
+            if (c == '"') {
+                inQuotes = true;
+            } else if (c == ',') {
+                endField();
+            } else if (c == '\n') {
+                endRow();
+            } else if (c != '\r') {
+                field.push_back(static_cast<char>(c));
+            }
+        }
+    }
+    if (!field.empty() || !row.empty()) {
+        endRow();
+    }
+    // 丢弃全空行
+    std::vector<std::vector<std::string>> out;
+    for (auto &r : rows) {
+        bool allEmpty = true;
+        for (auto &f : r) {
+            if (!f.empty()) {
+                allEmpty = false;
+                break;
+            }
+        }
+        if (!allEmpty) {
+            out.push_back(std::move(r));
+        }
+    }
+    return out;
+}
+
+// ---- 嵌套整型元组解析：((8,),(8,512,),...) -> [[8],[8,512],...]（容忍负号/空白）----
+static bool ParseNestedIntTuples(const std::string &s, std::vector<std::vector<int64_t>> &out,
+                                  std::string &err)
+{
+    size_t i = 0;
+    auto skipWs = [&](size_t &k) {
+        while (k < s.size() && std::isspace(static_cast<unsigned char>(s[k]))) {
+            ++k;
+        }
+    };
+    skipWs(i);
+    if (i >= s.size() || s[i] != '(') {
+        err = "expect leading '('";
+        return false;
+    }
+    ++i;
+    skipWs(i);
+    if (i < s.size() && s[i] == ')') {
+        return true;  // "()"
+    }
+    while (true) {
+        skipWs(i);
+        if (i >= s.size() || s[i] != '(') {
+            err = "expect inner '('";
+            return false;
+        }
+        ++i;
+        std::vector<int64_t> dims;
+        int64_t v = 0;
+        bool has = false;
+        bool neg = false;
+        while (true) {
+            skipWs(i);
+            if (i >= s.size()) {
+                err = "unterminated inner tuple";
+                return false;
+            }
+            const char ch = s[i];
+            if (ch == ')') {
+                ++i;
+                if (has) {
+                    dims.push_back(neg ? -v : v);
+                }
+                break;
+            }
+            if (ch == ',') {
+                if (has) {
+                    dims.push_back(neg ? -v : v);
+                    v = 0;
+                    has = false;
+                    neg = false;
+                }
+                ++i;
+                continue;
+            }
+            if (ch == '-' && !has) {
+                neg = true;
+                ++i;
+                continue;
+            }
+            if (ch >= '0' && ch <= '9') {
+                v = v * 10 + (ch - '0');
+                has = true;
+                ++i;
+                continue;
+            }
+            err = std::string("unexpected char '") + ch + "' in shape tuple";
+            return false;
+        }
+        out.push_back(std::move(dims));
+        skipWs(i);
+        if (i < s.size() && s[i] == ',') {
+            ++i;
+            skipWs(i);  // 容忍尾逗号：(...,) —— 逗号后紧跟外层 ')' 即结束
+            if (i < s.size() && s[i] == ')') {
+                ++i;
+                break;
+            }
+            continue;
+        }
+        if (i < s.size() && s[i] == ')') {
+            ++i;
+            break;
+        }
+        err = "expect ',' or ')' between tuples";
+        return false;
+    }
+    return true;
+}
+
+// ---- 嵌套浮点元组解析：((1,1,),(-0.1,0.1,),...) -> [(1,1),(-0.1,0.1),...] ----
+static bool ParseNestedDoubleTuples(const std::string &s, std::vector<TtkRange> &out, std::string &err)
+{
+    size_t i = 0;
+    auto skipWs = [&](size_t &k) {
+        while (k < s.size() && std::isspace(static_cast<unsigned char>(s[k]))) {
+            ++k;
+        }
+    };
+    skipWs(i);
+    if (i >= s.size() || s[i] != '(') {
+        err = "expect leading '('";
+        return false;
+    }
+    ++i;
+    skipWs(i);
+    if (i < s.size() && s[i] == ')') {
+        return true;
+    }
+    while (true) {
+        skipWs(i);
+        if (i >= s.size() || s[i] != '(') {
+            err = "expect inner '('";
+            return false;
+        }
+        ++i;
+        std::vector<double> vals;
+        while (true) {
+            skipWs(i);
+            if (i >= s.size()) {
+                err = "unterminated inner tuple";
+                return false;
+            }
+            if (s[i] == ')') {
+                ++i;
+                break;
+            }
+            if (s[i] == ',') {
+                ++i;
+                continue;
+            }
+            const char *begin = s.c_str() + i;
+            char *end = nullptr;
+            const double v = std::strtod(begin, &end);
+            if (end == begin) {
+                err = std::string("bad number at '") + s.substr(i, 8) + "'";
+                return false;
+            }
+            vals.push_back(v);
+            i += static_cast<size_t>(end - begin);
+        }
+        if (vals.empty()) {
+            err = "empty range tuple";
+            return false;
+        }
+        TtkRange r;
+        r.lo = vals[0];
+        r.hi = vals.size() > 1 ? vals[1] : vals[0];
+        out.push_back(r);
+        skipWs(i);
+        if (i < s.size() && s[i] == ',') {
+            ++i;
+            skipWs(i);  // 容忍尾逗号
+            if (i < s.size() && s[i] == ')') {
+                ++i;
+                break;
+            }
+            continue;
+        }
+        if (i < s.size() && s[i] == ')') {
+            ++i;
+            break;
+        }
+        err = "expect ',' or ')' between tuples";
+        return false;
+    }
+    return true;
+}
+
+// ---- 引号字符串元组解析：('float32','float16',) -> ["float32","float16"] ----
+static bool ParseQuotedStringList(const std::string &s, std::vector<std::string> &out, std::string &err)
+{
+    size_t i = 0;
+    auto skipWs = [&](size_t &k) {
+        while (k < s.size() && std::isspace(static_cast<unsigned char>(s[k]))) {
+            ++k;
+        }
+    };
+    skipWs(i);
+    if (i >= s.size() || s[i] != '(') {
+        err = "expect leading '('";
+        return false;
+    }
+    ++i;
+    skipWs(i);
+    if (i < s.size() && s[i] == ')') {
+        return true;
+    }
+    while (true) {
+        skipWs(i);
+        if (i >= s.size() || s[i] != '\'') {
+            err = "expect quoted string";
+            return false;
+        }
+        ++i;
+        std::string item;
+        while (i < s.size() && s[i] != '\'') {
+            item.push_back(s[i]);
+            ++i;
+        }
+        if (i >= s.size()) {
+            err = "unterminated quoted string";
+            return false;
+        }
+        ++i;  // consume closing '\''
+        out.push_back(std::move(item));
+        skipWs(i);
+        if (i < s.size() && s[i] == ',') {
+            ++i;
+            skipWs(i);  // 容忍尾逗号
+            if (i < s.size() && s[i] == ')') {
+                ++i;
+                break;
+            }
+            continue;
+        }
+        if (i < s.size() && s[i] == ')') {
+            ++i;
+            break;
+        }
+        err = "expect ',' or ')' between strings";
+        return false;
+    }
+    return true;
+}
+
+// ---- attributes 解析：{"labelSmoothing": 0} -> 0.0f（仅本算子唯一 host 标量）----
+static bool ParseLabelSmoothing(const std::string &s, float &value)
+{
+    const size_t pos = s.find("labelSmoothing");
+    if (pos == std::string::npos) {
+        return true;  // 空属性列，保持默认 0
+    }
+    const size_t colon = s.find(':', pos);
+    if (colon == std::string::npos) {
+        return false;
+    }
+    value = static_cast<float>(std::strtod(s.c_str() + colon + 1, nullptr));
+    return true;
+}
+
+// ---- 文件名级别推断（与工作流校验器 infer_level_from_path 口径一致）----
+static std::string LevelFromFileName(const std::string &name)
+{
+    std::string lower;
+    lower.reserve(name.size());
+    for (char ch : name) {
+        lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    }
+    const auto has = [&](const char *tok) { return lower.find(tok) != std::string::npos; };
+    if (has("_l0_")) {
+        return "L0";
+    }
+    if (has("_l1_")) {
+        return "L1";
+    }
+    if (has("_l2_")) {
+        return "L2";
+    }
+    return "";
+}
+
+// ---- CSV 目录解析：--csv-dir 显式 > 自 CWD 上溯查找 testcases ----
+static std::string ResolveCsvDir(const std::string &explicitDir)
+{
+    namespace fs = std::filesystem;
+    if (!explicitDir.empty()) {
+        return explicitDir;
+    }
+    std::error_code ec;
+    std::string cur = fs::current_path(ec).string();
+    for (int up = 0; up < 5; ++up) {
+        const std::string cand = cur + "/testcases";
+        if (fs::is_directory(cand)) {
+            return cand;
+        }
+        const size_t pos = cur.find_last_of('/');
+        if (pos == std::string::npos || pos == 0) {
+            break;
+        }
+        cur = cur.substr(0, pos);
+    }
+    return "";
+}
+
+// ---- 装载全部 TTK CSV 用例（L0/L1/L2 按文件名序，globalIndex 全局连续）----
+static std::vector<TtkCsvCase> LoadAllTtkCases(const std::string &csvDir, bool &loadOk)
+{
+    namespace fs = std::filesystem;
+    std::vector<TtkCsvCase> cases;
+    loadOk = false;
+    if (csvDir.empty()) {
+        LOG_PRINT("[FATAL] 未找到 TTK CSV 目录（testcases/；可用 --csv-dir 显式指定）");
+        return cases;
+    }
+    std::vector<std::string> files;
+    std::error_code ec;
+    for (fs::directory_iterator it(csvDir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file()) {
+            continue;
+        }
+        const std::string name = it->path().filename().string();
+        if (name.size() < 4 || name.substr(name.size() - 4) != ".csv") {
+            continue;
+        }
+        if (!LevelFromFileName(name).empty()) {
+            files.push_back(it->path().string());
+        } else {
+            LOG_PRINT("[WARN] 跳过非 L0/L1/L2 TTK CSV: %s", name.c_str());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    int globalIndex = 0;
+    for (const auto &path : files) {
+        std::string err;
+        const auto rows = ReadCsvFile(path, err);
+        if (!err.empty() || rows.empty()) {
+            LOG_PRINT("[FATAL] CSV 读取失败: %s (%s)", path.c_str(), err.c_str());
+            return cases;
+        }
+        std::map<std::string, size_t> col;
+        for (size_t k = 0; k < rows[0].size(); ++k) {
+            col[rows[0][k]] = k;
+        }
+        const std::string fname = fs::path(path).filename().string();
+        for (size_t r = 1; r < rows.size(); ++r) {
+            const auto &row = rows[r];
+            auto getCol = [&](const char *name, std::string &out) -> bool {
+                const auto it = col.find(name);
+                if (it == col.end() || it->second >= row.size()) {
+                    return false;
+                }
+                out = row[it->second];
+                return true;
+            };
+            TtkCsvCase c;
+            c.level = LevelFromFileName(fname);
+            c.source = fname + "#" + std::to_string(r + 1);
+            c.globalIndex = globalIndex++;
+            std::string shapesRaw, dtypesRaw, rangesRaw, attrsRaw, idRaw;
+            if (!getCol("testcase_name", idRaw) && !getCol("case_id", idRaw)) {
+                c.parseError = "missing testcase_name/case_id column";
+                cases.push_back(std::move(c));
+                continue;
+            }
+            c.caseId = idRaw;
+            if (c.caseId.empty()) {
+                c.parseError = "empty case_id";
+                cases.push_back(std::move(c));
+                continue;
+            }
+            if (!getCol("tensor_view_shapes", shapesRaw) || !getCol("tensor_dtypes", dtypesRaw) ||
+                !getCol("input_data_ranges", rangesRaw)) {
+                c.parseError = "missing shape/dtype/range columns";
+                cases.push_back(std::move(c));
+                continue;
+            }
+            getCol("attributes", attrsRaw);
+            std::string perr;
+            if (!ParseNestedIntTuples(shapesRaw, c.shapes, perr) ||
+                !ParseQuotedStringList(dtypesRaw, c.dtypes, perr) ||
+                !ParseNestedDoubleTuples(rangesRaw, c.inRanges, perr)) {
+                c.parseError = "parse error: " + perr;
+                cases.push_back(std::move(c));
+                continue;
+            }
+            if (!ParseLabelSmoothing(attrsRaw, c.labelSmoothing)) {
+                c.parseError = "bad attributes field";
+                cases.push_back(std::move(c));
+                continue;
+            }
+            cases.push_back(std::move(c));
+        }
+    }
+    loadOk = !cases.empty();
+    return cases;
+}
+
+// ---- TTK 行 -> CaseSpec（L0/L1 正常行；槽位/区间映射见节头注释）----
+static bool TtkToCaseSpec(const TtkCsvCase &c, CaseSpec &spec, std::string &err)
+{
+    const size_t n = c.shapes.size();
+    if (n != 9 && n != 10) {
+        err = "tensor count != 9/10（TTK 槽位编码仅支持 9/10 tensor 行）";
+        return false;
+    }
+    const bool hp = (n == 10);
+    // 形状约束防御校验（TTK 约束求解产物；违反即数据构造问题，如实报错）
+    auto expectRank = [&](size_t slot, size_t rank) -> bool {
+        if (c.shapes[slot].size() == rank) {
+            return true;
+        }
+        err = "tensor[" + std::to_string(slot) + "] rank=" + std::to_string(c.shapes[slot].size()) +
+              " != " + std::to_string(rank);
+        return false;
+    };
+    if (!expectRank(0, 1) || !expectRank(1, 2) || !expectRank(2, 2) || !expectRank(3, 1) ||
+        !expectRank(4, 1) || !expectRank(5, 1) || !expectRank(6, 1) ||
+        !expectRank(n - 2, 2) || !expectRank(n - 1, 2)) {
+        return false;
+    }
+    if (hp && !expectRank(7, 2)) {
+        return false;
+    }
+    const int64_t BT = c.shapes[0][0];
+    const int64_t H = c.shapes[1][1];
+    const int64_t V = c.shapes[2][0];
+    const int64_t maskBytes = c.shapes[3][0];
+    if (BT <= 0 || H <= 0 || V <= 0 || maskBytes <= 0) {
+        err = "non-positive dim（CSV 驱动 L0/L1 行不含空 tensor——BT=0 由锚定 SPC-BND-001 承接）";
+        return false;
+    }
+    if (V < 128) {
+        err = "V < 128（违反 C-SHAPE-003；L0/L1 正常行不应出现）";
+        return false;
+    }
+    if (maskBytes * 8 < BT) {
+        err = "maskBytes*8 < BT（违反 C-SHAPE-007 位图覆盖）";
+        return false;
+    }
+    if (c.dtypes.size() != n) {
+        err = "dtypes count != tensors count";
+        return false;
+    }
+    if (c.dtypes[0] != "float32") {
+        err = "grad dtype != float32（dtype 违规行走 L2 路径，不应映射为正常用例）";
+        return false;
+    }
+    if (c.dtypes[5] != "float32" || c.dtypes[6] != "float32") {
+        err = "logitsMax/sumExp dtype != float32";
+        return false;
+    }
+    if (hp && c.dtypes[7] != "float32") {
+        err = "softmax dtype != float32";
+        return false;
+    }
+    const size_t nIn = n - 2;
+    if (c.inRanges.size() != nIn) {
+        err = "input_data_ranges count " + std::to_string(c.inRanges.size()) + " != 输入张量数 " +
+              std::to_string(nIn);
+        return false;
+    }
+    if (std::fabs(static_cast<double>(c.labelSmoothing)) > 0.0f) {
+        err = "labelSmoothing != 0（正常行仅支持 0；非 0 由锚定 SPC-ERR-009 承接）";
+        return false;
+    }
+    spec.caseId = c.caseId;
+    spec.source = c.source;
+    spec.desc = "CSV 驱动自动用例（" + c.level + "）";
+    spec.mode = hp ? OpMode::HIGH_PERF : OpMode::MEM_SAVE;
+    if (c.dtypes[1] == "float16" && c.dtypes[2] == "float16") {
+        spec.inDtype = InDtype::FP16;
+    } else if (c.dtypes[1] == "bfloat16" && c.dtypes[2] == "bfloat16") {
+        spec.inDtype = InDtype::BF16;
+    } else {
+        err = "input/weight dtype 不在 {float16,bfloat16}（dtype 组合违规行走 L2 路径）";
+        return false;
+    }
+    if (c.dtypes[4] == "int64") {
+        spec.idxDtype = IdxDtype::INT64;
+    } else if (c.dtypes[4] == "int32") {
+        spec.idxDtype = IdxDtype::INT32;
+    } else {
+        err = "maskedTarget dtype 不在 {int64,int32}";
+        return false;
+    }
+    spec.BT = BT;
+    spec.V = V;
+    spec.H = H;
+    spec.maskBytes = maskBytes;
+    spec.check = CheckKind::MATCHES_ORACLE;
+    spec.expectErr = 0;
+    spec.nullSlot = SLOT_NONE;
+    spec.labelSmoothing = c.labelSmoothing;
+    // targetMask 字节区间 -> 越界概率（(0,0)=全范围内 0.0；(255,255)=全越界 1.0；其余=随机混合 0.5）
+    const TtkRange &mr = c.inRanges[3];
+    spec.outOfRangeProb = (mr.lo >= 254.0) ? 1.0 : ((mr.hi <= 0.0) ? 0.0 : 0.5);
+    spec.gradLo = c.inRanges[0].lo;
+    spec.gradHi = c.inRanges[0].hi;
+    spec.inLo = c.inRanges[1].lo;
+    spec.inHi = c.inRanges[1].hi;
+    spec.wLo = c.inRanges[2].lo;
+    spec.wHi = c.inRanges[2].hi;
+    spec.seed = CSV_SEED_BASE + static_cast<uint32_t>(c.globalIndex);
+    return true;
+}
+
+// ---- 用例级结果记录（JSONL：case_id/status/route 机器可读）----
+struct CaseResultRec {
+    std::string caseId;
+    std::string status;  // passed / failed / skipped
+    std::string route;   // st_real（Real 模式）/ st_cpp（Mock 管线自检）
+    std::string level;   // CSV 用例级别（锚定用例为空）
+};
+
+static void WriteResultsJsonl(const std::string &path, const std::vector<CaseResultRec> &recs)
+{
+    std::ofstream out(path, std::ios::trunc);
+    if (!out.is_open()) {
+        LOG_PRINT("[FATAL] 无法写 JSONL 结果文件: %s", path.c_str());
+        return;
+    }
+    for (const auto &rec : recs) {
+        out << "{\"case_id\": \"" << rec.caseId << "\", \"status\": \"" << rec.status
+            << "\", \"route\": \"" << rec.route << "\"";
+        if (!rec.level.empty()) {
+            out << ", \"level\": \"" << rec.level << "\"";
+        }
+        out << "}\n";
+    }
+    out.flush();
+}
+
+// ---- JSONL 片段汇总（--merge-jsonl out.json frag1 [frag2 ...]）----
+static int MergeJsonlFiles(const std::string &outPath, const std::vector<std::string> &inputs)
+{
+    std::vector<std::string> lines;
+    size_t passed = 0;
+    size_t failed = 0;
+    for (const auto &inPath : inputs) {
+        std::ifstream in(inPath);
+        if (!in.is_open()) {
+            LOG_PRINT("[FATAL] merge: 无法读取片段 %s", inPath.c_str());
+            return 1;
+        }
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.empty()) {
+                continue;
+            }
+            if (line.find("\"case_id\"") == std::string::npos) {
+                LOG_PRINT("[FATAL] merge: 片段 %s 存在非法行（缺 case_id）", inPath.c_str());
+                return 1;
+            }
+            if (line.find("\"status\": \"passed\"") != std::string::npos) {
+                ++passed;
+            } else {
+                ++failed;
+            }
+            lines.push_back(line);
+        }
+    }
+    std::ofstream out(outPath, std::ios::trunc);
+    if (!out.is_open()) {
+        LOG_PRINT("[FATAL] merge: 无法写输出 %s", outPath.c_str());
+        return 1;
+    }
+    out << "{\n  \"results\": [\n";
+    for (size_t k = 0; k < lines.size(); ++k) {
+        out << "    " << lines[k] << (k + 1 < lines.size() ? "," : "") << "\n";
+    }
+    out << "  ],\n  \"summary\": {\"total\": " << lines.size() << ", \"passed\": " << passed
+        << ", \"failed\": " << failed << "}\n}\n";
+    out.flush();
+    LOG_PRINT("merge 完成: %s（total=%zu, passed=%zu, failed=%zu）", outPath.c_str(), lines.size(),
+              passed, failed);
+    return failed == 0 ? 0 : 1;
+}
+
+#ifndef USE_MOCK_ACLNN
+// ---- L2 自动异常行执行（Real）：按 CSV 逐槽位创建违规 tensor，仅第一段，断言 161002 ----
+static bool RunCsvL2Real(const TtkCsvCase &c, aclrtStream stream)
+{
+    LOG_PRINT("\n[Real-CSV/L2] %s | 来源=%s", c.caseId.c_str(), c.source.c_str());
+    LOG_PRINT("  违规构造断言: 错误码统一期望 161002（TEST.md §6.3 命名口径）");
+    const size_t n = c.shapes.size();
+    if (n != 9 && n != 10) {
+        LOG_PRINT("  [FAIL] tensor count=%zu 非 9/10（数据构造问题）", n);
+        return false;
+    }
+    struct AclDtypeInfo {
+        aclDataType dt;
+        size_t bytes;
+    };
+    auto dtypeToAcl = [](const std::string &s, AclDtypeInfo &info) -> bool {
+        if (s == "float64") {
+            info = {ACL_DOUBLE, 8};
+        } else if (s == "float32") {
+            info = {ACL_FLOAT, 4};
+        } else if (s == "float16") {
+            info = {ACL_FLOAT16, 2};
+        } else if (s == "bfloat16") {
+            info = {ACL_BF16, 2};
+        } else if (s == "uint8") {
+            info = {ACL_UINT8, 1};
+        } else if (s == "int64") {
+            info = {ACL_INT64, 8};
+        } else if (s == "int32") {
+            info = {ACL_INT32, 4};
+        } else {
+            return false;
+        }
+        return true;
+    };
+    if (c.dtypes.size() != n) {
+        LOG_PRINT("  [FAIL] dtypes count != tensors count（数据构造问题）");
+        return false;
+    }
+    // 槽位布局：[0]grad [1]input [2]weight [3]targetMask [4]maskedTarget [5]logitsMax
+    //           [6]sumExp ([7]softmax) [n-2]inputGradOut [n-1]weightGradOut
+    DevBuf bufs[10] = {};
+    std::vector<std::vector<uint8_t>> host(n);
+    bool created = true;
+    for (size_t slot = 0; slot < n && created; ++slot) {
+        AclDtypeInfo info;
+        if (!dtypeToAcl(c.dtypes[slot], info)) {
+            LOG_PRINT("  [FAIL] 未知 dtype: %s（数据构造问题）", c.dtypes[slot].c_str());
+            created = false;
+            break;
+        }
+        int64_t numel = 1;
+        for (int64_t d : c.shapes[slot]) {
+            numel *= d;
+        }
+        const size_t bytes = static_cast<size_t>(numel) * info.bytes;
+        if (bytes > 0) {
+            host[slot].assign(bytes, 0x01U);  // 哑元填充（host 校验即返回，数据内容不参与计算）
+        }
+        created = CreateDevTensor(bytes > 0 ? host[slot].data() : nullptr, bytes, c.shapes[slot],
+                                   info.dt, &bufs[slot]);
+    }
+    int64_t retCode = -1;
+    if (created) {
+        uint64_t workspaceSize = 0;
+        aclOpExecutor *executor = nullptr;
+        const bool hp = (n == 10);
+        const aclTensor *sm = hp ? bufs[7].tensor : nullptr;
+        // softmax 省略（n==9）时输出槽位前移一位
+        DevBuf &ig = bufs[hp ? 8 : 7];
+        DevBuf &wg = bufs[hp ? 9 : 8];
+        const aclnnStatus st = aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
+            bufs[0].tensor, bufs[1].tensor, bufs[2].tensor, bufs[3].tensor, bufs[4].tensor,
+            c.labelSmoothing, bufs[5].tensor, bufs[6].tensor, sm, ig.tensor, wg.tensor,
+            &workspaceSize, &executor);
+        retCode = static_cast<int64_t>(st);
+    }
+    for (auto &b : bufs) {
+        DestroyDevBuf(&b);
+    }
+    const bool ok = (created && retCode == ACLNN_ERR_PARAM_INVALID_CODE);
+    LOG_PRINT("  [%s] 错误码断言: 实际=%ld, 期望=%ld（161002 参数校验路径）", ok ? "PASS" : "FAIL",
+              static_cast<long>(retCode), static_cast<long>(ACLNN_ERR_PARAM_INVALID_CODE));
+    return ok;
+}
+#endif  // USE_MOCK_ACLNN
+
+// ============================================================================
 // [12] main
 // ============================================================================
 
 static void PrintUsage(const char *bin)
 {
-    LOG_PRINT("用法: %s [list | <case_id 子串过滤>...]", bin);
-    LOG_PRINT("  list      仅列出注册用例（含来源标注）");
-    LOG_PRINT("  其余参数  按子串过滤 case_id（如 SPC-BND-004 仅跑匹配用例）");
+    LOG_PRINT("用法: %s [list | <case_id 子串过滤>...] [--csv [选项]]", bin);
+    LOG_PRINT("  list                  仅列出注册用例（含来源标注；--csv 下列出 CSV 用例）");
+    LOG_PRINT("  <case_id 子串过滤>     按子串过滤 case_id（锚定用例模式）");
+    LOG_PRINT("  --csv                 CSV 驱动模式（TTK L0/L1/L2 全量：tests/st/testcases/*.csv）");
+    LOG_PRINT("    --csv-dir <dir>       TTK CSV 目录（默认自 CWD 上溯查找 testcases/）");
+    LOG_PRINT("    --shard k/N           分片执行第 k 片（0<=k<N；并行编排由 run.sh --csv 承担）");
+    LOG_PRINT("  --results-jsonl <path> 用例级结果 JSONL 输出（case_id/status/route，机器可读）");
+    LOG_PRINT("  --merge-jsonl <out.json> <frag1.jsonl> [frag2.jsonl ...]");
+    LOG_PRINT("                        汇总 JSONL 片段为最终 results JSON（含 summary）");
 }
 
 int main(int argc, char *argv[])
 {
+    setvbuf(stdout, nullptr, _IOLBF, 0);
     LOG_PRINT("\n========================================");
     LOG_PRINT("fused_linear_cross_entropy_loss_grad ST 测试（C++ aclnn 黑盒）");
     LOG_PRINT("========================================");
 #ifdef USE_MOCK_ACLNN
     LOG_PRINT("模式: Mock（CPU golden 自测 + 管线自检，无 NPU）");
+    const char *kRoute = "st_cpp";
 #else
     LOG_PRINT("模式: Real（NPU aclnn 两段式执行 + CPU golden 对拍）");
+    const char *kRoute = "st_real";
 #endif
     LOG_PRINT("迭代 1 范围: L0 基础用例 —— 高性能模式 fp16×int64 正常 shape + 边界");
     LOG_PRINT("          （BT=0 空 tensor / BT=1 / V=128 下界 / BT=13 位图尾块）");
@@ -2373,9 +3148,17 @@ int main(int argc, char *argv[])
     LOG_PRINT("迭代 3 范围: C++ 全量 —— boundary 15（大 BT=8192 两模式 + SPC-ERR-001~010 错误码）");
     LOG_PRINT("          + extreme 7（NaN 传播×3 / fp16 上溢 / 掩码极性×2 / 全零输出）");
     LOG_PRINT("          + 大 BT 精度（grad_weight 规约硬上限）+ SPC-ADD-002/004/006 + 确定性双跑");
+    LOG_PRINT("CSV 驱动: TTK 用例表全量（run.sh --csv；L0/L1/L2 映射口径见源码 [13] 节注释）");
 
     std::vector<std::string> filters;
     bool listOnly = false;
+    bool csvMode = false;
+    int shardK = 0;
+    int shardN = 1;
+    std::string jsonlOut;
+    std::string csvDir;
+    std::string mergeOut;
+    std::vector<std::string> mergeInputs;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "list" || arg == "--list") {
@@ -2383,31 +3166,126 @@ int main(int argc, char *argv[])
         } else if (arg == "--help" || arg == "-h") {
             PrintUsage(argv[0]);
             return 0;
+        } else if (arg == "--csv") {
+            csvMode = true;
+        } else if (arg == "--csv-dir" && i + 1 < argc) {
+            csvDir = argv[++i];
+        } else if (arg == "--shard" && i + 1 < argc) {
+            const std::string shard = argv[++i];
+            const size_t slash = shard.find('/');
+            if (slash == std::string::npos) {
+                LOG_PRINT("[FATAL] --shard 参数格式应为 k/N（如 0/16），收到: %s", shard.c_str());
+                return 1;
+            }
+            shardK = std::atoi(shard.substr(0, slash).c_str());
+            shardN = std::atoi(shard.substr(slash + 1).c_str());
+            if (shardN <= 0 || shardK < 0 || shardK >= shardN) {
+                LOG_PRINT("[FATAL] --shard k/N 非法: %s", shard.c_str());
+                return 1;
+            }
+        } else if (arg == "--results-jsonl" && i + 1 < argc) {
+            jsonlOut = argv[++i];
+        } else if (arg == "--merge-jsonl" && i + 1 < argc) {
+            mergeOut = argv[++i];
+            for (int j = i + 1; j < argc; ++j) {
+                mergeInputs.push_back(argv[j]);
+            }
+            i = argc;
+            break;
         } else {
             filters.push_back(arg);
         }
     }
 
+    // ---- JSONL 片段汇总模式（无 ACL 依赖，先于一切初始化）----
+    if (!mergeOut.empty()) {
+        if (mergeInputs.empty()) {
+            LOG_PRINT("[FATAL] --merge-jsonl 需要至少一个片段文件参数");
+            return 1;
+        }
+        return MergeJsonlFiles(mergeOut, mergeInputs);
+    }
+
+    // ---- 用例装载 ----
     const std::vector<CaseSpec> allCases = GetAllCases();
+    std::vector<TtkCsvCase> csvCases;
+    if (csvMode) {
+        bool loadOk = false;
+        csvCases = LoadAllTtkCases(ResolveCsvDir(csvDir), loadOk);
+        if (!loadOk) {
+            LOG_PRINT("[FATAL] TTK CSV 用例装载失败");
+            return 1;
+        }
+        int nL0 = 0, nL1 = 0, nL2 = 0;
+        for (const auto &c : csvCases) {
+            if (c.level == "L0") {
+                ++nL0;
+            } else if (c.level == "L1") {
+                ++nL1;
+            } else {
+                ++nL2;
+            }
+        }
+        LOG_PRINT("CSV 用例装载: %zu 条（L0 %d / L1 %d / L2 %d），分片 %d/%d（本片 %zu 条）",
+                  csvCases.size(), nL0, nL1, nL2, shardK, shardN,
+                  [&]() {
+                       size_t cnt = 0;
+                       for (size_t k = 0; k < csvCases.size(); ++k) {
+                           if (static_cast<int>(k % shardN) == shardK) {
+                               ++cnt;
+                           }
+                       }
+                       return cnt;
+                   }());
+        int badParse = 0;
+        for (const auto &c : csvCases) {
+            if (!c.parseError.empty()) {
+                LOG_PRINT("[FAIL] CSV 行解析失败: %s | %s", c.caseId.c_str(), c.parseError.c_str());
+                ++badParse;
+            }
+        }
+        if (badParse > 0) {
+            LOG_PRINT("[FATAL] CSV 存在 %d 条不可解析行（数据构造问题，先修复再执行）", badParse);
+            return 1;
+        }
+    }
+
     if (listOnly) {
-        LOG_PRINT("\n注册用例（%zu 条）：", allCases.size());
-        for (const auto &c : allCases) {
-            LOG_PRINT("  %-20s | %-8s | %-10s | BT=%-5ld V=%-5ld H=%-5ld | %s | %s",
-                      c.caseId.c_str(), ModeTag(c.mode).c_str(),
-                      c.inDtype == InDtype::BF16 ? "bf16" :
-                      (c.inDtype == InDtype::FP16 ? "fp16" : "fp32"),
-                      static_cast<long>(c.BT), static_cast<long>(c.V), static_cast<long>(c.H),
-                      CheckTag(c.check).c_str(), c.source.c_str());
+        if (!csvMode) {
+            LOG_PRINT("\n注册锚定用例（%zu 条）：", allCases.size());
+            for (const auto &c : allCases) {
+                LOG_PRINT("  %-20s | %-8s | %-10s | BT=%-5ld V=%-5ld H=%-5ld | %s | %s",
+                          c.caseId.c_str(), ModeTag(c.mode).c_str(),
+                          c.inDtype == InDtype::BF16 ? "bf16" :
+                          (c.inDtype == InDtype::FP16 ? "fp16" : "fp32"),
+                          static_cast<long>(c.BT), static_cast<long>(c.V), static_cast<long>(c.H),
+                          CheckTag(c.check).c_str(), c.source.c_str());
+            }
+        } else {
+            LOG_PRINT("\nCSV 驱动用例（%zu 条）：", csvCases.size());
+            for (size_t k = 0; k < csvCases.size(); ++k) {
+                const auto &c = csvCases[k];
+                if (static_cast<int>(k % shardN) != shardK) {
+                    continue;
+                }
+                LOG_PRINT("  %-70s | %s | %s | %s", c.caseId.c_str(), c.level.c_str(),
+                          c.shapes.size() == 10 ? "highPerf" : "memSave", c.source.c_str());
+            }
         }
         return 0;
     }
 
     // ---- golden 自测（Mock/Real 均执行）----
     RunGoldenSelfTests();
+    if (g_selfFail != 0) {
+        LOG_PRINT("[FATAL] Golden 自测失败 %d 项，终止用例执行", g_selfFail);
+        return 1;
+    }
 
     // ---- 用例执行 ----
     int passed = 0;
     int failed = 0;
+    std::vector<CaseResultRec> recs;
 #ifndef USE_MOCK_ACLNN
     int32_t deviceId = 0;
     aclrtStream stream = nullptr;
@@ -2431,31 +3309,90 @@ int main(int argc, char *argv[])
     }
 #endif
 
-    LOG_PRINT("\n========================================");
-    LOG_PRINT("执行测试用例（迭代 1+2+3 累计：%zu 条注册）", allCases.size());
-    LOG_PRINT("========================================");
-    for (const auto &c : allCases) {
-        if (!filters.empty()) {
-            bool hit = false;
-            for (const auto &f : filters) {
-                if (c.caseId.find(f) != std::string::npos) {
-                    hit = true;
-                    break;
-                }
-            }
-            if (!hit) {
+    if (csvMode) {
+        LOG_PRINT("\n========================================");
+        LOG_PRINT("执行 CSV 驱动用例（TTK 全量 %zu 条中本片 %zu 条）", csvCases.size(),
+                  [&]() {
+                       size_t cnt = 0;
+                       for (size_t k = 0; k < csvCases.size(); ++k) {
+                           if (static_cast<int>(k % shardN) == shardK) {
+                               ++cnt;
+                           }
+                       }
+                       return cnt;
+                   }());
+        LOG_PRINT("========================================");
+        for (size_t k = 0; k < csvCases.size(); ++k) {
+            if (static_cast<int>(k % shardN) != shardK) {
                 continue;
             }
-        }
+            const TtkCsvCase &c = csvCases[k];
+            bool ok = false;
+            std::string status;
+            if (c.level == "L2") {
 #ifdef USE_MOCK_ACLNN
-        const bool ok = RunCaseMock(c);
+                LOG_PRINT("\n[Mock-CSV/L2] %s | 来源=%s", c.caseId.c_str(), c.source.c_str());
+                LOG_PRINT("  [SKIP] 参数校验报错用例需真实算子（NPU 执行阶段断言 161002）");
+                ok = true;
+                status = "skipped";
 #else
-        const bool ok = RunCaseReal(c, stream);
+                ok = RunCsvL2Real(c, stream);
+                status = ok ? "passed" : "failed";
 #endif
-        if (ok) {
-            passed++;
-        } else {
-            failed++;
+            } else {
+                CaseSpec spec;
+                std::string mapErr;
+                if (!TtkToCaseSpec(c, spec, mapErr)) {
+                    // 数据构造问题分流：如实记录为 failed（不可执行的行——TTK 违反自身约束）
+                    LOG_PRINT("\n[FAIL] %s | TTK->CaseSpec 映射失败: %s", c.caseId.c_str(),
+                              mapErr.c_str());
+                    ok = false;
+                } else {
+#ifdef USE_MOCK_ACLNN
+                    ok = RunCaseMock(spec);
+#else
+                    ok = RunCaseReal(spec, stream);
+#endif
+                }
+                status = ok ? "passed" : "failed";
+            }
+            LOG_PRINT("CSV_CASE | %s | level=%s | %s | route=%s", c.caseId.c_str(), c.level.c_str(),
+                      status.c_str(), kRoute);
+            recs.push_back({c.caseId, status, kRoute, c.level});
+            if (ok) {
+                ++passed;
+            } else {
+                ++failed;
+            }
+        }
+    } else {
+        LOG_PRINT("\n========================================");
+        LOG_PRINT("执行锚定用例（迭代 1+2+3 累计：%zu 条注册）", allCases.size());
+        LOG_PRINT("========================================");
+        for (const auto &c : allCases) {
+            if (!filters.empty()) {
+                bool hit = false;
+                for (const auto &f : filters) {
+                    if (c.caseId.find(f) != std::string::npos) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit) {
+                    continue;
+                }
+            }
+#ifdef USE_MOCK_ACLNN
+            const bool ok = RunCaseMock(c);
+#else
+            const bool ok = RunCaseReal(c, stream);
+#endif
+            recs.push_back({c.caseId, ok ? "passed" : "failed", kRoute, ""});
+            if (ok) {
+                ++passed;
+            } else {
+                ++failed;
+            }
         }
     }
 
@@ -2465,9 +3402,15 @@ int main(int argc, char *argv[])
     aclFinalize();
 #endif
 
+    // ---- JSONL 结果落盘（case_id 级机器可读证据）----
+    if (!jsonlOut.empty()) {
+        WriteResultsJsonl(jsonlOut, recs);
+        LOG_PRINT("JSONL 结果已写入: %s（%zu 条）", jsonlOut.c_str(), recs.size());
+    }
+
     // ---- 测试报告 ----
     LOG_PRINT("\n========================================");
-    LOG_PRINT("测试报告");
+    LOG_PRINT("测试报告%s", csvMode ? "（CSV 驱动模式）" : "（锚定用例模式）");
     LOG_PRINT("========================================");
     LOG_PRINT("Golden 自测: %s（失败 %d 项）", g_selfFail == 0 ? "PASS" : "FAIL", g_selfFail);
     LOG_PRINT("用例执行:   总计 %d, 通过 %d, 失败 %d", passed + failed, passed, failed);

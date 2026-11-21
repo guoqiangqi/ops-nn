@@ -6,6 +6,7 @@
 |-----|---------|---------|-------|
 | v1.0 | 基于 spec.yaml（L0 数学契约）+ aclnn 基线文档完成 ST 黑盒测试设计：参数定义/测试因子/约束求解/L0-L1-L2 用例生成，spec 锚定用例（boundary 15 + extreme 7 + 补充 13） | 2026-11-20 | CANNBot |
 | v1.1 | 按 TEST_REVIEW.md 评审报告修复：①问题 1（HIGH）SPC-DTYPE-002/004/006/008 四条 MS 锚定行删除 shapes 中 softmax（省略=nullptr）+ §10 补锚定 CSV 可选 tensor 编码约定；②问题 2（MED）新增 SPC-ADD-006 给定 max 偏置锚定用例（D-2 落例，AP-004 暴露路径可观测）；③问题 3/4/5（LOW）因子计数口径 54↔51 对账说明、tolerance_dtype 统一为 spec 键名 float16/bfloat16（错误用例置空）、§6.3 补 L2 自动行命名口径 | 2026-11-20 | CANNBot |
+| v1.2 | 黑盒证据全量接入（工作流门禁 CSV 全量驱动）：①ST 工程扩展 CSV 驱动模式（run.sh --csv，TTK L0/L1/L2 逐行驱动 + 并行分片 + case_id 级 JSONL 结果）；②三张 spec 锚定 CSV 由 testcases/ 移至 design/（设计中间产物归位——testcases/ 仅保留 TTK 下游消费格式，黑盒门禁 CSV 行数口径对齐 8/500/6）；③新增 §11 blackbox_case_targets（机器可读目标数）与 tests/st/case_manifest.json 生成脚本；映射口径见 §10 与 EXECUTION_LIST §8 | 2026-11-21 | CANNBot |
 
 ## 1. 概述
 
@@ -41,16 +42,16 @@ tests/st/
 │   ├── 06_求解配置.yaml                        # 因子依赖图 5 层拓扑
 │   ├── 07_因子值.csv                           # 10000 组满足全部约束的因子值
 │   ├── postprocess_factor_values.py            # shape 幅度收敛后处理脚本
-│   └── gen_spec_anchor_cases.py               # spec 锚定用例表生成脚本
-└── testcases/                                  # 最终测试用例（下游直接消费）
-    ├── aclnnFusedLinearCrossEntropyLossGrad_L0_test_cases.csv      # L0 门槛 8 条
-    ├── aclnnFusedLinearCrossEntropyLossGrad_L0_coverage_report.yaml
-    ├── aclnnFusedLinearCrossEntropyLossGrad_L1_test_cases.csv      # L1 功能 500 条
-    ├── aclnnFusedLinearCrossEntropyLossGrad_L1_coverage_report.yaml
-    ├── aclnnFusedLinearCrossEntropyLossGrad_L2_test_cases.csv      # L2 自动异常 6 条
-    ├── fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv   # spec 边界锚定 15 条
-    ├── fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv    # spec 极端输入锚定 7 条
-    └── fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv # 补充锚定 14 条
+│   ├── gen_spec_anchor_cases.py               # spec 锚定用例表生成脚本
+│   ├── fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv   # spec 边界锚定 15 条（v1.2 归位设计产物）
+│   ├── fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv    # spec 极端输入锚定 7 条（v1.2 归位设计产物）
+│   └── fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv # 补充锚定 14 条（v1.2 归位设计产物）
+├── testcases/                                  # 最终测试用例（下游直接消费；黑盒门禁 CSV 行数口径 = 8/500/6）
+│   ├── aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv      # L0 门槛 8 条
+│   ├── aclnnFusedLinearCrossEntropyLossGrad_L0_coverage_report.yaml
+│   ├── aclnnFusedLinearCrossEntropyLossGrad_l1_test_cases.csv      # L1 功能 500 条
+│   ├── aclnnFusedLinearCrossEntropyLossGrad_L1_coverage_report.yaml
+│   └── aclnnFusedLinearCrossEntropyLossGrad_l2_test_cases.csv      # L2 自动异常 6 条
 ```
 
 ## 2. spec.yaml 测试映射
@@ -286,3 +287,17 @@ targetMask_bit[i]：LSB-first 解包第 i 个 bit（i < BT；bit=1 ⟺ 越出本
 - **spec 锚定 CSV 可选 tensor 编码约定**（TEST_REVIEW 问题 1 修复）：`softmaxOptional` 存在性以 **mode 列**为准——`memorySaving` 行 shapes 中**省略 softmax 字段**（⟺ 传 nullptr，如 SPC-DTYPE-002/004/006/008、SPC-EXT-002~004、SPC-ADD-006、SPC-ERR-006/007），`highPerf`/`both` 行必须携带（`both` 行的省显存变体执行时 softmax 置 nullptr，logitsMax/sumExp 按 D-1 一致链同源提供）；`logitsMax`/`sumExp` 存在性以 **shapes 中省略=nullptr** 为准（省略即空指针，仅 SPC-ERR-006/007 报错用例构造该状态）；
 - **tolerance_dtype 命名口径**（TEST_REVIEW 问题 4 修复）：spec 锚定 CSV 的 tolerance_dtype 统一为 spec `numerical_tolerance.per_dtype` 键名（float16/bfloat16）；raises_error 用例无精度比对、该列置空；测试工程消费侧如遇 fp16/bf16 等历史别名按等价映射处理（fp16⟷float16、bf16⟷bfloat16）；
 - 后续白盒测试（TilingKey 8 模板分发、BT=0 短路路径等）由 PLAN.md wave2 UT 承接，本设计不重复展开。
+
+## 11. 黑盒用例目标数（blackbox_case_targets，机器可读）
+
+> v1.2 新增。四方对账锚点：本节目标数 ↔ tests/st/testcases/ TTK CSV 行数 ↔
+> tests/st/case_manifest.json 用例数 ↔ tests/st/results/st_dev_result.json passed 数
+> （工作流黑盒门禁校验器 cp2/cp3 逐级比对，全部相等方可通过）。
+> case_manifest.json 由 tests/st/gen_case_manifest.py 从 TTK CSV 生成（--check 幂等校验）；
+> CSV 全量驱动执行入口：`bash run.sh --csv`（并行分片 + case_id 级 JSONL 汇总），
+> 映射口径见源码 [13] 节注释与 EXECUTION_LIST.md §8（既有 52 条 spec 锚定用例保留，CSV 驱动为全量补充）。
+
+blackbox_case_targets:
+  - L0: 8
+  - L1: 500
+  - L2: 6

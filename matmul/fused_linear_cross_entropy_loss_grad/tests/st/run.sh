@@ -11,19 +11,28 @@
 #
 # 用法:
 #   bash run.sh --mock          # Mock 模式（CPU golden 自测 + 管线自检，无 NPU，本地可跑）
-#   bash run.sh                 # Real 模式（NPU 执行，默认；需已安装算子包）
+#   bash run.sh                 # Real 模式（NPU 执行，默认；需已安装算子包）——锚定 52 条
+#   bash run.sh --csv           # CSV 驱动全量（Real：TTK L0/L1/L2 514 条 + 锚定 52 条，
+#                               #   并行分片；产出 tests/st/results/st_dev_result.json）
+#   bash run.sh --mock --csv    # CSV 驱动 Mock 自测（L0/L1 管线自检；L2 显示 SKIP）
 #   bash run.sh -- SPC-BND-004  # 透传 case_id 子串过滤（仅执行匹配用例）
 #   bash run.sh -- list         # 列出注册用例
 #
 # Real 模式前置：
 #   1. source /usr/local/Ascend/ascend-toolkit/set_env.sh（ASCEND_HOME_PATH 生效）
 #   2. 安装本算子 run 包（ops-nn-a5 仓 build.sh --soc=ascend950 构建产物）
+#
+# CSV 驱动模式（--csv）编排（黑盒门禁 CSV 全量证据）：
+#   1) 锚定 52 条（spec 锚定回归）+ 2) TTK CSV 按索引分片并行（CSV_SHARDS，默认 16）
+#   3) 分片 JSONL 汇总为 tests/st/results/st_dev_result.json（case_id 级，route=st_real）
+#   4) 全量执行日志归档 tests/st/logs/csv_st_real_full_<TS>.log（case_id 级证据）
 # ============================================================================
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 USE_MOCK=""
+CSV_MODE=""
 BIN_ARGS=()
 
 show_help() {
@@ -32,6 +41,8 @@ show_help() {
     echo "Options:"
     echo "  --mock          Mock 模式（CPU golden 自测，无 NPU/无算子包）"
     echo "  --real          Real 模式（NPU 执行，默认）"
+    echo "  --csv           CSV 驱动全量（TTK L0/L1/L2 514 条 + 锚定 52 条；Real 产出 st_dev_result.json）"
+    echo "                  可用环境变量 CSV_SHARDS 控制并行分片数（默认 16）"
     echo "  --help          显示帮助"
     echo ""
     echo "Binary args（透传给测试程序）:"
@@ -40,7 +51,8 @@ show_help() {
     echo ""
     echo "Examples:"
     echo "  $0 --mock                    # 本地 CPU golden 自测"
-    echo "  $0                           # NPU 全量执行（需算子包已安装）"
+    echo "  $0                           # NPU 锚定全量执行（需算子包已安装）"
+    echo "  $0 --csv                     # NPU CSV 驱动全量（514 CSV + 52 锚定，并行分片）"
     echo "  $0 -- SPC-BND-001-HP         # NPU 单用例执行"
 }
 
@@ -48,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     case $1 in
         --mock) USE_MOCK="-DUSE_MOCK=ON"; shift ;;
         --real) USE_MOCK=""; shift ;;
+        --csv) CSV_MODE="1"; shift ;;
         --help|-h) show_help; exit 0 ;;
         --) shift; while [[ $# -gt 0 ]]; do BIN_ARGS+=("$1"); shift; done ;;
         *) echo "未知参数: $1"; show_help; exit 1 ;;
@@ -156,6 +169,94 @@ echo "编译成功"
 echo ""
 
 # ---- 执行 ----
+if [ -n "$CSV_MODE" ]; then
+    # ================= CSV 驱动全量（黑盒门禁 CSV 全量证据）=================
+    # Real：锚定 52（单进程）+ TTK CSV 514（分片并行）→ JSONL 片段 → st_dev_result.json
+    # Mock：L0/L1 管线自检（串行单进程即可，无 NPU）；L2 行显示 SKIP（NPU 阶段断言）
+    BIN="./test_aclnn_fused_linear_cross_entropy_loss_grad"
+    if [ ! -x "$BIN" ]; then
+        echo "错误: 未找到测试程序 $BIN"; exit 1
+    fi
+    echo "========================================"
+    echo "执行测试（CSV 驱动模式）"
+    echo "========================================"
+    if [ -n "$USE_MOCK" ]; then
+        # ---- Mock：串行全量管线自检（L2 SKIP 不计失败）----
+        if ! "$BIN" --csv --results-jsonl "${BUILD_DIR}/csv_mock.jsonl" "${BIN_ARGS[@]}"; then
+            echo "错误: CSV Mock 自测失败"
+            exit 1
+        fi
+        exit 0
+    fi
+
+    # ---- Real 编排 ----
+    NSHARD="${CSV_SHARDS:-16}"
+    TS="$(date +%Y%m%d_%H%M%S)"
+    OUTDIR="${BUILD_DIR}/csv_run_${TS}"
+    LOGDIR="${SCRIPT_DIR}/logs"
+    RESULTS_DIR="${SCRIPT_DIR}/results"
+    mkdir -p "${OUTDIR}" "${LOGDIR}" "${RESULTS_DIR}"
+
+    echo "[1/4] 锚定用例回归（52 条，单进程）..."
+    if ! "$BIN" --results-jsonl "${OUTDIR}/anchored.jsonl" > "${OUTDIR}/anchored.log" 2>&1; then
+        echo "错误: 锚定用例回归失败，详见 ${OUTDIR}/anchored.log"
+        tail -30 "${OUTDIR}/anchored.log"
+        exit 1
+    fi
+    echo "锚定 52 条 PASS"
+
+    echo "[2/4] TTK CSV 分片并行执行（${NSHARD} 分片）..."
+    PIDS=()
+    PAD_WIDTH=$(( ${#NSHARD} ))
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        "$BIN" --csv --shard "$k/${NSHARD}" \
+            --results-jsonl "${OUTDIR}/shard_${KK}.jsonl" \
+            > "${OUTDIR}/shard_${KK}.log" 2>&1 &
+        PIDS+=($!)
+    done
+    SHARD_FAIL=0
+    for idx in "${!PIDS[@]}"; do
+        if ! wait "${PIDS[$idx]}"; then
+            echo "错误: 分片 ${idx} 执行失败，详见 ${OUTDIR}/shard_$(printf "%0${PAD_WIDTH}d" "$idx").log"
+            tail -20 "${OUTDIR}/shard_$(printf "%0${PAD_WIDTH}d" "$idx").log"
+            SHARD_FAIL=$((SHARD_FAIL + 1))
+        fi
+    done
+
+    echo "[3/4] 汇总执行日志与结果 JSON..."
+    cat "${OUTDIR}/anchored.log" > "${LOGDIR}/csv_st_real_full_${TS}.log"
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        cat "${OUTDIR}/shard_${KK}.log" >> "${LOGDIR}/csv_st_real_full_${TS}.log"
+    done
+    MERGE_ARGS=("${OUTDIR}/anchored.jsonl")
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        MERGE_ARGS+=("${OUTDIR}/shard_${KK}.jsonl")
+    done
+    MERGE_RET=0
+    "$BIN" --merge-jsonl "${RESULTS_DIR}/st_dev_result.json" "${MERGE_ARGS[@]}" || MERGE_RET=$?
+
+    echo "[4/4] 结果统计..."
+    CSV_TOTAL=$(grep -c '^CSV_CASE |' "${LOGDIR}/csv_st_real_full_${TS}.log" || true)
+    CSV_PASS=$(grep -c '^CSV_CASE |.*| passed |' "${LOGDIR}/csv_st_real_full_${TS}.log" || true)
+    CSV_FAIL=$(grep -c '^CSV_CASE |.*| failed |' "${LOGDIR}/csv_st_real_full_${TS}.log" || true)
+    echo "CSV 用例: 总计 ${CSV_TOTAL}, 通过 ${CSV_PASS}, 失败 ${CSV_FAIL}"
+    echo "执行日志: ${LOGDIR}/csv_st_real_full_${TS}.log"
+    echo "结果 JSON: ${RESULTS_DIR}/st_dev_result.json"
+    echo ""
+    echo "========================================"
+    if [ "${SHARD_FAIL}" -eq 0 ] && [ "${MERGE_RET}" -eq 0 ] && [ "${CSV_FAIL}" -eq 0 ]; then
+        echo "CSV 驱动全量结果: PASS（52 锚定 + ${CSV_PASS} CSV 用例全部通过）"
+        echo "========================================"
+        exit 0
+    fi
+    echo "CSV 驱动全量结果: FAIL（分片失败 ${SHARD_FAIL}，CSV 失败 ${CSV_FAIL}——详见执行日志）"
+    echo "========================================"
+    exit 1
+fi
+
 echo "========================================"
 echo "执行测试"
 echo "========================================"
