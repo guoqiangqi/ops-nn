@@ -609,3 +609,123 @@ TEST_F(SyncBatchNormGatherStatsTiling, SyncBatchNormGatherStatsTiling10)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+namespace {
+class TestableSyncBatchNormGatherStatsTiling : public optiling::SyncBatchNormGatherStatsTiling {
+public:
+    using SyncBatchNormGatherStatsTiling::SyncBatchNormGatherStatsTiling;
+    using SyncBatchNormGatherStatsTiling::ValidateInputShapes;
+    using SyncBatchNormGatherStatsTiling::ValidateOutputShapes;
+};
+} // namespace
+
+TEST_F(SyncBatchNormGatherStatsTiling, SyncBatchNormGatherStatsTilingNullDescRejected)
+{
+    gert::StorageShape total_sum_shape = {{16, 100}, {16, 100}};
+    gert::StorageShape total_square_sum_shape = {{16, 100}, {16, 100}};
+    gert::StorageShape sample_count_shape = {{16}, {16}};
+    gert::StorageShape mean_shape = {{100}, {100}};
+    gert::StorageShape var_shape = {{100}, {100}};
+    gert::StorageShape batch_mean_shape = {{100}, {100}};
+    gert::StorageShape batch_invstd_shape = {{100}, {100}};
+    gert::StorageShape running_mean_update = {{100}, {100}};
+    gert::StorageShape running_var_update = {{100}, {100}};
+    ge::DataType dataType = ge::DT_FLOAT;
+    ge::DataType countType = ge::DT_INT32;
+    ge::Format dataFormat = ge::FORMAT_ND;
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::SyncBatchNormGatherStatsCompileInfo compile_info;
+    string op_type("SyncBatchNormGatherStats");
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    // 完整输入输出描述：校验函数全部通过
+    auto full_holder = gert::TilingContextFaker()
+                           .SetOpType(op_type)
+                           .NodeIoNum(5, 4)
+                           .IrInstanceNum({1, 1, 1, 1, 1})
+                           .InputShapes({&total_sum_shape, &total_square_sum_shape, &sample_count_shape, &mean_shape,
+                                         &var_shape})
+                           .OutputShapes(
+                               {&batch_mean_shape, &batch_invstd_shape, &running_mean_update, &running_var_update})
+                           .CompileInfo(&compile_info)
+                           .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                           .NodeInputTd(0, dataType, dataFormat, dataFormat)
+                           .NodeInputTd(1, dataType, dataFormat, dataFormat)
+                           .NodeInputTd(2, countType, dataFormat, dataFormat)
+                           .NodeInputTd(3, dataType, dataFormat, dataFormat)
+                           .NodeInputTd(4, dataType, dataFormat, dataFormat)
+                           .NodeOutputTd(0, dataType, dataFormat, dataFormat)
+                           .NodeOutputTd(1, dataType, dataFormat, dataFormat)
+                           .NodeOutputTd(2, dataType, dataFormat, dataFormat)
+                           .NodeOutputTd(3, dataType, dataFormat, dataFormat)
+                           .TilingData(param.get())
+                           .Workspace(ws_size)
+                           .Build();
+    gert::TilingContext* full_context = full_holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(full_context, nullptr);
+    TestableSyncBatchNormGatherStatsTiling full_tiling(full_context);
+    EXPECT_TRUE(full_tiling.ValidateInputShapes());
+    EXPECT_TRUE(full_tiling.ValidateOutputShapes());
+
+    // 缺少第 5 个输入 variance：GetInputDesc(4)/GetInputShape(4) 为空，输入校验必须拦截
+    auto missing_input_holder = gert::TilingContextFaker()
+                                    .SetOpType(op_type)
+                                    .NodeIoNum(4, 4)
+                                    .IrInstanceNum({1, 1, 1, 1})
+                                    .InputShapes(
+                                        {&total_sum_shape, &total_square_sum_shape, &sample_count_shape, &mean_shape})
+                                    .OutputShapes({&batch_mean_shape, &batch_invstd_shape, &running_mean_update,
+                                                   &running_var_update})
+                                    .CompileInfo(&compile_info)
+                                    .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                                    .NodeInputTd(0, dataType, dataFormat, dataFormat)
+                                    .NodeInputTd(1, dataType, dataFormat, dataFormat)
+                                    .NodeInputTd(2, countType, dataFormat, dataFormat)
+                                    .NodeInputTd(3, dataType, dataFormat, dataFormat)
+                                    .NodeOutputTd(0, dataType, dataFormat, dataFormat)
+                                    .NodeOutputTd(1, dataType, dataFormat, dataFormat)
+                                    .NodeOutputTd(2, dataType, dataFormat, dataFormat)
+                                    .NodeOutputTd(3, dataType, dataFormat, dataFormat)
+                                    .TilingData(param.get())
+                                    .Workspace(ws_size)
+                                    .Build();
+    gert::TilingContext* missing_input_context = missing_input_holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(missing_input_context, nullptr);
+    ASSERT_EQ(missing_input_context->GetInputDesc(4), nullptr);
+    ASSERT_EQ(missing_input_context->GetInputShape(4), nullptr);
+    TestableSyncBatchNormGatherStatsTiling missing_input_tiling(missing_input_context);
+    EXPECT_FALSE(missing_input_tiling.ValidateInputShapes());
+
+    // 缺少第 4 个输出 variance：GetOutputDesc(3)/GetOutputShape(3) 为空，输出校验必须拦截
+    auto missing_output_holder = gert::TilingContextFaker()
+                                     .SetOpType(op_type)
+                                     .NodeIoNum(5, 3)
+                                     .IrInstanceNum({1, 1, 1, 1, 1})
+                                     .InputShapes({&total_sum_shape, &total_square_sum_shape, &sample_count_shape,
+                                                   &mean_shape, &var_shape})
+                                     .OutputShapes({&batch_mean_shape, &batch_invstd_shape, &running_mean_update})
+                                     .CompileInfo(&compile_info)
+                                     .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                                     .NodeInputTd(0, dataType, dataFormat, dataFormat)
+                                     .NodeInputTd(1, dataType, dataFormat, dataFormat)
+                                     .NodeInputTd(2, countType, dataFormat, dataFormat)
+                                     .NodeInputTd(3, dataType, dataFormat, dataFormat)
+                                     .NodeInputTd(4, dataType, dataFormat, dataFormat)
+                                     .NodeOutputTd(0, dataType, dataFormat, dataFormat)
+                                     .NodeOutputTd(1, dataType, dataFormat, dataFormat)
+                                     .NodeOutputTd(2, dataType, dataFormat, dataFormat)
+                                     .TilingData(param.get())
+                                     .Workspace(ws_size)
+                                     .Build();
+    gert::TilingContext* missing_output_context = missing_output_holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(missing_output_context, nullptr);
+    ASSERT_EQ(missing_output_context->GetOutputDesc(3), nullptr);
+    ASSERT_EQ(missing_output_context->GetOutputShape(3), nullptr);
+    TestableSyncBatchNormGatherStatsTiling missing_output_tiling(missing_output_context);
+    EXPECT_FALSE(missing_output_tiling.ValidateOutputShapes());
+}
