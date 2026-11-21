@@ -52,7 +52,7 @@ TEST_F(celu_v2_test, test_case_fp32_alpha1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu_v2/tests/ut/op_kernel/celu_v2_data", "celu_v2_data");
-    kernel_ut::RunGenData("./celu_v2_data", {"'(256)'", "float32", "1.0"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_v2_data", {"'(256)'", "float32", "1.0"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -98,7 +98,7 @@ TEST_F(celu_v2_test, test_case_fp16_alpha1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/celu_v2/tests/ut/op_kernel/celu_v2_data", "celu_v2_data");
-    kernel_ut::RunGenData("./celu_v2_data", {"'(256)'", "float16", "1.0"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./celu_v2_data", {"'(256)'", "float16", "1.0"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
