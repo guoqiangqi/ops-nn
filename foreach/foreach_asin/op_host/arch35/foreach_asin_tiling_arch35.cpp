@@ -203,8 +203,9 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
         emptyTilingData->tensorCumulativeOffset[0] = 0;
         emptyTilingData->totalElements = 0;
         emptyTilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
+        emptyTilingData->lastCoreElements = 0;
         emptyTilingData->needCoreNum = 1;
-        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
+        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_FLOAT));
         context->SetBlockDim(emptyTilingData->needCoreNum);
         auto emptyWorkspaces = context->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context, emptyWorkspaces);
@@ -230,17 +231,26 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
         tilingData->tensorCumulativeOffset[i + 1] = tilingData->totalElements;
     }
 
-    // 5. 计算核切分参数
+    // 5. 计算核切分参数：按 totalElements 统一分核
+    // tiny 列表不再套 MIN_PER_CORE_ELEMENTS 下限，避免 107 个 1 元素 tensor 只下发 1 个核；
+    // perCoreElements 仅在本身 >= ALIGN_SIZE 时对齐，保证列表能拿到 min(AIV, totalElements) 量级的核数。
     if (tilingData->totalElements == 0) {
         tilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
+        tilingData->lastCoreElements = 0;
         tilingData->needCoreNum = 1;
     } else {
-        tilingData->perCoreElements = std::max(MIN_PER_CORE_ELEMENTS,
-                                               (tilingData->totalElements + maxCoreNum - 1) / maxCoreNum);
-        // 对齐到 32
-        tilingData->perCoreElements = ((tilingData->perCoreElements + ALIGN_SIZE - 1) / ALIGN_SIZE) * ALIGN_SIZE;
-        tilingData->needCoreNum = static_cast<int32_t>((tilingData->totalElements + tilingData->perCoreElements - 1) /
-                                                       tilingData->perCoreElements);
+        tilingData->perCoreElements = (tilingData->totalElements + maxCoreNum - 1) / maxCoreNum;
+        if (tilingData->perCoreElements >= ALIGN_SIZE) {
+            tilingData->perCoreElements = ((tilingData->perCoreElements + ALIGN_SIZE - 1) / ALIGN_SIZE) * ALIGN_SIZE;
+        }
+        OP_CHECK_IF(tilingData->perCoreElements <= 0, OP_LOGE(context, "perCoreElements should be positive"),
+                    return ge::GRAPH_FAILED);
+        int64_t coreCount = (tilingData->totalElements + tilingData->perCoreElements - 1) / tilingData->perCoreElements;
+        OP_CHECK_IF(coreCount > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
+                    OP_LOGE(context, "needCoreNum exceeds int32 range"), return ge::GRAPH_FAILED);
+        tilingData->needCoreNum = static_cast<int32_t>(coreCount);
+        tilingData->lastCoreElements = tilingData->totalElements -
+                                       tilingData->perCoreElements * (tilingData->needCoreNum - 1);
     }
 
     // 6. 根据数据类型确定 tiling key
@@ -250,11 +260,11 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
 
     uint64_t tilingKey = 0;
     if (dtype == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32);
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_FLOAT);
     } else if (dtype == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP16);
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_FLOAT16);
     } else if (dtype == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_BF16);
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_BF16);
     } else {
         OP_LOGE(context, "Unsupported dtype: %d", static_cast<int>(dtype));
         return ge::GRAPH_FAILED;
@@ -274,10 +284,10 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
 
     // 9. 打印 tiling 信息
     OP_LOGI(context,
-            "ForeachAsin tiling: tensorNum=%d, totalElements=%ld, "
-            "perCoreElements=%ld, needCoreNum=%d, tilingKey=%lu",
-            tilingData->tensorNum, tilingData->totalElements, tilingData->perCoreElements, tilingData->needCoreNum,
-            tilingKey);
+            "ForeachAsin tiling: tensorNum=%d, totalElements=%ld, perCoreElements=%ld, lastCoreElements=%ld, "
+            "needCoreNum=%d, tilingKey=%lu",
+            tilingData->tensorNum, tilingData->totalElements, tilingData->perCoreElements, tilingData->lastCoreElements,
+            tilingData->needCoreNum, tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }
