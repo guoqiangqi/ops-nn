@@ -77,4 +77,6 @@ TEST_F(fast_gelu_test, test_case_fp32_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    ASSERT_TRUE(kernel_ut::RunCompareData("./fast_gelu_data", {})) << "FastGelu output does not match golden data";
 }
