@@ -244,6 +244,20 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeMultiRow(int64_t n, i
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_vec_scope_simd_vf_3(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                                   __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW,
+                                                                   uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                                                   U oneLoopStrideW, int64_t inColsElms,
+                                                                   U oneLoopElements, uint32_t tailLoopElements,
+                                                                   uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+                        oneLoopElements, tailLoopElements, channels);
+}
+
 template <typename T>
 template <typename M, typename U>
 __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, int64_t inRows, int64_t inColsElms,
@@ -278,13 +292,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallKernel<T>::ComputeSingleRow(int64_t n, 
     U oneChannelOutElements = static_cast<U>(outUbFactorH * outUbFactorW * channels);
     uint32_t tailLoopElements = tailW * tilingData_->channels;
     if (ubFactorN == 1U) {
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<U> v0;
-            Reg::LoadAlign(v0, indexAddr);
-            MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
-                                inColsElms, oneLoopElements, tailLoopElements, channels);
-        }
+        max_pool_v3_nhwc_small_kernel_vec_scope_simd_vf_3<M, U, T>(indexAddr, dstLocalAddr, xLocalAddr, kH, kW, loopH,
+                                                                   loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+                                                                   oneLoopElements, tailLoopElements, channels);
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
             __ubuf__ M* srcAddr = xLocalAddr + i * oneChannelElements;

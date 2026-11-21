@@ -211,6 +211,31 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::BaseCompute()
         }
     }
 }
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_3(
+    __ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
+    uint32_t colStride, U oneBatchElements, uint32_t rowOffsetInUb, uint32_t colOffsetInUb, uint32_t ubFactorN,
+    uint32_t hInUb, uint16_t preColsLoop, uint16_t realColsElm, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+    CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements, colStride,
+                                       rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, realColsElm,
+                                       repeatElm);
+}
+
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_1(
+    __ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
+    uint32_t colStride, U oneBatchElements, uint32_t rowOffsetInUb, uint32_t colOffsetInUb, uint32_t ubFactorN,
+    uint32_t hInUb, uint16_t preColsLoop, uint32_t tailPreCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+    PoolUtils::DataMove::CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements, colStride,
+                                    rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols,
+                                    repeatElm);
+}
 
 template <typename T>
 template <typename M, typename U>
@@ -245,14 +270,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart * channels;
         uint32_t hInUb = realRows;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
-            PoolUtils::DataMove::CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements,
-                                            colStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
-                                            tailPreCols, repeatElm);
-        }
+        max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_1<M, U, T>(
+            xLocalAddr, totalDupNum, dupLoop, inLocalAddr, srcBatchStride, colStride, oneBatchElements, rowOffsetInUb,
+            colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
     } else if (tilingData_->copyMode == SCATTER_MULTI_ROW) {
         uint32_t srcBatchStride = realRows * realCols * channels;
         uint32_t srcRowStride = tilingData_->onceCopyRow * realCols * channels;
@@ -283,15 +303,20 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
         uint32_t rowOffsetInUb = expectRowStart;
         uint32_t colOffsetInUb = expectColStart * channels;
         uint32_t hInUb = realRows;
-        __VEC_SCOPE__
-        {
-            CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-            Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
-            CustomCopyByScatterSingleRow<M, U>(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements,
-                                               colStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
-                                               realColsElm, repeatElm);
-        }
+        max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_3<M, U, T>(
+            xLocalAddr, totalDupNum, dupLoop, inLocalAddr, srcBatchStride, colStride, oneBatchElements, rowOffsetInUb,
+            colOffsetInUb, ubFactorN, hInUb, preColsLoop, realColsElm, repeatElm);
     }
+}
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_pad_ComputeMultiBatch_simd_vf_4(
+    __ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr, __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW, uint16_t loopN,
+    int64_t inColsElms, U oneLoopStride, U oneLoopElements, U tailLoopElements, uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
+                            tailLoopElements, channels);
 }
 
 template <typename T>
@@ -329,13 +354,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiBatch(int64_t
     U tailLoopElements = static_cast<U>(tailN * outUbFactorW * outUbFactorH * channels);
 
     CopyAndPad<M, U>(inLocal, n, inRows, inColsElms, expectRowStart, expectColStart, realRows, realCols, channels);
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<U> v0;
-        Reg::LoadAlign(v0, indexAddr);
-        MaxPoolSplitBatch<T, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopN, inColsElms, oneLoopStride, oneLoopElements,
-                                tailLoopElements, channels);
-    }
+    max_pool_v3_nhwc_small_kernel_pad_ComputeMultiBatch_simd_vf_4<M, U, T>(indexAddr, dstLocalAddr, xLocalAddr, kH, kW,
+                                                                           loopN, inColsElms, oneLoopStride,
+                                                                           oneLoopElements, tailLoopElements, channels);
     inputQue_.FreeTensor<M>(inLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
@@ -388,6 +409,20 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiRow(int64_t n
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
 
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_6(__ubuf__ U* indexAddr, __ubuf__ M* dstLocalAddr,
+                                                                       __ubuf__ M* xLocalAddr, uint16_t kH, uint16_t kW,
+                                                                       uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                                                       U oneLoopStrideW, int64_t inColsElms,
+                                                                       U oneLoopElements, U tailLoopElements,
+                                                                       uint16_t channels)
+{
+    Reg::RegTensor<U> v0;
+    Reg::LoadAlign(v0, indexAddr);
+    MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+                        oneLoopElements, tailLoopElements, channels);
+}
+
 template <typename T>
 template <typename M, typename U>
 __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleRow(int64_t n, int64_t inRows, int64_t inColsElms,
@@ -430,13 +465,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleRow(int64_t 
 
     CopyAndPad<M, U>(inLocal, n, inRows, inColsElms, expectRowStart, expectColStart, realRows, realCols, channels);
     if (ubFactorN == 1U) {
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<U> v0;
-            Reg::LoadAlign(v0, indexAddr);
-            MaxPoolSplitW<M, U>(dstLocalAddr, xLocalAddr, v0, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW,
-                                inColsElms, oneLoopElements, tailLoopElements, channels);
-        }
+        max_pool_v3_nhwc_small_kernel_pad_vec_scope_simd_vf_6<M, U, T>(
+            indexAddr, dstLocalAddr, xLocalAddr, kH, kW, loopH, loopW, oneLoopStrideH, oneLoopStrideW, inColsElms,
+            oneLoopElements, tailLoopElements, channels);
     } else {
         for (uint16_t i = 0; i < loopN; i++) {
             __ubuf__ M* srcAddr = xLocalAddr + i * oneBatchElements;
@@ -518,6 +549,18 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleChannels(int
     inputQue_.FreeTensor<M>(inLocal);
     maxUBOutput_.EnQue<M>(maxOutLocal);
 }
+template <typename M, typename U, typename T>
+__simd_vf__ void max_pool_v3_nhwc_small_kernel_pad_MultiChannelCopyAndPad_simd_vf_9(
+    __ubuf__ M* xLocalAddr, uint32_t totalDupNum, uint16_t dupLoop, __ubuf__ M* inLocalAddr, uint32_t srcBatchStride,
+    uint32_t colStride, U oneBatchElements, uint32_t dstColStride, uint32_t rowOffsetInUb, uint32_t colOffsetInUb,
+    uint32_t ubFactorN, uint32_t hInUb, uint16_t preColsLoop, uint32_t tailPreCols, uint32_t repeatElm)
+{
+    CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
+    PoolUtils::DataMove::CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements, dstColStride,
+                                    rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols,
+                                    repeatElm);
+}
 
 template <typename T>
 template <typename M, typename U>
@@ -552,14 +595,9 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::MultiChannelCopyAndPad(Lo
     uint32_t rowOffsetInUb = expectRowStart;
     uint32_t colOffsetInUb = expectColStart * alignChannels;
     uint32_t hInUb = realRows;
-    __VEC_SCOPE__
-    {
-        CustomDuplicate<M>(xLocalAddr, totalDupNum, dupLoop);
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_STORE>();
-        PoolUtils::DataMove::CustomCopy(xLocalAddr, inLocalAddr, srcBatchStride, colStride, oneBatchElements,
-                                        dstColStride, rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop,
-                                        tailPreCols, repeatElm);
-    }
+    max_pool_v3_nhwc_small_kernel_pad_MultiChannelCopyAndPad_simd_vf_9<M, U, T>(
+        xLocalAddr, totalDupNum, dupLoop, inLocalAddr, srcBatchStride, colStride, oneBatchElements, dstColStride,
+        rowOffsetInUb, colOffsetInUb, ubFactorN, hInUb, preColsLoop, tailPreCols, repeatElm);
 }
 
 } // namespace MaxPoolV3

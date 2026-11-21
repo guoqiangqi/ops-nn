@@ -167,7 +167,7 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
 }
 
 template <typename T>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
@@ -196,11 +196,12 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
 }
 
 template <typename T, typename U>
-__aicore__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
-                                                    uint16_t srcBatchStride, uint16_t srcRowStride,
-                                                    uint16_t dstBatchStride, uint16_t dstRowStride,
-                                                    uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
-                                                    uint16_t rows, uint16_t loopCols, uint16_t cols, uint16_t repeatElm)
+__simd_callee__ inline void CustomCopyByScatterSingleRow(const __ubuf__ T* dstAddr, const __ubuf__ T* srcAddr,
+                                                         uint16_t srcBatchStride, uint16_t srcRowStride,
+                                                         uint16_t dstBatchStride, uint16_t dstRowStride,
+                                                         uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
+                                                         uint16_t rows, uint16_t loopCols, uint16_t cols,
+                                                         uint16_t repeatElm)
 {
     using M = typename GetGatherType<T>::type;
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
@@ -289,8 +290,8 @@ __aicore__ inline void CustomCopyByScatterMultiRows(const __ubuf__ T* dstAddr, c
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kH,
-                                   uint16_t kW, U rowStrideInub, Reg::MaskReg& pMask, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kH,
+                                        uint16_t kW, U rowStrideInub, Reg::MaskReg& pMask, uint16_t channels = 1)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0;
@@ -362,10 +363,10 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ T* dstLocalAddr, __ubuf__ T
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
-                                     U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
-                                     uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          uint16_t kH, uint16_t kW, uint16_t loopH, uint16_t loopW, U oneLoopStrideH,
+                                          U oneLoopStrideW, U rowStrideInub, uint16_t oneLoopElements,
+                                          uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -396,10 +397,10 @@ __aicore__ inline void MaxPoolSplitW(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH, U oneChannelElements,
-                                     U rowStrideInub, U oneLoopStride, uint16_t oneLoopElements,
-                                     uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          uint16_t kH, uint16_t kW, uint16_t loopN, uint16_t loopH,
+                                          U oneChannelElements, U rowStrideInub, U oneLoopStride,
+                                          uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;
@@ -429,9 +430,10 @@ __aicore__ inline void MaxPoolSplitH(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAd
 }
 
 template <typename T, typename U>
-__aicore__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                         uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub, U oneLoopStride,
-                                         uint16_t oneLoopElements, uint16_t tailLoopElements, uint16_t channels = 1)
+__simd_callee__ inline void MaxPoolSplitBatch(__ubuf__ T* dstLocalAddr, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                              uint16_t kH, uint16_t kW, uint16_t loopN, U rowStrideInub,
+                                              U oneLoopStride, uint16_t oneLoopElements, uint16_t tailLoopElements,
+                                              uint16_t channels = 1)
 {
     using RegDstT = typename std::conditional<sizeof(T) == B64, Reg::RegTensor<T, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<T>>::type;

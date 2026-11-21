@@ -300,6 +300,11 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::SplitChannelProcess(int32_t cu
         CopyOutSingleRow(curIdx * tilingData_->channel + cLoop * cFactor, curFactor);
     }
 }
+template <bool CLEAR, typename T>
+__simd_vf__ void Reviewed_InitOutLocal_simd_vf_1(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate(addr, num, repeatTimes);
+}
 
 template <typename T>
 template <bool CLEAR>
@@ -327,7 +332,7 @@ __aicore__ inline void MaxPoolV3NHWCBigKernel<T>::InitOutLocal(int32_t localCurI
         repeatTimes = CeilDivision(maxLocalLen, twoTraitElm);
     }
     __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
-    __VEC_SCOPE__ { CustomDuplicate(addr, num, repeatTimes); }
+    Reviewed_InitOutLocal_simd_vf_1<CLEAR, T>(addr, num, repeatTimes);
 }
 
 template <typename T>
