@@ -14,6 +14,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/op_def.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 namespace l0op {
