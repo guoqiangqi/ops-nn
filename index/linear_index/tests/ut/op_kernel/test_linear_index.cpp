@@ -61,8 +61,8 @@ TEST_F(linear_index_test, test_case_int32)
     uint32_t blockDim = 48;
 
     kernel_ut::SetupTestEnvironment("index/linear_index/tests/ut/op_kernel/linear_index_data", "linear_index_data");
-    kernel_ut::RunGenData("./linear_index_data", {"int32"});
-    kernel_ut::RunGenTiling("./linear_index_data", {});
+    ASSERT_TRUE(kernel_ut::RunGenData("./linear_index_data", {"int32"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./linear_index_data", {}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/linear_index_data/indices.bin", ind_size, ind, ind_size);
@@ -104,8 +104,8 @@ TEST_F(linear_index_test, test_case_int64)
     uint32_t blockDim = 48;
 
     kernel_ut::SetupTestEnvironment("index/linear_index/tests/ut/op_kernel/linear_index_data", "linear_index_data");
-    kernel_ut::RunGenData("./linear_index_data", {"int64"});
-    kernel_ut::RunGenTiling("./linear_index_data", {});
+    ASSERT_TRUE(kernel_ut::RunGenData("./linear_index_data", {"int64"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./linear_index_data", {}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/linear_index_data/indices.bin", ind_size, ind, ind_size);
