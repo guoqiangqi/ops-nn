@@ -13,20 +13,15 @@
  * \brief
  */
 
-// Temporary BF16 Fixpipe 1V1 precision probes. These can also be set via -D.
-// Copy: 0 = current coordinates, 1 = whole tensor, 2 = aligned coordinates.
+// Temporary BF16 Fixpipe 1V1 writeback probe. This can also be set via -D.
 // Writeback: 0 = normal, 1 = one row per copy, 2 = raw UB capture for a debug launcher.
 // Mode 2 requires workspaceGM to be a dedicated 73728-byte GM buffer.
-#ifndef BLAZE_FIXPIPE_1V1_COPY_PROBE
-#define BLAZE_FIXPIPE_1V1_COPY_PROBE 2
-#endif
 #ifndef BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE
 #define BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE 0
 #endif
 
-#if BLAZE_FIXPIPE_1V1_COPY_PROBE < 0 || BLAZE_FIXPIPE_1V1_COPY_PROBE > 2 || BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE < 0 || \
-    BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE > 2
-#error "Fixpipe 1V1 probe modes must be 0, 1 or 2"
+#if BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE < 0 || BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE > 2
+#error "Fixpipe 1V1 writeback probe mode must be 0, 1 or 2"
 #endif
 
 #include "../../inc/macro.h"
