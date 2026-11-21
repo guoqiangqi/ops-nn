@@ -1057,10 +1057,9 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_spatial_dim_inv
 }
 
 // cover convolution_backward_checker.cpp CheckOutputPadding 4维分支越界防护:
-// 2D transposed, outputPadding为4维而stride/dilation仅为1维(非法入参, CheckParamsDim
-// 在本函数之后且仅950/910B2路径执行)时, spatialIdx钳位到[0, spatialDim)防止越界读;
-// 非法入参最终由后续CheckParamsDim报size错(GetWorkspaceSize返回PARAM_INVALID), 本用例
-// 断言不崩溃且被拦截
+// 2D transposed, outputPadding为4维而stride/dilation仅为1维(非法入参)时, checkDim截断到
+// min(opSize, 2*strideSize, 2*dilationSize)=2, 仅比较op[0][1]对stride[0], 不产生越界读;
+// 该非法入参最终由后续CheckConvShape的stride size校验拦截(GetWorkspaceSize返回PARAM_INVALID)
 TEST_F(convolution_backward_cov_test, cov_checker_output_padding_4d_short_stride_950)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);

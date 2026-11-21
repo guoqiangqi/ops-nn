@@ -536,21 +536,19 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
         // 2D的outputPadding可为4维[padH0,padH1,padW0,padW1](与padding的4维约定同构):
         // 前两维属H方向对stride[0], 后两维属W方向对stride[1], 映射为i/2;
         // 其余场景与stride/dilation同长(2D为[sH,sW]), 同位比较。
-        // 注意: stride/dilation的Size强校验(CheckParamsDim)在本函数之后且仅950/910B2路径执行,
-        // 此处4维分支需自行约束spatialIdx不越过stride/dilation的实际Size, 防止越界读
+        // 4维分支的checkDim取min(opSize, 2*strideSize, 2*dilationSize): i/2映射下每个空间
+        // 维元素至多被2个op元素对照, stride/dilation短于2维(非法入参, 后续由CheckParamsDim
+        // 拦截)时按可用元素数截断比较范围, 保证spatialIdx不越界
         const bool isFullDimOutputPadding = inputDim == CONV2DINPUTDIM &&
                                             params.outputPadding->Size() == CONV2DINPUTDIM;
-        const uint64_t spatialDim = std::min(params.stride->Size(), params.dilation->Size());
-        const uint64_t checkDim = isFullDimOutputPadding ? std::min(params.outputPadding->Size(),
-                                                                    spatialDim * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP) :
-                                                           std::min({params.outputPadding->Size(),
-                                                                     params.stride->Size(), params.dilation->Size()});
+        const uint64_t checkDim = isFullDimOutputPadding ?
+                                      std::min({params.outputPadding->Size(),
+                                                params.stride->Size() * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP,
+                                                params.dilation->Size() * CONV2D_OUTPUT_PADDING_SPATIAL_GROUP}) :
+                                      std::min({params.outputPadding->Size(), params.stride->Size(),
+                                                params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
-            // spatialIdx钳位到[0, spatialDim): stride/dilation短于2维(非法入参, 后续由
-            // CheckParamsDim拦截)时按最后一个有效空间维比较, 防止越界读
-            const uint64_t spatialIdx = isFullDimOutputPadding ? std::min(i / CONV2D_OUTPUT_PADDING_SPATIAL_GROUP,
-                                                                          spatialDim == 0 ? 0 : spatialDim - 1) :
-                                                                 i;
+            const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_OUTPUT_PADDING_SPATIAL_GROUP : i;
             OP_CHECK(
                 (*params.outputPadding)[i] < (*params.stride)[spatialIdx] ||
                     (*params.outputPadding)[i] < (*params.dilation)[spatialIdx],
