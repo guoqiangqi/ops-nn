@@ -31,8 +31,7 @@ def compare_files(golden_path, output_path):
         return False
     if len(golden) != len(output):
         print(
-            f"size mismatch: {output_path}={len(output)}, "
-            f"{golden_path}={len(golden)}"
+            f"size mismatch: {output_path}={len(output)}, {golden_path}={len(golden)}"
         )
         return False
 
