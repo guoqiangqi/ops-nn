@@ -240,6 +240,7 @@ usage() {
     echo "    --testcase, -t  (Optional) Specify testcase name(s) to run (comma-separated). Mutually exclusive; cannot specify both or repeat."
     echo "    --update_ttk    (Optional) Force re-download ops-test-kit by removing existing directory and cloning again."
     echo "    --ci_st_check   (Optional) Must be used ONLY with --pr_filelist. Parse pr_filelist and decide whether ST is needed; prints 'need_st=yes|no' to stdout and exits (no env/ttk required)."
+    echo "    custom script   (No option) If <op>/tests/st/<arch>/st_test.sh exists, it is executed instead of the built-in ttk command."
     echo "    e2e mode        All op categories: tables named '*_graph.csv' run with -c; '*_dyngraph.csv' run with -d."
     echo "                    Graph legs use the ttk default process count (1-4) unless E2E_GRAPH_PC is set;"
     echo "                    other e2e tables keep --pc=16."
@@ -395,7 +396,7 @@ setup_cann_env() {
 # Find the source directory of an op by name
 find_op_code_path() {
     local op_name="$1"
-    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" -not -path "*/third_party/*" | head -1)
+    local code_path=$(find "${framework_path}" -type d -name "${op_name}" -not -path "*/build/*" -not -path "*/.git/*" -not -path "*/build_out/*" -not -path "*/third_party/*" -not -path "*/st/*" | head -1)
 
     if [[ -z "${code_path}" ]]; then
         return 1
@@ -793,6 +794,7 @@ print_reproduction_commands() {
     local repro_file="${log_path}/repro_commands.txt"
     : > "${repro_file}"
     local has_failed=0
+    local arch="${SOC_TO_ST_ARCH[${soc_version}]:-}"
 
     {
         echo ""
@@ -837,35 +839,42 @@ print_reproduction_commands() {
                 fi
             fi
 
-            local ttk_mode extra_flags pc_flag="--pc=16"
-            case "${test_type}" in
-                kernel) ttk_mode="kernel"
-                        if is_op_in_kernel_dyn_whitelist "${f_op}"; then
-                            extra_flags="-d=true"
-                        else
-                            extra_flags="-d=false -b=release"
-                        fi;;
-                aclnn)  ttk_mode="aclnn";  extra_flags="";;
-                e2e)    ttk_mode="e2e";    extra_flags=""
-                        if [[ -n "${csv_basename}" ]]; then
-                            local e2e_kind
-                            e2e_kind=$(classify_e2e_item "${csv_basename}.csv")
-                            case "${e2e_kind}" in
-                                e2e_c) extra_flags="-c" ;;
-                                e2e_d) extra_flags="-d" ;;
-                            esac
-                        fi
-                        if [[ -n "${extra_flags}" ]]; then
-                            if [[ -n "${E2E_GRAPH_PC:-}" ]]; then
-                                pc_flag="--pc=${E2E_GRAPH_PC}"
+            local repro_cmd
+            local arch_path="${framework_path}/${op_type}/${f_op}/tests/st/${arch}"
+            if [[ -n "${arch}" && -f "${arch_path}/st_test.sh" ]]; then
+                # Custom op ST script takes over the built-in ttk command
+                repro_cmd="bash ${arch_path}/st_test.sh --test_path ${arch_path} --ttk_path ${ttk_path} --output_path ${log_path}/${f_op}"
+            else
+                local ttk_mode extra_flags pc_flag="--pc=16"
+                case "${test_type}" in
+                    kernel) ttk_mode="kernel"
+                            if is_op_in_kernel_dyn_whitelist "${f_op}"; then
+                                extra_flags="-d=true"
                             else
-                                pc_flag=""
+                                extra_flags="-d=false -b=release"
+                            fi;;
+                    aclnn)  ttk_mode="aclnn";  extra_flags="";;
+                    e2e)    ttk_mode="e2e";    extra_flags=""
+                            if [[ -n "${csv_basename}" ]]; then
+                                local e2e_kind
+                                e2e_kind=$(classify_e2e_item "${csv_basename}.csv")
+                                case "${e2e_kind}" in
+                                    e2e_c) extra_flags="-c" ;;
+                                    e2e_d) extra_flags="-d" ;;
+                                esac
                             fi
-                        fi;;
-                *)      ttk_mode="${test_type}"; extra_flags="";;
-            esac
+                            if [[ -n "${extra_flags}" ]]; then
+                                if [[ -n "${E2E_GRAPH_PC:-}" ]]; then
+                                    pc_flag="--pc=${E2E_GRAPH_PC}"
+                                else
+                                    pc_flag=""
+                                fi
+                            fi;;
+                    *)      ttk_mode="${test_type}"; extra_flags="";;
+                esac
 
-            local repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} ${pc_flag} --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
+                repro_cmd="cd ${ttk_path} && python3 -m ttk ${ttk_mode} -i ${input_csv} -o ${f_csv} --plugin ${ops_test_path} ${extra_flags} ${pc_flag} --run 1 --compare close --task-prof false --no-memory-check -t ${f_tc}"
+            fi
 
             {
                 echo "  # [${test_type}] ${f_op} / ${f_tc}"
@@ -884,6 +893,60 @@ print_reproduction_commands() {
     fi
     echo "${dotted_line}" >&2
     print_msg "Reproduction commands also saved to: ${repro_file}"
+}
+
+# Run the arch-specific custom st_test.sh for an op and print its result csv paths
+run_override_st_test() {
+    local op_name="$1"
+    local st_test_sh="$2"
+    local test_path="$3"
+
+    local log_op_dir="${log_path}/${op_name}"
+    mkdir -p "${log_op_dir}"
+
+    if [[ -n "${testcase_filter}" ]]; then
+        print_warning "--testcase is not supported by custom st_test.sh, running all cases for ${op_name}"
+    fi
+
+    # When --test_type is given, call the script once per type (--exec_type takes a single value)
+    local -a override_exec_types=("")
+    if [[ -n "${test_type_list}" ]]; then
+        IFS=',' read -r -a override_exec_types <<< "${test_type_list}"
+    fi
+
+    local start_time=$(date +%s)
+    local test_failed=0
+    local exec_type_args=()
+    local exec_type_item
+    set +e
+    for exec_type_item in ${override_exec_types[@]+"${override_exec_types[@]}"}; do
+        exec_type_args=()
+        [[ -n "${exec_type_item}" ]] && exec_type_args=(--exec_type "${exec_type_item}")
+        print_msg "Executing: bash ${st_test_sh} --test_path ${test_path} --ttk_path ${ttk_path} --output_path ${log_op_dir}${exec_type_item:+ --exec_type ${exec_type_item}}"
+        bash "${st_test_sh}" --test_path "${test_path}" --ttk_path "${ttk_path}" \
+            --output_path "${log_op_dir}" ${exec_type_args[@]+"${exec_type_args[@]}"} \
+            2>&1 | tee -a "${log_op_dir}/st_test_run.log" > /dev/null
+        [[ ${PIPESTATUS[0]} -ne 0 ]] && test_failed=1
+    done
+    set -e
+    local end_time=$(date +%s)
+    local elapsed=$((end_time - start_time))
+
+    if [[ ${test_failed} -ne 0 ]]; then
+        print_error "override st_test failed for ${op_name}, elapsed: ${elapsed}s"
+    else
+        print_msg "override st_test completed for ${op_name}, elapsed: ${elapsed}s"
+    fi
+
+    local result_csv
+    for result_csv in "${log_op_dir}"/*_result.csv; do
+        [[ -f "${result_csv}" ]] || continue
+        echo "${result_csv}"
+    done
+
+    if [[ ${test_failed} -ne 0 ]]; then
+        return 1
+    fi
 }
 
 # Run all test types for a single op and collect results
@@ -912,60 +975,99 @@ run_single_op_test() {
         return 0
     fi
 
-    local test_cases=$(find_test_cases "${op_name}" "${op_type}" "${arch}")
-
-    if [[ -z "${test_cases}" ]]; then
-        print_msg "No test cases found for ${op_name}"
-        return 0
-    fi
-
     local result_csvs=()
     local kernel_csvs=()
     local aclnn_csvs=()
     local e2e_csvs=()
-    local test_case_array=(${test_cases})
     local result_csv
     local testcase_name
     local op_error_flag=0
 
-    declare -A test_runners=(
-        ["kernel"]="run_kernel_test"
-        ["aclnn"]="run_aclnn_test"
-        ["e2e"]="run_e2e_test"
-        ["e2e_c"]="run_e2e_test"
-        ["e2e_d"]="run_e2e_test"
-    )
-
-    for test_item in "${test_case_array[@]}"; do
-        local test_type=$(echo "${test_item}" | cut -d':' -f1)
-        local test_csv=$(echo "${test_item}" | cut -d':' -f2-)
-        local test_ret=0
-
-        if [[ -z "${test_runners[${test_type}]+_}" ]]; then
-            print_warning "Unknown test type: ${test_type}, skipping"
-            continue
+    # Custom op ST script takes over the built-in command when present in the case dir
+    local override_st_test_sh=""
+    local arch_path=""
+    if [[ -n "${arch}" ]]; then
+        arch_path="${framework_path}/${op_type}/${op_name}/tests/st/${arch}"
+        if [[ -f "${arch_path}/st_test.sh" ]]; then
+            override_st_test_sh="${arch_path}/st_test.sh"
         fi
+    fi
 
-        local runner_func="${test_runners[${test_type}]}"
-        if [[ "${test_type}" == "e2e_c" || "${test_type}" == "e2e_d" ]]; then
-            result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}" "${test_type#e2e_}")
-        else
-            result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}")
-        fi
-        test_ret=$?
+    if [[ -n "${override_st_test_sh}" ]]; then
+        print_msg "Custom st_test.sh found for ${op_name}: ${override_st_test_sh}"
 
-        if [[ ${test_ret} -ne 0 ]]; then
+        local override_ret=0
+        local override_results
+        override_results=$(run_override_st_test "${op_name}" "${override_st_test_sh}" "${arch_path}") || override_ret=1
+        if [[ ${override_ret} -ne 0 ]]; then
             op_error_flag=1
         fi
 
-        if [[ -n "${result_csv}" ]]; then
+        local result_basename
+        while IFS= read -r result_csv; do
+            [[ -z "${result_csv}" ]] && continue
+            [[ -f "${result_csv}" ]] || continue
             result_csvs+=("${result_csv}")
-            # Append result to the per-type array dynamically, e.g. kernel_csvs.
-            # e2e_c/e2e_d share the e2e summary bucket.
-            local result_bucket="${test_type%%_*}"
-            eval "${result_bucket}_csvs+=(\"\${result_csv}\")"
+            result_basename=$(basename "${result_csv}")
+            if [[ "${result_basename}" == *kernel* ]]; then
+                kernel_csvs+=("${result_csv}")
+            elif [[ "${result_basename}" == *aclnn* ]]; then
+                aclnn_csvs+=("${result_csv}")
+            elif [[ "${result_basename}" == *e2e* ]]; then
+                e2e_csvs+=("${result_csv}")
+            else
+                print_warning "Result csv name has no kernel/aclnn/e2e keyword, not summarized: ${result_basename}"
+            fi
+        done <<< "${override_results}"
+    else
+        local test_cases=$(find_test_cases "${op_name}" "${op_type}" "${arch}")
+
+        if [[ -z "${test_cases}" ]]; then
+            print_msg "No test cases found for ${op_name}"
+            return 0
         fi
-    done
+
+        local test_case_array=(${test_cases})
+
+        declare -A test_runners=(
+            ["kernel"]="run_kernel_test"
+            ["aclnn"]="run_aclnn_test"
+            ["e2e"]="run_e2e_test"
+            ["e2e_c"]="run_e2e_test"
+            ["e2e_d"]="run_e2e_test"
+        )
+
+        for test_item in "${test_case_array[@]}"; do
+            local test_type=$(echo "${test_item}" | cut -d':' -f1)
+            local test_csv=$(echo "${test_item}" | cut -d':' -f2-)
+            local test_ret=0
+
+            if [[ -z "${test_runners[${test_type}]+_}" ]]; then
+                print_warning "Unknown test type: ${test_type}, skipping"
+                continue
+            fi
+
+            local runner_func="${test_runners[${test_type}]}"
+            if [[ "${test_type}" == "e2e_c" || "${test_type}" == "e2e_d" ]]; then
+                result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}" "${test_type#e2e_}")
+            else
+                result_csv=$(${runner_func} "${op_name}" "${test_csv}" "${ops_test_path}")
+            fi
+            test_ret=$?
+
+            if [[ ${test_ret} -ne 0 ]]; then
+                op_error_flag=1
+            fi
+
+            if [[ -n "${result_csv}" ]]; then
+                result_csvs+=("${result_csv}")
+                # Append result to the per-type array dynamically, e.g. kernel_csvs.
+                # e2e_c/e2e_d share the e2e summary bucket.
+                local result_bucket="${test_type%%_*}"
+                eval "${result_bucket}_csvs+=(\"\${result_csv}\")"
+            fi
+        done
+    fi
 
     summarize_op_results "${op_name}" "kernel" "${kernel_csvs[*]}"
     summarize_op_results "${op_name}" "aclnn" "${aclnn_csvs[*]}"
