@@ -239,6 +239,16 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
 
 namespace optiling {
 
+static ge::graphStatus ReportTilingFailure(const char* nodeName, const char* reason)
+{
+    const char* opName = nodeName == nullptr ? "SoftplusV2Grad" : nodeName;
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason};
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason);
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    return ge::GRAPH_FAILED;
+}
+
 using namespace softplus_v2_grad;
 
 static std::string Arr2String(const int64_t* arr, int64_t n)
@@ -260,12 +270,18 @@ SoftplusV2GradTiling::SoftplusV2GradTiling(gert::TilingContext* ctx) : ctx_(ctx)
 ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
 {
     auto compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling compile information is unavailable");
+    }
     auto* nodeInfo = ctx_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, nodeInfo);
+    if (nodeInfo == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling node metadata is unavailable");
+    }
     for (size_t i = 0; i < nodeInfo->GetInputsNum(); ++i) {
         auto shape = ctx_->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        if (shape == nullptr) {
+            return ReportTilingFailure(ctx_->GetNodeName(), "Tiling input shape metadata is unavailable");
+        }
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
         for (size_t d = 0; d < s.GetDimNum(); ++d)
@@ -274,7 +290,9 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     }
     for (size_t i = 0; i < nodeInfo->GetOutputsNum(); ++i) {
         auto shape = ctx_->GetOutputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        if (shape == nullptr) {
+            return ReportTilingFailure(ctx_->GetNodeName(), "Tiling output shape metadata is unavailable");
+        }
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
         for (size_t d = 0; d < s.GetDimNum(); ++d)
@@ -282,7 +300,9 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
         raw_output_shapes_.push_back(dims);
     }
     auto inputDesc = ctx_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
+    if (inputDesc == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling input_gradients descriptor is unavailable");
+    }
     ge::DataType dtype = inputDesc->GetDataType();
     if (dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "input_gradients",
@@ -292,7 +312,9 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     }
     // Native kernel/GEIR inputs must share a dtype. ACLNN casts supported mixed inputs before this entry.
     auto inputDesc1 = ctx_->GetInputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc1);
+    if (inputDesc1 == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling input_features descriptor is unavailable");
+    }
     if (inputDesc1->GetDataType() != dtype) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             ctx_->GetNodeName(), "input_features",
@@ -451,10 +473,14 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     }
 
     auto* tiling = ctx_->GetTilingData<SoftplusV2GradTilingData<R>>();
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
+    if (tiling == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling data buffer is unavailable");
+    }
 
     auto* compileInfo = reinterpret_cast<const SoftplusV2GradCompileInfo*>(ctx_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(ctx_->GetNodeName(), "Tiling compile information is unavailable");
+    }
     int64_t ub_per_core = static_cast<int64_t>(compileInfo->ubSize);
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
@@ -600,8 +626,12 @@ ge::graphStatus TilingPrepareForSoftplusV2Grad(gert::TilingParseContext* context
 {
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
     auto compileInfo = context->GetCompiledInfo<SoftplusV2GradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    if (platformInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Tiling preparation platform information is unavailable");
+    }
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Tiling preparation compile information output is unavailable");
+    }
     auto ap = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ap.GetCoreNumAiv();
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
