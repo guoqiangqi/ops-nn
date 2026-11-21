@@ -144,12 +144,36 @@ static void RunKernelCase(const KernelCaseConfig& config)
 
     char* currentDir = get_current_dir_name();
     string path(currentDir);
-    ReadFile(path + "/group_norm_swish_grad_data/input_dy.bin", dySize, dy, dySize);
-    ReadFile(path + "/group_norm_swish_grad_data/input_mean.bin", meanSize, mean, meanSize);
-    ReadFile(path + "/group_norm_swish_grad_data/input_rstd.bin", rstdSize, rstd, rstdSize);
-    ReadFile(path + "/group_norm_swish_grad_data/input_x.bin", xSize, x, xSize);
-    ReadFile(path + "/group_norm_swish_grad_data/input_gamma.bin", gammaSize, gamma, gammaSize);
-    ReadFile(path + "/group_norm_swish_grad_data/input_beta.bin", betaSize, beta, betaSize);
+    auto readInputFile = [&](const std::string& filePath, size_t& fileSize, void* data, size_t bufferSize) -> bool {
+        if (ReadFile(filePath, fileSize, data, bufferSize)) {
+            return true;
+        }
+        AscendC::GmFree(dy);
+        AscendC::GmFree(mean);
+        AscendC::GmFree(rstd);
+        AscendC::GmFree(x);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(beta);
+        AscendC::GmFree(dx);
+        AscendC::GmFree(dgamma);
+        AscendC::GmFree(dbeta);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+        free(currentDir);
+        return false;
+    };
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_dy.bin", dySize, dy, dySize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_dy.bin";
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_mean.bin", meanSize, mean, meanSize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_mean.bin";
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_rstd.bin", rstdSize, rstd, rstdSize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_rstd.bin";
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_x.bin", xSize, x, xSize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_x.bin";
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_gamma.bin", gammaSize, gamma, gammaSize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_gamma.bin";
+    ASSERT_TRUE(readInputFile(path + "/group_norm_swish_grad_data/input_beta.bin", betaSize, beta, betaSize))
+        << "Failed to read " << path + "/group_norm_swish_grad_data/input_beta.bin";
 
     auto* tilingData = reinterpret_cast<GroupNormSwishGradTilingData*>(tiling);
     FillTilingData(tilingData, config);
