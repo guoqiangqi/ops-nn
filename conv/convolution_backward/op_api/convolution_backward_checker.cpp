@@ -539,6 +539,28 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                              "when transposed=true, the value of outputPadding must be less than stride or dilation"),
                          return false);
             }
+        } else if (inputDim == CONV1DINPUTDIM || inputDim == CONV2DINPUTDIM) {
+            const uint64_t paramsDim = inputDim - 2;
+            OP_CHECK(params.stride->Size() == paramsDim && params.dilation->Size() == paramsDim,
+                     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                         ACLNN_CONVOLUTION_BACKWARD_NAME, "stride, dilation, input",
+                         FormatString("%zu,%zu,%zu", params.stride->Size(), params.dilation->Size(), inputDim),
+                         "the shape dim of [stride] and [dilation] must be 2 less than the shape dim of input"),
+                     return false);
+            // 2D场景outputPadding允许为paramsDim或CONV2DINPUTDIM维（与CheckConvShape约束一致），
+            // 4维形式无逐维对应语义，仅做非负校验，保持原有行为
+            if (params.outputPadding->Size() == paramsDim) {
+                for (uint64_t i = 0; i < paramsDim; ++i) {
+                    OP_CHECK((*params.outputPadding)[i] < (*params.stride)[i] ||
+                                 (*params.outputPadding)[i] < (*params.dilation)[i],
+                             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                                 ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+                                 AclarrayToString(params.outputPadding).c_str(),
+                                 "when transposed=true, the value of outputPadding must be less than stride or "
+                                 "dilation"),
+                             return false);
+                }
+            }
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
         for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
