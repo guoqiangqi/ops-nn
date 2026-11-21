@@ -64,6 +64,7 @@ TEST_F(gelu_v2_test, test_case_fp32_tanh)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelGeluV2, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/gelu_v2_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./gelu_v2_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
