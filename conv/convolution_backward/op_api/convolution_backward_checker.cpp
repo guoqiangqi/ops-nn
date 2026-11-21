@@ -533,12 +533,8 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "of input"),
                      return false);
         }
-        // 2D的outputPadding可为4维[padH0,padH1,padW0,padW1](与padding的4维约定同构):
-        // 前两维属H方向对stride[0], 后两维属W方向对stride[1], 映射为i/2;
-        // 其余场景与stride/dilation同长(2D为[sH,sW]), 同位比较。
-        // 4维分支的checkDim取min(opSize, 2*strideSize, 2*dilationSize): i/2映射下每个空间
-        // 维元素至多被2个op元素对照, stride/dilation短于2维(非法入参, 后续由CheckParamsDim
-        // 拦截)时按可用元素数截断比较范围, 保证spatialIdx不越界
+        // 2D的outputPadding可为4维[padH0,padH1,padW0,padW1], 按i/2映射到空间维[sH,sW];
+        // checkDim取min(opSize, 2*strideSize, 2*dilationSize)截断, 保证spatialIdx不越界
         const bool isFullDimOutputPadding = inputDim == CONV2DINPUTDIM &&
                                             params.outputPadding->Size() == CONV2DINPUTDIM;
         const uint64_t checkDim = isFullDimOutputPadding ?
