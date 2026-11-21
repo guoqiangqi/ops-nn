@@ -345,3 +345,38 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_bsa_dma_fallback)
     ExecuteTestCase(ge::DT_FLOAT16, ge::DT_INT32, shape1, shape2, batchDim, seqDim, tilingKeyValue, expectTilingData, 0,
                     true);
 }
+
+// 960DT 官方包失败形状复现(三例): A1SBA 形态被 A1SBATiling 守卫拒绝后, 必须回退 SIMT,
+// 不得被 SBATiling 以左移错乱维度接手(修复前实测 key=70/118, tiling data 维度错乱)
+// 官方包 acpw_000019: aLenBytes=24*1=24 < UB_BLOCK_BYTES(32), 第一道守卫即拒绝
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_small_alen)
+{
+    gert::StorageShape shape1 = {{25, 25, 8, 34, 24}, {25, 25, 8, 34, 24}};
+    gert::StorageShape shape2 = {{34}, {34}};
+    string expectTilingData = "34 8 24 816 63750 57216 64 2 6534 2 6534 512 2 ";
+    uint64_t tilingKeyValue = 0; // SIMT(idx0) | B8(0) | INT32(0), 修复后 A1SBA 不再被 SBATiling 错接
+
+    ExecuteTestCase(ge::DT_UINT8, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
+
+// 官方包 acpw_000158: rowsByUb=budget/(2*9*(97856+8))=0, 不足 MIN_ROWS_DMA 拒绝
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_rows_zero)
+{
+    gert::StorageShape shape1 = {{6, 16, 5, 9, 12232}, {6, 16, 5, 9, 12232}};
+    gert::StorageShape shape2 = {{9}, {9}};
+    string expectTilingData = "9 5 12232 110088 825660 7152 64 116 3180 116 3180 512 2 ";
+    uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
+
+    ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
+
+// 官方包 acpw_000157: rowsByUb=1 < MIN_ROWS_DMA(12) 拒绝(SBATiling 左移后 rows=11<12 也拒, 修复前后均回退)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_min_rows)
+{
+    gert::StorageShape shape1 = {{56, 5, 5, 261, 62}, {56, 5, 5, 261, 62}};
+    gert::StorageShape shape2 = {{261}, {261}};
+    string expectTilingData = "261 5 62 16182 353982 7152 64 50 3534 50 3486 512 2 ";
+    uint64_t tilingKeyValue = 48; // SIMT(idx0) | B64(3<<4) | INT32(0)
+
+    ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
