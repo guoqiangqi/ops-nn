@@ -79,7 +79,7 @@ TEST_F(glu_test, test_case_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    kernel_ut::RunCompareData("./glu_data", {"float32"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./glu_data", {"float32"}));
 }
 
 TEST_F(glu_test, test_case_2)
@@ -126,7 +126,7 @@ TEST_F(glu_test, test_case_2)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    kernel_ut::RunCompareData("./glu_data", {"float32"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./glu_data", {"float32"}));
 }
 
 TEST_F(glu_test, test_case_3)
@@ -173,5 +173,5 @@ TEST_F(glu_test, test_case_3)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    kernel_ut::RunCompareData("./glu_data", {"float32"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./glu_data", {"float32"}));
 }
