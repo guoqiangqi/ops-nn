@@ -546,21 +546,19 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "of input"),
                      return false);
         }
-        const uint64_t checkDim = std::min(
-            {params.outputPadding->Size(), params.stride->Size(), params.dilation->Size()});
+        // outputPadding存在两种入参约定, 维序映射不同:
+        // - 4维[padH0,padH1,padW0,padW1](2D, 与padding的4维[top,bottom,left,right]同构,
+        //   参见ViewPad4dAs6d): {0,1}->s[0]即H方向, {2,3}->s[1]即W方向, 映射为i/2
+        // - 与stride/dilation同长的空间维约定(2D为[sH,sW]对应op[sH,sW]): 同位比较
+        const bool isFullDimOutputPadding = inputDim == CONV2DINPUTDIM &&
+                                            params.outputPadding->Size() == CONV2DINPUTDIM;
+        const uint64_t checkDim = isFullDimOutputPadding ? params.outputPadding->Size() :
+                                                           std::min({params.outputPadding->Size(),
+                                                                     params.stride->Size(), params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
-            if (!OutputPaddingLessThanSpatial(params, i, i)) {
+            const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_ATTR_DIM : i;
+            if (!OutputPaddingLessThanSpatial(params, i, spatialIdx)) {
                 return false;
-            }
-        }
-        // 2D卷积outputPadding存在全维入参约定[n,c,pH,pW](Size==4, 前2位为N/C占位): 上述循环
-        // checkDim=min(...)截断到2时仅比较了占位元素[0][1], 真实的pH/pW([2][3])漏检。
-        // 全维到空间维存在i -> i-CONV2D_ATTR_DIM的维序映射(2D下i-2==i/2), 追加校验后两位
-        if (inputDim == CONV2DINPUTDIM && params.outputPadding->Size() == CONV2DINPUTDIM) {
-            for (uint64_t i = CONV2D_ATTR_DIM; i < params.outputPadding->Size(); ++i) {
-                if (!OutputPaddingLessThanSpatial(params, i, i - CONV2D_ATTR_DIM)) {
-                    return false;
-                }
             }
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
