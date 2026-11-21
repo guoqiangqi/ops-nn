@@ -1022,7 +1022,7 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_full_dim_valid_
 
 // cover convolution_backward_checker.cpp CheckOutputPadding既有min(Size)循环(回归保护):
 // 2D transposed, stride/dilation/outputPadding均为空间维(Size==2)时, op[0]>=stride[0]且
-// op[0]>=dilation[0]必须被既有正向循环拦截, 确认重构(CheckOutputPaddingLessThanSpatial)行为不变
+// op[0]>=dilation[0]必须被既有正向循环拦截, 确认原min(Size)同位循环行为不变
 TEST_F(convolution_backward_cov_test, cov_checker_output_padding_spatial_dim_invalid_950)
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);

@@ -513,18 +513,6 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
     return true;
 }
 
-// 校验outputPadding[opIdx] < stride[spIdx]或dilation[spIdx]
-static bool CheckOutputPaddingLessThanSpatial(const ConvolutionBackwardParams& params, uint64_t opIdx, uint64_t spIdx)
-{
-    OP_CHECK((*params.outputPadding)[opIdx] < (*params.stride)[spIdx] ||
-                 (*params.outputPadding)[opIdx] < (*params.dilation)[spIdx],
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
-                 "when transposed=true, the value of outputPadding must be less than stride or dilation"),
-             return false);
-    return true;
-}
-
 static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t inputDim)
 {
     if (params.transposed) {
@@ -555,9 +543,13 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                                                                      params.stride->Size(), params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
             const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_ATTR_DIM : i;
-            if (!CheckOutputPaddingLessThanSpatial(params, i, spatialIdx)) {
-                return false;
-            }
+            OP_CHECK(
+                (*params.outputPadding)[i] < (*params.stride)[spatialIdx] ||
+                    (*params.outputPadding)[i] < (*params.dilation)[spatialIdx],
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
+                    "when transposed=true, the value of outputPadding must be less than stride or dilation"),
+                return false);
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
         for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
