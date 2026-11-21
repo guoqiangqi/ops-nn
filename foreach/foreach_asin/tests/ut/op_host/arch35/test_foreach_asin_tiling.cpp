@@ -85,7 +85,7 @@ TEST_F(ForeachAsinTilingTest, test_tiling_float16)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP16));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_FLOAT16));
 }
 
 TEST_F(ForeachAsinTilingTest, test_tiling_float32)
@@ -143,7 +143,12 @@ TEST_F(ForeachAsinTilingTest, test_tiling_float32)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_FLOAT));
+    const auto* tilingData = tilingCtx->GetTilingData<ForeachAsinTilingData>();
+    ASSERT_NE(tilingData, nullptr);
+    EXPECT_EQ(tilingData->perCoreElements, 2);
+    EXPECT_EQ(tilingData->needCoreNum, 45);
+    EXPECT_EQ(tilingData->lastCoreElements, 2);
 }
 
 TEST_F(ForeachAsinTilingTest, test_tiling_bfloat16)
@@ -201,5 +206,5 @@ TEST_F(ForeachAsinTilingTest, test_tiling_bfloat16)
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_BF16));
+    ASSERT_EQ(tilingCtx->GetTilingKey(), GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_SCH_MODE_BF16));
 }
