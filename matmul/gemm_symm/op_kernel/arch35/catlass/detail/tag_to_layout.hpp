@@ -11,7 +11,7 @@
 #ifndef CATLASS_DETAIL_TAG_TO_LAYOUT_HPP
 #define CATLASS_DETAIL_TAG_TO_LAYOUT_HPP
 
-#include "catlass/layout/layout.hpp"
+#include "catlass/layout/layout_all.hpp"
 #include "tla/layout.hpp"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

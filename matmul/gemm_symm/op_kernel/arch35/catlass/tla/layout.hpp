@@ -16,7 +16,7 @@
 #include "tla/numeric/math.hpp"
 #include "tla/tuple.hpp"
 #include "tla/int_tuple.hpp"
-#include "catlass/layout/layout.hpp"
+#include "catlass/layout/layout_all.hpp"
 
 namespace tla {
 

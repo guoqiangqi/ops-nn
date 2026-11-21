@@ -8,11 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CATLASS_LAYOUT_LAYOUT_HPP
-#define CATLASS_LAYOUT_LAYOUT_HPP
+#ifndef CATLASS_LAYOUT_LAYOUT_ALL_HPP
+#define CATLASS_LAYOUT_LAYOUT_ALL_HPP
 
 #include "catlass/catlass.hpp"
 #include "catlass/layout/matrix.hpp"
 #include "catlass/layout/vector.hpp"
 
-#endif // CATLASS_LAYOUT_LAYOUT_HPP
+#endif // CATLASS_LAYOUT_LAYOUT_ALL_HPP

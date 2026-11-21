@@ -9,7 +9,7 @@
  */
 
 #include "arch35/gemm_symm_compile_info.h"
-#include "arch35/gemm_symm_tiling_key.h"
+#include "arch35/gemm_symm_tiling_key_host.h"
 
 #include <algorithm>
 #include <cstdint>
