@@ -77,13 +77,6 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
                       tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
-#if defined(BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE) && BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE == 2
-    if constexpr (L0C2OUT_MODEL == Blaze::Gemm::ND_ALIG_1V1_FIXPIPE && FUSED_OP_TYPE == Blaze::Gemm::OP_TYPE_EMPTY &&
-                  AscendC::IsSameType<OutType, bfloat16_t>::value) {
-        // Only a debug launcher with a dedicated buffer may enable this mode.
-        params.epilogueParams.debugUbGmAddr = workspaceGM;
-    }
-#endif
     MatmulKernel mm;
     mm(params);
 }
