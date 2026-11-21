@@ -11,6 +11,11 @@
 
 bool ReadFile(const std::string& filePath, size_t& fileSize, void* buffer, size_t bufferSize)
 {
+    if (buffer == nullptr) {
+        KERNEL_UT_LOG_ERROR("[DataUtils] Read file failed. buffer is nullptr");
+        return false;
+    }
+
     struct stat sBuf;
     int fileStatus = stat(filePath.data(), &sBuf);
     if (fileStatus == -1) {
@@ -42,7 +47,12 @@ bool ReadFile(const std::string& filePath, size_t& fileSize, void* buffer, size_
         return false;
     }
     buf->pubseekpos(0, std::ios::in);
-    buf->sgetn(static_cast<char*>(buffer), size);
+    std::streamsize readSize = buf->sgetn(static_cast<char*>(buffer), size);
+    if (readSize < 0 || static_cast<size_t>(readSize) != size) {
+        KERNEL_UT_LOG_ERROR("[DataUtils] Failed to read complete file, %s", filePath.c_str());
+        file.close();
+        return false;
+    }
     fileSize = size;
     file.close();
     return true;
