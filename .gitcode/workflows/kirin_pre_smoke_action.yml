@@ -46,6 +46,9 @@ env:
 
 jobs:
   JOB_kirin_pre_smoke:
+    permissions:
+      repository: read
+      id-token: write
     name: Kirin_PreSmoke
     if: "${{ default() }}"
     runs-on:

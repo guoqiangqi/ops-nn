@@ -15,6 +15,9 @@ on:
 
 jobs:
   JOB_ut:
+    permissions:
+      repository: read
+      id-token: write
     name: ut
     steps:
       -

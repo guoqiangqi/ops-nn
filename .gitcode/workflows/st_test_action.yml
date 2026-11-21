@@ -12,6 +12,9 @@ env:
 
 jobs:
   A5_smoke:
+    permissions:
+      repository: read
+      id-token: write
     name: PreSmoke_A5
     steps:
       -

@@ -12,6 +12,9 @@ on:
 
 jobs:
   JOB_staticcheck:
+    permissions:
+      repository: read
+      id-token: write
     name: CodeCheck_staticcheck
     steps:
       -

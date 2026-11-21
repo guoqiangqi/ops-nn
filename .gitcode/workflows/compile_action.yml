@@ -31,6 +31,9 @@ on:
 
 jobs:
   JOB_compile:
+    permissions:
+      repository: read
+      id-token: write
     name: compile
     steps:
       -
