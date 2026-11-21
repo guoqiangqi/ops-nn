@@ -1428,6 +1428,28 @@ ge::graphStatus BatchNormGradV3RARecomputeTilingBase::PostTiling()
 
 ge::graphStatus TilingForBatchNormGradV3(gert::TilingContext* context)
 {
+    OP_CHECK_IF(context == nullptr, ReportTilingStageError("BatchNormGradV3", "TilingContext is null"),
+                return ge::GRAPH_FAILED);
+    const auto* dyShape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, dyShape);
+    if (dyShape->GetStorageShape().GetShapeSize() == 0) {
+        bool allOutputsEmpty = true;
+        for (size_t i = 0; i < BNG_V3_OUTPUT_MASK_NUM; ++i) {
+            const auto* outputShape = context->GetOutputShape(i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+            if (outputShape->GetStorageShape().GetShapeSize() != 0) {
+                allOutputsEmpty = false;
+                break;
+            }
+        }
+        // GE handles empty outputs and ACLNN returns early. Empty training reductions
+        // with non-empty [C] gradients still need the reduction-fill kernel.
+        OP_CHECK_IF(allOutputsEmpty,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "dy", Ops::Base::ToString(dyShape->GetStorageShape()).c_str(),
+                        "Empty input with all outputs empty must be handled by the calling framework before tiling"),
+                    return ge::GRAPH_FAILED);
+    }
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 

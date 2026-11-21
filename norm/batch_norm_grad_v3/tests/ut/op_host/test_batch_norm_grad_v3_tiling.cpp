@@ -2742,6 +2742,66 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
         "0 0 0 5 0 10 0 40 0 925353388 0 ");
 }
 
+static void ExpectEmptyInputOutputRejected(gert::StorageShape feature, ge::Format format, int64_t channels,
+                                           bool training)
+{
+    SCOPED_TRACE(training);
+    gert::StorageShape parameter = {{channels}, {channels}};
+    gert::StorageShape empty = {{0}, {0}};
+    optiling::BatchNormGradV3CompileInfo compileInfo{};
+    compileInfo.coreNum = 2;
+    compileInfo.blockSize = 32;
+    fe::PlatFormInfos platform;
+    ASSERT_TRUE(platform.Init());
+    std::map<std::string, std::string> version{{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    platform.SetPlatformRes("version", version);
+    auto rawData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("BatchNormGradV3")
+                      .NodeIoNum(7, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&feature, &feature, &parameter, &parameter, &parameter, &parameter, &parameter})
+                      .OutputShapes({&feature, &empty, &empty})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(&platform)
+                      .NodeInputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeInputTd(1, ge::DT_FLOAT, format, format)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, format, format)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"is_training", Ops::NN::AnyValue::CreateFrom<bool>(training)},
+                                  {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
+                      .TilingData(rawData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .Build();
+    InitErrMgr();
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNormGradV3");
+    ASSERT_NE(impl, nullptr);
+    EXPECT_EQ(impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_STREQ(errors.front().error_id.get(), "EZ0009") << errors.front().error_message.get();
+    ASSERT_NE(errors.front().error_message, nullptr);
+    EXPECT_NE(std::string(errors.front().error_message.get()).find("handled by the calling framework before tiling"),
+              std::string::npos);
+}
+
+TEST_F(BatchNormGradV3Tiling, RejectsEmptyInputOutputBeforeTemplateSelection)
+{
+    for (bool training : {false, true}) {
+        ExpectEmptyInputOutputRejected({{2, 0, 3, 4}, {2, 0, 3, 4}}, ge::FORMAT_NCHW, 0, training);
+        ExpectEmptyInputOutputRejected({{2, 50102, 2, 2, 0}, {2, 50102, 2, 2, 0}}, ge::FORMAT_NDHWC, 0, training);
+    }
+    // Inference also infers empty parameter outputs when only the batch is empty.
+    ExpectEmptyInputOutputRejected({{0, 3, 4, 5}, {0, 3, 4, 5}}, ge::FORMAT_NCHW, 3, false);
+}
+
 TEST_F(BatchNormGradV3Tiling, TrainingEmptyReduction)
 {
     constexpr int64_t channels = 65537;
