@@ -88,6 +88,7 @@ TEST_F(relu_v2_test, test_case_fp32_1)
     ICPU_RUN_KF(relu_v2, blockDim, x, y, z, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/relu_v2_data/output.bin", y, outputByteSize);
     WriteFile(path + "/relu_v2_data/mask.bin", z, maskByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu_v2_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -134,6 +135,7 @@ TEST_F(relu_v2_test, test_case_fp16_1)
     ICPU_RUN_KF(relu_v2, blockDim, x, y, z, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/relu_v2_data/output.bin", y, outputByteSize);
     WriteFile(path + "/relu_v2_data/mask.bin", z, maskByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu_v2_data", {"float16"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
