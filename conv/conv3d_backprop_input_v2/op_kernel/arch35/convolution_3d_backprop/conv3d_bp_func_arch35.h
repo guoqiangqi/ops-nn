@@ -16,11 +16,20 @@
 #ifndef CONV3D_BP_FUNC_ADVANCE_H
 #define CONV3D_BP_FUNC_ADVANCE_H
 
+// 前置声明: common_func.h/fast.h 的跨块触发点在定义之前编译, 须先声明可见
+namespace Convolution3DBackpropFunc {
+template <class Intf>
+static __aicore__ inline void ArmCrossBlockPreloadFromCtx(Intf* self);
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx, bool b1DirectActive);
+} // namespace Convolution3DBackpropFunc
+
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
 #include "../../../inc/macro.h"
 // 重构版K循环(参数预计算+精简循环体)
+// 前置声明: fast.h 的触发点在本文件定义之前编译, 须先声明可见
 #include "../conv3d_backprop_input_v2/conv3d_dx_rowc_block_fast.h"
 
 DECLARE_CHECK_IMPL(Init);

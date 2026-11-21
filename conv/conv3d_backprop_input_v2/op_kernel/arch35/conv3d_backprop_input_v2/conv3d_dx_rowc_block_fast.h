@@ -219,7 +219,7 @@ static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_
         const uint32_t szA = csA < (singleShapeCout - coutIdxT) ? csA : (singleShapeCout - coutIdxT);
         IssueA1LoadFast<Intf>(self, srcAOffT, szA, dn2NzA, dstAOff, needZeroInit);
     } else if (isLastKd && self->ctx.isLastIter_ != 0 && Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-        CrossBlockPreloadA1<Intf, false>(self, kIdx, b1DirectActive);
+        Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, false>(self, kIdx, b1DirectActive);
     }
 }
 

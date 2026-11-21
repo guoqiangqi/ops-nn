@@ -28,7 +28,7 @@ namespace Convolution3DBackpropFunc {
 
 // 跨块A1预取的前向声明(实现在conv3d_bp_func_arch35.h)
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx);
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx, bool b1DirectActive);
 
 using TypeFalse = struct {
     __uint128_t _[1024];
@@ -149,7 +149,7 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (nextKIdx >= self->ctx.kIter_) {
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if (l0aKIdx == 0 && isLastKd && unlikely(self->ctx.featuresActive_ != 0) && self->ctx.isLastIter_ != 0) {
-                Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx);
+                Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self, kIdx, false);
             }
         }
         return;
