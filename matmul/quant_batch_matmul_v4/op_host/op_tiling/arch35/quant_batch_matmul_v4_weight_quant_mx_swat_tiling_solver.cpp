@@ -24,7 +24,6 @@ namespace {
 constexpr uint64_t BLOCK_CUBE_SIZE = 16UL;
 constexpr uint64_t NUM_TWO = 2UL;
 constexpr uint64_t DB_SIZE = 2UL;
-constexpr uint64_t L1_TRIPLE_BUFFER = 3UL;
 constexpr uint64_t L1_FOUR_BUFFER = 4UL;
 constexpr uint64_t UB_MAX_BUFFER = 8UL;
 constexpr uint64_t DOUBLE_SCALE_BUFFER = 2UL;
@@ -117,13 +116,16 @@ bool WeightQuantMxSwatTilingSolver::CalcConservativeTiling(std::string& reason)
 bool WeightQuantMxSwatTilingSolver::Init(const WeightQuantMxSwatPlatformParam& platform,
                                          const WeightQuantMxSwatShapeParam& shape, std::string& reason)
 {
-    if (targetL1BufferNum_ != DB_SIZE && targetL1BufferNum_ != L1_TRIPLE_BUFFER &&
-        targetL1BufferNum_ != L1_FOUR_BUFFER) {
-        reason = "target L1 buffer count must be 2, 3, or 4";
+    if (targetL1BufferNum_ != DB_SIZE && targetL1BufferNum_ != L1_FOUR_BUFFER) {
+        reason = "target L1 buffer count must be 2 or 4";
         return false;
     }
     if (targetUbBufferNum_ == 0UL || targetUbBufferNum_ > UB_MAX_BUFFER) {
         reason = "target UB buffer count must be in [1, 8]";
+        return false;
+    }
+    if (targetUbBufferNum_ < targetL1BufferNum_) {
+        reason = "target UB buffer count must not be less than target L1 buffer count";
         return false;
     }
     if (shape.m == 0UL || shape.n == 0UL || shape.k == 0UL) {
@@ -412,13 +414,6 @@ bool WeightQuantMxSwatTilingSolver::IsL1Feasible(uint64_t tileShapeKL1, uint64_t
     uint64_t scaleBL1Size = runInfo_.baseN * scaleKL1SizeAligned * DATA_SIZE_UINT8 / matmul_v4::MX_GROUP_SIZE;
     uint64_t biasL1Size = hasBias_ ? Align(runInfo_.baseN, BLOCK_CUBE_SIZE) * biasDataSize_ : 0UL;
     uint64_t scalePairSize = scaleAL1Size + scaleBL1Size;
-    if (targetL1BufferNum_ == L1_TRIPLE_BUFFER) {
-        // Triple-buffer mode uses one sequential L1 region and two independent
-        // scale stages at the end of that region.
-        uint64_t totalL1Use = targetL1BufferNum_ * (aL1Size + bL1Size + biasL1Size) +
-                              DOUBLE_SCALE_BUFFER * scalePairSize;
-        return totalL1Use <= platform_.l1Size;
-    }
     uint64_t buffersPerHalf = targetL1BufferNum_ / NUM_TWO;
     uint64_t halfL1Use = buffersPerHalf * (aL1Size + bL1Size + biasL1Size) + scalePairSize;
     // Kernel buffer 1 starts at the fixed 256 KiB boundary, so the shorter physical half sets the limit.
@@ -468,7 +463,7 @@ void WeightQuantMxSwatTilingSolver::BuildTilingData(uint64_t groupSize, bool has
     tilingData.weightNz = static_cast<uint32_t>(weightNz);
     tilingData.yDtype = static_cast<uint32_t>(yDtype);
     tilingData.l1BufferNum = static_cast<uint32_t>(targetL1BufferNum_);
-    tilingData.ubBufferNum = static_cast<uint32_t>(targetUbBufferNum_);
+    tilingData.ubBufferNum = tilingData.l1BufferNum;
     tilingData.scaleBufferNum = DOUBLE_SCALE_BUFFER;
     // One M tile covers the complete M, so this B tile is not reused by another M tile.
     // The kernel checks each L1 tile's inner-axis alignment before applying the hint.
