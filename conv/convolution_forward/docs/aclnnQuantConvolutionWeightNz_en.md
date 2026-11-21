@@ -94,7 +94,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>input (aclTensor*)</td>
   <td>Input</td>
   <td>input in the formula, which represents convolution input.</td>
-  <td><ul><li>The dimensions of input, the original shape of weight, and output must be the same.</li><li>Empty tensors are not supported.</li><li>The data type of input and the data type of weight must satisfy the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>).</li><li>N≥0, C≥1, D≥0, H≥0, W≥0.</li></ul></td>
+  <td><ul><li>The dimensions of input, the original shape of weight, and output must be the same.</li><li>Empty tensors are not supported.</li><li>The data type of input and the data type of weight must satisfy the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>).</li><li>All dimensions are ≥1.</li></ul></td>
   <td>INT8</td>
   <td>NCDHW</td>
   <td>5</td>
@@ -224,7 +224,7 @@ aclnnStatus aclnnQuantConvolutionWeightNz(
   <td>output (aclTensor*)</td>
   <td>Output</td>
   <td>output in the formula, which represents the convolution output.</td>
-  <td><ul><li>The shape complies with the convolution deduction rules.</li><li>Does not support null Tensor output.</li><li>The number of channels equals the first dimension of the original shape of weight, and other dimensions are ≥ 0.</li></ul></td>
+  <td><ul><li>The shape complies with the convolution deduction rules.</li><li>Does not support null Tensor output.</li><li>The number of channels equals the first dimension of the original shape of weight, and other dimensions are ≥ 1.</li></ul></td>
   <td>BFLOAT16, FLOAT16</td>
   <td>NCDHW</td>
   <td>5</td>
