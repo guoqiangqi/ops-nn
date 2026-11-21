@@ -25,7 +25,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/foreach_neg_tiling_data.h"
+#include "../../../../../foreach_utils/op_kernel/arch35/foreach_flat_tiling_data.h"
 
 using namespace ut_util;
 
@@ -111,8 +111,8 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
 
 TEST_F(ForeachNegTilingTest, foreach_neg_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachNegTilingTest, foreach_neg_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 1); }
+TEST_F(ForeachNegTilingTest, foreach_neg_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachNegTilingTest, foreach_neg_int32) { DoCase({4, 4}, ge::DT_INT32, 2); }
+TEST_F(ForeachNegTilingTest, foreach_neg_int32) { DoCase({4, 4}, ge::DT_INT32, 0); }
 
-TEST_F(ForeachNegTilingTest, foreach_neg_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 3); }
+TEST_F(ForeachNegTilingTest, foreach_neg_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }
