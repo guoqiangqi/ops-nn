@@ -87,7 +87,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>permute（const aclTensor *）</td>
         <td>输入</td>
         <td>公式中的输入permute，代表表级别的置换索引。</td>
-        <td>支持空Tensor。要求为一维Tensor，非空时取值范围为[0,inputLen-1]。</td>
+        <td>shape为(inputLen,)，空Tensor约束见约束说明。</td>
         <td>INT32</td>
         <td>ND</td>
         <td>inputLen</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>inputOffsets（const aclTensor *）</td>
         <td>输入</td>
         <td>公式中的inputOffsets，代表表级别长度的互斥偏移量。</td>
-        <td>不支持空Tensor。要求为一维Tensor，首值为0；permute非空时值严格单调递增，末值等于输入侧总元素数。</td>
+        <td>shape为(inputLen+1,)，值约束见约束说明。</td>
         <td>与permute一致。</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -107,7 +107,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>outputOffsets（const aclTensor *）</td>
         <td>输入</td>
         <td>公式中的outputOffsets，表示目标段在展平输出空间中的互斥偏移量。</td>
-        <td>不支持空Tensor。要求为一维Tensor，首值为0；permute非空时值严格单调递增，且最后一个值等于outputSize。</td>
+        <td>shape为(inputLen+1,)，值约束见约束说明。</td>
         <td>与permute一致。</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>out（const aclTensor *）</td>
         <td>输出</td>
         <td>公式中的输出。</td>
-        <td>支持空Tensor。shape为(outputSize)。</td>
+        <td>shape为(outputSize,)，空Tensor约束见约束说明。</td>
         <td>与permute一致。</td>
         <td>ND</td>
         <td>outputSize</td>
@@ -251,7 +251,9 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 4. 设P为permute的长度。P=0时outputSize必须为0；P>0时outputSize必须大于等于P。
 
-5. 参数表中的ND为进入Tiling后的内部主格式；ACLNN将NCHW等默认格式元数据规范化为ND，不支持FRACTAL_NZ等私有格式。
+5. 空 Tensor 仅允许P=0场景：permute和out为空，inputOffsets和outputOffsets均为[0]，outputSize为0；P>0时所有输入和输出不允许为空Tensor。
+
+6. 参数表中的ND为进入Tiling后的内部主格式；ACLNN将NCHW等默认格式元数据规范化为ND，不支持FRACTAL_NZ等私有格式。
 
 - 非连续Tensor：
   - permute、inputOffsets、outputOffsets支持非连续Tensor，接口计算前转换为连续Tensor。

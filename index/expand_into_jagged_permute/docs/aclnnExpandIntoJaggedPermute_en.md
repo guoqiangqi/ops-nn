@@ -89,7 +89,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>permute (const aclTensor *)</td>
         <td>Input</td>
         <td>The input permute in the formula, representing the table-level permutation index.</td>
-        <td>Empty tensors are supported. The tensor must be one-dimensional. When non-empty, its value range is [0,inputLen-1].</td>
+        <td>Shape is (inputLen,). For empty-tensor constraints, see Constraints.</td>
         <td>INT32</td>
         <td>ND</td>
         <td>inputLen</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>inputOffsets (const aclTensor *)</td>
         <td>Input</td>
         <td>The inputOffsets in the formula, representing the mutually exclusive offset of table-level lengths.</td>
-        <td>Empty tensors are not supported. The tensor must be one-dimensional and start at 0. When permute is non-empty, its values must be strictly increasing, and the last value must equal the total number of input-side elements.</td>
+        <td>Shape is (inputLen+1,). For value constraints, see Constraints.</td>
         <td>Consistent with permute</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>outputOffsets (const aclTensor *)</td>
         <td>Input</td>
         <td>outputOffsets in the formula, indicating the target offset in the flattened output space.</td>
-        <td>Empty tensors are not supported. The tensor must be one-dimensional and start at 0. When permute is non-empty, its values must be strictly increasing, and the last value must equal outputSize.</td>
+        <td>Shape is (inputLen+1,). For value constraints, see Constraints.</td>
         <td>Consistent with permute</td>
         <td>ND</td>
         <td>inputLen+1</td>
@@ -129,7 +129,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>out (const aclTensor *)</td>
         <td>Output</td>
         <td>Output in the formula.</td>
-        <td>Empty tensors are supported. The shape is (outputSize).</td>
+        <td>Shape is (outputSize,). For empty-tensor constraints, see Constraints.</td>
         <td>Consistent with permute.</td>
         <td>ND</td>
         <td>outputSize</td>
@@ -255,7 +255,10 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 4. Let P be the length of permute. When P is 0, outputSize must be 0. When P is greater than 0, outputSize must be
    greater than or equal to P.
 
-5. ND in the parameter table is the internal primary format seen by Tiling. ACLNN normalizes default-format
+5. Empty tensors are allowed only when P is 0: permute and out are empty, inputOffsets and outputOffsets are both
+   [0], and outputSize is 0. When P is greater than 0, no input or output tensor may be empty.
+
+6. ND in the parameter table is the internal primary format seen by Tiling. ACLNN normalizes default-format
    metadata such as NCHW to ND. Private formats such as FRACTAL_NZ are not supported.
 
 - Non-contiguous tensors:
