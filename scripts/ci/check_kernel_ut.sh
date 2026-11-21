@@ -17,7 +17,7 @@ current_dir=$(pwd)
 variables_cmake="cmake/variables.cmake"
 pr_file=$(realpath "${1:-pr_filelist.txt}")
 # 提取 OP_CATEGORY_LIST 的值
-op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' $current_dir/$variables_cmake | sed 's/"//g')
+op_category_list=$(grep -oP 'set\(OP_CATEGORY_LIST\s*\K".*"' "$current_dir/$variables_cmake" | sed 's/"//g')
 IFS=' ' read -r -a op_categories <<< "$op_category_list"
 
 #op_categories=("activation" "conv" "foreach" "vfusion" "index" "loss" "matmul" "norm" "optim" "pooling" "quant" "rnn" "control")
@@ -74,7 +74,7 @@ done
 experimental_ops_name=()
 ops_name=()
 found_mirror_update=false
-mapfile -t lines < ${pr_file}
+mapfile -t lines < "${pr_file}"
 for file_path in "${lines[@]}"
 do
     # 去除前后空格
