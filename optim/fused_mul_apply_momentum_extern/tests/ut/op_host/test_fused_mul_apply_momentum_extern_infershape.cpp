@@ -128,6 +128,22 @@ TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_unknown_rank)
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
 }
 
+// —— 主 tensor 未知 rank(-2)：透传（DynamicRankSupportFlag=true），不做 0D/同形校验 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_unknown_rank)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({-2}), MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{-2}, {-2}, {-2}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// —— 主 tensor 以 0D(空 shape) 表达未知秩：透传 ——
+TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_zero_dim_passthrough)
+{
+    gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({}), MakeOutputs());
+    std::vector<std::vector<int64_t>> expect = {{}, {}, {}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
 // —— 标量为多元素(如 [4])：放行，kernel 只读首元素 ——
 TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_multi_element)
 {
