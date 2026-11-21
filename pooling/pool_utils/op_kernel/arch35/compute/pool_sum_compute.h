@@ -28,6 +28,27 @@ namespace Compute {
 constexpr AscendC::Reg::CastTrait POOL_SUM_CAST_T2FP32 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
                                                           AscendC::Reg::MaskMergeMode::ZEROING,
                                                           AscendC::RoundMode::UNKNOWN};
+template <typename T>
+__simd_vf__ void ReviewedLocal_AccumulateSumFp32_simd_vf_1(uint32_t len, uint16_t repeatTimes, uint32_t repeatElm,
+                                                           __ubuf__ T* xLocalAddr, __ubuf__ float* sumLocalAddr)
+{
+    AscendC::Reg::RegTensor<T> in;
+    AscendC::Reg::RegTensor<float> inFp32;
+    AscendC::Reg::RegTensor<float> sum;
+    AscendC::Reg::MaskReg mask;
+    uint32_t num = len;
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        mask = AscendC::Reg::UpdateMask<float>(num);
+        auto sumReg = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint16_t>(repeatElm));
+        auto srcReg = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(repeatElm));
+        AscendC::Reg::LoadAlign(in, xLocalAddr, srcReg);
+        AscendC::Reg::LoadAlign(sum, sumLocalAddr, sumReg);
+        AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)in, (AscendC::Reg::RegTensor<uint16_t>&)in);
+        AscendC::Reg::Cast<float, T, POOL_SUM_CAST_T2FP32>(inFp32, in, mask);
+        AscendC::Reg::Add(sum, inFp32, sum, mask);
+        AscendC::Reg::StoreAlign(sumLocalAddr, sum, sumReg, mask);
+    }
+}
 
 /*
  * 功能：将本轮搬入的非 fp32 输入提升为 fp32 后逐元素累加到 fp32 部分和 buffer。
@@ -41,25 +62,7 @@ __aicore__ inline void AccumulateSumFp32(const AscendC::LocalTensor<T>& xLocal,
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(float);
     uint16_t repeatTimes = static_cast<uint16_t>(Ops::Base::CeilDiv(dataCount, static_cast<int64_t>(repeatElm)));
     uint32_t len = dataCount;
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> in;
-        AscendC::Reg::RegTensor<float> inFp32;
-        AscendC::Reg::RegTensor<float> sum;
-        AscendC::Reg::MaskReg mask;
-        uint32_t num = len;
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            mask = AscendC::Reg::UpdateMask<float>(num);
-            auto sumReg = AscendC::Reg::CreateAddrReg<float>(i, static_cast<uint16_t>(repeatElm));
-            auto srcReg = AscendC::Reg::CreateAddrReg<T>(i, static_cast<uint16_t>(repeatElm));
-            AscendC::Reg::LoadAlign(in, xLocalAddr, srcReg);
-            AscendC::Reg::LoadAlign(sum, sumLocalAddr, sumReg);
-            AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)in, (AscendC::Reg::RegTensor<uint16_t>&)in);
-            AscendC::Reg::Cast<float, T, POOL_SUM_CAST_T2FP32>(inFp32, in, mask);
-            AscendC::Reg::Add(sum, inFp32, sum, mask);
-            AscendC::Reg::StoreAlign(sumLocalAddr, sum, sumReg, mask);
-        }
-    }
+    ReviewedLocal_AccumulateSumFp32_simd_vf_1<T>(len, repeatTimes, repeatElm, xLocalAddr, sumLocalAddr);
 }
 
 } // namespace Compute
