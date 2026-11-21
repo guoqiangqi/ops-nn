@@ -343,4 +343,4 @@ private:
 };
 } // namespace FlatQuantNS
 
-#endif // FLAT_QUANT_VEC_H
+#endif // FLAT_QUANT_VEC_ONE_H
