@@ -609,3 +609,107 @@ TEST_F(SyncBatchNormGatherStatsTiling, SyncBatchNormGatherStatsTiling10)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+namespace {
+class TestableSyncBatchNormGatherStatsTiling : public optiling::SyncBatchNormGatherStatsTiling {
+public:
+    using SyncBatchNormGatherStatsTiling::SyncBatchNormGatherStatsTiling;
+    using SyncBatchNormGatherStatsTiling::ValidateInputShapes;
+    using SyncBatchNormGatherStatsTiling::ValidateOutputShapes;
+};
+} // namespace
+
+TEST_F(SyncBatchNormGatherStatsTiling, SyncBatchNormGatherStatsTilingNullDescRejected)
+{
+    std::vector<gert::StorageShape> input_shapes = {
+        {{16, 100}, {16, 100}}, {{16, 100}, {16, 100}}, {{16}, {16}}, {{100}, {100}}, {{100}, {100}}};
+    std::vector<ge::DataType> input_dtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::vector<gert::StorageShape> output_shapes = {{{100}, {100}}, {{100}, {100}}, {{100}, {100}}, {{100}, {100}}};
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    optiling::SyncBatchNormGatherStatsCompileInfo compile_info;
+    string op_type("SyncBatchNormGatherStats");
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    ASSERT_NE(param, nullptr);
+
+    std::vector<gert::StorageShape*> all_inputs;
+    std::vector<gert::StorageShape*> all_outputs;
+    for (auto& shape : input_shapes) {
+        all_inputs.push_back(&shape);
+    }
+    for (auto& shape : output_shapes) {
+        all_outputs.push_back(&shape);
+    }
+
+    // 完整描述符/形状：两级校验通过
+    {
+        gert::TilingContextFaker faker;
+        faker.SetOpType(op_type).NodeIoNum(5, 4).IrInstanceNum({1, 1, 1, 1, 1});
+        faker.InputShapes(all_inputs).OutputShapes(all_outputs);
+        faker.CompileInfo(&compile_info).PlatformInfo(reinterpret_cast<char*>(&platform_info));
+        for (int32_t i = 0; i < 5; ++i) {
+            faker.NodeInputTd(i, input_dtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        for (int32_t i = 0; i < 4; ++i) {
+            faker.NodeOutputTd(i, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        faker.TilingData(param.get()).Workspace(ws_size);
+        auto holder = faker.Build();
+        gert::TilingContext* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        TestableSyncBatchNormGatherStatsTiling tiling(context);
+        EXPECT_TRUE(tiling.ValidateInputShapes());
+        EXPECT_TRUE(tiling.ValidateOutputShapes());
+    }
+
+    // 逐个输入截断：第 n 个输入的 Desc/Shape 为空，输入校验必须拦截
+    // （TilingContextFaker 无法构造 0 输入上下文，故从 n=1 起；第 0 个输入的判空由框架层保证）
+    for (int32_t n = 1; n < 5; ++n) {
+        gert::TilingContextFaker faker;
+        std::vector<uint32_t> instance_num(static_cast<size_t>(n), 1U);
+        faker.SetOpType(op_type).NodeIoNum(static_cast<size_t>(n), 4).IrInstanceNum(instance_num);
+        std::vector<gert::StorageShape*> inputs(all_inputs.begin(), all_inputs.begin() + n);
+        faker.InputShapes(inputs).OutputShapes(all_outputs);
+        faker.CompileInfo(&compile_info).PlatformInfo(reinterpret_cast<char*>(&platform_info));
+        for (int32_t i = 0; i < n; ++i) {
+            faker.NodeInputTd(i, input_dtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        for (int32_t i = 0; i < 4; ++i) {
+            faker.NodeOutputTd(i, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        faker.TilingData(param.get()).Workspace(ws_size);
+        auto holder = faker.Build();
+        gert::TilingContext* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        ASSERT_EQ(context->GetInputDesc(static_cast<size_t>(n)), nullptr);
+        ASSERT_EQ(context->GetInputShape(static_cast<size_t>(n)), nullptr);
+        TestableSyncBatchNormGatherStatsTiling tiling(context);
+        EXPECT_FALSE(tiling.ValidateInputShapes());
+    }
+
+    // 逐个输出截断：第 m 个输出的 Desc/Shape 为空，输出校验必须拦截
+    // （同理 TilingContextFaker 无法构造 0 输出上下文，故从 m=1 起）
+    for (int32_t m = 1; m < 4; ++m) {
+        gert::TilingContextFaker faker;
+        faker.SetOpType(op_type).NodeIoNum(5, static_cast<size_t>(m)).IrInstanceNum({1, 1, 1, 1, 1});
+        std::vector<gert::StorageShape*> outputs(all_outputs.begin(), all_outputs.begin() + m);
+        faker.InputShapes(all_inputs).OutputShapes(outputs);
+        faker.CompileInfo(&compile_info).PlatformInfo(reinterpret_cast<char*>(&platform_info));
+        for (int32_t i = 0; i < 5; ++i) {
+            faker.NodeInputTd(i, input_dtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        for (int32_t i = 0; i < m; ++i) {
+            faker.NodeOutputTd(i, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        faker.TilingData(param.get()).Workspace(ws_size);
+        auto holder = faker.Build();
+        gert::TilingContext* context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        ASSERT_EQ(context->GetOutputDesc(static_cast<size_t>(m)), nullptr);
+        ASSERT_EQ(context->GetOutputShape(static_cast<size_t>(m)), nullptr);
+        TestableSyncBatchNormGatherStatsTiling tiling(context);
+        EXPECT_FALSE(tiling.ValidateOutputShapes());
+    }
+}
