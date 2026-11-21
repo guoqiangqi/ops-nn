@@ -119,7 +119,7 @@ public:
     {
         this->minBurstNum = MIN_BURST_SIZE / DTYPE_SIZE_TAB.at(tilingIns_->descInfo.fMapType.dtype);
     };
-    ~ConvTilingAlgorithmHWmode() override{};
+    ~ConvTilingAlgorithmHWmode() override {};
     int64_t Process() override;
     void SetL1TilingRes() override;
     void SetL0TilingRes() override;
@@ -187,6 +187,7 @@ private:
     void UpdateHoL0WoL0(uint64_t& value, uint64_t& index, std::vector<uint64_t>& range, uint64_t valueMax,
                         uint64_t anotherValue);
     void L0TilingRest(bool kFullLoadFlag);
+    bool KeepL0DoubleBufferForDma() const;
     void CheckL0DoubleBuffer();
     void GetKhKwL1Tiling();
     void ScaleBiasUbTilingDecision();
