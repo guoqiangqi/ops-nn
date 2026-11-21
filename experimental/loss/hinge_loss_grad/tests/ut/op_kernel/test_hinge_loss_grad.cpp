@@ -109,5 +109,5 @@ TEST_F(HingeLossGradTest, test_case_float32_1)
     AscendC::GmFree((void*)ws);
     AscendC::GmFree((void*)tl);
 
-    kernel_ut::RunCompareData("./hinge_loss_grad_data", {"float32"});
+    ASSERT_TRUE(kernel_ut::RunCompareData("./hinge_loss_grad_data", {"float32"}));
 }
