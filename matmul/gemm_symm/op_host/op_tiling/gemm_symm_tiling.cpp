@@ -8,15 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "arch35/gemm_symm_compile_info.h"
-#include "arch35/gemm_symm_tiling_key_host.h"
-
 #include <algorithm>
 #include <cstdint>
 #include <string>
 
 #include "error_util.h"
 #include "matmul/gemm_symm/op_kernel/arch35/gemm_symm_tiling_data.h"
+#include "matmul/gemm_symm/op_kernel/arch35/gemm_symm_tiling_key.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 
@@ -178,7 +176,9 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     auto* tilingPtr = static_cast<GemmSymmTilingData*>(context->GetRawTilingData()->GetData());
     *tilingPtr = tiling;
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(GemmSymmTilingKey().SetTransA(transA).SetTransB(transB).SetHighPrec(highPrec).GetTilingKey());
+    context->SetTilingKey(GET_TPL_TILING_KEY(transA ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
+                                             transB ? GEMM_SYMM_TRANS_TRUE : GEMM_SYMM_TRANS_FALSE,
+                                             highPrec ? GEMM_SYMM_HIGH_PREC_TRUE : GEMM_SYMM_HIGH_PREC_FALSE));
     size_t* workspaces = context->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
@@ -193,18 +193,5 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
 namespace optiling {
 static ge::graphStatus GemmSymmTilingFunc(gert::TilingContext* context) { return gemm_symm::GemmSymmDoTiling(context); }
 
-static ge::graphStatus TilingPrepareGemmSymm(gert::TilingParseContext* context)
-{
-    if (context == nullptr || context->GetPlatformInfo() == nullptr ||
-        context->GetCompiledInfo<gemm_symm::GemmSymmCompileInfo>() == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
-    auto* info = context->GetCompiledInfo<gemm_symm::GemmSymmCompileInfo>();
-    info->aicNum = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetCoreNumAic();
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_OPTILING(GemmSymm)
-    .Tiling(GemmSymmTilingFunc)
-    .TilingParse<gemm_symm::GemmSymmCompileInfo>(TilingPrepareGemmSymm);
+IMPL_OP_OPTILING(GemmSymm).Tiling(GemmSymmTilingFunc);
 } // namespace optiling

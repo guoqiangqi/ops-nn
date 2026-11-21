@@ -17,7 +17,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../op_host/op_tiling/arch35/gemm_symm_compile_info.h"
 #include "../../../op_kernel/arch35/gemm_symm_tiling_data.h"
 #include "../../../op_kernel/arch35/gemm_symm_tiling_key.h"
 #include "platform/platform_infos_def.h"
@@ -70,13 +69,6 @@ void RunTilingCase(const GemmSymmTilingParam& param)
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    optiling::gemm_symm::GemmSymmCompileInfo compileInfo;
-    auto parseHolder = gert::KernelRunContextFaker()
-                           .KernelIONum(2, 1)
-                           .Inputs({const_cast<char*>(kAscend950CompileInfo.c_str()),
-                                    reinterpret_cast<void*>(&platformInfo)})
-                           .Outputs({&compileInfo})
-                           .Build();
 
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
@@ -86,17 +78,6 @@ void RunTilingCase(const GemmSymmTilingParam& param)
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GemmSymm"), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmSymm")->tiling;
-    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GemmSymm")->tiling_parse;
-    auto* parseContext = parseHolder.GetContext<gert::TilingParseContext>();
-    ASSERT_TRUE(parseContext->GetPlatformInfo()->Init());
-    parseContext->GetPlatformInfo()->SetPlatformRes("version", socVersion);
-    parseContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
-    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
-    parseContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    parseContext->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
-    parseContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-    ASSERT_EQ(tilingParseFunc(parseHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(compileInfo.aicNum, 32U);
 
     auto tilingData = gert::TilingData::CreateCap(2048);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(16);
@@ -120,7 +101,6 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                       .NodeInputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
@@ -142,7 +122,6 @@ void RunTilingCase(const GemmSymmTilingParam& param)
                      .NodeInputTd(1, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeInputTd(2, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                      .NodeOutputTd(0, param.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .CompileInfo(&compileInfo)
                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                      .TilingData(tilingData.get())
                      .Workspace(workspace)
