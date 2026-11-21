@@ -109,7 +109,7 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     const int64_t k = DimK(a, transA);
     const int64_t bK = DimK(b, !transB);
     const int64_t bM = DimM(b, !transB);
-    if (m <= 0 || k < 0 || bK != k || bM != m) {
+    if (m <= 0 || k < 0 || bK != k || bM != m || (a.GetDimNum() == kRank3 && b.GetDim(0) != a.GetDim(0))) {
         OP_LOGE(context->GetNodeName(), "b shape does not match a");
         return ge::GRAPH_FAILED;
     }
@@ -125,6 +125,17 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     }
     if (k == 0 && beta != 0.0F && !hasC) {
         OP_LOGE(context->GetNodeName(), "c is required when k is 0 and beta is not 0");
+        return ge::GRAPH_FAILED;
+    }
+    const auto* yShape = context->GetOutputShape(0);
+    if (yShape == nullptr) {
+        OP_LOGE(context->GetNodeName(), "y is null");
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Shape& y = yShape->GetStorageShape();
+    if (y.GetDimNum() != a.GetDimNum() || DimM(y, false) != m || DimK(y, false) != m ||
+        (a.GetDimNum() == kRank3 && y.GetDim(0) != a.GetDim(0))) {
+        OP_LOGE(context->GetNodeName(), "y must be [..., m, m] and match the batch of a");
         return ge::GRAPH_FAILED;
     }
     const uint32_t batch = a.GetDimNum() == kRank3 ? static_cast<uint32_t>(a.GetDim(0)) : 1U;

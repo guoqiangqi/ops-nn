@@ -92,9 +92,16 @@ aclnnStatus CheckParams(const GemmSymmParams& params)
     }
     const int64_t m = LogicalM(params.a, params.transposeA);
     const int64_t k = LogicalK(params.a, params.transposeA);
+    const int64_t batch = rank == 3 ? params.a->GetViewShape().GetDim(0) : 1;
     if (m <= 0 || k < 0 || LogicalK(params.b, !params.transposeB) != k || LogicalM(params.b, !params.transposeB) != m ||
-        LogicalM(params.y, false) != m || LogicalK(params.y, false) != m) {
+        LogicalM(params.y, false) != m || LogicalK(params.y, false) != m ||
+        (rank == 3 && (params.b->GetViewShape().GetDim(0) != batch || params.y->GetViewShape().GetDim(0) != batch))) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "b or y shape does not match a.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (params.c != nullptr && (LogicalM(params.c, false) != m || LogicalK(params.c, false) != m ||
+                                (rank == 3 && params.c->GetViewShape().GetDim(0) != batch))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c must be [..., m, m] and match the batch of a.");
         return ACLNN_ERR_PARAM_INVALID;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
