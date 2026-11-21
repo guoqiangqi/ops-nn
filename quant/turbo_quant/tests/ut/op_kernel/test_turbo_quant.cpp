@@ -64,10 +64,25 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(WORKSPACE_SIZE);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(TurboQuantTilingData));
 
+    auto freeBuffers = [&]() {
+        AscendC::GmFree((void*)latent);
+        AscendC::GmFree((void*)centroids);
+        AscendC::GmFree((void*)y);
+        AscendC::GmFree((void*)scale);
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+    };
+
     if (latentByteSize > 0) {
-        ReadFile(std::string(DATA_DIR) + "/input_latent.bin", latentByteSize, latent, latentByteSize);
+        if (!ReadFile(std::string(DATA_DIR) + "/input_latent.bin", latentByteSize, latent, latentByteSize)) {
+            freeBuffers();
+            FAIL() << "Failed to read input_latent.bin";
+        }
     }
-    ReadFile(std::string(DATA_DIR) + "/input_centroids.bin", centByteSize, centroids, centByteSize);
+    if (!ReadFile(std::string(DATA_DIR) + "/input_centroids.bin", centByteSize, centroids, centByteSize)) {
+        freeBuffers();
+        FAIL() << "Failed to read input_centroids.bin";
+    }
 
     TurboQuantTilingData* tilingData = reinterpret_cast<TurboQuantTilingData*>(tiling);
     tilingData->numTokens = numTokens;
@@ -81,12 +96,7 @@ static void RunCase(uint32_t numTokens, uint32_t tokensPerCore, uint32_t tokensP
     WriteFile(std::string(DATA_DIR) + "/output_y.bin", y, yByteSize == 0 ? 1 : yByteSize);
     WriteFile(std::string(DATA_DIR) + "/output_scale.bin", scale, scaleByteSize == 0 ? 1 : scaleByteSize);
 
-    AscendC::GmFree((void*)latent);
-    AscendC::GmFree((void*)centroids);
-    AscendC::GmFree((void*)y);
-    AscendC::GmFree((void*)scale);
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    freeBuffers();
 
     std::string cmpCmd = std::string("cd ") + DATA_DIR + " && python3 compare_data.py " + std::to_string(numTokens);
     EXPECT_EQ(system(cmpCmd.c_str()), 0);
