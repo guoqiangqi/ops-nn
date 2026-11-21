@@ -30,7 +30,10 @@ def compare_files(golden_path, output_path):
         print(f"{golden_path} and {output_path} must not be empty")
         return False
     if len(golden) != len(output):
-        print(f"size mismatch: {output_path}={len(output)}, {golden_path}={len(golden)}")
+        print(
+            f"size mismatch: {output_path}={len(output)}, "
+            f"{golden_path}={len(golden)}"
+        )
         return False
 
     rtol = 1e-4
@@ -39,13 +42,19 @@ def compare_files(golden_path, output_path):
         if math.isnan(actual) and math.isnan(expected):
             continue
         if actual != expected and abs(actual - expected) > atol + rtol * abs(expected):
-            print(f"mismatch in {output_path} at {index}: output={actual}, golden={expected}")
+            print(
+                f"mismatch in {output_path} at {index}: "
+                f"output={actual}, golden={expected}"
+            )
             return False
     return True
 
 
 def main():
-    files = (("golden_dx.bin", "output_dx.bin"), ("golden_update.bin", "output_update.bin"))
+    files = (
+        ("golden_dx.bin", "output_dx.bin"),
+        ("golden_update.bin", "output_update.bin"),
+    )
     passed = True
     for golden_path, output_path in files:
         passed = compare_files(golden_path, output_path) and passed
