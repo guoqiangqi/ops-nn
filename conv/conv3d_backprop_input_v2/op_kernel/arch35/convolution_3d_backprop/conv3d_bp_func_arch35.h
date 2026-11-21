@@ -1494,7 +1494,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 // 修复: 仅当 kIdx+stepKb >= kIter(B侧预载窗口同迭代已耗尽, 无后续B预载冲突)时
 // 才执行B1头预取; 否则跳过, 下一块正常自装载。
 template <class Intf, bool ksCoutFullLoad>
-static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
+static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx, bool b1DirectActive)
 {
     if (unlikely(self->ctx.xblkPreloadValid_ == 0)) {
         return;
@@ -1518,7 +1518,9 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self, uint64_t kIdx)
         self->ctx.a1HeadPreloaded_ = 1;
         // B1头部: B ping slot与A ping同时释放
         // B1头安全条件: kIdx+stepKb >= kIter(同迭代B侧无预载冲突)
-        if (likely(self->ctx.xblkB1Ok_ != 0 && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
+        if (likely(self->ctx.xblkB1Ok_ != 0 && !b1DirectActive && kIdx + self->ctx.curStepKb_ >= self->ctx.kIter_)) {
+            // b1Direct 活跃时禁用 B1 头预取: 直连窗直写乒乓槽(绕过队列簿记),
+            // 此处 Alloc 会拿到与直连窗在用的相同物理槽 -> 尾窗 B1 被污染
             auto savedWeightB = self->ctx.weightGlobal_;
             self->ctx.weightGlobal_ = self->ctx.xblkWeightB_;
             // KS-HW 的 B 头装载函数(LoadToB1Dn2NzTransposeForKernelSplitHW/

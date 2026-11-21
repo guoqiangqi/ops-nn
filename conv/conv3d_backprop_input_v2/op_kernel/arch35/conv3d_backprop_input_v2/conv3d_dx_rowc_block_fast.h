@@ -199,10 +199,10 @@ static __aicore__ inline void ComputeL0BFast(Intf* self, uint32_t l0bKIdx,
 // ============================================================
 template <class Intf>
 static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_t curStepKa, uint64_t kIter,
-                                              bool isLastKd, uint64_t srcAOff0, uint64_t tailBoundaryA,
-                                              uint32_t midCoutSizeA, uint32_t tailCoutSizeA, uint32_t singleShapeCout,
-                                              uint32_t baseK, AscendC::Dn2NzParams& dn2NzA, uint64_t dstAOff,
-                                              bool needZeroInit)
+                                              bool isLastKd, bool b1DirectActive, uint64_t srcAOff0,
+                                              uint64_t tailBoundaryA, uint32_t midCoutSizeA, uint32_t tailCoutSizeA,
+                                              uint32_t singleShapeCout, uint32_t baseK, AscendC::Dn2NzParams& dn2NzA,
+                                              uint64_t dstAOff, bool needZeroInit)
 {
     const uint64_t nextA1KIdx = kIdx + curStepKa;
     if (nextA1KIdx < kIter) {
@@ -219,7 +219,7 @@ static __aicore__ inline void PreloadA1Window(Intf* self, uint64_t kIdx, uint32_
         const uint32_t szA = csA < (singleShapeCout - coutIdxT) ? csA : (singleShapeCout - coutIdxT);
         IssueA1LoadFast<Intf>(self, srcAOffT, szA, dn2NzA, dstAOff, needZeroInit);
     } else if (isLastKd && self->ctx.isLastIter_ != 0 && Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-        CrossBlockPreloadA1<Intf, false>(self, kIdx);
+        CrossBlockPreloadA1<Intf, false>(self, kIdx, b1DirectActive);
     }
 }
 
@@ -446,8 +446,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 const bool aHeadNow = (l0aKIdx == 0);
                 const bool bHeadNow = (l0bKIdx == 0 && likely(self->ctx.b1KeepActive_ == 0));
                 if (aHeadNow && (!bHeadNow || pushA1First)) {
-                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, b1Direct, srcAOff0, tailBoundaryA,
+                                          midCoutSizeA, tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff,
+                                          needZeroInit);
                 }
                 if (bHeadNow) {
                     const uint64_t nextB1KIdx = kIdx + curStepKb;
@@ -489,8 +490,9 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                     }
                 }
                 if (aHeadNow && bHeadNow && !pushA1First) {
-                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, srcAOff0, tailBoundaryA, midCoutSizeA,
-                                          tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff, needZeroInit);
+                    PreloadA1Window<Intf>(self, kIdx, curStepKa, kIter, isLastKd, b1Direct, srcAOff0, tailBoundaryA,
+                                          midCoutSizeA, tailCoutSizeA, singleShapeCout, baseK, dn2NzA, dstAOff,
+                                          needZeroInit);
                 }
             }
         }
