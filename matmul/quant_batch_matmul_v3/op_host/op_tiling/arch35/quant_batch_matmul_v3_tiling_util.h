@@ -14,6 +14,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -144,11 +145,20 @@ inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
 
 inline bool IsTensorapiCapable()
 {
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
     // asc-devkit 9.1.0版本引入tensor api
     constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+    constexpr int32_t unknownVersion = -1;
+    static std::atomic<int32_t> cachedVersion{unknownVersion};
+    int32_t versionNum = cachedVersion.load(std::memory_order_relaxed);
+    if (versionNum == unknownVersion) {
+        char pkgName[] = "asc-devkit";
+        if (aclsysGetVersionNum(pkgName, &versionNum) != ACL_SUCCESS) {
+            return false;
+        }
+        // The package version is shared by all shapes and devices in the process.
+        cachedVersion.store(versionNum, std::memory_order_relaxed);
+    }
+    return versionNum >= MinTensorApiRuntimeVersion;
 }
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
