@@ -25,6 +25,10 @@ constexpr int32_t NCDHW_C_INDEX = 1;
 constexpr int32_t DHWCN_N_INDEX = 4;
 constexpr int32_t DHWCN_C_INDEX = 3;
 constexpr int32_t FROM_DEPTHWISE_INDEX = 9;
+// V2 def布局：strides(0) pads(1) dilations(2) groups(3) data_format(4) enable_hf32(5) output_padding(6)；
+// V2的infershape仅geir调用(无L0直调方)，属性总数>=7(公共属性齐全)即按def布局解读
+constexpr size_t kOutputPaddingAttrIdx = 6;
+constexpr size_t kGeirAttrTotal = 7;
 
 static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferShapeContext* context, ge::graphStatus ret)
 {
@@ -71,6 +75,11 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
+    auto output_padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit,
+                                                         kGeirAttrTotal);
+    if (output_padding_ret != ge::GRAPH_SUCCESS) {
+        return output_padding_ret;
+    }
     auto const_tensor = context->GetInputTensor(1);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
