@@ -27,6 +27,12 @@ endif()
 # 构建后自动执行）。仅 ascend950 UT 构建接入（910b/910_93 构建零影响）；需 CANN 提供 950
 # CPU 仿真（tikicpulib::ascend950pr_9599：本地 CANN 9.1.0 与容器 CANN 9.0.1 均实测可运行；
 # 若目标 CANN 缺该 sim 库则自动跳过）。
+#
+# ── 迭代二 TPL 全 KEY 扩展（8/8 TilingKey 实例化编译+运行）───────────────────
+# per-bin 多 TU（仿设备构建链 asc_opc 按 binary.json 下发宏）：一个 TU 一组
+# DTYPE_INPUT/DTYPE_MASKED_TARGET 宏，模板组合互斥瓜分 8 组 KEY（ODR 纪律，见
+# flceg_ut_tpl_common.h 文件头）：
+#   主线 TU（fp16/int64）→ KEY=0/4；int32 TU → KEY=1/5；bf16 TU → KEY=2/6；bf16-int32 TU → KEY=3/7
 if (UT_TEST_ALL OR OP_KERNEL_UT)
     list(FIND ASCEND_COMPUTE_UNIT "ascend950" FLCEG_950_UNIT_IDX)
     if (FLCEG_950_UNIT_IDX GREATER_EQUAL 0 AND TARGET tikicpulib::ascend950pr_9599)
@@ -52,6 +58,46 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
             gtest
         )
         set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS opkernel_flceg_arch35_ut)
+
+        # 迭代二：per-bin 非主线 KEY TU（KEY=1/5 fp16-int32、KEY=2/6 bf16-int64、KEY=3/7 bf16-int32）
+        set(FLCEG_TPL_UT_SUFFIXES tpl_int32 tpl_bf16 tpl_bf16_int32)
+        set(FLCEG_TPL_UT_INS half bfloat16_t bfloat16_t)
+        set(FLCEG_TPL_UT_IDXS int32_t int64_t int32_t)
+        list(LENGTH FLCEG_TPL_UT_SUFFIXES FLCEG_TPL_UT_CNT)
+        math(EXPR FLCEG_TPL_UT_LAST "${FLCEG_TPL_UT_CNT} - 1")
+        foreach(FLCEG_I RANGE ${FLCEG_TPL_UT_LAST})
+            list(GET FLCEG_TPL_UT_SUFFIXES ${FLCEG_I} FLCEG_BIN_SUFFIX)
+            list(GET FLCEG_TPL_UT_INS ${FLCEG_I} FLCEG_BIN_IN)
+            list(GET FLCEG_TPL_UT_IDXS ${FLCEG_I} FLCEG_BIN_IDX)
+            add_library(opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX} OBJECT
+                ${CMAKE_CURRENT_SOURCE_DIR}/arch35/test_fused_linear_cross_entropy_loss_grad_${FLCEG_BIN_SUFFIX}.cpp)
+            target_include_directories(opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX} PRIVATE
+                ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
+                ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel/arch35
+                ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_kernel
+                ${CMAKE_CURRENT_SOURCE_DIR}/arch35
+            )
+            target_compile_options(opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX} PRIVATE
+                -include ${CMAKE_CURRENT_SOURCE_DIR}/arch35/flceg_tiling_def.h
+            )
+            target_compile_definitions(opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX} PRIVATE
+                DTYPE_INPUT=${FLCEG_BIN_IN}
+                DTYPE_MASKED_TARGET=${FLCEG_BIN_IDX}
+            )
+            target_link_libraries(opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX} PRIVATE
+                tikicpulib::ascend950pr_9599
+                gtest
+            )
+            set_property(GLOBAL APPEND PROPERTY OPKERNEL_OBJECT_LIBS
+                opkernel_flceg_arch35_ut_${FLCEG_BIN_SUFFIX})
+        endforeach()
+        unset(FLCEG_BIN_SUFFIX)
+        unset(FLCEG_BIN_IN)
+        unset(FLCEG_BIN_IDX)
+        unset(FLCEG_I)
+        unset(FLCEG_TPL_UT_LAST)
+        unset(FLCEG_TPL_UT_CNT)
+
         list(FIND fastOpTestSocVersions "ascend950pr_9599" FLCEG_950_SOC_IDX)
         if (FLCEG_950_SOC_IDX EQUAL -1)
             set(fastOpTestSocVersions ${fastOpTestSocVersions} ascend950pr_9599

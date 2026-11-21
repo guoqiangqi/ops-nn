@@ -464,17 +464,32 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     auto *td = env.ctx->GetTilingData<FlcegTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->tilingKey, 4U);
+    EXPECT_EQ(td->bt, bt);
+    EXPECT_EQ(td->v, v);
+    EXPECT_EQ(td->h, h);
+    EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
 
     // dgrad/wgrad 网格不变量（与高性能模式同款）
     AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
         bt, h, v, "dgrad");
     AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
         v, h, bt, "wgrad");
+    EXPECT_EQ(td->dgradBlockCnt, td->dgradMIdxCnt * td->dgradNIdxCnt);
+    EXPECT_EQ(td->wgradBlockCnt, td->wgradMIdxCnt * td->wgradNIdxCnt);
     // fwd：SetShape(M=R=128, N=V, K=H)，transB=true、C=FP32；M/N 网格不变量（K 维不切）
     AssertGemmGrid(td->fwdT, td->fwdMIdxCnt, td->fwdNIdxCnt,
         static_cast<int32_t>(128 - (td->fwdMIdxCnt - 1) * td->fwdT.singleCoreM),
         static_cast<int32_t>(v - (td->fwdNIdxCnt - 1) * td->fwdT.singleCoreN), 128, v, h, "fwd");
     EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
+
+    // vector 编排参数（memSave 与高性能共用字段；重建链按 tile 消费 logits 槽）
+    EXPECT_EQ(td->vecBtTile, 16U);
+    EXPECT_EQ(td->vecVTile, 256U);  // V=256 → cb = alignUp(min(256, 256), 16) = 256
+    EXPECT_EQ(td->vecRowCnt, CeilDiv(bt, 16));
+    EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt - (CeilDiv(bt, 16) - 1) * 16));
+    EXPECT_EQ(td->vecColCnt, CeilDiv(v, 256));
+    EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 256) - 1) * 256));
+    EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt);
 
     // stripe/wave 编排参数（DESIGN §3.3/§3.4）：R=128（16 对齐、rb 整数倍）；wave = ceil(stripeCnt/2)
     EXPECT_EQ(td->stripeRows, 128U);
@@ -490,6 +505,10 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
+
+    // tiling 数据总大小：3×TCubeTiling + vector 全字段序列化后 ≤ 共享注册 2048B 预算
+    EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FlcegTilingData));
+    EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
 }
 
 // ── 6b. 省显存 BT=13 位图尾块：单 stripe（尾行 < R）+ 短路外全字段 ──
@@ -514,6 +533,10 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
 }
 
 // ── 7. 迭代二 dtype 矩阵：bf16 / int32 组合全成功（KEY = mode×4 + inDtype×2 + idxDtype）──
+//    逐格（8/8）核算而非抽查：每组合同时断言 KEY 编码、tilingKey 镜像、dgrad/wgrad（及 memSave
+//    组合的 fwd）GEMM 网格不变量、vector 编排参数与 workspace——dtype 维度只允许影响 KEY 编码
+//    与 MatmulApiTiling 的 dtype 面，网格/编排/workspace 语义必须逐格一致（穿透3 int32 零开销
+//    扩展、穿刺2 bf16 模板实例化的 host 侧锚点）。
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_success)
 {
     constexpr int64_t bt = 8;
@@ -549,6 +572,58 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
         auto *td = env.ctx->GetTilingData<FlcegTilingData>();
         ASSERT_NE(td, nullptr);
         EXPECT_EQ(td->tilingKey, static_cast<uint32_t>(c.expectKey));
+
+        // 逐格：GEMM 网格不变量（bt=8/H=4 为 tiny 维度 → 单块自适应；K 维不切）
+        AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
+            bt, h, v, "dgrad");
+        AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
+            v, h, bt, "wgrad");
+        EXPECT_EQ(td->dgradBlockCnt, td->dgradMIdxCnt * td->dgradNIdxCnt);
+        EXPECT_EQ(td->wgradBlockCnt, td->wgradMIdxCnt * td->wgradNIdxCnt);
+        if (c.memSave) {
+            // memSave 格：fwd（M=R=128, N=V, K=H，transB 列切分）+ stripe/wave + logits workspace
+            AssertGemmGrid(td->fwdT, td->fwdMIdxCnt, td->fwdNIdxCnt,
+                static_cast<int32_t>(128 - (td->fwdMIdxCnt - 1) * td->fwdT.singleCoreM),
+                static_cast<int32_t>(v - (td->fwdNIdxCnt - 1) * td->fwdT.singleCoreN), 128, v, h, "fwd");
+            EXPECT_EQ(td->fwdT.Ka, static_cast<int32_t>(h));
+            EXPECT_EQ(td->stripeRows, 128U);
+            EXPECT_EQ(td->stripeCnt, 1U);
+            EXPECT_EQ(td->stripeTailRows, 8U);
+            EXPECT_EQ(td->waveCnt, 1U);
+        } else {
+            // 高性能格：省显存 fwd/stripe/wave 字段全零（模式分支隔离锚点）
+            EXPECT_EQ(td->stripeRows, 0U);
+            EXPECT_EQ(td->stripeCnt, 0U);
+            EXPECT_EQ(td->stripeTailRows, 0U);
+            EXPECT_EQ(td->waveCnt, 0U);
+            EXPECT_EQ(td->fwdMIdxCnt, 0U);
+            EXPECT_EQ(td->fwdNIdxCnt, 0U);
+            EXPECT_EQ(td->wsLogitsSize, 0);
+        }
+
+        // 逐格：vector 编排参数与 workspace（dtype 不改变任何编排字段）
+        EXPECT_EQ(td->vecBtTile, 16U);
+        EXPECT_EQ(td->vecVTile, 128U);  // V=128 → cb = alignUp(128, 16) = 128
+        EXPECT_EQ(td->vecRowCnt, 1U);
+        EXPECT_EQ(td->vecRowTail, 8U);
+        EXPECT_EQ(td->vecColCnt, 1U);
+        EXPECT_EQ(td->vecColTail, 128U);
+        EXPECT_EQ(td->vecTileCnt, 1U);
+        const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
+        EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
+        auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
+        ASSERT_NE(wsSizes, nullptr);
+        if (c.memSave) {
+            const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
+            EXPECT_EQ(td->wsLogitsSize, static_cast<int64_t>(expectLogits));
+            EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
+        } else {
+            EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
+        }
+
+        // 逐格：tiling 数据总大小（3×TCubeTiling + vector 全字段）≤ 共享注册 2048B 预算
+        EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FlcegTilingData));
+        EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
     }
 }
 
