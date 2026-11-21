@@ -40,10 +40,7 @@ struct GemmSymmParams {
     int8_t cubeMathType{0};
 };
 
-float ReadScale(const aclScalar* scalar, float fallback)
-{
-    return scalar == nullptr ? fallback : scalar->ToFloat();
-}
+float ReadScale(const aclScalar* scalar, float fallback) { return scalar == nullptr ? fallback : scalar->ToFloat(); }
 
 int64_t LogicalM(const aclTensor* tensor, bool transposed)
 {
@@ -81,8 +78,7 @@ aclnnStatus CheckParams(const GemmSymmParams& params)
         OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "c is required when beta is not 0.");
         return ACLNN_ERR_PARAM_NULLPTR;
     }
-    if (params.c != nullptr &&
-        (params.c->GetDataType() != dtype || params.c->GetViewShape().GetDimNum() != rank)) {
+    if (params.c != nullptr && (params.c->GetDataType() != dtype || params.c->GetViewShape().GetDimNum() != rank)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "c must match a in dtype and rank.");
         return ACLNN_ERR_PARAM_INVALID;
     }
@@ -126,8 +122,8 @@ aclnnStatus BuildGraph(const GemmSymmParams& params, aclOpExecutor* executor)
     CHECK_RET(yContig != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const float alpha = ReadScale(params.alphaOptional, kDefaultScale);
     const float beta = ReadScale(params.betaOptional, kDefaultScale);
-    auto result = l0op::GemmSymm(aContig, bContig, cContig, yContig, alpha, beta, params.transposeA,
-                                      params.transposeB, params.fillMode, params.cubeMathType, executor);
+    auto result = l0op::GemmSymm(aContig, bContig, cContig, yContig, alpha, beta, params.transposeA, params.transposeB,
+                                 params.fillMode, params.cubeMathType, executor);
     CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(l0op::ViewCopy(result, params.y, executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
@@ -138,11 +134,10 @@ aclnnStatus BuildGraph(const GemmSymmParams& params, aclOpExecutor* executor)
 extern "C" {
 #endif
 
-aclnnStatus aclnnGemmSymmGetWorkspaceSize(const aclTensor* a, const aclTensor* b, const aclTensor* c,
-                                               aclTensor* y, const aclScalar* alphaOptional,
-                                               const aclScalar* betaOptional, bool transposeA, bool transposeB,
-                                               const char* fillMode, int8_t cubeMathType, uint64_t* workspaceSize,
-                                               aclOpExecutor** executor)
+aclnnStatus aclnnGemmSymmGetWorkspaceSize(const aclTensor* a, const aclTensor* b, const aclTensor* c, aclTensor* y,
+                                          const aclScalar* alphaOptional, const aclScalar* betaOptional,
+                                          bool transposeA, bool transposeB, const char* fillMode, int8_t cubeMathType,
+                                          uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnGemmSymm, DFX_IN(a, b, c, alphaOptional, betaOptional, cubeMathType), DFX_OUT(y));
     OP_CHECK_COMM_INPUT(workspaceSize, executor);

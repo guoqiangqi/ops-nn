@@ -1,14 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the
- * "License"). Please refer to the License for details. You may not use this
- * file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON AN
- * "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
- * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
- * for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef CATLASS_EPILOGUE_BLOCK_BLOCK_EPILOGUE_SYRK_AXPBY_HPP
@@ -31,8 +28,8 @@
 namespace Catlass::Epilogue::Block {
 
 template <class ElementY, class ElementD>
-CATLASS_DEVICE_SIMD_VF void SyrkAxpbyFusedVf(
-    __ubuf__ float* p, __ubuf__ ElementY* c, __ubuf__ ElementD* d, uint32_t count, float alpha, float beta)
+CATLASS_DEVICE_SIMD_VF void SyrkAxpbyFusedVf(__ubuf__ float* p, __ubuf__ ElementY* c, __ubuf__ ElementD* d,
+                                             uint32_t count, float alpha, float beta)
 {
     static constexpr AscendC::MicroAPI::CastTrait kUp = {
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -153,10 +150,11 @@ public:
     // A UB row always starts on a 32-byte boundary, so rows are padded in units of the
     // smallest element held here. Padding in float units instead would start a 16-bit row
     // halfway through those 32 bytes.
-    static constexpr size_t MIN_ELEMENT_BYTES_YD =
-        (sizeof(ElementY) < sizeof(ElementD)) ? sizeof(ElementY) : sizeof(ElementD);
-    static constexpr size_t MIN_ELEMENT_BYTES =
-        (MIN_ELEMENT_BYTES_YD < sizeof(ElementCompute)) ? MIN_ELEMENT_BYTES_YD : sizeof(ElementCompute);
+    static constexpr size_t MIN_ELEMENT_BYTES_YD = (sizeof(ElementY) < sizeof(ElementD)) ? sizeof(ElementY) :
+                                                                                           sizeof(ElementD);
+    static constexpr size_t MIN_ELEMENT_BYTES = (MIN_ELEMENT_BYTES_YD < sizeof(ElementCompute)) ?
+                                                    MIN_ELEMENT_BYTES_YD :
+                                                    sizeof(ElementCompute);
     static constexpr uint32_t ELE_NUM_PER_BLK = BYTE_PER_BLK / MIN_ELEMENT_BYTES;
     static constexpr uint32_t ALIGN_COLS = RoundUp(MAX_COLS, ELE_NUM_PER_BLK);
     static constexpr uint32_t CHUNK_ELEMS = COMPUTE_ROWS * ALIGN_COLS;
@@ -165,15 +163,13 @@ public:
     using LayoutD = detail::TagToLayout_t<ElementD, layout::RowMajor>;
     using LayoutP = detail::TagToLayout_t<ElementCompute, layout::RowMajor>;
 
-    enum class SymmStoreMode : uint8_t
-    {
+    enum class SymmStoreMode : uint8_t {
         FULL = 0,
         LOWER = 1,
         UPPER = 2,
     };
 
-    static constexpr uint32_t STAGE_BYTES =
-        CHUNK_ELEMS * sizeof(ElementCompute) + CHUNK_ELEMS * sizeof(ElementD);
+    static constexpr uint32_t STAGE_BYTES = CHUNK_ELEMS * sizeof(ElementCompute) + CHUNK_ELEMS * sizeof(ElementD);
     static constexpr uint32_t UB_BYTES_USED = STAGES * STAGE_BYTES;
     static_assert(sizeof(ElementY) == sizeof(ElementD), "C and D must be the same size to share one UB buffer");
     static_assert(UB_BYTES_USED <= ArchTag::UB_SIZE, "BlockEpilogueSyrkAxpby exceeds UB");
@@ -187,13 +183,11 @@ public:
         LayoutD layoutD{};
 
         CATLASS_HOST_DEVICE
-        Params()
-        {}
+        Params() {}
 
         CATLASS_HOST_DEVICE
-        Params(
-            ElementCompute alpha_, ElementCompute beta_, GM_ADDR ptrY_, GM_ADDR ptrD_, LayoutY layoutY_,
-            LayoutD layoutD_)
+        Params(ElementCompute alpha_, ElementCompute beta_, GM_ADDR ptrY_, GM_ADDR ptrD_, LayoutY layoutY_,
+               LayoutD layoutD_)
             : alpha(alpha_), beta(beta_), ptrY(ptrY_), ptrD(ptrD_), layoutY(layoutY_), layoutD(layoutD_)
         {}
     };
@@ -231,9 +225,8 @@ public:
     }
 
     template <class TensorP>
-    CATLASS_DEVICE void operator()(
-        TensorP const& tensorP, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
-        int64_t batchOffsetElems = 0, SymmStoreMode mode = SymmStoreMode::FULL)
+    CATLASS_DEVICE void operator()(TensorP const& tensorP, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
+                                   int64_t batchOffsetElems = 0, SymmStoreMode mode = SymmStoreMode::FULL)
     {
         AscendC::GlobalTensor<ElementY> gmY;
         gmY.SetGlobalBuffer(reinterpret_cast<__gm__ ElementY*>(params_.ptrY) + batchOffsetElems);
@@ -242,9 +235,8 @@ public:
     }
 
     template <class TensorP, class TensorC>
-    CATLASS_DEVICE void operator()(
-        TensorP const& tensorP, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
-        int64_t batchOffsetElems, SymmStoreMode mode)
+    CATLASS_DEVICE void operator()(TensorP const& tensorP, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol,
+                                   uint32_t rows, uint32_t cols, int64_t batchOffsetElems, SymmStoreMode mode)
     {
         if (rows == 0 || cols == 0) {
             return;
@@ -278,9 +270,9 @@ public:
     }
 
     template <class TensorP, class TensorC>
-    CATLASS_DEVICE void IssueLoad(
-        TensorP const& tensorP, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol, uint32_t cols,
-        uint32_t alignCols, uint32_t maxRowsPerChunk, uint32_t rows, uint32_t index)
+    CATLASS_DEVICE void IssueLoad(TensorP const& tensorP, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol,
+                                  uint32_t cols, uint32_t alignCols, uint32_t maxRowsPerChunk, uint32_t rows,
+                                  uint32_t index)
     {
         uint32_t stage = index % STAGES;
         auto event = stage == 0 ? EVENT_ID0 : EVENT_ID1;
@@ -289,8 +281,8 @@ public:
 
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(event);
         auto tileP = GetTile(tensorP, tla::MakeCoord(r, 0), tla::MakeShape(chunkRows, cols));
-        auto layoutPUb = tla::MakeLayout(
-            tla::MakeShape(chunkRows, cols), tla::MakeStride(static_cast<int64_t>(alignCols), tla::Int<1>{}));
+        auto layoutPUb = tla::MakeLayout(tla::MakeShape(chunkRows, cols),
+                                         tla::MakeStride(static_cast<int64_t>(alignCols), tla::Int<1>{}));
         auto tensorPUb = tla::MakeTensor(ubPStage_[stage], layoutPUb, Arch::PositionUB{});
         using CopyGmToUbP = Tile::CopyGm2UbTla<ArchTag, decltype(tileP), decltype(tensorPUb)>;
         CopyGmToUbP{}(tensorPUb, tileP);
@@ -305,9 +297,8 @@ public:
     }
 
     template <class TensorD>
-    CATLASS_DEVICE void Consume(
-        TensorD const& tensorD, uint32_t gmRow, uint32_t gmCol, uint32_t cols, uint32_t alignCols,
-        uint32_t maxRowsPerChunk, uint32_t rows, uint32_t index)
+    CATLASS_DEVICE void Consume(TensorD const& tensorD, uint32_t gmRow, uint32_t gmCol, uint32_t cols,
+                                uint32_t alignCols, uint32_t maxRowsPerChunk, uint32_t rows, uint32_t index)
     {
         uint32_t stage = index % STAGES;
         auto event = stage == 0 ? EVENT_ID0 : EVENT_ID1;
@@ -317,15 +308,14 @@ public:
 
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(event);
         if (params_.beta != static_cast<ElementCompute>(0)) {
-            SyrkAxpbyFusedVf<ElementY, ElementD>(
-                reinterpret_cast<__ubuf__ float*>(ubPStage_[stage].GetPhyAddr()),
-                reinterpret_cast<__ubuf__ ElementY*>(ubYStage_[stage].GetPhyAddr()),
-                reinterpret_cast<__ubuf__ ElementD*>(ubDStage_[stage].GetPhyAddr()), chunkElems, params_.alpha,
-                params_.beta);
+            SyrkAxpbyFusedVf<ElementY, ElementD>(reinterpret_cast<__ubuf__ float*>(ubPStage_[stage].GetPhyAddr()),
+                                                 reinterpret_cast<__ubuf__ ElementY*>(ubYStage_[stage].GetPhyAddr()),
+                                                 reinterpret_cast<__ubuf__ ElementD*>(ubDStage_[stage].GetPhyAddr()),
+                                                 chunkElems, params_.alpha, params_.beta);
         } else {
-            SyrkAxpbyNoCVf<ElementD>(
-                reinterpret_cast<__ubuf__ float*>(ubPStage_[stage].GetPhyAddr()),
-                reinterpret_cast<__ubuf__ ElementD*>(ubDStage_[stage].GetPhyAddr()), chunkElems, params_.alpha);
+            SyrkAxpbyNoCVf<ElementD>(reinterpret_cast<__ubuf__ float*>(ubPStage_[stage].GetPhyAddr()),
+                                     reinterpret_cast<__ubuf__ ElementD*>(ubDStage_[stage].GetPhyAddr()), chunkElems,
+                                     params_.alpha);
         }
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(event);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(event);
@@ -339,9 +329,8 @@ public:
     }
 
     template <class TensorP, class TensorPT>
-    CATLASS_DEVICE void StoreDiagonal(
-        TensorP const& tensorP, TensorPT const& tensorPT, uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols,
-        int64_t batchOffsetElems)
+    CATLASS_DEVICE void StoreDiagonal(TensorP const& tensorP, TensorPT const& tensorPT, uint32_t gmRow, uint32_t gmCol,
+                                      uint32_t rows, uint32_t cols, int64_t batchOffsetElems)
     {
         if (rows == 0 || cols == 0) {
             return;
@@ -382,9 +371,9 @@ public:
             } else {
                 mirrored = reinterpret_cast<__ubuf__ Bits*>(ubP_.GetPhyAddr());
             }
-            SelectUpper(
-                reinterpret_cast<__ubuf__ Bits*>(ubSaved_.GetPhyAddr()), mirrored, static_cast<uint16_t>(r),
-                static_cast<uint16_t>(chunkRows), static_cast<uint16_t>(cols), static_cast<uint16_t>(alignCols));
+            SelectUpper(reinterpret_cast<__ubuf__ Bits*>(ubSaved_.GetPhyAddr()), mirrored, static_cast<uint16_t>(r),
+                        static_cast<uint16_t>(chunkRows), static_cast<uint16_t>(cols),
+                        static_cast<uint16_t>(alignCols));
             AscendC::PipeBarrier<PIPE_V>();
 
             auto tileD = GetTile(tensorD, tla::MakeCoord(gmRow + r, gmCol), tla::MakeShape(chunkRows, cols));
@@ -405,9 +394,8 @@ public:
     using Bits = std::conditional_t<sizeof(ElementD) == 2, uint16_t, uint32_t>;
     using Index = std::conditional_t<sizeof(ElementD) == 2, int16_t, int32_t>;
 
-    CATLASS_DEVICE_SIMD_VF void SelectUpperVf(
-        __ubuf__ Bits* direct, __ubuf__ Bits* transposed, uint16_t diagCol0, uint16_t rows, uint16_t cols,
-        uint16_t stride)
+    CATLASS_DEVICE_SIMD_VF void SelectUpperVf(__ubuf__ Bits* direct, __ubuf__ Bits* transposed, uint16_t diagCol0,
+                                              uint16_t rows, uint16_t cols, uint16_t stride)
     {
         constexpr uint16_t LANES = AscendC::VECTOR_REG_WIDTH / sizeof(Bits);
         for (uint16_t row = 0; row < rows; ++row) {
@@ -429,23 +417,19 @@ public:
         }
     }
 
-    CATLASS_DEVICE void SelectUpper(
-        __ubuf__ Bits* direct, __ubuf__ Bits* transposed, uint16_t diagCol0, uint16_t rows, uint16_t cols,
-        uint16_t stride)
+    CATLASS_DEVICE void SelectUpper(__ubuf__ Bits* direct, __ubuf__ Bits* transposed, uint16_t diagCol0, uint16_t rows,
+                                    uint16_t cols, uint16_t stride)
     {
         SelectUpperVf(direct, transposed, diagCol0, rows, cols, stride);
     }
 
     template <class TensorSrc, class TensorC>
-    CATLASS_DEVICE void ComputeChunk(
-        TensorSrc const& tensorSrc, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol, uint32_t rowOffset,
-        uint32_t chunkRows, uint32_t cols, uint32_t alignCols)
+    CATLASS_DEVICE void ComputeChunk(TensorSrc const& tensorSrc, TensorC const& tensorC, uint32_t gmRow, uint32_t gmCol,
+                                     uint32_t rowOffset, uint32_t chunkRows, uint32_t cols, uint32_t alignCols)
     {
         IssueLoad(tensorSrc, tensorC, gmRow, gmCol, cols, alignCols, chunkRows, rowOffset + chunkRows, 0);
-        Consume(
-            tla::MakeTensor(
-                tensorC.data(), tensorC.layout(), Arch::PositionGM{}),
-            gmRow, gmCol, cols, alignCols, chunkRows, rowOffset + chunkRows, 0);
+        Consume(tla::MakeTensor(tensorC.data(), tensorC.layout(), Arch::PositionGM{}), gmRow, gmCol, cols, alignCols,
+                chunkRows, rowOffset + chunkRows, 0);
     }
 
     Params params_;

@@ -167,8 +167,7 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
     auto* tilingPtr = static_cast<GemmSymmTilingData*>(context->GetRawTilingData()->GetData());
     *tilingPtr = tiling;
     context->SetBlockDim(usedCoreNum);
-    context->SetTilingKey(
-        GemmSymmTilingKey().SetTransA(transA).SetTransB(transB).SetHighPrec(highPrec).GetTilingKey());
+    context->SetTilingKey(GemmSymmTilingKey().SetTransA(transA).SetTransB(transB).SetHighPrec(highPrec).GetTilingKey());
     size_t* workspaces = context->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
@@ -181,10 +180,7 @@ static ge::graphStatus GemmSymmDoTiling(gert::TilingContext* context)
 } // namespace optiling
 
 namespace optiling {
-static ge::graphStatus GemmSymmTilingFunc(gert::TilingContext* context)
-{
-    return gemm_symm::GemmSymmDoTiling(context);
-}
+static ge::graphStatus GemmSymmTilingFunc(gert::TilingContext* context) { return gemm_symm::GemmSymmDoTiling(context); }
 
 static ge::graphStatus TilingPrepareGemmSymm(gert::TilingParseContext* context)
 {

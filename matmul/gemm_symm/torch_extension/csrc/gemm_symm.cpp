@@ -45,8 +45,7 @@ aclScalar* CreateFloatScalar(float value)
 } // namespace
 
 at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::optional<at::Tensor>& c, double alpha,
-                          double beta, bool transposeA, bool transposeB, const std::string& symmType,
-                          int64_t cubeMathType)
+                     double beta, bool transposeA, bool transposeB, const std::string& symmType, int64_t cubeMathType)
 {
     TORCH_CHECK(a.device().type() == at::kPrivateUse1 && b.device() == a.device(), "a and b must be on the same NPU");
     const bool supported = a.scalar_type() == at::kHalf || a.scalar_type() == at::kBFloat16;
@@ -123,8 +122,8 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
         workspaceAddr = const_cast<void*>(workspaceTensor.storage().data());
     }
     // Bind the launch to the current stream so a later same-shape call cannot read the previous X.
-    auto aclCall = [aclA, aclB, aclC, aclY, aclAlpha, aclBeta, workspaceTensor, workspaceAddr, workspaceSize,
-                    executor, aclStream]() -> int {
+    auto aclCall = [aclA, aclB, aclC, aclY, aclAlpha, aclBeta, workspaceTensor, workspaceAddr, workspaceSize, executor,
+                    aclStream]() -> int {
         (void)workspaceTensor;
         if (c10_npu::check_enqueue_need_use(aclStream)) {
             aclrtUseStreamResInCurrentThread(aclStream);
@@ -165,7 +164,4 @@ at::Tensor gemm_symm(const at::Tensor& a, const at::Tensor& b, const c10::option
 } // namespace matmul
 } // namespace cann_ops_nn
 
-PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
-{
-    m.def("gemm_symm", &cann_ops_nn::matmul::gemm_symm, "GemmSymm on NPU");
-}
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) { m.def("gemm_symm", &cann_ops_nn::matmul::gemm_symm, "GemmSymm on NPU"); }

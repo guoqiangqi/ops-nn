@@ -15,4 +15,4 @@
 #include "catlass/layout/matrix.hpp"
 #include "catlass/layout/vector.hpp"
 
-#endif  // CATLASS_LAYOUT_LAYOUT_HPP
+#endif // CATLASS_LAYOUT_LAYOUT_HPP

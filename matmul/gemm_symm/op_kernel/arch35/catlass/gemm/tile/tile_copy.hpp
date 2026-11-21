@@ -25,27 +25,19 @@
 
 namespace Catlass::Gemm::Tile {
 
-
 template <
     /// Tag indicating architecture
-    class ArchTag,
-    class ElementA_,
-    class LayoutTagA_,
-    class ElementB_,
-    class LayoutTagB_,
-    class ElementC_,
-    class LayoutTagC_,
-    class ElementBias = void,
-    bool ReluEnable_ = false,
-    ScaleGranularity DEQUANT_GRANULARITY_ = ScaleGranularity::NO_QUANT,
-    class L0CCopyMode = CopyToGM>
+    class ArchTag, class ElementA_, class LayoutTagA_, class ElementB_, class LayoutTagB_, class ElementC_,
+    class LayoutTagC_, class ElementBias = void, bool ReluEnable_ = false,
+    ScaleGranularity DEQUANT_GRANULARITY_ = ScaleGranularity::NO_QUANT, class L0CCopyMode = CopyToGM>
 struct PackedTileCopyTla {
     using ElementA = ElementA_;
     using ElementB = ElementB_;
     using LayoutTagA = LayoutTagA_;
     using LayoutTagB = LayoutTagB_;
     using LayoutTagC = LayoutTagC_;
-    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA, ElementB>::ElementAccumulator;
+    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementA,
+                                                                                 ElementB>::ElementAccumulator;
     static constexpr bool ReluEnable = ReluEnable_;
     static constexpr ScaleGranularity DEQUANT_GRANULARITY = DEQUANT_GRANULARITY_;
 
@@ -68,40 +60,33 @@ struct PackedTileCopyTla {
     using LayoutL0B = detail::TagToLayout_t<ElementB, LayoutTagL0B>;
     using LayoutL0C = typename detail::LayoutL0C;
 
-    using TensorL1AVectorLayout =
-        tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0>, AscendC::TPosition::A1>;
-    using TensorL1ALayout =
-        tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
+    using TensorL1AVectorLayout = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0>,
+                                              AscendC::TPosition::A1>;
+    using TensorL1ALayout = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL1A, tla::Coord<tla::_0, tla::_0>,
+                                        AscendC::TPosition::A1>;
 
-    using TensorL1A =
-        std::conditional_t<tla::detail::isVector<LayoutTagA>::value, TensorL1AVectorLayout, TensorL1ALayout>;
-    using TensorL1B =
-        tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL1B, tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A1>;
-    using TensorL0A =
-        tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL0A, tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::A2>;
-    using TensorL0B =
-        tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL0B, tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::B2>;
-    using TensorL0C = tla::
-        Tensor<AscendC::LocalTensor<ElementAccumulator>, LayoutL0C, tla::Coord<tla::_0, tla::_0>, AscendC::TPosition::CO1>;
+    using TensorL1A = std::conditional_t<tla::detail::isVector<LayoutTagA>::value, TensorL1AVectorLayout,
+                                         TensorL1ALayout>;
+    using TensorL1B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL1B, tla::Coord<tla::_0, tla::_0>,
+                                  AscendC::TPosition::A1>;
+    using TensorL0A = tla::Tensor<AscendC::LocalTensor<ElementA>, LayoutL0A, tla::Coord<tla::_0, tla::_0>,
+                                  AscendC::TPosition::A2>;
+    using TensorL0B = tla::Tensor<AscendC::LocalTensor<ElementB>, LayoutL0B, tla::Coord<tla::_0, tla::_0>,
+                                  AscendC::TPosition::B2>;
+    using TensorL0C = tla::Tensor<AscendC::LocalTensor<ElementAccumulator>, LayoutL0C, tla::Coord<tla::_0, tla::_0>,
+                                  AscendC::TPosition::CO1>;
     using TensorL1Bias = std::conditional_t<
         HAS_BIAS,
-        tla::Tensor<
-            AscendC::LocalTensor<ElementBias>,
-            detail::TagToLayout_t<ElementBias, layout::VectorLayout>,
-            tla::Coord<tla::_0>,
-            AscendC::TPosition::A1>,
+        tla::Tensor<AscendC::LocalTensor<ElementBias>, detail::TagToLayout_t<ElementBias, layout::VectorLayout>,
+                    tla::Coord<tla::_0>, AscendC::TPosition::A1>,
         EmptyClass>;
-    using TensorL0Bias = tla::Tensor<
-        AscendC::LocalTensor<ElementAccumulator>,
-        detail::TagToLayout_t<ElementAccumulator, layout::VectorLayout>,
-        tla::Coord<tla::_0>,
-        AscendC::TPosition::C2>;
+    using TensorL0Bias = tla::Tensor<AscendC::LocalTensor<ElementAccumulator>,
+                                     detail::TagToLayout_t<ElementAccumulator, layout::VectorLayout>,
+                                     tla::Coord<tla::_0>, AscendC::TPosition::C2>;
     using TensorL1Quant = std::conditional_t<
         HAS_QUANT_TENSOR,
-        tla::Tensor<AscendC::LocalTensor<uint64_t>, 
-            detail::TagToLayout_t<uint64_t, layout::VectorLayout>,            
-            tla::Coord<tla::_0>, 
-            AscendC::TPosition::A1>,
+        tla::Tensor<AscendC::LocalTensor<uint64_t>, detail::TagToLayout_t<uint64_t, layout::VectorLayout>,
+                    tla::Coord<tla::_0>, AscendC::TPosition::A1>,
         EmptyClass>;
 
     using L1AAlignHelper = Gemm::helper::L1AlignHelper<ElementA, LayoutTagA>;
@@ -114,17 +99,17 @@ struct PackedTileCopyTla {
     using CopyGmToL1B = Gemm::Tile::TileCopyTla<ArchTag, TensorB, TensorL1B>;
 
     template <class TensorBias>
-    using CopyGmToL1Bias =
-        std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorBias, TensorL1Bias>, EmptyClass>;
+    using CopyGmToL1Bias = std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorBias, TensorL1Bias>,
+                                              EmptyClass>;
 
     template <class TensorQuant>
-    using CopyGmToL1Scale = 
-        std::conditional_t<HAS_QUANT_TENSOR, Gemm::Tile::TileCopyTla<ArchTag, TensorQuant, TensorL1Quant>, EmptyClass>;
+    using CopyGmToL1Scale = std::conditional_t<
+        HAS_QUANT_TENSOR, Gemm::Tile::TileCopyTla<ArchTag, TensorQuant, TensorL1Quant>, EmptyClass>;
 
     using CopyL1ToL0A = Gemm::Tile::TileCopyTla<ArchTag, TensorL1A, TensorL0A>;
     using CopyL1ToL0B = Gemm::Tile::TileCopyTla<ArchTag, TensorL1B, TensorL0B>;
-    using CopyL1ToBT =
-        std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorL1Bias, TensorL0Bias>, EmptyClass>;
+    using CopyL1ToBT = std::conditional_t<HAS_BIAS, Gemm::Tile::TileCopyTla<ArchTag, TensorL1Bias, TensorL0Bias>,
+                                          EmptyClass>;
 
 #if (defined(CATLASS_ARCH) && CATLASS_ARCH == 3510)
     template <class TensorC>

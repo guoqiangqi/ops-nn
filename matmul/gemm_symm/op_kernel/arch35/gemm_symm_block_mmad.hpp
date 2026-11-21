@@ -1,14 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the
- * "License"). Please refer to the License for details. You may not use this
- * file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON AN
- * "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
- * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
- * for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef CATLASS_GEMM_BLOCK_BLOCK_MMAD_SYRK_TLA_HPP
@@ -38,8 +35,8 @@ struct GemmSymmFixpipeGmCol {
     {
         using ElementDst = typename TensorDst::Element;
         using ElementSrc = typename TensorSrc::Element;
-        constexpr auto quantPre = Gemm::Tile::CopyL0CToDstQuantMode<
-            Arch::Ascend950, ElementSrc, ElementDst, Gemm::Tile::ScaleGranularity::NO_QUANT>::VALUE;
+        constexpr auto quantPre = Gemm::Tile::CopyL0CToDstQuantMode<Arch::Ascend950, ElementSrc, ElementDst,
+                                                                    Gemm::Tile::ScaleGranularity::NO_QUANT>::VALUE;
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::COLUMN_MAJOR> params;
         params.nSize = tla::get<1>(dst.originShape());
         params.mSize = tla::get<0>(dst.originShape());
@@ -54,13 +51,11 @@ struct GemmSymmFixpipeGmCol {
     }
 };
 
-
-template <
-    class L1TileShape_, class L0TileShape_, class ElementX_, class ElementY_,
-    class TileCopy_ = Gemm::Tile::PackedTileCopyTla<
-        Arch::Ascend950, ElementX_, layout::RowMajor, ElementX_, layout::ColumnMajor, ElementY_, layout::RowMajor>,
-    bool MIRROR_DIAGONAL_ = false, uint32_t L0CStages_ = 1,
-    class TileMmad_ = Gemm::Tile::TileMmadTla<Arch::Ascend950, ElementX_, typename TileCopy_::LayoutTagL1A>>
+template <class L1TileShape_, class L0TileShape_, class ElementX_, class ElementY_,
+          class TileCopy_ = Gemm::Tile::PackedTileCopyTla<Arch::Ascend950, ElementX_, layout::RowMajor, ElementX_,
+                                                          layout::ColumnMajor, ElementY_, layout::RowMajor>,
+          bool MIRROR_DIAGONAL_ = false, uint32_t L0CStages_ = 1,
+          class TileMmad_ = Gemm::Tile::TileMmadTla<Arch::Ascend950, ElementX_, typename TileCopy_::LayoutTagL1A>>
 struct BlockMmadSyrkTla {
 public:
     using L1TileShape = L1TileShape_;
@@ -77,13 +72,12 @@ public:
 
     static constexpr bool MIRROR_DIAGONAL = MIRROR_DIAGONAL_;
 
-    static_assert(
-        (std::is_same_v<LayoutTagX, layout::RowMajor> || std::is_same_v<LayoutTagX, layout::ColumnMajor>) &&
-            (std::is_same_v<LayoutTagXt, layout::RowMajor> || std::is_same_v<LayoutTagXt, layout::ColumnMajor>),
-        "BlockMmadSyrkTla requires TileCopy LayoutTagA and LayoutTagB to be RowMajor or ColumnMajor");
-    static_assert(
-        std::is_same_v<typename TileCopy::LayoutTagC, LayoutTagY>,
-        "BlockMmadSyrkTla requires TileCopy LayoutTagC = RowMajor (Y)");
+    static_assert((std::is_same_v<LayoutTagX, layout::RowMajor> || std::is_same_v<LayoutTagX, layout::ColumnMajor>) &&
+                      (std::is_same_v<LayoutTagXt, layout::RowMajor> ||
+                       std::is_same_v<LayoutTagXt, layout::ColumnMajor>),
+                  "BlockMmadSyrkTla requires TileCopy LayoutTagA and LayoutTagB to be RowMajor or ColumnMajor");
+    static_assert(std::is_same_v<typename TileCopy::LayoutTagC, LayoutTagY>,
+                  "BlockMmadSyrkTla requires TileCopy LayoutTagC = RowMajor (Y)");
 
     using DispatchPolicy = Gemm::MmadPingpong<Arch::Ascend950, false>;
     using ArchTag = typename DispatchPolicy::ArchTag;
@@ -97,8 +91,8 @@ public:
     using LayoutY = typename TileCopy::LayoutC;
 
     using ElementBias = void;
-    using ElementAccumulator =
-        typename Gemm::helper::ElementAccumulatorSelector<ElementX, ElementXt>::ElementAccumulator;
+    using ElementAccumulator = typename Gemm::helper::ElementAccumulatorSelector<ElementX,
+                                                                                 ElementXt>::ElementAccumulator;
 
     using CopyL1ToL0A = typename TileCopy::CopyL1ToL0A;
     using CopyL1ToL0B = typename TileCopy::CopyL1ToL0B;
@@ -107,12 +101,10 @@ public:
     using LayoutTagL0A = typename TileCopy::LayoutTagL0A;
     using LayoutTagL0B = typename TileCopy::LayoutTagL0B;
 
-    static_assert(
-        tla::is_tuple<L1TileShape>::value && tla::is_static<L1TileShape>::value,
-        "L1TileShape must be tla::tuple and static!");
-    static_assert(
-        tla::is_tuple<L0TileShape>::value && tla::is_static<L0TileShape>::value,
-        "L0TileShape must be tla::tuple and static!");
+    static_assert(tla::is_tuple<L1TileShape>::value && tla::is_static<L1TileShape>::value,
+                  "L1TileShape must be tla::tuple and static!");
+    static_assert(tla::is_tuple<L0TileShape>::value && tla::is_static<L0TileShape>::value,
+                  "L0TileShape must be tla::tuple and static!");
 
     static constexpr uint32_t L1X_STAGES = DispatchPolicy::L1A_STAGES;
     static constexpr uint32_t L1XT_STAGES = DispatchPolicy::L1B_STAGES;
@@ -134,29 +126,26 @@ public:
     static constexpr uint32_t L0C_TILE_SIZE = L1_TILE_M * L1_TILE_N * sizeof(ElementAccumulator);
 
     static_assert(L0C_STAGES == 1 || L0C_STAGES == 2, "BlockMmadSyrkTla supports one or two L0C buffers");
-    static_assert(
-        tla::detail::isRowMajor<LayoutY>::value, "BlockMmadSyrkTla requires LayoutY = RowMajor for the nz2nd store");
-    static_assert(
-        L1X_TILE_SIZE * L1X_STAGES + L1XT_TILE_SIZE * L1XT_STAGES <= ArchTag::L1_SIZE,
-        "L1TileShape exceeding the L1 space!");
+    static_assert(tla::detail::isRowMajor<LayoutY>::value,
+                  "BlockMmadSyrkTla requires LayoutY = RowMajor for the nz2nd store");
+    static_assert(L1X_TILE_SIZE * L1X_STAGES + L1XT_TILE_SIZE * L1XT_STAGES <= ArchTag::L1_SIZE,
+                  "L1TileShape exceeding the L1 space!");
     static_assert(L0A_TILE_SIZE * L0A_STAGES <= ArchTag::L0A_SIZE, "L0TileShape exceeding the L0A space!");
     static_assert(L0B_TILE_SIZE * L0B_STAGES <= ArchTag::L0B_SIZE, "L0TileShape exceeding the L0B space!");
     static_assert(L0C_TILE_SIZE * L0C_STAGES <= ArchTag::L0C_SIZE, "L0TileShape exceeding the L0C space!");
-    static_assert(
-        L1_TILE_M == L0_TILE_M && L1_TILE_N == L0_TILE_N,
-        "BlockMmadSyrkTla requires L1 and L0 tile M/N equal (no m/n L0 loop)");
+    static_assert(L1_TILE_M == L0_TILE_M && L1_TILE_N == L0_TILE_N,
+                  "BlockMmadSyrkTla requires L1 and L0 tile M/N equal (no m/n L0 loop)");
     static_assert(L0_TILE_K <= L1_TILE_K, "L0TileShape::K cannot exceed L1TileShape::K");
     static_assert((L1X_STAGES + L1XT_STAGES) <= 8, "L1 Buffer overflow: Exceeds the supported range of EVENT(0~7)");
     static_assert((L0A_STAGES + L0B_STAGES) <= 8, "L0 Buffer overflow: Exceeds the supported range of EVENT_ID(0~7)");
 
-    static constexpr auto L1X_LAYOUT =
-        tla::MakeLayout<ElementX, LayoutTagL1X>(tla::Int<L1_TILE_M>{}, tla::Int<L1_TILE_K>{});
-    static constexpr auto L1XT_LAYOUT =
-        tla::MakeLayout<ElementXt, LayoutTagL1Xt>(tla::Int<L1_TILE_K>{}, tla::Int<L1_TILE_N>{});
+    static constexpr auto L1X_LAYOUT = tla::MakeLayout<ElementX, LayoutTagL1X>(tla::Int<L1_TILE_M>{},
+                                                                               tla::Int<L1_TILE_K>{});
+    static constexpr auto L1XT_LAYOUT = tla::MakeLayout<ElementXt, LayoutTagL1Xt>(tla::Int<L1_TILE_K>{},
+                                                                                  tla::Int<L1_TILE_N>{});
 
     CATLASS_DEVICE
-    BlockMmadSyrkTla()
-    {}
+    BlockMmadSyrkTla() {}
 
     CATLASS_DEVICE
     BlockMmadSyrkTla(Arch::Resource<ArchTag>& resource, uint32_t l1BufAddrStart = 0)
@@ -218,9 +207,9 @@ public:
     }
 
     template <class TensorX, class TensorXt, class TensorY, class TensorYT, class DiagonalStore = void>
-    CATLASS_DEVICE void operator()(
-        TensorX& tensorX, TensorXt& tensorXt, TensorY& tensorY, TensorYT& tensorYT, GemmCoord const& actualShape,
-        GemmCoord const& blockCoord, DiagonalStore* diagonalStore = nullptr)
+    CATLASS_DEVICE void operator()(TensorX& tensorX, TensorXt& tensorXt, TensorY& tensorY, TensorYT& tensorYT,
+                                   GemmCoord const& actualShape, GemmCoord const& blockCoord,
+                                   DiagonalStore* diagonalStore = nullptr)
     {
         Compute(tensorX, tensorXt, actualShape);
         CopyOut(tensorY, tensorYT, actualShape, blockCoord, diagonalStore);
@@ -266,10 +255,10 @@ public:
 
                 auto tensorL1XNext = tla::MakeTensor(l1XTensorList[l1XListIdNext], L1X_LAYOUT, Arch::PositionL1{});
                 auto tensorL1XtNext = tla::MakeTensor(l1XtTensorList[l1XtListIdNext], L1XT_LAYOUT, Arch::PositionL1{});
-                auto tensorTileXNext =
-                    GetTile(tensorX, tla::MakeCoord(0, kL1IdxNext * L1_TILE_K), tla::MakeShape(mActual, kL1ActualNext));
-                auto tensorTileXtNext = GetTile(
-                    tensorXt, tla::MakeCoord(kL1IdxNext * L1_TILE_K, 0), tla::MakeShape(kL1ActualNext, nActual));
+                auto tensorTileXNext = GetTile(tensorX, tla::MakeCoord(0, kL1IdxNext * L1_TILE_K),
+                                               tla::MakeShape(mActual, kL1ActualNext));
+                auto tensorTileXtNext = GetTile(tensorXt, tla::MakeCoord(kL1IdxNext * L1_TILE_K, 0),
+                                                tla::MakeShape(kL1ActualNext, nActual));
 
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1XEventList[l1XListIdNext]);
                 copyGmToL1X(tensorL1XNext, tensorTileXNext);
@@ -289,8 +278,8 @@ public:
 
                 auto layoutAInL0 = tla::MakeLayout<ElementX, LayoutTagL0A>(mActual, kL0Actual);
                 auto tensorL0A = tla::MakeTensor(l0ATensorList[l0AListId], layoutAInL0, Arch::PositionL0A{});
-                auto tensorTileL1X =
-                    GetTile(tensorL1X, tla::MakeCoord(0, kL0Idx * L0_TILE_K), tla::MakeShape(mActual, kL0Actual));
+                auto tensorTileL1X = GetTile(tensorL1X, tla::MakeCoord(0, kL0Idx * L0_TILE_K),
+                                             tla::MakeShape(mActual, kL0Actual));
 
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0AEventList[l0AListId]);
                 if (kL0Idx == 0) {
@@ -303,8 +292,8 @@ public:
 
                 auto layoutBInL0 = tla::MakeLayout<ElementXt, LayoutTagL0B>(kL0Actual, nActual);
                 auto tensorL0B = tla::MakeTensor(l0BTensorList[l0BListId], layoutBInL0, Arch::PositionL0B{});
-                auto tensorTileL1Xt =
-                    GetTile(tensorL1Xt, tla::MakeCoord(kL0Idx * L0_TILE_K, 0), tla::MakeShape(kL0Actual, nActual));
+                auto tensorTileL1Xt = GetTile(tensorL1Xt, tla::MakeCoord(kL0Idx * L0_TILE_K, 0),
+                                              tla::MakeShape(kL0Actual, nActual));
 
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0BEventList[l0BListId]);
                 if (kL0Idx == 0) {
@@ -336,9 +325,8 @@ public:
     }
 
     template <class TensorY, class TensorYT, class DiagonalStore = void>
-    CATLASS_DEVICE void CopyOut(
-        TensorY& tensorY, TensorYT& tensorYT, GemmCoord const& actualShape, GemmCoord const& blockCoord,
-        DiagonalStore* diagonalStore = nullptr)
+    CATLASS_DEVICE void CopyOut(TensorY& tensorY, TensorYT& tensorYT, GemmCoord const& actualShape,
+                                GemmCoord const& blockCoord, DiagonalStore* diagonalStore = nullptr)
     {
         using CopyL0CToDst = typename TileCopy::template CopyL0CToDst<TensorY>;
         CopyL0CToDst copyL0CToDst;

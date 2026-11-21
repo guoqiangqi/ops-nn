@@ -1,8 +1,10 @@
 # GemmSymm
 
-`Y = alpha * (A @ B) + beta * C`。调用方保证 `A @ B` 对称。CATLASS 模板 85 的源码放在 `op_kernel/arch35/catlass` 和 `op_kernel/arch35/tla`，不依赖外部 catlass 库。当前 kernel 支持 float16、bfloat16 和 Ascend950，同一调用里 a、b、c、y 的 dtype 必须一致。
+简体中文 | [English](./README_en.md)
 
-aclnn 两段式接口是 `aclnnGemmSymmGetWorkspaceSize` 和 `aclnnGemmSymm`，参数说明见 [aclnnGemmSymm](./docs/aclnnGemmSymm.md)，英文版见 [aclnnGemmSymm_en](./docs/aclnnGemmSymm_en.md)。
+`Y = alpha * (A @ B) + beta * C`。调用方保证 `A @ B` 对称。用到的 CATLASS 头文件放在 `op_kernel/arch35/catlass`，不依赖外部 catlass 库。当前 kernel 支持 float16、bfloat16 和 Ascend950，同一调用里 a、b、c、y 的 dtype 必须一致。
+
+aclnn 两段式接口是 `aclnnGemmSymmGetWorkspaceSize` 和 `aclnnGemmSymm`，参数说明见 [aclnnGemmSymm](./docs/aclnnGemmSymm.md)。调用示例见 [test_aclnn_gemm_symm](./examples/arch35/test_aclnn_gemm_symm.cpp)。
 
 Torch：
 

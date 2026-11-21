@@ -20,12 +20,12 @@
 
 namespace Catlass::Gemm::helper {
 
-template<class Element, class Layout>
+template <class Element, class Layout>
 struct L1AlignHelper {
     static_assert(DEPENDENT_FALSE<Element>, "Unsupported align helper, can not find the specialization.");
 };
 
-template<class Element>
+template <class Element>
 struct L1AlignHelper<Element, layout::RowMajor> {
     static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
     static constexpr uint32_t M_ALIGNED = C0_NUM_PER_FRACTAL;
@@ -33,7 +33,7 @@ struct L1AlignHelper<Element, layout::RowMajor> {
     static constexpr uint32_t N_ALIGNED = ELE_NUM_PER_C0;
 };
 
-template<class Element>
+template <class Element>
 struct L1AlignHelper<Element, layout::ColumnMajor> {
     static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
     static constexpr uint32_t M_ALIGNED = ELE_NUM_PER_C0;
@@ -41,7 +41,7 @@ struct L1AlignHelper<Element, layout::ColumnMajor> {
     static constexpr uint32_t N_ALIGNED = C0_NUM_PER_FRACTAL;
 };
 
-template<class Element>
+template <class Element>
 struct L1AlignHelper<Element, layout::zN> {
     static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
     static constexpr uint32_t M_ALIGNED = C0_NUM_PER_FRACTAL;
@@ -49,7 +49,7 @@ struct L1AlignHelper<Element, layout::zN> {
     static constexpr uint32_t N_ALIGNED = ELE_NUM_PER_C0;
 };
 
-template<class Element>
+template <class Element>
 struct L1AlignHelper<Element, layout::nZ> {
     static constexpr uint32_t ELE_NUM_PER_C0 = BytesToBits(BYTE_PER_C0) / SizeOfBits<Element>::value;
     static constexpr uint32_t M_ALIGNED = ELE_NUM_PER_C0;
@@ -57,95 +57,87 @@ struct L1AlignHelper<Element, layout::nZ> {
     static constexpr uint32_t N_ALIGNED = C0_NUM_PER_FRACTAL;
 };
 
-
-template<class ElementA, class ElementB>
+template <class ElementA, class ElementB>
 struct ElementAccumulatorSelector {
     static_assert(DEPENDENT_FALSE<ElementA>,
-        "Unsupported element accumulator selector, can not find the specialization.");
+                  "Unsupported element accumulator selector, can not find the specialization.");
 };
 
-template<>
+template <>
 struct ElementAccumulatorSelector<half, half> {
     using ElementAccumulator = float;
 };
 
-template<>
+template <>
 struct ElementAccumulatorSelector<float, float> {
     using ElementAccumulator = float;
 };
 
-template<>
+template <>
 struct ElementAccumulatorSelector<bfloat16_t, bfloat16_t> {
     using ElementAccumulator = float;
 };
 
-
-template<class GmAType>
+template <class GmAType>
 struct L1ATypeSelector {
-    static_assert(DEPENDENT_FALSE<GmAType>,
-        "Unsupported layout selector, can not find the specialization.");
+    static_assert(DEPENDENT_FALSE<GmAType>, "Unsupported layout selector, can not find the specialization.");
 };
 
-template<class Element>
+template <class Element>
 struct L1ATypeSelector<Gemm::GemmType<Element, layout::RowMajor>> {
     using L1AType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1ATypeSelector<Gemm::GemmType<Element, layout::zN>> {
     using L1AType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1ATypeSelector<Gemm::GemmType<Element, layout::ColumnMajor>> {
     using L1AType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1ATypeSelector<Gemm::GemmType<Element, layout::nZ>> {
     using L1AType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
 };
 
-
-template<class GmBType>
+template <class GmBType>
 struct L1BTypeSelector {
-    static_assert(DEPENDENT_FALSE<GmBType>,
-        "Unsupported layout selector, can not find the specialization.");
+    static_assert(DEPENDENT_FALSE<GmBType>, "Unsupported layout selector, can not find the specialization.");
 };
 
-template<class Element>
+template <class Element>
 struct L1BTypeSelector<Gemm::GemmType<Element, layout::RowMajor>> {
     using L1BType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1BTypeSelector<Gemm::GemmType<Element, layout::zN>> {
     using L1BType = Gemm::GemmType<Element, layout::zN, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1BTypeSelector<Gemm::GemmType<Element, layout::ColumnMajor>> {
     using L1BType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
 };
 
-template<class Element>
+template <class Element>
 struct L1BTypeSelector<Gemm::GemmType<Element, layout::nZ>> {
     using L1BType = Gemm::GemmType<Element, layout::nZ, AscendC::TPosition::A1>;
 };
 
-
-template<class ArchTag>
+template <class ArchTag>
 struct L0ALayoutSelector {
-    static_assert(DEPENDENT_FALSE<ArchTag>,
-        "Unsupported layout selector, can not find the specialization.");
+    static_assert(DEPENDENT_FALSE<ArchTag>, "Unsupported layout selector, can not find the specialization.");
 };
 
-template<>
+template <>
 struct L0ALayoutSelector<Arch::Ascend950> {
     using Layout = layout::zN;
 };
 
+} // namespace Catlass::Gemm::helper
 
-}  // namespace Catlass::Gemm::helper
-
-#endif  // CATLASS_GEMM_HELPER_HPP
+#endif // CATLASS_GEMM_HELPER_HPP

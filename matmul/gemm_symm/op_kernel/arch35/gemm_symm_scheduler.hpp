@@ -64,16 +64,10 @@ struct SyrkBlockScheduler {
     }
 
     CATLASS_HOST_DEVICE
-    uint32_t GetCoreLoops() const
-    {
-        return tasksPerBatch;
-    }
+    uint32_t GetCoreLoops() const { return tasksPerBatch; }
 
     CATLASS_HOST_DEVICE
-    uint32_t GetBatchIdx(uint32_t taskIdx) const
-    {
-        return tasksPerBatch == 0 ? 0 : taskIdx / tasksPerBatch;
-    }
+    uint32_t GetBatchIdx(uint32_t taskIdx) const { return tasksPerBatch == 0 ? 0 : taskIdx / tasksPerBatch; }
 
     CATLASS_HOST_DEVICE
     GemmCoord GetBlockCoord(uint32_t taskIdx) const
@@ -129,10 +123,7 @@ struct SyrkBlockScheduler {
     }
 
     CATLASS_HOST_DEVICE
-    uint32_t TileCount() const
-    {
-        return CeilDiv(problemShape.m(), tileMN.row());
-    }
+    uint32_t TileCount() const { return CeilDiv(problemShape.m(), tileMN.row()); }
 
     CATLASS_HOST_DEVICE
     void Locate(uint32_t triangleIdx, uint32_t& tileRow, uint32_t& tileCol) const

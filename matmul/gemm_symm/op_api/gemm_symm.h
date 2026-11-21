@@ -14,9 +14,9 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor* GemmSymm(const aclTensor* a, const aclTensor* b, const aclTensor* c, const aclTensor* y,
-                               float alpha, float beta, bool transposeA, bool transposeB, const char* fillMode,
-                               int8_t cubeMathType, aclOpExecutor* executor);
+const aclTensor* GemmSymm(const aclTensor* a, const aclTensor* b, const aclTensor* c, const aclTensor* y, float alpha,
+                          float beta, bool transposeA, bool transposeB, const char* fillMode, int8_t cubeMathType,
+                          aclOpExecutor* executor);
 }
 
 #endif

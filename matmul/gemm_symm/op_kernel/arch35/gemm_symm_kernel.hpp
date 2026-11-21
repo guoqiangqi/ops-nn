@@ -1,14 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the
- * "License"). Please refer to the License for details. You may not use this
- * file except in compliance with the License. THIS SOFTWARE IS PROVIDED ON AN
- * "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS
- * FOR A PARTICULAR PURPOSE. See LICENSE in the root of the software repository
- * for the full text of the License.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef CATLASS_GEMM_KERNEL_BASIC_SYRK_WORKSPACE_TLA_HPP
@@ -41,14 +38,12 @@ inline constexpr AscendC::FixpipeConfig kGemmSymmColUb = {AscendC::CO2Layout::CO
 // v1.5.0 CopyL0CToUBTla has no sub-block id and no ColumnMajor UB store.
 struct GemmSymmFixpipeUb {
     template <class TensorDst, class TensorSrc>
-    CATLASS_DEVICE void operator()(
-        TensorDst const& dst, TensorSrc const& src, bool subBlockId, uint8_t unitFlag) const
+    CATLASS_DEVICE void operator()(TensorDst const& dst, TensorSrc const& src, bool subBlockId, uint8_t unitFlag) const
     {
         using ElementDst = typename TensorDst::Element;
         using ElementSrc = typename TensorSrc::Element;
         constexpr auto quantPre = Catlass::Gemm::Tile::CopyL0CToDstQuantMode<
-            Catlass::Arch::Ascend950, ElementSrc, ElementDst,
-            Catlass::Gemm::Tile::ScaleGranularity::NO_QUANT>::VALUE;
+            Catlass::Arch::Ascend950, ElementSrc, ElementDst, Catlass::Gemm::Tile::ScaleGranularity::NO_QUANT>::VALUE;
         auto dstOffset = dst.layout()(dst.coord());
         auto srcOffset = src.layout()(src.coord());
         if constexpr (tla::detail::isRowMajor<typename TensorDst::Layout>::value) {
@@ -62,11 +57,11 @@ struct GemmSymmFixpipeUb {
             params.unitFlag = unitFlag;
             params.dualDstCtl = 0;
             params.subBlockId = subBlockId;
-            AscendC::Fixpipe<ElementDst, ElementSrc, kGemmSymmRowUb>(
-                dst.data()[dstOffset], src.data()[srcOffset], params);
+            AscendC::Fixpipe<ElementDst, ElementSrc, kGemmSymmRowUb>(dst.data()[dstOffset], src.data()[srcOffset],
+                                                                     params);
         } else {
-            constexpr uint32_t elePerBlk =
-                Catlass::BytesToBits(Catlass::BYTE_PER_BLK) / Catlass::SizeOfBits<ElementDst>::value;
+            constexpr uint32_t elePerBlk = Catlass::BytesToBits(Catlass::BYTE_PER_BLK) /
+                                           Catlass::SizeOfBits<ElementDst>::value;
             AscendC::FixpipeParamsC310<AscendC::CO2Layout::COLUMN_MAJOR> params;
             params.nSize = tla::get<1>(dst.originShape());
             params.mSize = RoundUp<elePerBlk>(tla::get<0>(dst.originShape()));
@@ -78,18 +73,16 @@ struct GemmSymmFixpipeUb {
             params.unitFlag = unitFlag;
             params.dualDstCtl = 0;
             params.subBlockId = subBlockId;
-            AscendC::Fixpipe<ElementDst, ElementSrc, kGemmSymmColUb>(
-                dst.data()[dstOffset], src.data()[srcOffset], params);
+            AscendC::Fixpipe<ElementDst, ElementSrc, kGemmSymmColUb>(dst.data()[dstOffset], src.data()[srcOffset],
+                                                                     params);
         }
     }
 };
 
-
 namespace Catlass::Gemm::Kernel {
 
-template <
-    class BlockMmad_, class BlockEpilogue_, class BlockScheduler_, uint32_t WS_STAGES_ = 2,
-    bool kFixpipeBf16_ = false, bool kFixpipeFp32Ub_ = false>
+template <class BlockMmad_, class BlockEpilogue_, class BlockScheduler_, uint32_t WS_STAGES_ = 2,
+          bool kFixpipeBf16_ = false, bool kFixpipeFp32Ub_ = false>
 class BasicSyrkWorkspaceTla {
 public:
     using BlockMmad = BlockMmad_;
@@ -165,15 +158,13 @@ public:
         int64_t strideXt{0};
 
         CATLASS_HOST_DEVICE
-        Params()
-        {}
+        Params() {}
 
         CATLASS_HOST_DEVICE
-        Params(
-            uint32_t batchCount_, GemmCoord const& problemShape_, GM_ADDR ptrX_, GM_ADDR ptrY_, GM_ADDR ptrD_,
-            GM_ADDR ptrWorkspace_, LayoutX layoutX_, LayoutXt layoutXt_, LayoutY layoutY_, LayoutD layoutD_,
-            int64_t strideX_, int64_t strideY_, int64_t strideD_, float alpha_, float beta_, GM_ADDR ptrXt_ = nullptr,
-            int64_t strideXt_ = 0)
+        Params(uint32_t batchCount_, GemmCoord const& problemShape_, GM_ADDR ptrX_, GM_ADDR ptrY_, GM_ADDR ptrD_,
+               GM_ADDR ptrWorkspace_, LayoutX layoutX_, LayoutXt layoutXt_, LayoutY layoutY_, LayoutD layoutD_,
+               int64_t strideX_, int64_t strideY_, int64_t strideD_, float alpha_, float beta_,
+               GM_ADDR ptrXt_ = nullptr, int64_t strideXt_ = 0)
             : batchCount(batchCount_),
               problemShape(problemShape_),
               ptrX(ptrX_),
@@ -275,8 +266,7 @@ public:
     template <>
     CATLASS_DEVICE void operator()<AscendC::AIC>(Params const& params)
     {
-        BlockScheduler blockScheduler(
-            params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
+        BlockScheduler blockScheduler(params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
         uint32_t coreLoops = params.batchCount * blockScheduler.GetCoreLoops();
 
         Arch::Resource<ArchTag> resource;
@@ -305,12 +295,10 @@ public:
             auto tensorX = tla::MakeTensor(gmX[batchOffsetX], params.layoutX, Arch::PositionGM{});
             auto tensorXt = tla::MakeTensor(gmXt[batchOffsetXt], params.layoutXt, Arch::PositionGM{});
 
-            auto tileX = tla::GetTile(
-                tensorX, tla::MakeCoord(origin.row(), 0),
-                tla::MakeShape(actualBlockShape.m(), actualBlockShape.k()));
-            auto tileXt = tla::GetTile(
-                tensorXt, tla::MakeCoord(0, origin.column()),
-                tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
+            auto tileX = tla::GetTile(tensorX, tla::MakeCoord(origin.row(), 0),
+                                      tla::MakeShape(actualBlockShape.m(), actualBlockShape.k()));
+            auto tileXt = tla::GetTile(tensorXt, tla::MakeCoord(0, origin.column()),
+                                       tla::MakeShape(actualBlockShape.k(), actualBlockShape.n()));
 
             GM_ADDR stageBase = nullptr;
             if constexpr (!kFixpipeBf16) {
@@ -322,10 +310,10 @@ public:
             gmPT.SetGlobalBuffer((__gm__ ElementP*)(stageBase + SLOT_BYTES));
             auto tensorP = tla::MakeTensor(gmP, layoutSlotP, Arch::PositionGM{});
             auto tensorPT = tla::MakeTensor(gmPT, layoutSlotPT, Arch::PositionGM{});
-            auto tileP =
-                tla::GetTile(tensorP, tla::MakeCoord(0, 0), tla::MakeShape(actualBlockShape.m(), actualBlockShape.n()));
-            auto tilePT = tla::GetTile(
-                tensorPT, tla::MakeCoord(0, 0), tla::MakeShape(actualBlockShape.m(), actualBlockShape.n()));
+            auto tileP = tla::GetTile(tensorP, tla::MakeCoord(0, 0),
+                                      tla::MakeShape(actualBlockShape.m(), actualBlockShape.n()));
+            auto tilePT = tla::GetTile(tensorPT, tla::MakeCoord(0, 0),
+                                       tla::MakeShape(actualBlockShape.m(), actualBlockShape.n()));
 
             bool diagonalMirror = false;
             if constexpr (BlockMmad::MIRROR_DIAGONAL) {
@@ -338,20 +326,20 @@ public:
                         blockMmad.Compute(tileX, tileXt, actualBlockShape);
                         AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
                         auto ubP = resource.ubBuf.template GetBufferByByte<ElementP>(0);
-                        Fp32UbFixpipe store{
-                            ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
+                        Fp32UbFixpipe store{ubP, actualBlockShape.m(), actualBlockShape.n(),
+                                            blockCoord.m() > blockCoord.n()};
                         blockMmad.CopyOut(tileP, tilePT, actualBlockShape, blockCoord, &store);
                     } else {
                         AscendC::CrossCoreWaitFlag<CROSS_CORE_SYNC_MODE_2, PIPE_FIX>(AIV_SYNC_AIC_FLAG);
                         if constexpr (kFixpipeFp32Ub) {
                             auto ubP = resource.ubBuf.template GetBufferByByte<ElementP>(0);
-                            Fp32UbFixpipe store{
-                                ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
+                            Fp32UbFixpipe store{ubP, actualBlockShape.m(), actualBlockShape.n(),
+                                                blockCoord.m() > blockCoord.n()};
                             blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
                         } else {
                             auto ubP = resource.ubBuf.template GetBufferByByte<ElementD>(0);
-                            Bf16UbFixpipe store{
-                                ubP, actualBlockShape.m(), actualBlockShape.n(), blockCoord.m() > blockCoord.n()};
+                            Bf16UbFixpipe store{ubP, actualBlockShape.m(), actualBlockShape.n(),
+                                                blockCoord.m() > blockCoord.n()};
                             blockMmad(tileX, tileXt, tileP, tilePT, actualBlockShape, blockCoord, &store);
                         }
                     }
@@ -382,8 +370,7 @@ public:
     template <>
     CATLASS_DEVICE void operator()<AscendC::AIV>(Params const& params)
     {
-        BlockScheduler blockScheduler(
-            params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
+        BlockScheduler blockScheduler(params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
         uint32_t coreLoops = params.batchCount * blockScheduler.GetCoreLoops();
 
         Arch::Resource<ArchTag> resource;
@@ -430,15 +417,15 @@ public:
                 if (subBlockIdx == 0) {
                     AscendC::GlobalTensor<ElementP> gmP;
                     gmP.SetGlobalBuffer((__gm__ ElementP*)stageBase);
-                    auto layoutP = tla::MakeLayout(
-                        tla::MakeShape(mActual, nActual), tla::MakeStride(static_cast<int64_t>(L1_TILE_N), tla::Int<1>{}));
+                    auto layoutP = tla::MakeLayout(tla::MakeShape(mActual, nActual),
+                                                   tla::MakeStride(static_cast<int64_t>(L1_TILE_N), tla::Int<1>{}));
                     auto tensorP = tla::MakeTensor(gmP, layoutP, Arch::PositionGM{});
                     blockEpilogue(tensorP, mStart, nStart, mActual, nActual, batchOffsetY, StoreMode::FULL);
                 } else if (dualWrite) {
                     AscendC::GlobalTensor<ElementP> gmPT;
                     gmPT.SetGlobalBuffer((__gm__ ElementP*)(stageBase + SLOT_BYTES));
-                    auto layoutPT = tla::MakeLayout(
-                        tla::MakeShape(nActual, mActual), tla::MakeStride(static_cast<int64_t>(L1_TILE_M), tla::Int<1>{}));
+                    auto layoutPT = tla::MakeLayout(tla::MakeShape(nActual, mActual),
+                                                    tla::MakeStride(static_cast<int64_t>(L1_TILE_M), tla::Int<1>{}));
                     auto tensorPT = tla::MakeTensor(gmPT, layoutPT, Arch::PositionGM{});
                     blockEpilogue(tensorPT, nStart, mStart, nActual, mActual, batchOffsetY, StoreMode::FULL);
                 }
@@ -464,10 +451,7 @@ private:
 
     static constexpr uint32_t kUbAlign = 32 / sizeof(ElementD);
 
-    CATLASS_DEVICE static uint32_t AlignUb(uint32_t n)
-    {
-        return (n + kUbAlign - 1) / kUbAlign * kUbAlign;
-    }
+    CATLASS_DEVICE static uint32_t AlignUb(uint32_t n) { return (n + kUbAlign - 1) / kUbAlign * kUbAlign; }
 
     struct Bf16UbFixpipe {
         AscendC::LocalTensor<ElementD> ub;
@@ -492,8 +476,8 @@ private:
     };
 
     template <class T, bool kScaleP, bool kScaleC>
-    CATLASS_DEVICE_SIMD_VF void Bf16AxpbyVf(
-        __ubuf__ T* p, __ubuf__ T* c, __ubuf__ T* d, uint32_t count, float alpha, float beta)
+    CATLASS_DEVICE_SIMD_VF void Bf16AxpbyVf(__ubuf__ T* p, __ubuf__ T* c, __ubuf__ T* d, uint32_t count, float alpha,
+                                            float beta)
     {
         static constexpr AscendC::MicroAPI::CastTrait kUp = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -603,7 +587,8 @@ private:
     };
 
     template <class Scheduler>
-    CATLASS_DEVICE ResidualTile DescribeResidualTile(Scheduler const& blockScheduler, uint32_t loopIdx, uint32_t subBlockIdx)
+    CATLASS_DEVICE ResidualTile DescribeResidualTile(Scheduler const& blockScheduler, uint32_t loopIdx,
+                                                     uint32_t subBlockIdx)
     {
         ResidualTile tile;
         tile.batchIdx = blockScheduler.GetBatchIdx(loopIdx);
@@ -619,9 +604,9 @@ private:
     }
 
     // A 2D DMA stride is in 32-byte blocks, so a padded row that is not a whole block is copied one row at a time.
-    CATLASS_DEVICE void LoadResidualTile(
-        Params const& params, AscendC::LocalTensor<ElementD> const& ubC, uint32_t batchIdx, uint32_t gmRow,
-        uint32_t gmCol, uint32_t rows, uint32_t cols, uint32_t stride)
+    CATLASS_DEVICE void LoadResidualTile(Params const& params, AscendC::LocalTensor<ElementD> const& ubC,
+                                         uint32_t batchIdx, uint32_t gmRow, uint32_t gmCol, uint32_t rows,
+                                         uint32_t cols, uint32_t stride)
     {
         if (stride == cols) {
             LoadResidualRows(params, ubC, batchIdx, gmRow, gmCol, rows, cols);
@@ -633,9 +618,9 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
     }
 
-    CATLASS_DEVICE void LoadResidualRows(
-        Params const& params, AscendC::LocalTensor<ElementD> const& ubC, uint32_t batchIdx, uint32_t gmRow,
-        uint32_t gmCol, uint32_t rows, uint32_t cols)
+    CATLASS_DEVICE void LoadResidualRows(Params const& params, AscendC::LocalTensor<ElementD> const& ubC,
+                                         uint32_t batchIdx, uint32_t gmRow, uint32_t gmCol, uint32_t rows,
+                                         uint32_t cols)
     {
         int64_t batchOffset = static_cast<int64_t>(batchIdx) * params.strideY;
         AscendC::GlobalTensor<ElementY> gmY;
@@ -648,9 +633,8 @@ private:
         CopyIn{}(tensorCUb, tileC);
     }
 
-    CATLASS_DEVICE void StoreUbTile(
-        Params const& params, AscendC::LocalTensor<ElementD> const& ub, uint32_t batchIdx, uint32_t gmRow,
-        uint32_t gmCol, uint32_t rows, uint32_t cols, uint32_t stride)
+    CATLASS_DEVICE void StoreUbTile(Params const& params, AscendC::LocalTensor<ElementD> const& ub, uint32_t batchIdx,
+                                    uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols, uint32_t stride)
     {
         if (stride == cols) {
             StoreUbRows(params, ub, batchIdx, gmRow, gmCol, rows, cols);
@@ -661,9 +645,8 @@ private:
         }
     }
 
-    CATLASS_DEVICE void StoreUbRows(
-        Params const& params, AscendC::LocalTensor<ElementD> const& ub, uint32_t batchIdx, uint32_t gmRow,
-        uint32_t gmCol, uint32_t rows, uint32_t cols)
+    CATLASS_DEVICE void StoreUbRows(Params const& params, AscendC::LocalTensor<ElementD> const& ub, uint32_t batchIdx,
+                                    uint32_t gmRow, uint32_t gmCol, uint32_t rows, uint32_t cols)
     {
         int64_t batchOffset = static_cast<int64_t>(batchIdx) * params.strideD;
         AscendC::GlobalTensor<ElementD> gmD;
@@ -678,10 +661,7 @@ private:
 
     // fp32 Fixpipe into UB stores the edge in 16-float units. Rounding only to 8
     // leaves widths such as 120, and that store scrambles the whole tile.
-    CATLASS_DEVICE static uint32_t AlignFp32(uint32_t n)
-    {
-        return (n + 15u) / 16u * 16u;
-    }
+    CATLASS_DEVICE static uint32_t AlignFp32(uint32_t n) { return (n + 15u) / 16u * 16u; }
 
     struct Fp32UbFixpipe {
         AscendC::LocalTensor<ElementP> ub;
@@ -706,8 +686,8 @@ private:
     };
 
     template <class T, bool kScaleP, bool kScaleC>
-    CATLASS_DEVICE_SIMD_VF void Fp32AxpbyVf(
-        __ubuf__ float* p, __ubuf__ T* c, __ubuf__ T* d, uint32_t count, float alpha, float beta)
+    CATLASS_DEVICE_SIMD_VF void Fp32AxpbyVf(__ubuf__ float* p, __ubuf__ T* c, __ubuf__ T* d, uint32_t count,
+                                            float alpha, float beta)
     {
         static constexpr AscendC::MicroAPI::CastTrait kUp = {
             AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -763,9 +743,8 @@ private:
         }
     }
 
-    CATLASS_DEVICE void ApplyFp32Row(
-        __ubuf__ float* p, __ubuf__ ElementD* c, uint32_t count, bool scaleP, bool scaleC, bool useC, float alpha,
-        float beta)
+    CATLASS_DEVICE void ApplyFp32Row(__ubuf__ float* p, __ubuf__ ElementD* c, uint32_t count, bool scaleP, bool scaleC,
+                                     bool useC, float alpha, float beta)
     {
         if (useC) {
             if (scaleP && scaleC) {
@@ -784,9 +763,8 @@ private:
         }
     }
 
-    CATLASS_DEVICE void ApplyFp32Rows(
-        __ubuf__ float* p, __ubuf__ ElementD* c, uint32_t rows, uint32_t cols, uint32_t stride, bool scaleP,
-        bool scaleC, bool useC, float alpha, float beta)
+    CATLASS_DEVICE void ApplyFp32Rows(__ubuf__ float* p, __ubuf__ ElementD* c, uint32_t rows, uint32_t cols,
+                                      uint32_t stride, bool scaleP, bool scaleC, bool useC, float alpha, float beta)
     {
         if (stride == cols) {
             ApplyFp32Row(p, c, rows * cols, scaleP, scaleC, useC, alpha, beta);
@@ -799,8 +777,7 @@ private:
 
     CATLASS_DEVICE void ConsumeFp32Ub(Params const& params, Arch::Resource<ArchTag>& resource)
     {
-        BlockScheduler blockScheduler(
-            params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
+        BlockScheduler blockScheduler(params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
         uint32_t coreLoops = params.batchCount * blockScheduler.GetCoreLoops();
         uint32_t subBlockIdx = AscendC::GetSubBlockIdx();
         uint32_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetSubBlockNum();
@@ -835,39 +812,37 @@ private:
                 auto cBase = reinterpret_cast<__ubuf__ ElementD*>(ubC.GetPhyAddr());
                 if (!useProduct) {
                     if (useC && !scaleC) {
-                        LoadResidualTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols,
+                                         stride);
                         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     } else if (useC) {
-                        LoadResidualTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols,
+                                         stride);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                         if (stride == tile.cols) {
                             Bf16ScaleVf<ElementD>(cBase, cBase, tile.rows * tile.cols, params.beta);
                         } else {
                             for (uint32_t row = 0; row < tile.rows; ++row) {
-                                Bf16ScaleVf<ElementD>(cBase + row * stride, cBase + row * stride, tile.cols, params.beta);
+                                Bf16ScaleVf<ElementD>(cBase + row * stride, cBase + row * stride, tile.cols,
+                                                      params.beta);
                             }
                         }
                         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     } else {
                         AscendC::Duplicate(ubC, static_cast<ElementD>(0), tile.rows * stride);
                         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     }
                 } else {
                     if (useC) {
-                        LoadResidualTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols,
+                                         stride);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                     }
                     ApplyFp32Rows(pBase, cBase, tile.rows, tile.cols, stride, scaleP, scaleC, useC, params.alpha,
@@ -890,8 +865,7 @@ private:
 
     CATLASS_DEVICE void ConsumeBf16Ub(Params const& params, Arch::Resource<ArchTag>& resource)
     {
-        BlockScheduler blockScheduler(
-            params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
+        BlockScheduler blockScheduler(params.problemShape, MakeCoord(L1_TILE_M, L1_TILE_N), AscendC::GetBlockNum());
         uint32_t coreLoops = params.batchCount * blockScheduler.GetCoreLoops();
         uint32_t subBlockIdx = AscendC::GetSubBlockIdx();
         uint32_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetSubBlockNum();
@@ -928,34 +902,32 @@ private:
                 auto cBase = reinterpret_cast<__ubuf__ ElementD*>(ubC.GetPhyAddr());
                 if (!useProduct) {
                     if (useC && !scaleC) {
-                        LoadResidualTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols,
+                                         stride);
                         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     } else if (useC) {
-                        LoadResidualTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols,
+                                         stride);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                         if (stride == tile.cols) {
                             Bf16ScaleVf<ElementD>(cBase, cBase, count, params.beta);
                         } else {
                             for (uint32_t row = 0; row < tile.rows; ++row) {
-                                Bf16ScaleVf<ElementD>(cBase + row * stride, cBase + row * stride, tile.cols, params.beta);
+                                Bf16ScaleVf<ElementD>(cBase + row * stride, cBase + row * stride, tile.cols,
+                                                      params.beta);
                             }
                         }
                         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     } else {
                         AscendC::Duplicate(ubC, static_cast<ElementD>(0), tile.rows * stride);
                         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-                        StoreUbTile(
-                            params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                        StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     }
                 } else if (!useC && !scaleP) {
                     StoreUbTile(params, ubP, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
@@ -964,16 +936,14 @@ private:
                         Bf16ScaleVf<ElementD>(pBase, cBase, count, params.alpha);
                     } else {
                         for (uint32_t row = 0; row < tile.rows; ++row) {
-                            Bf16ScaleVf<ElementD>(
-                                pBase + row * stride, cBase + row * stride, tile.cols, params.alpha);
+                            Bf16ScaleVf<ElementD>(pBase + row * stride, cBase + row * stride, tile.cols, params.alpha);
                         }
                     }
                     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
                     StoreUbTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                 } else {
-                    LoadResidualTile(
-                        params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
+                    LoadResidualTile(params, ubC, tile.batchIdx, tile.gmRow, tile.gmCol, tile.rows, tile.cols, stride);
                     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
                     if (stride == tile.cols) {
                         if (scaleP && scaleC) {
@@ -987,27 +957,27 @@ private:
                         }
                     } else if (scaleP && scaleC) {
                         for (uint32_t row = 0; row < tile.rows; ++row) {
-                            Bf16AxpbyVf<ElementD, true, true>(
-                                pBase + row * stride, cBase + row * stride, cBase + row * stride, tile.cols,
-                                params.alpha, params.beta);
+                            Bf16AxpbyVf<ElementD, true, true>(pBase + row * stride, cBase + row * stride,
+                                                              cBase + row * stride, tile.cols, params.alpha,
+                                                              params.beta);
                         }
                     } else if (scaleP) {
                         for (uint32_t row = 0; row < tile.rows; ++row) {
-                            Bf16AxpbyVf<ElementD, true, false>(
-                                pBase + row * stride, cBase + row * stride, cBase + row * stride, tile.cols,
-                                params.alpha, params.beta);
+                            Bf16AxpbyVf<ElementD, true, false>(pBase + row * stride, cBase + row * stride,
+                                                               cBase + row * stride, tile.cols, params.alpha,
+                                                               params.beta);
                         }
                     } else if (scaleC) {
                         for (uint32_t row = 0; row < tile.rows; ++row) {
-                            Bf16AxpbyVf<ElementD, false, true>(
-                                pBase + row * stride, cBase + row * stride, cBase + row * stride, tile.cols,
-                                params.alpha, params.beta);
+                            Bf16AxpbyVf<ElementD, false, true>(pBase + row * stride, cBase + row * stride,
+                                                               cBase + row * stride, tile.cols, params.alpha,
+                                                               params.beta);
                         }
                     } else {
                         for (uint32_t row = 0; row < tile.rows; ++row) {
-                            Bf16AxpbyVf<ElementD, false, false>(
-                                pBase + row * stride, cBase + row * stride, cBase + row * stride, tile.cols,
-                                params.alpha, params.beta);
+                            Bf16AxpbyVf<ElementD, false, false>(pBase + row * stride, cBase + row * stride,
+                                                                cBase + row * stride, tile.cols, params.alpha,
+                                                                params.beta);
                         }
                     }
                     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
@@ -1026,10 +996,7 @@ private:
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 
-    static constexpr uint32_t DiagonalBandBytes()
-    {
-        return DIAG_BAND_ROWS * L1_TILE_N * sizeof(ElementP);
-    }
+    static constexpr uint32_t DiagonalBandBytes() { return DIAG_BAND_ROWS * L1_TILE_N * sizeof(ElementP); }
 
     CATLASS_DEVICE static void WaitDiagonalEntered()
     {
@@ -1084,9 +1051,8 @@ private:
     using DiagonalBits = uint32_t;
     using DiagonalIndex = int32_t;
 
-    CATLASS_DEVICE_SIMD_VF void SelectDiagonalVf(
-        __ubuf__ DiagonalBits* direct, __ubuf__ DiagonalBits* transposed, uint16_t diagCol0, uint16_t rows,
-        uint16_t extent, uint16_t stride)
+    CATLASS_DEVICE_SIMD_VF void SelectDiagonalVf(__ubuf__ DiagonalBits* direct, __ubuf__ DiagonalBits* transposed,
+                                                 uint16_t diagCol0, uint16_t rows, uint16_t extent, uint16_t stride)
     {
         constexpr uint16_t LANES = AscendC::VECTOR_REG_WIDTH / sizeof(DiagonalBits);
         for (uint16_t row = 0; row < rows; ++row) {
@@ -1108,9 +1074,8 @@ private:
         }
     }
 
-    CATLASS_DEVICE void ApplyDiagonalTile(
-        Params const& params, Arch::Resource<ArchTag>& resource, uint32_t mStart, uint32_t nStart, uint32_t extent,
-        int64_t batchOffsetY)
+    CATLASS_DEVICE void ApplyDiagonalTile(Params const& params, Arch::Resource<ArchTag>& resource, uint32_t mStart,
+                                          uint32_t nStart, uint32_t extent, int64_t batchOffsetY)
     {
         uint32_t sub = AscendC::GetSubBlockIdx();
         uint16_t release = DIAG_RELEASE + (sub == 0 ? 0 : DIAG_SECOND_AIV);
@@ -1127,7 +1092,8 @@ private:
         auto cFp32 = resource.ubBuf.template GetBufferByByte<ElementP>(DiagonalBandBytes());
         constexpr uint32_t kAux = 2 * DIAG_BAND_ROWS * L1_TILE_N * sizeof(ElementP);
         auto ubC = resource.ubBuf.template GetBufferByByte<ElementY>(kAux);
-        auto ubD = resource.ubBuf.template GetBufferByByte<ElementD>(kAux + DIAG_BAND_ROWS * L1_TILE_N * sizeof(ElementY));
+        auto ubD = resource.ubBuf.template GetBufferByByte<ElementD>(kAux +
+                                                                     DIAG_BAND_ROWS * L1_TILE_N * sizeof(ElementY));
 
         AscendC::GlobalTensor<ElementY> gmC;
         AscendC::GlobalTensor<ElementD> gmD;
@@ -1144,10 +1110,10 @@ private:
                 // Muls leaves the mask in counter mode, and the select then reads the wrong lanes.
                 AscendC::SetMaskNorm();
                 AscendC::ResetMask();
-                SelectDiagonalVf(
-                    reinterpret_cast<__ubuf__ DiagonalBits*>(normal.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ DiagonalBits*>(cFp32.GetPhyAddr()), static_cast<uint16_t>(first),
-                    static_cast<uint16_t>(rows), static_cast<uint16_t>(extent), static_cast<uint16_t>(stride));
+                SelectDiagonalVf(reinterpret_cast<__ubuf__ DiagonalBits*>(normal.GetPhyAddr()),
+                                 reinterpret_cast<__ubuf__ DiagonalBits*>(cFp32.GetPhyAddr()),
+                                 static_cast<uint16_t>(first), static_cast<uint16_t>(rows),
+                                 static_cast<uint16_t>(extent), static_cast<uint16_t>(stride));
                 AscendC::PipeBarrier<PIPE_V>();
                 AscendC::SetMaskNorm();
                 AscendC::ResetMask();
@@ -1155,8 +1121,8 @@ private:
                 uint32_t cAlign = RoundUp(extent, BYTE_PER_BLK / sizeof(ElementY));
                 uint32_t dAlign = RoundUp(extent, BYTE_PER_BLK / sizeof(ElementD));
                 if (params.beta != 0.0f) {
-                    auto tileC = tla::GetTile(
-                        tensorC, tla::MakeCoord(mStart + first, nStart), tla::MakeShape(rows, extent));
+                    auto tileC = tla::GetTile(tensorC, tla::MakeCoord(mStart + first, nStart),
+                                              tla::MakeShape(rows, extent));
                     auto layoutCUb = tla::MakeLayout<ElementY, layout::RowMajor>(rows, cAlign);
                     auto tensorCUb = tla::MakeTensor(ubC, layoutCUb, Arch::PositionUB{});
                     using CopyC = Epilogue::Tile::CopyGm2UbTla<ArchTag, decltype(tileC), decltype(tensorCUb)>;
@@ -1171,9 +1137,9 @@ private:
                         reinterpret_cast<__ubuf__ ElementD*>(ubD.GetPhyAddr()), rows * extent, params.alpha,
                         params.beta);
                 } else if (params.beta == 0.0f && stride == extent && dAlign == extent) {
-                    Epilogue::Block::SyrkAxpbyNoCVf<ElementD>(
-                        reinterpret_cast<__ubuf__ float*>(normal.GetPhyAddr()),
-                        reinterpret_cast<__ubuf__ ElementD*>(ubD.GetPhyAddr()), rows * extent, params.alpha);
+                    Epilogue::Block::SyrkAxpbyNoCVf<ElementD>(reinterpret_cast<__ubuf__ float*>(normal.GetPhyAddr()),
+                                                              reinterpret_cast<__ubuf__ ElementD*>(ubD.GetPhyAddr()),
+                                                              rows * extent, params.alpha);
                 } else {
                     for (uint32_t row = 0; row < rows; ++row) {
                         if (params.beta != 0.0f) {
@@ -1193,8 +1159,8 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID2);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID2);
 
-                auto tileD = tla::GetTile(
-                    tensorD, tla::MakeCoord(mStart + first, nStart), tla::MakeShape(rows, extent));
+                auto tileD = tla::GetTile(tensorD, tla::MakeCoord(mStart + first, nStart),
+                                          tla::MakeShape(rows, extent));
                 auto layoutDUb = tla::MakeLayout<ElementD, layout::RowMajor>(rows, dAlign);
                 auto tensorDUb = tla::MakeTensor(ubD, layoutDUb, Arch::PositionUB{});
                 using CopyD = Epilogue::Tile::CopyUb2GmTla<ArchTag, decltype(tensorDUb), decltype(tileD)>;

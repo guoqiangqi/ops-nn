@@ -40,8 +40,7 @@ using GemmSymmL0Shape = AscendC::Std::conditional_t<HighPrec, Shape<Int<192>, In
                                                     Shape<Int<256>, Int<256>, Int<64>>>;
 
 template <bool TransA, bool TransB, bool HighPrec>
-__aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y,
-                                           GemmSymmTilingData const& td)
+__aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y, GemmSymmTilingData const& td)
 {
     using ElementX = DTYPE_A;
     using ElementD = DTYPE_A;
@@ -50,36 +49,35 @@ __aicore__ inline void GemmSymmLaunch(GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR y
     using LayoutTagB = AscendC::Std::conditional_t<TransB, layout::ColumnMajor, layout::RowMajor>;
     using L1TileShape = GemmSymmL1Shape<HighPrec>;
     using L0TileShape = GemmSymmL0Shape<HighPrec>;
-    using TileCopy = Gemm::Tile::PackedTileCopyTla<
-        Arch::Ascend950, ElementX, LayoutTagA, ElementX, LayoutTagB, ElementP, layout::RowMajor>;
+    using TileCopy = Gemm::Tile::PackedTileCopyTla<Arch::Ascend950, ElementX, LayoutTagA, ElementX, LayoutTagB,
+                                                   ElementP, layout::RowMajor>;
     using BlockMmad = Gemm::Block::BlockMmadSyrkTla<L1TileShape, L0TileShape, ElementX, ElementP, TileCopy, false>;
     using BlockEpilogue = Epilogue::Block::BlockEpilogueSyrkAxpby<Arch::Ascend950, ElementD, ElementD>;
     using BlockScheduler = Gemm::Block::SyrkBlockScheduler;
     using MatmulKernel = Gemm::Kernel::BasicSyrkWorkspaceTla<BlockMmad, BlockEpilogue, BlockScheduler, 2, !HighPrec,
-                                                            HighPrec>;
+                                                             HighPrec>;
 
     const float alpha = td.k == 0 ? 0.0F : td.alpha;
     const float beta = td.hasC == 0 ? 0.0F : td.beta;
     const uint32_t m = td.m;
     const uint32_t k = td.k;
-    typename MatmulKernel::Params params{
-        td.batch,
-        GemmCoord{m, m, k},
-        a,
-        td.hasC == 0 ? nullptr : c,
-        y,
-        nullptr,
-        tla::MakeLayout<ElementX, LayoutTagA>(m, k),
-        tla::MakeLayout<ElementX, LayoutTagB>(k, m),
-        tla::MakeLayout<ElementD, layout::RowMajor>(m, m),
-        tla::MakeLayout<ElementD, layout::RowMajor>(m, m),
-        static_cast<int64_t>(m) * k,
-        static_cast<int64_t>(m) * m,
-        static_cast<int64_t>(m) * m,
-        alpha,
-        beta,
-        b,
-        static_cast<int64_t>(m) * k};
+    typename MatmulKernel::Params params{td.batch,
+                                         GemmCoord{m, m, k},
+                                         a,
+                                         td.hasC == 0 ? nullptr : c,
+                                         y,
+                                         nullptr,
+                                         tla::MakeLayout<ElementX, LayoutTagA>(m, k),
+                                         tla::MakeLayout<ElementX, LayoutTagB>(k, m),
+                                         tla::MakeLayout<ElementD, layout::RowMajor>(m, m),
+                                         tla::MakeLayout<ElementD, layout::RowMajor>(m, m),
+                                         static_cast<int64_t>(m) * k,
+                                         static_cast<int64_t>(m) * m,
+                                         static_cast<int64_t>(m) * m,
+                                         alpha,
+                                         beta,
+                                         b,
+                                         static_cast<int64_t>(m) * k};
     MatmulKernel kernel;
     kernel(params);
 }
