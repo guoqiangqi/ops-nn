@@ -23,15 +23,13 @@
  *   - MT: clamp 掩码数据类型（int8_t(bool) / half / float）
  *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
  *
- * ============================================================================
- * 全 4 dtype 组合（K1-K4，对应 spec.yaml v2.0 dtype_policy.supported_combinations）
- * v2.0：mask 浮点须与 y_grad 同 dtype 或为 bool；混合浮点组合（原 fp16+fp32、fp32+fp16）已移除。
- * ============================================================================
- * | Key | T(yGrad) | MT(mask)       | 计算域 | 关键处理                                   |
- * | K1  | half     | int8_t(bool)   | fp32   | mask int8→half→fp32（DIST_UNPACK4_B8）      |
- * | K2  | half     | half           | half   | 直算，免 cast（GateMulHalfVF）              |
- * | K3  | float    | int8_t(bool)   | fp32   | mask int8→half→fp32（DIST_UNPACK4_B8，穿刺）|
- * | K4  | float    | float          | fp32   | 直算，免 cast（穿刺 UB 最坏）               |
+ * dtype 组合（K1-K4，对应 spec.yaml v2.0 dtype_policy.supported_combinations；
+ * mask 浮点须与 y_grad 同 dtype 或为 bool，不支持混合浮点）：
+ * | Key | T(yGrad) | MT(mask)     | 计算域 | 关键处理                       |
+ * | K1  | half     | int8_t(bool) | fp32   | mask int8→half→fp32            |
+ * | K2  | half     | half         | half   | 直算，免 cast（GateMulHalfVF） |
+ * | K3  | float    | int8_t(bool) | fp32   | mask int8→half→fp32            |
+ * | K4  | float    | float        | fp32   | 直算，免 cast                  |
  *
  * RegBase 分层：
  *   - Kernel 外壳：DataCopyPad(GM↔UB) 搬运 + Buffer/BufferID 同步
@@ -41,11 +39,11 @@
  *   - 除 K2（全 half 直算）外，一律在 fp32 域计算（loop 由 fp32 VL 驱动，UpdateMask<float>）：
  *     · fp16 输入 → LoadAlign<DIST_UNPACK_B16> → Cast(fp16→fp32, castTraitB162B32)
  *     · fp32 输入 → LoadAlign<DIST_NORM>（默认）
- *     · int8 掩码 → LoadAlign<DIST_UNPACK4_B8> → Cast(int8→half→fp32)（穿刺 K1/K3 实证）
+ *     · int8 掩码 → LoadAlign<DIST_UNPACK4_B8> → Cast(int8→half→fp32)
  *     · fp16 输出 → Cast(fp32→fp16, castTraitB322B16) → StoreAlign<DIST_PACK_B32>
  *     · fp32 输出 → StoreAlign<DIST_NORM>
  *   窄 dtype（int8/fp16）UB→Reg 加载须用对应 UNPACK LoadDist，使 lane 与 fp32 lane 对齐，
- *   否则默认 DIST_NORM 会导致元素错位（穿刺 K1/K3 实证；load_store_utils.h 一致）。
+ *   否则默认 DIST_NORM 会导致元素错位。
  */
 #ifndef ACTS_ULQ_INPUT_GRAD_H
 #define ACTS_ULQ_INPUT_GRAD_H
@@ -60,10 +58,9 @@ namespace NsActsULQInputGrad {
 using namespace AscendC;
 
 // ---------------------------------------------------------------------------
-// CastTrait（file-scope static constexpr，穿刺 K1/K3 实证：trait 为 const CastTrait&
-// 非类型模板实参，须静态链接；VF 内局部 constexpr 会编译报错）。
-// 注意（穿刺 K1/K3 命名空间陷阱）：RegLayout / SatMode / MaskMergeMode 在 AscendC::Reg；
-//   RoundMode 在 AscendC（非 AscendC::Reg）。
+// CastTrait（file-scope static constexpr）：trait 为 const CastTrait& 非类型模板实参，
+// 须静态链接；VF 内局部 constexpr 会编译报错。
+// 命名空间注意：RegLayout / SatMode / MaskMergeMode 在 AscendC::Reg；RoundMode 在 AscendC。
 // trait 常量与 SDK 参考算子 load_store_utils.h（ops_cv）一致。
 // ---------------------------------------------------------------------------
 // int8→half / half→fp32 升精度（无舍入，CAST_NONE）。
@@ -77,7 +74,7 @@ static constexpr AscendC::Reg::CastTrait g_castTraitDown = {
 
 // --------- VF 计算面：单块门控乘法，按 dtype 组合静态选择 load/cast/store ---------
 
-// K2 专用：全 half 直算（免 cast，路径最短，与迭代一骨架/穿刺一致）。
+// K2 专用：全 half 直算（免 cast，路径最短）。
 __simd_vf__ inline void GateMulHalfVF(__ubuf__ half* dstAddr, __ubuf__ half* yGradAddr, __ubuf__ half* minMaskAddr,
                                       __ubuf__ half* maxMaskAddr, uint32_t count, uint32_t oneRepeatSize,
                                       uint16_t repeatTimes)
@@ -97,7 +94,7 @@ __simd_vf__ inline void GateMulHalfVF(__ubuf__ half* dstAddr, __ubuf__ half* yGr
 
 // --------- fp32 域统一计算 VF：T=yGrad dtype，MT=mask dtype ---------
 // loop 由 fp32 VL 驱动（oneRepeatSize = VECTOR_REG_WIDTH / sizeof(float)），
-// UpdateMask<float>（较大 dtype 筛选，单一 mask 原则，穿刺 K3 实证）。
+// UpdateMask<float>（较大 dtype 筛选，单一 mask 原则）。
 // v2.0 覆盖 K1(fp16+bool) / K3(fp32+bool) / K4(fp32+fp32)（K2 fp16+fp16 走 GateMulHalfVF）。
 // 模板泛型保留 MT==half 分支以自证通用性，但 v2.0 4 组不再实例化该分支（混合浮点已移除）。
 template <typename T, typename MT>
@@ -134,7 +131,7 @@ __simd_vf__ inline void GateMulF32VF(__ubuf__ T* dstAddr, __ubuf__ T* yGradAddr,
                 maxH, reinterpret_cast<__ubuf__ half*>(maxMaskAddr) + off);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(minF, minH, mask);
             AscendC::Reg::Cast<float, half, g_castTraitUp>(maxF, maxH, mask);
-        } else { // int8_t (bool) → half → fp32（两步，穿刺 K1/K3 实证）
+        } else { // int8_t (bool) → half → fp32（两步升精度，无舍入）
             AscendC::Reg::RegTensor<int8_t> minI8, maxI8;
             AscendC::Reg::RegTensor<half> minH, maxH;
             AscendC::Reg::LoadAlign<int8_t, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
