@@ -63,6 +63,7 @@ TEST_F(relu_test, test_case_fp32_1)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelRelu, blockDim, x, y, workspace, (uint8_t*)(tilingDatafromBin));
     WriteFile(path + "/relu_data/output.bin", y, yByteSize);
+    ASSERT_TRUE(kernel_ut::RunCompareData("./relu_data", {"float32"}));
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
