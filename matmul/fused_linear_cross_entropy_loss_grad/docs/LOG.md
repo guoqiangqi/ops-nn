@@ -275,3 +275,8 @@
 ### 2026-11-21 3.1 最终精度验收
 - **状态**: ✅通过
 - **关键结论**: 容器 HEAD 部署态独立复跑 PyTorch 全量 560/560（与归档逐字节一致）；三源合计 1747/1747 全 PASS（C++ ST 566 + PyTorch 560 + 白盒 621，另 UT 34/34）；全 dtype×模式 ratio=1.0000，fp16 余量 2.0×/25.6×、bf16 32×、大 BT wgrad 3.91e-3（余量 25.6×）；报告 docs/precision-report.md
+
+### 2026-11-21 阶段三收口 + 4.1 文档与示例
+- **CP3 门禁**: ✅ PASSED（blackbox 514/514 + whitebox 621/621）
+- **CP3 决策**: 跳过 3.2 性能验收（REQUIREMENTS §7 可选无量化指标；iter3-perf-compare.md 已存档 cb1024 优化数据 −2.3~−13.8%）
+- **4.1**: ✅ README 增量更新 A5 支持；examples aclnn 双模式示例 NPU 真跑 4 输出 ratio=1.0 全 PASS；golden 语义按 spec 统一语义锁定（U = P·grad − onehot）
