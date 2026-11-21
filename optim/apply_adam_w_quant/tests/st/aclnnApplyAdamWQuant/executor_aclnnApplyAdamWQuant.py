@@ -264,7 +264,7 @@ class FunctionApi(BaseApi):
                 adamw_8bit_blockwise_step(params)
             )
 
-            return updated_params
+            return updated_params, updated_m, updated_v, new_absmax_m, new_absmax_v
 
     def init_by_input_data(self, input_data: InputDataset, with_output: bool = False):
         # print("before----------------------------------------------------")
