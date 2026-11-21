@@ -60,7 +60,8 @@ TEST_F(top_k_top_p_sample_test, top_k_top_p_sample_test_half)
 
     kernel_ut::SetupTestEnvironment("index/top_k_top_p_sample/tests/ut/op_kernel/top_k_top_p_sample_data",
                                     "top_k_top_p_sample_data");
-    kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "1"});
+    ASSERT_TRUE(
+        kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "1"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/top_k_top_p_sample_data/logits.bin", logitsSize, logits, logitsSize);
@@ -136,7 +137,8 @@ TEST_F(top_k_top_p_sample_test, top_k_top_p_sample_test_bf16)
 
     kernel_ut::SetupTestEnvironment("index/top_k_top_p_sample/tests/ut/op_kernel/top_k_top_p_sample_data",
                                     "top_k_top_p_sample_data");
-    kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "0"});
+    ASSERT_TRUE(
+        kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "0"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/top_k_top_p_sample_data/logits.bin", logitsSize, logits, logitsSize);
@@ -212,7 +214,8 @@ TEST_F(top_k_top_p_sample_test, top_k_top_p_sample_test_isNeedLogits)
 
     kernel_ut::SetupTestEnvironment("index/top_k_top_p_sample/tests/ut/op_kernel/top_k_top_p_sample_data",
                                     "top_k_top_p_sample_data");
-    kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "1"});
+    ASSERT_TRUE(
+        kernel_ut::RunGenData("./top_k_top_p_sample_data", {"8", "64", "0", "10000", "1", "1024", "0", "1", "1"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/top_k_top_p_sample_data/logits.bin", logitsSize, logits, logitsSize);
