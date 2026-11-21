@@ -31,7 +31,7 @@ constexpr uint32_t INDICES_INPUT_INDEX = 4;
 constexpr uint64_t MIN_COLUMN_BYTES = 512;
 constexpr uint64_t MIN_INDEX_TILE_BYTES = 8 * 1024;
 constexpr uint32_t VALUE_BUFFER_DEPTH = 2;
-constexpr uint32_t FP32_VECTOR_LANES = 64;
+constexpr uint32_t VECTOR_REGISTER_BYTES = 256;
 constexpr uint64_t FIXED_UB_BYTES = 512;
 constexpr uint64_t WORKSPACE_ALIGNMENT = 128;
 static_assert(sizeof(IndexPutV2GlobalSortTilingData) == GLOBAL_SORT_TILING_ABI_BYTES,
@@ -348,13 +348,14 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::SelectSimdPlan(ui
     if (ubBytes(1, 1) > usableUbBytes) {
         return Failure(Status::RESOURCE_ERROR, "SIMD buffers do not fit UB", &failureReason_);
     }
+    const uint32_t sumBytes = AccumulationBytes(valueBytes_);
     // Bound DMA byte counts and the uint16 vector iteration count, not empirical H/T limits.
     const uint64_t dmaByteLimit = UINT32_MAX - (UB_ALIGNMENT_BYTES - 1);
     const uint32_t indexLimit = std::min<uint64_t>(
         tilingData_.rowBlockFactor, dmaByteLimit / std::max(tilingData_.keyBytes, tilingData_.permBytes));
     const uint32_t columnLimit = std::min<uint64_t>(
-        tilingData_.colBlockFactor, std::min<uint64_t>(dmaByteLimit / std::max<uint32_t>(valueBytes_, sizeof(float)),
-                                                       uint64_t(UINT16_MAX) * FP32_VECTOR_LANES));
+        tilingData_.colBlockFactor, std::min<uint64_t>(dmaByteLimit / std::max(valueBytes_, sumBytes),
+                                                       uint64_t(UINT16_MAX) * (VECTOR_REGISTER_BYTES / sumBytes)));
     // KeyT and PermT can have different widths; solve their separately aligned buffers together.
     const auto indicesForBudget = [&](uint64_t budget) {
         uint32_t low = 0, high = indexLimit;
@@ -385,7 +386,7 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::SelectSimdPlan(ui
                 high = middle - 1;
             }
         }
-        const uint32_t tileAlignment = UB_ALIGNMENT_BYTES / std::min<uint32_t>(valueBytes_, sizeof(float));
+        const uint32_t tileAlignment = UB_ALIGNMENT_BYTES / std::min(valueBytes_, sumBytes);
         tilingData_.ubFactor = low >= tileAlignment ? low / tileAlignment * tileAlignment : low;
     }
     return Status::SUPPORTED;
@@ -414,7 +415,8 @@ IndexPutV2GlobalSortTiling::Status IndexPutV2GlobalSortTiling::PlanWorkspace(uin
         return Failure(Status::RESOURCE_ERROR, "sort/key/perm/edge metadata workspace overflow", &failureReason_);
     }
     uint64_t edgePitch = 0;
-    if (edgeSlots && (!Mul(tilingData_.a, sizeof(float), bytes) || !ReserveWorkspace(bytes, edgePitch, ignored))) {
+    if (edgeSlots &&
+        (!Mul(tilingData_.a, AccumulationBytes(valueBytes_), bytes) || !ReserveWorkspace(bytes, edgePitch, ignored))) {
         return Failure(Status::RESOURCE_ERROR, "edge partial pitch overflow", &failureReason_);
     }
     tilingData_.edgeSlotPitch = edgeSlots ? edgePitch : 0;
@@ -434,7 +436,7 @@ uint64_t IndexPutV2GlobalSortTiling::Phase3UbBytes(uint32_t indicesTile, uint32_
     };
     return align(uint64_t(indicesTile) * keyBytes) + align(uint64_t(indicesTile) * permBytes) +
            (accumulate ? VALUE_BUFFER_DEPTH : 1) * align(uint64_t(columnTile) * valueBytes) +
-           (accumulate ? align(uint64_t(columnTile) * sizeof(float)) : 0);
+           (accumulate ? align(uint64_t(columnTile) * AccumulationBytes(valueBytes)) : 0);
 }
 
 bool IsIndexPutV2GlobalSort(gert::TilingContext* context)

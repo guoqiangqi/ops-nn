@@ -63,10 +63,11 @@ inline uint32_t ValueBytes(ge::DataType dtype)
             return 0;
     }
 }
-inline bool IsSupportedDtype(ge::DataType dtype, bool accumulate)
+inline bool IsSupportedDtype(ge::DataType dtype, bool /*accumulate*/) { return ValueBytes(dtype) != 0; }
+inline uint32_t AccumulationBytes(uint32_t valueBytes)
 {
-    return accumulate ? (dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) :
-                        ValueBytes(dtype) != 0;
+    // Among supported dtypes only FP16/BF16 are 16-bit; all other types accumulate at native width.
+    return valueBytes == 2 ? sizeof(float) : valueBytes;
 }
 inline bool Mul(uint64_t left, uint64_t right, uint64_t& result)
 {

@@ -32,19 +32,24 @@ constexpr uint32_t SIMT_LAYOUT_DIV_SHIFT_OFFSET = 4 * SIMT_MAX_DIMS;
 constexpr uint32_t SIMT_LAYOUT_UB_BYTES = SIMT_LAYOUT_ARRAY_COUNT * SIMT_MAX_DIMS * sizeof(int64_t);
 constexpr uint32_t GLOBAL_SORT_PHASE3_THREADS = 1024;
 
+// Shared with SIMD: only FP16/BF16 need wider accumulation and boundary partials.
 template <typename T>
-__simt_callee__ inline float GlobalSortSimtToFloat(T value)
+using GlobalSortAccumType = std::conditional_t<std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value,
+                                               float, T>;
+
+template <typename T>
+__simt_callee__ inline GlobalSortAccumType<T> GlobalSortSimtToAccum(T value)
 {
     if constexpr (std::is_same<T, half>::value)
         return __half2float(value);
     else if constexpr (std::is_same<T, bfloat16_t>::value)
         return __bfloat162float(value);
     else
-        return static_cast<float>(value);
+        return value;
 }
 
 template <typename T>
-__simt_callee__ inline T GlobalSortSimtFromFloat(float value)
+__simt_callee__ inline T GlobalSortSimtFromAccum(GlobalSortAccumType<T> value)
 {
     if constexpr (std::is_same<T, half>::value)
         return __float2half(value);
@@ -52,6 +57,24 @@ __simt_callee__ inline T GlobalSortSimtFromFloat(float value)
         return __float2bfloat16(value);
     else
         return static_cast<T>(value);
+}
+
+template <typename T>
+__simt_callee__ inline GlobalSortAccumType<T> GlobalSortSimtCombine(GlobalSortAccumType<T> left,
+                                                                    GlobalSortAccumType<T> right)
+{
+#pragma clang fp reassociate(off)
+#pragma clang fp contract(off)
+    if constexpr (std::is_same<T, bool>::value) {
+        return left || right;
+    } else if constexpr (std::is_integral<T>::value) {
+        // Match SIMD's native-width wraparound without signed overflow or out-of-range signed casts.
+        using UnsignedT = std::make_unsigned_t<T>;
+        const UnsignedT bits = static_cast<UnsignedT>(left) + static_cast<UnsignedT>(right);
+        return __builtin_bit_cast(T, bits);
+    } else {
+        return left + right;
+    }
 }
 
 __simt_callee__ inline void GlobalSortSimtOffsets(int64_t sliceLinearOffset, uint32_t sliceDimCount,
@@ -88,7 +111,8 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
     int64_t indexedValueStride, uint32_t sliceDimCount, uint32_t rowPartitionId, uint32_t rowPartitionCount,
     uint64_t edgeSlotStrideElements, uint64_t sliceDivMagic, uint64_t sliceDivShift,
     __ubuf__ const int64_t* sliceLayout, __gm__ const KeyT* sortedKeysGm, __gm__ const PermT* originalUpdateRowsGm,
-    __gm__ const T* valuesGm, __gm__ T* outputGm, __gm__ int64_t* edgeKeyMetaGm, __gm__ float* edgePartialSumsGm)
+    __gm__ const T* valuesGm, __gm__ T* outputGm, __gm__ int64_t* edgeKeyMetaGm,
+    __gm__ GlobalSortAccumType<T>* edgePartialSumsGm)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
@@ -103,11 +127,13 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
             GlobalSortSimtOffsets(static_cast<int64_t>(sliceLinearOffset), sliceDimCount, sliceLayout,
                                   selfSliceOffsetElements, valueSliceOffsetElements);
             if constexpr (ACCUMULATE) {
-                // Preserve the original FP32 evaluation order, including its initial zero addition.
-                float updateSum = 0.0f;
-                updateSum += GlobalSortSimtToFloat(valuesGm[valueSliceOffsetElements]);
-                updateSum += GlobalSortSimtToFloat(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]);
-                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromFloat<T>(updateSum);
+                // Preserve the floating-point evaluation order, including its initial zero addition.
+                GlobalSortAccumType<T> updateSum = 0;
+                updateSum = GlobalSortSimtCombine<T>(updateSum,
+                                                     GlobalSortSimtToAccum(valuesGm[valueSliceOffsetElements]));
+                updateSum = GlobalSortSimtCombine<T>(
+                    updateSum, GlobalSortSimtToAccum(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]));
+                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromAccum<T>(updateSum);
             } else {
                 outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = valuesGm[valueSliceOffsetElements];
             }
@@ -155,11 +181,13 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
                 outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = valuesGm
                     [int64_t(originalUpdateRowsGm[runBegin]) * indexedValueStride + valueSliceOffsetElements];
         } else {
-            float updateSum = 0.0f;
+            GlobalSortAccumType<T> updateSum = 0;
             int64_t runEnd = runBegin;
             do {
-                updateSum += GlobalSortSimtToFloat(
-                    valuesGm[int64_t(originalUpdateRowsGm[runEnd]) * indexedValueStride + valueSliceOffsetElements]);
+                updateSum = GlobalSortSimtCombine<T>(
+                    updateSum,
+                    GlobalSortSimtToAccum(valuesGm[int64_t(originalUpdateRowsGm[runEnd]) * indexedValueStride +
+                                                   valueSliceOffsetElements]));
                 ++runEnd;
             } while (runEnd < sortedRowEnd && sortedKeysGm[runEnd] == outputSliceBaseOffset);
             const bool runContinuesToNext = runEnd == sortedRowEnd && partitionContinuesToNext;
@@ -168,8 +196,9 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
                 const uint64_t edgeSlotIndex = uint64_t(2 * rowPartitionId) + (runContinuesToNext ? 1 : 0);
                 edgePartialSumsGm[edgeSlotIndex * edgeSlotStrideElements + sliceLinearOffset] = updateSum;
             } else {
-                updateSum += GlobalSortSimtToFloat(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]);
-                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromFloat<T>(updateSum);
+                updateSum = GlobalSortSimtCombine<T>(
+                    updateSum, GlobalSortSimtToAccum(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]));
+                outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromAccum<T>(updateSum);
             }
         }
     }
@@ -180,7 +209,7 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
     int64_t sortedRowBegin, int64_t sortedRowEnd, int64_t updateCount, int64_t sliceElementCount,
     uint32_t sliceDimCount, uint32_t rowPartitionId, uint32_t rowPartitionCount, uint64_t edgeSlotStrideElements,
     __ubuf__ const int64_t* sliceLayout, __gm__ const KeyT* sortedKeysGm, __gm__ T* outputGm,
-    __gm__ const int64_t* edgeKeyMetaGm, __gm__ const float* edgePartialSumsGm)
+    __gm__ const int64_t* edgeKeyMetaGm, __gm__ const GlobalSortAccumType<T>* edgePartialSumsGm)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
@@ -191,7 +220,7 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
         return;
     for (int64_t sliceLinearOffset = threadIdx.x; sliceLinearOffset < sliceElementCount;
          sliceLinearOffset += blockDim.x) {
-        float updateSum = 0.0f;
+        GlobalSortAccumType<T> updateSum = 0;
         for (uint32_t mergePartitionId = rowPartitionId; mergePartitionId < rowPartitionCount; ++mergePartitionId) {
             // Try REAR first; a matching FRONT is the terminal partial for this run.
             uint64_t edgeSlotIndex = uint64_t(2 * mergePartitionId + 1);
@@ -200,15 +229,17 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_PHASE3_THREADS) inline void
                 if (edgeKeyMetaGm[edgeSlotIndex * SIMT_EDGE_META_SLOT_ELEMENTS] != outputSliceBaseOffset)
                     break;
             }
-            updateSum += edgePartialSumsGm[edgeSlotIndex * edgeSlotStrideElements + sliceLinearOffset];
+            updateSum = GlobalSortSimtCombine<T>(
+                updateSum, edgePartialSumsGm[edgeSlotIndex * edgeSlotStrideElements + sliceLinearOffset]);
             if ((edgeSlotIndex & 1) == 0)
                 break;
         }
         int64_t selfSliceOffsetElements, valueSliceOffsetElements;
         GlobalSortSimtOffsets(sliceLinearOffset, sliceDimCount, sliceLayout, selfSliceOffsetElements,
                               valueSliceOffsetElements);
-        updateSum += GlobalSortSimtToFloat(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]);
-        outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromFloat<T>(updateSum);
+        updateSum = GlobalSortSimtCombine<T>(
+            updateSum, GlobalSortSimtToAccum(outputGm[outputSliceBaseOffset + selfSliceOffsetElements]));
+        outputGm[outputSliceBaseOffset + selfSliceOffsetElements] = GlobalSortSimtFromAccum<T>(updateSum);
     }
 }
 
@@ -227,7 +258,7 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
     auto* sortedKeysGm = reinterpret_cast<__gm__ const KeyT*>(workspace + keysWorkspaceOffset);
     auto* originalUpdateRowsGm = reinterpret_cast<__gm__ const PermT*>(workspace + tilingData.wsPerm);
     auto* edgeKeyMetaGm = reinterpret_cast<__gm__ int64_t*>(workspace + tilingData.wsEdgeMeta);
-    auto* edgePartialSumsGm = reinterpret_cast<__gm__ float*>(workspace + tilingData.wsEdgeSum);
+    auto* edgePartialSumsGm = reinterpret_cast<__gm__ GlobalSortAccumType<T>*>(workspace + tilingData.wsEdgeSum);
     auto* outputGmPtr = reinterpret_cast<__gm__ T*>(outputGm);
     // Current plan: block ID equals row partition ID; tilingData.rows is the active Phase 3 count.
     // tilingData.m counts updates, tilingData.a counts logical elements in one update slice.
@@ -280,8 +311,8 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
         asc_vf_call<GlobalSortSimtLocalRuns<T, KeyT, PermT, ACCUMULATE>>(
             dim3(GLOBAL_SORT_PHASE3_THREADS), sortedRowBegin, sortedRowEnd, tilingData.m, tilingData.a,
             tilingData.indexedValueStride, effectiveSliceDims, rowPartitionId, tilingData.rows,
-            tilingData.edgeSlotPitch / sizeof(float), sliceDivMagic, sliceDivShift, sliceLayoutUbPtr, sortedKeysGm,
-            originalUpdateRowsGm, reinterpret_cast<__gm__ const T*>(valuesGm), outputGmPtr, edgeKeyMetaGm,
+            tilingData.edgeSlotPitch / sizeof(GlobalSortAccumType<T>), sliceDivMagic, sliceDivShift, sliceLayoutUbPtr,
+            sortedKeysGm, originalUpdateRowsGm, reinterpret_cast<__gm__ const T*>(valuesGm), outputGmPtr, edgeKeyMetaGm,
             edgePartialSumsGm);
     }
     if constexpr (ACCUMULATE) {
@@ -291,8 +322,9 @@ __aicore__ inline void GlobalSortSimtProcess(TPipe& pipe, GM_ADDR valuesGm, GM_A
             if (rowPartitionId < tilingData.rows)
                 asc_vf_call<GlobalSortSimtMerge<T, KeyT>>(
                     dim3(GLOBAL_SORT_PHASE3_THREADS), sortedRowBegin, sortedRowEnd, tilingData.m, tilingData.a,
-                    effectiveSliceDims, rowPartitionId, tilingData.rows, tilingData.edgeSlotPitch / sizeof(float),
-                    sliceLayoutUbPtr, sortedKeysGm, outputGmPtr, edgeKeyMetaGm, edgePartialSumsGm);
+                    effectiveSliceDims, rowPartitionId, tilingData.rows,
+                    tilingData.edgeSlotPitch / sizeof(GlobalSortAccumType<T>), sliceLayoutUbPtr, sortedKeysGm,
+                    outputGmPtr, edgeKeyMetaGm, edgePartialSumsGm);
         }
     }
 }

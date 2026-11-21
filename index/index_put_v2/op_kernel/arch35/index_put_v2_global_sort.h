@@ -21,7 +21,6 @@ namespace IndexPutV2 {
 using namespace AscendC;
 constexpr uint32_t GLOBAL_SORT_MAX_DIMS = 8;
 constexpr uint32_t INT32_BYTES = sizeof(int32_t);
-constexpr uint32_t FP32_BYTES = sizeof(float);
 constexpr uint32_t GLOBAL_SORT_THREADS = 1024;
 constexpr uint32_t UB_ALIGNMENT_BYTES = 32;
 constexpr uint64_t EDGE_META_SLOT_BYTES = 128;
@@ -29,7 +28,7 @@ constexpr uint64_t EDGE_META_SLOT_ELEMENTS = EDGE_META_SLOT_BYTES / sizeof(int64
 constexpr int64_t INVALID_KEY = -1;
 constexpr uint32_t GLOBAL_SORT_PHASE3_SIMT = 1;
 constexpr uint32_t GLOBAL_SORT_TILING_ABI_BYTES = 504;
-constexpr uint32_t FP32_VECTOR_LANES = 64;
+constexpr uint32_t GLOBAL_SORT_VECTOR_BYTES = 256;
 constexpr uint32_t VALUE_BUFFER_DEPTH = 2;
 constexpr int64_t KEY_CACHE_UNSET = -1;
 constexpr uint32_t INDEX_BASES_BYTES = GLOBAL_SORT_MAX_DIMS * sizeof(uint64_t);
@@ -66,60 +65,67 @@ __simt_vf__ __aicore__ __launch_bounds__(GLOBAL_SORT_THREADS) inline void Global
 }
 
 // SIMD lanes are slice columns. Each lane adds updates strictly in sorted-position order.
-template <typename V>
-__aicore__ inline void GlobalSortAdd(LocalTensor<float> sumLocal, LocalTensor<V> valueLocal, uint32_t elementCount)
+template <typename AccumT, typename V>
+__aicore__ inline void GlobalSortAdd(LocalTensor<AccumT> sumLocal, LocalTensor<V> valueLocal, uint32_t elementCount)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
-    auto* sumUbPtr = reinterpret_cast<__ubuf__ float*>(sumLocal.GetPhyAddr());
+    auto* sumUbPtr = reinterpret_cast<__ubuf__ AccumT*>(sumLocal.GetPhyAddr());
     auto* valueUbPtr = reinterpret_cast<__ubuf__ V*>(valueLocal.GetPhyAddr());
-    const uint16_t vectorIterationCount = (elementCount + FP32_VECTOR_LANES - 1) / FP32_VECTOR_LANES;
+    constexpr uint32_t vectorLanes = GLOBAL_SORT_VECTOR_BYTES / sizeof(AccumT);
+    const uint16_t vectorIterationCount = (elementCount + vectorLanes - 1) / vectorLanes;
     __VEC_SCOPE__
     {
-        Reg::RegTensor<float> sumReg, valueFp32Reg;
+        Reg::RegTensor<AccumT> sumReg, valueAccumReg;
         Reg::RegTensor<V> valueReg;
         Reg::MaskReg mask;
         uint32_t remainingElements = elementCount;
         for (uint16_t vectorIteration = 0; vectorIteration < vectorIterationCount; ++vectorIteration) {
-            mask = Reg::UpdateMask<float>(remainingElements);
-            auto sumAddress = Reg::CreateAddrReg<float>(vectorIteration, FP32_VECTOR_LANES);
-            auto valueAddress = Reg::CreateAddrReg<V>(vectorIteration, FP32_VECTOR_LANES);
+            mask = Reg::UpdateMask<AccumT>(remainingElements);
+            auto sumAddress = Reg::CreateAddrReg<AccumT>(vectorIteration, vectorLanes);
+            auto valueAddress = Reg::CreateAddrReg<V>(vectorIteration, vectorLanes);
             Reg::LoadAlign(sumReg, sumUbPtr, sumAddress);
-            if constexpr (std::is_same<V, float>::value) {
-                Reg::LoadAlign(valueFp32Reg, valueUbPtr, valueAddress);
+            if constexpr (std::is_same<V, AccumT>::value) {
+                Reg::LoadAlign(valueAccumReg, valueUbPtr, valueAddress);
             } else {
                 Reg::LoadAlign<V, Reg::LoadDist::DIST_UNPACK_B16>(valueReg, valueUbPtr, valueAddress);
-                Reg::Cast<float, V, GLOBAL_SORT_TO_FLOAT>(valueFp32Reg, valueReg, mask);
+                Reg::Cast<AccumT, V, GLOBAL_SORT_TO_FLOAT>(valueAccumReg, valueReg, mask);
             }
-            Reg::Add(sumReg, sumReg, valueFp32Reg, mask);
+            if constexpr (std::is_same<AccumT, bool>::value) {
+                Reg::Or(sumReg, sumReg, valueAccumReg, mask);
+            } else {
+                Reg::Add(sumReg, sumReg, valueAccumReg, mask);
+            }
             Reg::StoreAlign(sumUbPtr, sumReg, sumAddress, mask);
         }
     }
 }
 
-template <typename T>
-__aicore__ inline void GlobalSortConvert(LocalTensor<T> resultLocal, LocalTensor<float> sumLocal, uint32_t elementCount)
+template <typename T, typename AccumT>
+__aicore__ inline void GlobalSortConvert(LocalTensor<T> resultLocal, LocalTensor<AccumT> sumLocal,
+                                         uint32_t elementCount)
 {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
-    auto* sumUbPtr = reinterpret_cast<__ubuf__ float*>(sumLocal.GetPhyAddr());
+    auto* sumUbPtr = reinterpret_cast<__ubuf__ AccumT*>(sumLocal.GetPhyAddr());
     auto* resultUbPtr = reinterpret_cast<__ubuf__ T*>(resultLocal.GetPhyAddr());
-    const uint16_t vectorIterationCount = (elementCount + FP32_VECTOR_LANES - 1) / FP32_VECTOR_LANES;
+    constexpr uint32_t vectorLanes = GLOBAL_SORT_VECTOR_BYTES / sizeof(AccumT);
+    const uint16_t vectorIterationCount = (elementCount + vectorLanes - 1) / vectorLanes;
     __VEC_SCOPE__
     {
-        Reg::RegTensor<float> sumReg;
+        Reg::RegTensor<AccumT> sumReg;
         Reg::RegTensor<T> resultReg;
         Reg::MaskReg mask;
         uint32_t remainingElements = elementCount;
         for (uint16_t vectorIteration = 0; vectorIteration < vectorIterationCount; ++vectorIteration) {
-            mask = Reg::UpdateMask<float>(remainingElements);
-            auto sumAddress = Reg::CreateAddrReg<float>(vectorIteration, FP32_VECTOR_LANES);
-            auto resultAddress = Reg::CreateAddrReg<T>(vectorIteration, FP32_VECTOR_LANES);
+            mask = Reg::UpdateMask<AccumT>(remainingElements);
+            auto sumAddress = Reg::CreateAddrReg<AccumT>(vectorIteration, vectorLanes);
+            auto resultAddress = Reg::CreateAddrReg<T>(vectorIteration, vectorLanes);
             Reg::LoadAlign(sumReg, sumUbPtr, sumAddress);
-            if constexpr (std::is_same<T, float>::value) {
+            if constexpr (std::is_same<T, AccumT>::value) {
                 Reg::StoreAlign(resultUbPtr, sumReg, resultAddress, mask);
             } else {
-                Reg::Cast<T, float, GLOBAL_SORT_FROM_FLOAT>(resultReg, sumReg, mask);
+                Reg::Cast<T, AccumT, GLOBAL_SORT_FROM_FLOAT>(resultReg, sumReg, mask);
                 Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(resultUbPtr, resultReg, resultAddress, mask);
             }
         }
@@ -128,6 +134,8 @@ __aicore__ inline void GlobalSortConvert(LocalTensor<T> resultLocal, LocalTensor
 
 template <typename T, typename KeyT, typename PermT, bool ACCUMULATE>
 class GlobalSortSimd {
+    using AccumT = GlobalSortAccumType<T>;
+
 public:
     __aicore__ inline GlobalSortSimd(TPipe& pipe, GM_ADDR values, GM_ADDR output, GM_ADDR workspace,
                                      const IndexPutV2GlobalSortTilingData& tilingData)
@@ -150,7 +158,7 @@ public:
         valuesGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(values));
         outputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output));
         edgeKeyMetaGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(workspace + tilingData.wsEdgeMeta));
-        edgePartialSumsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + tilingData.wsEdgeSum));
+        edgePartialSumsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ AccumT*>(workspace + tilingData.wsEdgeSum));
         pipe.InitBuffer(sortedKeyBuf_, AlignUbBytes(tilingData.indicesFactor * sizeof(KeyT)));
         pipe.InitBuffer(originalUpdateRowBuf_, AlignUbBytes(tilingData.indicesFactor * sizeof(PermT)));
         pipe.InitBuffer(valueScratchBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(T)));
@@ -159,9 +167,9 @@ public:
         valueScratchLocal_ = valueScratchBuf_.Get<T>();
         if constexpr (ACCUMULATE) {
             pipe.InitBuffer(valuePrefetchBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(T)));
-            pipe.InitBuffer(sumBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(float)));
+            pipe.InitBuffer(sumBuf_, AlignUbBytes(tilingData.ubFactor * sizeof(AccumT)));
             valuePrefetchLocal_ = valuePrefetchBuf_.Get<T>();
-            sumLocal_ = sumBuf_.Get<float>();
+            sumLocal_ = sumBuf_.Get<AccumT>();
             for (uint32_t slot = 0; slot < VALUE_BUFFER_DEPTH; ++slot) {
                 valueReadyEvents_[slot] = static_cast<event_t>(pipe.AllocEventID<HardEvent::MTE2_V>());
                 valueReadEvents_[slot] = static_cast<event_t>(pipe.AllocEventID<HardEvent::V_MTE2>());
@@ -261,7 +269,7 @@ public:
 
     __aicore__ inline void MergeBoundaryRuns()
     {
-        const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / FP32_BYTES;
+        const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / sizeof(AccumT);
         // Precondition: the caller ran SyncAll(), completing local-run DMA/vector accesses.
         valueVectorReadPending_ = valueCopyOutPending_ = sumCopyOutPending_ = false;
         if (rowPartitionId_ >= rowPartitionCount_)
@@ -283,7 +291,8 @@ public:
                 WaitFlag<HardEvent::MTE3_V>(copyOutToVectorEvent);
                 sumCopyOutPending_ = false;
             }
-            Duplicate(sumLocal_, 0.0f, tileElementCount);
+            Duplicate(sumLocal_.template ReinterpretCast<uint16_t>(), uint16_t(0),
+                      (tileElementCount * sizeof(AccumT) + sizeof(uint16_t) - 1) / sizeof(uint16_t));
             for (uint32_t mergePartitionId = rowPartitionId_; mergePartitionId < rowPartitionCount_;
                  ++mergePartitionId) {
                 // REAR means this run continues to the next partition, including a whole-partition run.
@@ -294,17 +303,17 @@ public:
                     if (edgeKeyMetaGm_.GetValue(edgeSlotIndex * EDGE_META_SLOT_ELEMENTS) != outputSliceBaseOffset)
                         break;
                 }
-                // Reuse the exact T-sized value buffer; narrow dtypes need smaller FP32 DMA tiles.
+                // Reuse the exact T-sized value buffer; FP16/BF16 need smaller FP32 partial tiles.
                 const uint32_t partialTileCapacityElements = AlignUbBytes(tilingData_.ubFactor * sizeof(T)) /
-                                                             sizeof(float);
-                auto partialSumsLocal = valueScratchBuf_.Get<float>();
+                                                             sizeof(AccumT);
+                auto partialSumsLocal = valueScratchBuf_.Get<AccumT>();
                 for (uint32_t partialTileOffset = 0; partialTileOffset < tileElementCount;
                      partialTileOffset += partialTileCapacityElements) {
                     const uint32_t remainingPartialElements = tileElementCount - partialTileOffset;
                     const uint32_t partialTileElementCount = partialTileCapacityElements < remainingPartialElements ?
                                                                  partialTileCapacityElements :
                                                                  remainingPartialElements;
-                    // The FP32 partial view shares storage with the T-typed value scratch.
+                    // The accumulation-typed partial view shares storage with the T-typed value scratch.
                     if (valueVectorReadPending_) {
                         const event_t vectorToCopyInEvent = static_cast<event_t>(
                             GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -446,7 +455,8 @@ private:
             WaitFlag<HardEvent::MTE3_V>(copyOutToVectorEvent);
             sumCopyOutPending_ = false;
         }
-        Duplicate(sumLocal_, 0.0f, tileElementCount);
+        Duplicate(sumLocal_.template ReinterpretCast<uint16_t>(), uint16_t(0),
+                  (tileElementCount * sizeof(AccumT) + sizeof(uint16_t) - 1) / sizeof(uint16_t));
         // Slot 0 also serves old-self/output/merge accesses outside this pipeline.
         if (valueVectorReadPending_) {
             const event_t vectorToCopyInEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
@@ -508,7 +518,7 @@ private:
             const event_t vectorToCopyOutEvent = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             SetFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
             WaitFlag<HardEvent::V_MTE3>(vectorToCopyOutEvent);
-            const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / FP32_BYTES;
+            const uint64_t edgeSlotStrideElements = tilingData_.edgeSlotPitch / sizeof(AccumT);
             const uint64_t edgeSlotIndex = 2ULL * rowPartitionId_ + (continuesToNextPartition ? 1 : 0);
             CopyOut(edgePartialSumsGm_[edgeSlotIndex * edgeSlotStrideElements + sliceTileOffset], sumLocal_,
                     tileElementCount);
@@ -518,19 +528,19 @@ private:
     const IndexPutV2GlobalSortTilingData& tilingData_;
     const int64_t updateCount_;        // tilingData.m: number of update tuples, not output rows.
     const uint32_t rowPartitionCount_; // tilingData.rows: Phase 3 partitions, not launch BlockDim.
-    // valueScratchBuf_ holds a T-typed update, old self or final result; merge reuses it as FP32.
-    // sumBuf_ holds FP32 updates/partials; old self is added only at final writeback.
-    // Accumulate uses two value slots and one persistent FP32 sum; replace only uses valueScratchBuf_.
+    // valueScratchBuf_ holds a T-typed update, old self or final result; merge reuses it as AccumT.
+    // sumBuf_ holds AccumT updates/partials; old self is added only at final writeback.
+    // Accumulate uses two value slots and one persistent AccumT sum; replace only uses valueScratchBuf_.
     TBuf<QuePosition::VECCALC> sortedKeyBuf_, originalUpdateRowBuf_, valueScratchBuf_, valuePrefetchBuf_, sumBuf_;
     LocalTensor<KeyT> sortedKeysLocal_;
     LocalTensor<PermT> originalUpdateRowsLocal_;
     LocalTensor<T> valueScratchLocal_, valuePrefetchLocal_;
-    LocalTensor<float> sumLocal_;
+    LocalTensor<AccumT> sumLocal_;
     GlobalTensor<KeyT> sortedKeysGm_;
     GlobalTensor<PermT> originalUpdateRowsGm_;
     GlobalTensor<T> valuesGm_, outputGm_;
     GlobalTensor<int64_t> edgeKeyMetaGm_;
-    GlobalTensor<float> edgePartialSumsGm_;
+    GlobalTensor<AccumT> edgePartialSumsGm_;
     uint32_t blockId_, rowPartitionId_, columnPartitionId_;
     // Sorted rows use [begin, end); slice offsets and counts are measured in elements.
     int64_t sortedRowBegin_, sortedRowEnd_, sliceBeginOffset_, sliceEndOffset_;
