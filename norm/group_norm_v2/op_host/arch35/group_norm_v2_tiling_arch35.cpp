@@ -383,7 +383,15 @@ static void SetTilingKey4Ascend950(const gert::TilingContext* context, int64_t& 
     otherUbSize += dichotomyAddExtraSize;
 
     ubRemain = ubSize <= otherUbSize ? 0 : ubSize - otherUbSize;
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return);
+    if (xDtypeSize == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "xDtypeSize is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "the element size of the input dtype must not be zero"}));
+        return;
+    }
     maxReduceCount = (ubRemain / (DOUBLE_BUFFER * BUFFER_NUM)) / xDtypeSize;
 
     if (maxReduceCount > reduceCount) {
@@ -451,11 +459,28 @@ static void SetWelfordParallelN(const gert::TilingContext* context, int64_t xDty
 {
     auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return);
+    if (xDtypeSize == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "xDtypeSize is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "the element size of the input dtype must not be zero"}));
+        return;
+    }
     int64_t coeff = FLOAT32_BYTES / xDtypeSize;
     int64_t totalNum = BUFFER_NUM * (coeff + 1);
     int64_t welfordBase = blockSize / xDtypeSize;
-    OP_CHECK_IF((totalNum == 0), OP_LOGE(context->GetNodeName(), "TotalNum is zero."), return);
+    if (totalNum == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "TotalNum is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(),
+                                      "the welford totalNum calculated by tiling must not be zero"}));
+        return;
+    }
     int64_t maxParallelN = DownAlign((ubRemain / xDtypeSize) / totalNum, welfordBase);
 
     int64_t dichotomyAddPower = 0;
@@ -491,10 +516,27 @@ static void SetUbTiling4TwoPass(const gert::TilingContext* context, GroupNormV2T
     auto compileInfo = context->GetCompileInfo<GroupNormV2CompileInfo>();
     int64_t blockSize = compileInfo->blockSize;
     int64_t elemNum = tilingData.get_elemNum();
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return);
+    if (xDtypeSize == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "xDtypeSize is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "the element size of the input dtype must not be zero"}));
+        return;
+    }
     int64_t elemNumAlign = RoundUp(elemNum, blockSize / xDtypeSize);
     SetDichotomyAddParams(context, tilingData);
-    OP_CHECK_IF((elemNumAlign == 0), OP_LOGE(context->GetNodeName(), "ElemNumAlign is zero."), return);
+    if (elemNumAlign == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "ElemNumAlign is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(),
+                                      "the aligned element number calculated by tiling must not be zero"}));
+        return;
+    }
     int64_t count = maxReduceCount / elemNumAlign;
     int64_t processSize = count * elemNumAlign;
     tilingData.set_processSize(processSize);
@@ -506,7 +548,15 @@ static WelfordTilingInitResult InitWelfordTilingCommon(const gert::TilingContext
 {
     WelfordTilingInitResult result{};
     result.hwNum = tilingData.get_hwNum();
-    OP_CHECK_IF((xDtypeSize == 0), OP_LOGE(context->GetNodeName(), "xDtypeSize is zero."), return result);
+    if (xDtypeSize == 0) {
+        // 合法输入下 tiling 内部计算失败：按已注册语义码 EZ1008 正式上报
+        const std::string msgOpName = std::string(context->GetNodeName());
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "xDtypeSize is zero.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "the element size of the input dtype must not be zero"}));
+        return result;
+    }
     result.hwNumAlign = RoundUp(result.hwNum, blockSize / xDtypeSize);
     OP_CHECK_IF((result.hwNumAlign == 0), OP_LOGE(context->GetNodeName(), "HwNumAlign is zero."), return result);
     result.checkResult = true;
@@ -624,8 +674,9 @@ static void SetTilingForAscend950(const gert::TilingContext* context, GroupNormV
 ge::graphStatus SetTilingData(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormV2.");
+    // CheckInputParams 内层已正式上报，外层仅日志透传
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckAttrParams(context) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "AttrParams is invalid."), return ge::GRAPH_FAILED);
 
