@@ -50,6 +50,14 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
         needUserWorkspace = true;
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         needUserWorkspace = tilingData.dwTiling.streamkType != NO_STREAMK_CALC;
+    } else if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE_STREAMK) {
+        // 小shape切K模板N>=SS_DET_WS_CORE_MIN走workspace确定性归约（N=2仍atomic直出无ws）；
+        // N推导与kernel侧CalStreamkCoreNum同一口径（streamkType=0时N恒<3，短路不再计算）
+        const conv_bp_v2_kernel::TConv3DDwTiling& dwt = tilingData.dwTiling;
+        needUserWorkspace = dwt.streamkType != NO_STREAMK_CALC &&
+                            BpSmallShape::CalStreamkCoreNum(dwt.streamkType, dwt.batch, dwt.dout, dwt.ho, dwt.wo,
+                                                           dwt.singleCoreBatchDout, dwt.singleCoreK) >=
+                                BpSmallShape::SS_DET_WS_CORE_MIN;
     }
     if (user1 == nullptr && needUserWorkspace) {
         return;
@@ -82,14 +90,15 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE) {
         // 小shape模板：核间不切K、每核单轮搬入/计算/搬出、核内无GM累加，无workspace
         Conv3dDwBasicBlockSmallShape<DTYPE_X> op;
-        op.Init(x, out_backprop, y, &tilingData);
+        op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
     } else if constexpr (conv3DDWTemplateId == TPL_SMALL_SHAPE_STREAMK) {
-        // 小shape核间切K模板：2个cube核按BATCHDOUT/HWOUT策略各算同一tile的一部分，
-        // 块尾直接fixpipe到GM随路(atomic)累加，无vector核间累加、无workspace
+        // 小shape核间切K模板：N个cube核按BATCHDOUT/HWOUT策略各算同一tile的一部分，
+        // N<=2块尾直接fixpipe到GM随路(atomic)累加（无vector核间累加、无workspace）；
+        // N>=3各核落盘workspace、AIV按固定slot顺序归约出y（确定性）
         // （依赖上方InitOutput清零前置）
         Conv3dDwBasicBlockSmallShape<DTYPE_X, true> op;
-        op.Init(x, out_backprop, y, &tilingData);
+        op.Init(x, out_backprop, y, user1, &tilingData);
         op.Process();
     } else if constexpr (conv3DDWTemplateId == TPL_STREAM_K) {
         // STREAM_K/MN_STREAM_K 模板已合并：统一由MNStreamK类承接（主轮+尾轮streamk，

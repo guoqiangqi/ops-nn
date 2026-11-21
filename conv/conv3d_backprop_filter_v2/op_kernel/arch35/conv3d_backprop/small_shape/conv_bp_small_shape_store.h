@@ -19,6 +19,8 @@
  *      srcStride=hwK*Ceil(mLen,16)*16、dstStride=dhwK、dstDnMatrixStride=cin*dhwK
  * 尾块截断：nSize/dnNum取真实段长（cinG=cin，group=1），mLen==1补16产生的L0C多余列由真实dnNum/mSize截断。
  * atomic：与入口清零（Conv3dDwInitOutput）配合，覆盖对齐尾块多写相邻核区域的场景。
+ * StoreOutWs（N>=3确定性路径）：L0C→workspace本核slot紧凑落盘（无atomic），布局见函数注释；
+ * AIV归约（ReduceOut，见conv_bp_small_shape_reduce.h）按固定slot顺序累加出y，逐位确定。
  */
 
 #ifndef CONV_BP_SMALL_SHAPE_STORE_H
@@ -59,6 +61,43 @@ __aicore__ inline void StoreOut(const SmallShapeCtx<SrcT>& ctx)
     }
 
     SetAtomicNone();
+}
+
+// N>=3确定性路径：L0C→workspace本核slot紧凑落盘（无atomic、单次覆盖全mLen*nLen区）。
+// 目的布局与y路径同构、仅收紧步长为紧凑（元素(dn,m,n)目的偏移=dn*dstDnMatrixStride+n*dstStride+m，
+// 由y路径参数反推：y上dn=co步进cin*dhwK、n=ci步进dhwK、m=hkwk内层步进1）：
+//   dhwK==1(1x1)：[mLen行×ciSlice]，行距=ciSlice（y路径为cin）
+//   否则COLUMN_MAJOR：元素(dn,m,n)位于 dn*nLen + n*hwK + m（dn步进=nLen、n步进=hwK），
+//     每dn行内nLen个元素连续——AIV归约按整行读取；slot步长SS_CUBE_WORKSPACE(>=mLen*nLen)
+//     恒不越界（准入mLen*nLen<=L0C/4/dbL0C）
+template <typename SrcT>
+__aicore__ inline void StoreOutWs(const SmallShapeCtx<SrcT>& ctx)
+{
+    FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> fpEqOne = {};
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fpNormal = {};
+    const uint64_t slotBase = static_cast<uint64_t>(block_idx) * SS_CUBE_WORKSPACE;
+    if (ctx.dhwK == 1) {
+        fpEqOne.params.ndNum = 1;
+        fpEqOne.mSize = static_cast<uint16_t>(ctx.mLen);
+        fpEqOne.nSize = static_cast<uint16_t>(ctx.ciSlice);
+        fpEqOne.srcStride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpEqOne.dstStride = ctx.ciSlice; // 紧凑：行距=ciSlice
+        fpEqOne.quantPre = QuantMode_t::NoQuant;
+        fpEqOne.unitFlag = 0;
+        Fixpipe<float, float, CFG_ROW_MAJOR>(ctx.wsGm[slotBase], ctx.l0c, fpEqOne);
+    } else {
+        fpNormal.params.dnNum = static_cast<uint16_t>(ctx.mLen);
+        fpNormal.mSize = static_cast<uint16_t>(ctx.hwK);
+        fpNormal.nSize = static_cast<uint16_t>(ctx.ciSlice);
+        fpNormal.params.srcNzMatrixStride = 1;
+        fpNormal.params.srcNzC0Stride = CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpNormal.srcStride = ctx.hwK * CeilDivU64(ctx.mLen, SS_C0) * SS_C0;
+        fpNormal.dstStride = ctx.hwK;                                  // 紧凑：n(=ci)步进=hwK
+        fpNormal.params.dstDnMatrixStride = static_cast<uint64_t>(ctx.nLen); // 紧凑：dn(=co)步进=nLen
+        fpNormal.quantPre = QuantMode_t::NoQuant;
+        fpNormal.unitFlag = 0;
+        Fixpipe<float, float, CFG_COLUMN_MAJOR>(ctx.wsGm[slotBase], ctx.l0c, fpNormal);
+    }
 }
 
 } // namespace BpSmallShape

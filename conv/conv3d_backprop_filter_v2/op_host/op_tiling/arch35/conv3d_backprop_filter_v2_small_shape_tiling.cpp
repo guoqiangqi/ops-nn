@@ -30,6 +30,9 @@ namespace {
 constexpr uint64_t SMALL_SHAPE_ADD_THRESHOLD = 65536; // 与kernel侧SINGLE_BLOCK_ADD_THRESHOLD保持一致
 constexpr uint32_t NO_STREAMK_CALC = 0;
 constexpr uint32_t L0C_DTYPE_BYTE = 4; // L0C上C矩阵fp32
+constexpr uint64_t WORKSPACE_PIECE_NUM = 2; // N>2切K确定性归约的workspace份数（对齐stream_k模板口径）
+constexpr uint32_t STREAMK_BATCHDOUT = 1; // 与stream_k模板同名口径（KB条目streamkType判别）
+constexpr uint32_t STREAMK_HWOUT = 2;
 } // namespace
 
 bool Conv3DBackpropFilterV2SmallShapeTiling::CheckSmallShapeAttrs() const
@@ -168,13 +171,24 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
         OP_LOGD(opName_, "Conv3DBackpropFilterV2 AscendC: get tiling from knowledge_tiling success.");
         blockTiling_.coreNum = platformInfo_.core_num;
         // KB回填usedCoreNum（host用于SetBlockDim）：小shape模板blockDim必须等于
-        // totalCnt(不切K)或2*totalCnt(切K)，缺省0会回退coreNum=64，多出的无活核导致
-        // 新模板kernel越界/同步失败；老条目(cbd=STREAM_K)不受影响，保持coreNum回退。
-        // translate只回填dwt.*，blockTiling_.singleCoreM/N需先同步，CalTotalCnt才正确
+        // totalCnt(不切K)或N*totalCnt(切K，N=条目切分参数推导的有效分核数)，缺省0会回退
+        // coreNum=64，多出的无活核导致新模板kernel越界/同步失败；老条目(cbd=STREAM_K)不受
+        // 影响，保持coreNum回退。translate只回填dwt.*，blockTiling_.singleCoreM/N需先同步，
+        // CalTotalCnt才正确。N推导与kernel侧CalStreamkCoreNum同一口径：
+        //   BATCHDOUT: Ceil(batch*dout/singleCoreBatchDout)；HWOUT: Ceil(ho*wo/singleCoreK)
         blockTiling_.singleCoreM = tilingData_.dwTiling.singleCoreM;
         blockTiling_.singleCoreN = tilingData_.dwTiling.singleCoreN;
         if (blockTiling_.coreBindDirection == TPL_SMALL_SHAPE_STREAMK) {
-            blockTiling_.usedCoreNum = static_cast<uint32_t>(2 * CalTotalCnt());
+            uint64_t streamkCoreNum = 2; // 老cbd=5条目（N=2）/切分参数异常时的兼容缺省
+            if (tilingData_.dwTiling.streamkType == STREAMK_HWOUT && tilingData_.dwTiling.singleCoreK != 0) {
+                streamkCoreNum = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
+                                                    static_cast<uint64_t>(tilingData_.dwTiling.singleCoreK));
+            } else if (tilingData_.dwTiling.streamkType == STREAMK_BATCHDOUT &&
+                       tilingData_.dwTiling.singleCoreBatchDout != 0) {
+                streamkCoreNum = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout,
+                                                    static_cast<uint64_t>(tilingData_.dwTiling.singleCoreBatchDout));
+            }
+            blockTiling_.usedCoreNum = static_cast<uint32_t>(streamkCoreNum * CalTotalCnt());
         } else if (blockTiling_.coreBindDirection == TPL_SMALL_SHAPE) {
             blockTiling_.usedCoreNum = static_cast<uint32_t>(CalTotalCnt());
         }
@@ -232,12 +246,16 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::DoOpTiling()
 
     // 小shape专属取值：每核恰好一个基本块、核内batchdout全量。
     // 核间切K：复用DoStreamKTiling的分核结果——streamkType=STREAMK_BATCHDOUT/STREAMK_HWOUT且
-    // coreStreamK=2时准入（coreStreamK=core_num/totalCnt=2蕴含totalCnt<=core_num/2，
-    // blockDim=usedCoreNum=coreStreamK*totalCnt=2*totalCnt已由其CalcUsedCoreNum算出）。
-    // 2个cube核按BATCHDOUT/HWOUT策略各算同一tile的一部分（切分参数singleCoreBatchDout/singleCoreK
-    // 已由DoStreamkByBatchDout/DoStreamkByHWout写入tilingData），块尾直接fixpipe到GM随路(atomic)
-    // 累加，kernel无vector核间累加；其余场景核间不切K（blockDim=totalCnt）
-    if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK == 2) {
+    // coreStreamK>=2时准入（DoStreamkBy*已将coreStreamK收敛为有效分核数N=Ceil(bd/sCBD)或
+    // Ceil(ho/N')*wo对应的K段数，且N=floor(core_num/totalCnt)蕴含blockDim=usedCoreNum=
+    // N*totalCnt<=core_num，已由其CalcUsedCoreNum算出）。N个cube核按BATCHDOUT/HWOUT策略各算
+    // 同一tile的一部分（切分参数singleCoreBatchDout/singleCoreK已由DoStreamkByBatchDout/
+    // DoStreamkByHWout写入tilingData）：
+    //   N<=2：块尾直接fixpipe到GM随路(atomic)累加（N=2两加数对零基可交换，逐位确定），无workspace；
+    //   N>=3：各核落盘workspace本核slot，AIV按固定slot顺序归约出y（确定性，见small_shape模块），
+    //         GetWorkspaceSize按N>2分配
+    // 其余场景核间不切K（blockDim=totalCnt）
+    if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK >= 2) {
         blockTiling_.coreBindDirection = TPL_SMALL_SHAPE_STREAMK;
         OP_LOGD(opName_,
                 "SmallShape streamk tiling: streamkType[%u], coreStreamK[%u], singleCoreK[%lu], "
@@ -280,10 +298,14 @@ ge::graphStatus Conv3DBackpropFilterV2SmallShapeTiling::GetWorkspaceSize()
     if (isGetTilingFromRepo) {
         return Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize();
     }
-    // 无streamk尾轮/无确定性计算/无libapi预转置，workspace为0
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = 0;
+    // N>2切K：各核部分和落盘workspace+AIV固定顺序归约（逐位确定），对齐stream_k模板口径
+    // （2*coreNum*l0c；实际kernel侧仅用blockDim个L0C/4大小的slot，余量为口径冗余）
+    if (blockTiling_.streamkType != NO_STREAMK_CALC && blockTiling_.coreStreamK > 2) {
+        workspaces[0] += WORKSPACE_PIECE_NUM * blockTiling_.coreNum * platformInfo_.l0c_size;
+    }
     if (IsSocVersion960()) {
         workspaces[0] += WORKSIZE;
     }

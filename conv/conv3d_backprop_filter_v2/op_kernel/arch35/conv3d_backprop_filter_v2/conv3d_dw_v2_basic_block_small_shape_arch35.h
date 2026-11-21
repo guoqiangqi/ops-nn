@@ -24,12 +24,13 @@
 
 using namespace AscendC;
 
-// kSplit2Core：小shape核间切K模式（blockDim=2*totalCnt，2个cube核按BATCHDOUT/HWOUT策略各算
-// 同一tile的一部分，fixpipe直接随路atomic累加到GM；见small_shape/串联类注释）
+// kSplit2Core：小shape核间切K模式（blockDim=N*totalCnt，N个cube核按BATCHDOUT/HWOUT策略各算
+// 同一tile的一部分：N<=2块尾fixpipe直接随路atomic累加；N>=3各核落盘workspace、AIV按固定slot
+// 顺序归约出y（确定性），见small_shape/串联类与store/reduce模块）
 template <typename SrcT, bool kSplit2Core = false>
 class Conv3dDwBasicBlockSmallShape {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR dedy, GM_ADDR y,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR dedy, GM_ADDR y, GM_ADDR ws,
                                 const conv_bp_v2_kernel::Conv3DBackpropFilterV2TilingData* tilingData)
     {
         // dwTiling即用即读；形状/块档直传（singleCoreM/N==baseM/baseN、splitWo=wo、
@@ -63,8 +64,8 @@ public:
         config_.stepKa = dw.stepKa;
         config_.stepKb = dw.stepKb;
         // 核间切K分核参数（kSplit2Core时消费；host由DoStreamKTiling产出并经tilingData下发）：
-        // streamkType=BATCHDOUT/HWOUT、singleCoreBatchDout=Ceil(bd/2)或bd全量、
-        // singleCoreK=Ceil(ho/2)*wo（wo对齐）或ho*wo全量
+        // streamkType=BATCHDOUT/HWOUT、singleCoreBatchDout=Ceil(bd/N)或bd全量、
+        // singleCoreK=Ceil(ho/N)*wo（wo对齐）或ho*wo全量
         config_.streamkType = dw.streamkType;
         config_.singleCoreBatchDout = static_cast<uint32_t>(dw.singleCoreBatchDout);
         config_.singleCoreK = dw.singleCoreK;
@@ -77,16 +78,26 @@ public:
         x_ = x;
         dedy_ = dedy;
         y_ = y;
+        ws_ = ws;
     }
 
     __aicore__ inline void Process()
     {
-        // 纯Cube模板：AIV核直接跳出（输出清零由入口Conv3dDwInitOutput在AIV完成；
-        // 事件预置/消费均在AIC内成对，AIV不触碰）
+        // AIV：仅kSplit2Core且N>=SS_DET_WS_CORE_MIN时参与确定性归约（按行分段，flag纪律见
+        // ReduceOut）；其余场景AIV不触碰（输出清零由入口Conv3dDwInitOutput在AIV完成）
         if ASCEND_IS_AIV {
+            if constexpr (kSplit2Core) {
+                const uint32_t coreSplitNum =
+                    BpSmallShape::CalStreamkCoreNum(config_.streamkType, config_.batch, config_.dout, config_.ho,
+                                                    config_.wo, config_.singleCoreBatchDout, config_.singleCoreK);
+                if (coreSplitNum >= BpSmallShape::SS_DET_WS_CORE_MIN) {
+                    op_.InitAiv(config_, y_, ws_);
+                    op_.ReduceProcess();
+                }
+            }
             return;
         }
-        op_.Init(config_, x_, dedy_, y_);
+        op_.Init(config_, x_, dedy_, y_, ws_);
         op_.Process();
         op_.End();
     }
@@ -97,6 +108,7 @@ private:
     GM_ADDR x_ = nullptr;
     GM_ADDR dedy_ = nullptr;
     GM_ADDR y_ = nullptr;
+    GM_ADDR ws_ = nullptr;
 };
 
 #endif // CONV3D_DW_BASIC_BLOCK_SMALL_SHAPE_ARCH35_H

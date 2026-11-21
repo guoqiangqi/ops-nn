@@ -34,6 +34,20 @@ constexpr uint8_t SS_PAD_BOTTOM_COMPAT = 255;
 constexpr uint32_t SS_MAX_DB = 2;
 // 驻留批K长上界（uint16防御：nValue/dstNzC0Stride为uint16，Ceil(x,16)*16须≤65535）
 constexpr uint32_t SS_BATCH_K_MAX = 65520;
+// 确定性归约跨核同步flag（与主模板streamk确定性路径同号：4=全AIC栅栏、8=AIC→AIV定向通知；
+// 不与入口InitOutput的VEC_FALG_ID(9)冲突，本模板独占使用）
+constexpr uint16_t SS_DET_AIC_BARRIER_FLAG = 4;
+constexpr uint16_t SS_DET_AIC_NOTIFY_FLAG = 8;
+constexpr uint8_t SS_DET_SYNC_MODE0 = 0;
+constexpr uint8_t SS_DET_SYNC_MODE2 = 2;
+// 确定性workspace每核slot步长（fp32元素），与主模板CUBE_WORKSPACE口径一致（=L0C/4字节）；
+// 小shape准入mLen*nLen<=L0C/4/dbL0C<=该步长，slot内紧凑布局恒不越界
+constexpr uint64_t SS_CUBE_WORKSPACE = static_cast<uint64_t>(TOTAL_L0C_SIZE) >> 2;
+// AIV归约UB分片上界（fp32元素，单acc+单tmp双缓冲预算<=UB/2）
+constexpr uint32_t SS_REDUCE_CHUNK = 16384;
+// 确定性归约的最小切核数：N>=SS_DET_WS_CORE_MIN走workspace+AIV归约；
+// N==2维持atomic直出（两加数对零基相加可交换，天然逐位确定），host/entry/kernel三方按同一阈值分支
+constexpr uint32_t SS_DET_WS_CORE_MIN = 3;
 
 struct SmallShapeConfig {
     // NCDHW shape
@@ -103,10 +117,14 @@ struct SmallShapeCtx {
     uint32_t nLen;    // cin*hwK段长
     uint32_t ciSlice; // nLen/hwK
     uint64_t yBase;   // y NCDHW块基址
+    // 核间切K有效分核数N（kSplit2Core时>=2；不切K时=0）。N=2维持块尾atomic直出（两加数对
+    // 零基可交换，逐位确定）；N>=3各核部分和落盘workspace、AIV按固定slot顺序归约（逐位确定）
+    uint32_t kSplitCoreNum;
     // GM与L1/L0视图（l1a/l1b指向当前缓冲集、l0a/l0b指向当前半区，由串联类按乒乓切换）
     GlobalTensor<SrcT> dyGm;
     GlobalTensor<SrcT> fmapGm;
     GlobalTensor<float> yGm;
+    GlobalTensor<float> wsGm; // 确定性workspace（N>=3时有效；slot=block_idx*SS_CUBE_WORKSPACE）
     LocalTensor<SrcT> l1a;
     LocalTensor<SrcT> l1b;
     LocalTensor<SrcT> l0a;
@@ -116,6 +134,26 @@ struct SmallShapeCtx {
 };
 
 __aicore__ inline uint32_t CeilDivU64(uint64_t a, uint32_t b) { return static_cast<uint32_t>((a + b - 1) / b); }
+
+// 核间切K有效分核数N（host侧DoStreamkByBatchDout/DoStreamkByHWout已将coreStreamK收敛为该值，
+// blockDim=usedCoreNum=N*totalCnt，block_idx=N*blockIdx+kCoreIdx——kernel/入口侧与host三方一致）：
+//   BATCHDOUT: N = Ceil(batch*dout / singleCoreBatchDout)（bd段恒非空：kIdx<N时kIdx*sCBD<bd）
+//   HWOUT:    N = Ceil(ho*wo / singleCoreK)（singleCoreK=Ceil(ho/coreStreamK)*wo为wo对齐段长，
+//             K段恒非空）；N=2维持atomic直出，N>=3走workspace确定性归约
+__aicore__ inline uint32_t CalStreamkCoreNum(uint32_t streamkType, uint64_t batch, uint64_t dout, uint64_t ho,
+                                             uint64_t wo, uint64_t singleCoreBatchDout, uint64_t singleCoreK)
+{
+    if (streamkType == SS_STREAMK_HWOUT) {
+        if (singleCoreK == 0) {
+            return 1;
+        }
+        return static_cast<uint32_t>(CeilDivU64(ho * wo, static_cast<uint32_t>(singleCoreK)));
+    }
+    if (singleCoreBatchDout == 0) {
+        return 1;
+    }
+    return static_cast<uint32_t>(CeilDivU64(batch * dout, static_cast<uint32_t>(singleCoreBatchDout)));
+}
 
 // 当前K分块长度
 __aicore__ inline uint32_t ChunkKLen(const SmallShapeConfig& cfg, uint32_t k)
