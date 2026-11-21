@@ -24,6 +24,7 @@ if(UT_TEST_ALL OR OP_API_UT)
   endforeach()
   gen_aclnn_with_opdef()
 
+  ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
           $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
           $<$<TARGET_EXISTS:opbuild_gen_aclnn_all>:$<TARGET_OBJECTS:opbuild_gen_aclnn_all>>
