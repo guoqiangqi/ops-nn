@@ -29,6 +29,7 @@ namespace ForeachFlatRegbaseTiling {
 constexpr uint32_t DMA_ALIGN_BYTES = 32U;
 constexpr uint32_t BUFFER_DEPTH = 2U;
 constexpr int64_t MIN_CORE_WORK_BYTES = 4096;
+constexpr int64_t MICRO_TENSOR_MIN_COUNT = 4;
 constexpr uint64_t WORKSPACE_BYTES = 32U;
 
 inline uint32_t Gcd(uint32_t lhs, uint32_t rhs)
@@ -78,7 +79,8 @@ inline void LocateFlatOffset(int64_t flatOffset, uint16_t tensorCount, const int
     tensorOffset = tensorDataCountList[tensorIndex] - 1;
 }
 
-template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false>
+template <uint32_t INPUT_FLOW_COUNT, uint32_t EXTRA_FLOAT_BUFFER_COUNT = 0U, bool USE_OUTPUT_DTYPE = false,
+          bool MICRO_TENSOR_PARALLEL = false>
 ge::graphStatus Build(gert::TilingContext* context)
 {
     static_assert(INPUT_FLOW_COUNT > 0U, "a flat foreach tiler needs at least one input flow");
@@ -100,7 +102,17 @@ ge::graphStatus Build(gert::TilingContext* context)
     }
 
     uint16_t tensorCount = static_cast<uint16_t>(computeNodeInfo->GetInputInstanceInfo(0)->GetInstanceNum());
-    ge::DataType dataType = context->GetDynamicInputDesc(0, 0)->GetDataType();
+    // 空列表（tensorCount==0）与 arch22/aclnn 同口径：按 no-op 成功空跑，desc 未下发不能解引用；
+    // dtype 取 DT_FLOAT 占位，仅用于推导 tile 参数，kernel 侧按 totalDataCount==0 直接空跑。
+    ge::DataType dataType = ge::DT_FLOAT;
+    if (tensorCount > 0U) {
+        auto inputDesc = context->GetDynamicInputDesc(0, 0);
+        if (inputDesc == nullptr) {
+            OP_LOGE(context, "input descriptor is null");
+            return ge::GRAPH_FAILED;
+        }
+        dataType = inputDesc->GetDataType();
+    }
     uint32_t storageBytes = GetStorageBytes(dataType);
     if (storageBytes == 0U) {
         OP_LOGE(context, "validator admitted a dtype unsupported by the flat transport");
@@ -114,15 +126,17 @@ ge::graphStatus Build(gert::TilingContext* context)
     }
     uint32_t outputStorageBytes = storageBytes;
     if constexpr (USE_OUTPUT_DTYPE) {
-        auto outputDesc = context->GetOutputDesc(0);
-        if (outputDesc == nullptr) {
-            OP_LOGE(context, "output descriptor is null");
-            return ge::GRAPH_FAILED;
-        }
-        outputStorageBytes = GetStorageBytes(outputDesc->GetDataType());
-        if (outputStorageBytes == 0U) {
-            OP_LOGE(context, "validator admitted an output dtype unsupported by the flat transport");
-            return ge::GRAPH_FAILED;
+        if (tensorCount > 0U) {
+            auto outputDesc = context->GetOutputDesc(0);
+            if (outputDesc == nullptr) {
+                OP_LOGE(context, "output descriptor is null");
+                return ge::GRAPH_FAILED;
+            }
+            outputStorageBytes = GetStorageBytes(outputDesc->GetDataType());
+            if (outputStorageBytes == 0U) {
+                OP_LOGE(context, "validator admitted an output dtype unsupported by the flat transport");
+                return ge::GRAPH_FAILED;
+            }
         }
     }
     *tilingData = ForeachFlatTilingData{};
@@ -150,11 +164,19 @@ ge::graphStatus Build(gert::TilingContext* context)
     tilingData->tileElems = static_cast<uint32_t>(tileElements);
 
     int64_t elementsPerBlock = MIN_CORE_WORK_BYTES / std::max(storageBytes, outputStorageBytes);
+    const int64_t maxCoreCount = static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT));
     int64_t coreCount = 1;
     if (totalDataCount > 0) {
-        coreCount = std::min<int64_t>(
-            static_cast<int64_t>(std::min<uint64_t>(platformCoreNum, FOREACH_FLAT_MAX_CORE_COUNT)),
-            CeilDiv(totalDataCount, elementsPerBlock));
+        coreCount = std::min<int64_t>(maxCoreCount, CeilDiv(totalDataCount, elementsPerBlock));
+        if constexpr (MICRO_TENSOR_PARALLEL) {
+            const int64_t tensorCount64 = static_cast<int64_t>(tensorCount);
+            if (coreCount < maxCoreCount && tensorCount64 > coreCount && tensorCount64 >= MICRO_TENSOR_MIN_COUNT) {
+                int64_t microCoreCount = std::min<int64_t>(maxCoreCount, tensorCount64);
+                int64_t microElementsPerBlock = std::max<int64_t>(1, CeilDiv(totalDataCount, microCoreCount));
+                elementsPerBlock = microElementsPerBlock;
+                coreCount = std::min<int64_t>(microCoreCount, CeilDiv(totalDataCount, microElementsPerBlock));
+            }
+        }
     }
 
     if (totalDataCount == 0) {
