@@ -11,6 +11,9 @@ env:
   run_package_name: "cann-ops-nn-custom_linux-x86_64_950.run"
 
 jobs:
+    permissions:
+      repository: read
+      id-token: write
   A5_smoke:
     name: PreSmoke_A5
     steps:

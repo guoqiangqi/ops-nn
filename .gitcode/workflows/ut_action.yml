@@ -14,6 +14,9 @@ on:
         type: string
 
 jobs:
+    permissions:
+      repository: read
+      id-token: write
   JOB_ut:
     name: ut
     steps:

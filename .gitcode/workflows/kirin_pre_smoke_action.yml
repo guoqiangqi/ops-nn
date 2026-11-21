@@ -45,6 +45,9 @@ env:
   obs_path: "${{ env.org_name }}/${{ atomgit.event.repository.name }}/ci/package/${{ env.MERGE_ID }}"
 
 jobs:
+    permissions:
+      repository: read
+      id-token: write
   JOB_kirin_pre_smoke:
     name: Kirin_PreSmoke
     if: "${{ default() }}"

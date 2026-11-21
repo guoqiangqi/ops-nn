@@ -30,6 +30,9 @@ on:
         value: ${{jobs.JOB_compile.outputs.package_name}}
 
 jobs:
+    permissions:
+      repository: read
+      id-token: write
   JOB_compile:
     name: compile
     steps:
