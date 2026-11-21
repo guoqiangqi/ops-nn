@@ -53,6 +53,26 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     const gert::Shape* varCopyShape = context->GetInputShape(IDX_VAR_COPY);
     OP_CHECK_NULL_WITH_CONTEXT(context, varCopyShape);
 
+    // 未知秩/动态 shape（dyn_input_shapes 的 -2）在推理阶段以 GetDimNum()==0 或
+    // dimNum==1&&dim[0]==-2 出现；op 声明 DynamicRankSupportFlag(true)，此处不做
+    // 0D/同形校验，直接透传输出 shape，由运行时 tiling 处理实际 shape。
+    auto IsDynamicOrUnknown = [](const gert::Shape* shape) {
+        return shape == nullptr || Ops::Base::IsUnknownRank(*shape) || shape->GetDimNum() == 0;
+    };
+    if (IsDynamicOrUnknown(varShape) || IsDynamicOrUnknown(accumShape) || IsDynamicOrUnknown(x1Shape) ||
+        IsDynamicOrUnknown(varCopyShape)) {
+        gert::Shape* varOut = context->GetOutputShape(OUT_VAR);
+        OP_CHECK_NULL_WITH_CONTEXT(context, varOut);
+        gert::Shape* varCopyOut = context->GetOutputShape(OUT_VAR_COPY);
+        OP_CHECK_NULL_WITH_CONTEXT(context, varCopyOut);
+        gert::Shape* accumOut = context->GetOutputShape(OUT_ACCUM);
+        OP_CHECK_NULL_WITH_CONTEXT(context, accumOut);
+        *varOut = *varShape;
+        *varCopyOut = *varCopyShape;
+        *accumOut = *accumShape;
+        return ge::GRAPH_SUCCESS;
+    }
+
     OP_CHECK_IF(varShape->GetDimNum() == 0 || accumShape->GetDimNum() == 0 || x1Shape->GetDimNum() == 0 ||
                     varCopyShape->GetDimNum() == 0,
                 OP_LOGE(context, "FusedMulApplyMomentumExtern: 0D scalar not supported, use [1] instead"),
