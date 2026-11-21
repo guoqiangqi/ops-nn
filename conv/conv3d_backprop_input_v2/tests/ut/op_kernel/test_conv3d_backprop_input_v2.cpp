@@ -56,9 +56,9 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_1)
 
     kernel_ut::SetupTestEnvironment("conv/conv3d_backprop_input_v2/tests/ut/op_kernel/conv3d_backprop_input_v2_data",
                                     "conv3d_backprop_input_v2_data");
-    kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
-                          {"1", "512", "512", "5", "32", "32", "5", "32", "32", "1", "1", "1"});
-    kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_1");
+    ASSERT_TRUE(kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
+                                      {"1", "512", "512", "5", "32", "32", "5", "32", "32", "1", "1", "1"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_1"));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/conv3d_backprop_input_v2_data/input_size.bin", input_shape_size, input_shape, input_shape_size);
@@ -134,9 +134,9 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_2)
 
     kernel_ut::SetupTestEnvironment("conv/conv3d_backprop_input_v2/tests/ut/op_kernel/conv3d_backprop_input_v2_data",
                                     "conv3d_backprop_input_v2_data");
-    kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
-                          {"1", "512", "512", "5", "32", "32", "5", "32", "32", "1", "1", "1"});
-    kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_2");
+    ASSERT_TRUE(kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
+                                      {"1", "512", "512", "5", "32", "32", "5", "32", "32", "1", "1", "1"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_2"));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/conv3d_backprop_input_v2_data/input_size.bin", input_shape_size, input_shape, input_shape_size);
@@ -212,9 +212,9 @@ TEST_F(conv3d_backprop_input_v2_test, test_case_3)
 
     kernel_ut::SetupTestEnvironment("conv/conv3d_backprop_input_v2/tests/ut/op_kernel/conv3d_backprop_input_v2_data",
                                     "conv3d_backprop_input_v2_data");
-    kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
-                          {"2", "256", "256", "1", "4", "4", "1", "8", "8", "1", "2", "2"});
-    kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_3");
+    ASSERT_TRUE(kernel_ut::RunGenData("./conv3d_backprop_input_v2_data",
+                                      {"2", "256", "256", "1", "4", "4", "1", "8", "8", "1", "2", "2"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./conv3d_backprop_input_v2_data", "test_case_3"));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/conv3d_backprop_input_v2_data/input_size.bin", input_shape_size, input_shape, input_shape_size);
