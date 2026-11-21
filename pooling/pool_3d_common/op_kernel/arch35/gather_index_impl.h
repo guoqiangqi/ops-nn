@@ -231,6 +231,46 @@ __aicore__ inline void GenGatherIndexThreeDim(const ShapeInfo& param, LocalTenso
         }
     }
 }
+template <typename U>
+__simd_vf__ void ReviewedAlias_gather_index_impl_GenGatherIndexTwoDim_simd_vf_4(uint32_t wFactorOut, uint32_t wIn,
+                                                                                uint32_t hStride, uint32_t wStride,
+                                                                                uint16_t loopNum, U oneRegLength,
+                                                                                __ubuf__ U* dstAddr)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
+    Reg::RegTensor<U> v3;
+    Reg::RegTensor<U> v4;
+
+    Reg::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd1;
+    Reg::RegTensor<U> vd2;
+    Reg::RegTensor<U> vd3;
+    Reg::RegTensor<U> vd4;
+    Reg::RegTensor<U> vd5;
+    Reg::RegTensor<U> vd6;
+    Reg::RegTensor<U> vd7;
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+
+    Reg::Duplicate(v1, (U)wFactorOut, p0);
+    Reg::Duplicate(v2, (U)wIn, p0);
+    Reg::Duplicate(v3, (U)hStride, p0);
+    Reg::Duplicate(v4, (U)wStride, p0);
+
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange((Reg::RegTensor<regType>&)v0, i * oneRegLength);
+        Reg::Div(vd1, v0, v1, p0);   // i / wFactorOut
+        Reg::Mul(vd2, vd1, v2, p0);  // (i / wFactorOut * wIn)
+        Reg::Mul(vd3, vd2, v3, p0);  // (i / wFactorOut * wIn * hStride)
+        Reg::Mul(vd4, vd1, v1, p0);  // (i / wFactorOut * wFactorOut)
+        Reg::Sub(vd5, v0, vd4, p0);  // i % wFactor
+        Reg::Mul(vd6, vd5, v4, p0);  // i % wFactorOut * wStride
+        Reg::Add(vd7, vd3, vd6, p0); // (i / wFactorOut * wIn * hStride + i % wFactorOut * wStride)
+        Reg::StoreAlign(dstAddr + i * oneRegLength, vd7, p0);
+    }
+}
 
 template <typename U>
 __aicore__ inline void GenGatherIndexTwoDim(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
@@ -239,41 +279,23 @@ __aicore__ inline void GenGatherIndexTwoDim(uint32_t wFactorOut, uint32_t wIn, u
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     constexpr U oneRegLength = platform::GetVRegSize() / sizeof(U);
     // i / wFactorOut * wIn * hStride + i % wFactorOut * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
-        Reg::RegTensor<U> v3;
-        Reg::RegTensor<U> v4;
+    ReviewedAlias_gather_index_impl_GenGatherIndexTwoDim_simd_vf_4<U>(wFactorOut, wIn, hStride, wStride, loopNum,
+                                                                      oneRegLength, dstAddr);
+}
+template <typename U>
+__simd_vf__ void ReviewedAlias_gather_index_impl_GenGatherIndexOneDim_simd_vf_5(uint16_t loopNum, U oneRegLength,
+                                                                                uint32_t wStride, __ubuf__ U* dstAddr)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
 
-        Reg::RegTensor<U> vd0;
-        Reg::RegTensor<U> vd1;
-        Reg::RegTensor<U> vd2;
-        Reg::RegTensor<U> vd3;
-        Reg::RegTensor<U> vd4;
-        Reg::RegTensor<U> vd5;
-        Reg::RegTensor<U> vd6;
-        Reg::RegTensor<U> vd7;
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::RegTensor<U> vd0;
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
 
-        Reg::Duplicate(v1, (U)wFactorOut, p0);
-        Reg::Duplicate(v2, (U)wIn, p0);
-        Reg::Duplicate(v3, (U)hStride, p0);
-        Reg::Duplicate(v4, (U)wStride, p0);
-
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange((Reg::RegTensor<regType>&)v0, i * oneRegLength);
-            Reg::Div(vd1, v0, v1, p0);   // i / wFactorOut
-            Reg::Mul(vd2, vd1, v2, p0);  // (i / wFactorOut * wIn)
-            Reg::Mul(vd3, vd2, v3, p0);  // (i / wFactorOut * wIn * hStride)
-            Reg::Mul(vd4, vd1, v1, p0);  // (i / wFactorOut * wFactorOut)
-            Reg::Sub(vd5, v0, vd4, p0);  // i % wFactor
-            Reg::Mul(vd6, vd5, v4, p0);  // i % wFactorOut * wStride
-            Reg::Add(vd7, vd3, vd6, p0); // (i / wFactorOut * wIn * hStride + i % wFactorOut * wStride)
-            Reg::StoreAlign(dstAddr + i * oneRegLength, vd7, p0);
-        }
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange((Reg::RegTensor<regType>&)v0, i * oneRegLength);
+        Reg::Muls(vd0, v0, (U)wStride, p0); // (i / wFactorOut * wIn)
+        Reg::StoreAlign(dstAddr + i * oneRegLength, vd0, p0);
     }
 }
 
@@ -283,20 +305,7 @@ __aicore__ inline void GenGatherIndexOneDim(uint32_t wStride, LocalTensor<U>& in
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     constexpr U oneRegLength = platform::GetVRegSize() / sizeof(U);
     // i * wStride
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-
-        Reg::RegTensor<U> vd0;
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange((Reg::RegTensor<regType>&)v0, i * oneRegLength);
-            Reg::Muls(vd0, v0, (U)wStride, p0); // (i / wFactorOut * wIn)
-            Reg::StoreAlign(dstAddr + i * oneRegLength, vd0, p0);
-        }
-    }
+    ReviewedAlias_gather_index_impl_GenGatherIndexOneDim_simd_vf_5<U>(loopNum, oneRegLength, wStride, dstAddr);
 }
 
 template <typename U, uint8_t DIM>

@@ -40,19 +40,21 @@ struct ScatterShapeInfo {
     uint32_t inSize[FIVE] = {1};
     uint32_t dstStride[FIVE] = {1};
 };
+template <typename U>
+__simd_vf__ void ReviewedAlias_scatter_index_impl_GenScatterIndexOneDim_simd_vf_1(__ubuf__ U* dstAddr)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::StoreAlign(dstAddr, v0, p0);
+}
 
 template <typename U>
 __aicore__ inline void GenScatterIndexOneDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::StoreAlign(dstAddr, v0, p0);
-    }
+    ReviewedAlias_scatter_index_impl_GenScatterIndexOneDim_simd_vf_1<U>(dstAddr);
 }
 
 template <typename U>

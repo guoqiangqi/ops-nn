@@ -530,6 +530,17 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::SplitChannelProcess(int
         CopyOutSingleRow(curIdx * tilingData_->channel + cLoop * cFactor, curFactor);
     }
 }
+template <bool CLEAR, typename T, int32_t OP_TYPE>
+__simd_vf__ void vec_scope_simd_vf_2(__ubuf__ float* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<float, OP_TYPE>(addr, num, repeatTimes);
+}
+
+template <bool CLEAR, typename T, int32_t OP_TYPE>
+__simd_vf__ void vec_scope_simd_vf_1(__ubuf__ T* addr, uint32_t num, uint16_t repeatTimes)
+{
+    CustomDuplicate<T, OP_TYPE>(addr, num, repeatTimes);
+}
 
 template <typename T, int32_t OP_TYPE>
 template <bool CLEAR>
@@ -554,7 +565,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
-        __VEC_SCOPE__ { CustomDuplicate<T, OP_TYPE>(addr, num, repeatTimes); }
+        vec_scope_simd_vf_1<CLEAR, T, OP_TYPE>(addr, num, repeatTimes);
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
         __ubuf__ float* dstAddr = (__ubuf__ float*)sumLocal.GetPhyAddr();
@@ -562,7 +573,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::InitOutLocal(int32_t lo
         uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
         uint32_t num = maxLocalLen;
         __ubuf__ float* addr = (__ubuf__ float*)dstAddr;
-        __VEC_SCOPE__ { CustomDuplicate<float, OP_TYPE>(addr, num, repeatTimes); }
+        vec_scope_simd_vf_2<CLEAR, T, OP_TYPE>(addr, num, repeatTimes);
     }
 }
 
