@@ -5,7 +5,7 @@
 |------|------|
 | **算子名称** | fused_linear_cross_entropy_loss_grad |
 | **开发开始时间** | 2026-11-20 16:36 |
-| **最后更新时间** | 2026-11-20 16:36 |
+| **最后更新时间** | 2026-11-22（4.3 开发总结收口） |
 | **算子目录** | /home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad |
 | **开发分支** | flceg-a5-redev（基于 master e03c2c959，新克隆仓库 ops-nn-a5，原仓库 /home/m00813309/gitcode/ops-nn 未动） |
 | **目标芯片** | ascend950（A5 = Ascend 950 / DAV_3510，950PR/950DT） |
@@ -39,82 +39,101 @@
 ## 当前开发状态
 | 项目 | 状态 |
 |------|------|
-| **当前阶段** | 第一阶段-设计 |
-| **当前子阶段** | 1.1 开发准备 |
-| **当前迭代** | 不适用 |
-| **当前任务** | 开发准备已完成（LOG.md 创建、环境记录、issues/ 目录），待进入 1.2 需求分析 |
+| **当前阶段** | ✅ 已完成（全流程 1.1 → 4.3 收口） |
+| **当前子阶段** | 4.3 开发总结（已完成） |
+| **当前迭代** | 3 个迭代全部通过（tag: iter1/iter2/iter3-passed） |
+| **当前任务** | 无待办——A5 重开发全流程完成，具备上库条件 |
 
 ## 开发进度跟踪
 
 ### 四阶段进度
 | 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
 |------|------|----------|----------|------|
-| 第一阶段：设计 | 🔄 进行中 | 2026-11-20 16:36 | - | |
+| 第一阶段：设计 | ✅ 已完成 | 2026-11-20 16:36 | 2026-11-20 | 需求→spec→方案→测试设计全链通过评审 |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-11-20 16:36 | 2026-11-20 16:36 | 创建开发日志；环境检查由主 Agent 完成 |
-| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | 能力基线仅读 master 分支 aclnnFusedLinearCrossEntropyLossGrad.md + README.md |
-| ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 11-stage 校验 |
-| ├─ 1.2.5R spec 评审 | ⬜ 未开始 | - | - | 17 条 SPEC-* 条款评审 |
-| ├─ CP1.5 spec确认 | ⬜ 未开始 | - | - | [AUTO_L1] gate PASS / [DEGRADED_L2] manual |
-| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 1.3a 准备 → 1.3b 切片 → 1.3c 并行分段 → 1.3d 组装校验，含迭代规划 |
-| └─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
-| 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
-| └─ 迭代 1..N（双轨道并行） | ⬜ 未开始 | - | - | N = PLAN.md iteration_count，见下方迭代详情 |
-| 第三阶段：验收 | ⬜ 未开始 | - | - | |
-| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
-| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 可选，根据需求决定 |
-| 第四阶段：上库 | ⬜ 未开始 | - | - | |
-| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
-| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
-| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+| ├─ 1.2 需求分析 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | 能力基线=A2/3 master 两份文档逐项锁定 |
+| ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | 12-stage 校验 PASS（10 PASS + 2 info SKIP） |
+| ├─ 1.2.5R spec 评审 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | 17 条 SPEC-* 无 ❌（8 ⚠ 不阻塞） |
+| ├─ CP1.5 spec确认 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | [AUTO_L3] CP1.5 auto-passed |
+| ├─ 1.3 方案设计 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | 5 分段并行生成 + 组装校验 PASS + 1.3R 15/15 |
+| └─ 1.4 测试设计 | ✅ 已完成 | 2026-11-20 | 2026-11-20 | L0/L1/L2=8/500/6 + spec 锚定；1.4R R1 复审通过 |
+| 第二阶段：开发 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | 3 迭代双轨道并行，均一次通过 |
+| └─ 迭代 1..N（双轨道并行） | ✅ 已完成 | 2026-11-21 | 2026-11-21 | N=3，详见下方迭代进度 |
+| 第三阶段：验收 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | |
+| ├─ 3.1 最终精度验收 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | 三源 1747/1747 全 PASS（另 UT 34/34） |
+| └─ 3.2 性能达标验收 | ⏭️ 跳过 | - | - | CP3 决策跳过（REQUIREMENTS §7 可选无量化指标；iter3-perf-compare.md 已存档） |
+| 第四阶段：上库 | ✅ 已完成 | 2026-11-21 | 2026-11-22 | |
+| ├─ 4.1 文档与示例 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | README A5 增量 + aclnn 双模式示例 NPU 实测 PASS |
+| ├─ 4.2 代码检视 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | 两轮检视 24 项全闭环（HIGH 0）→ CP5 通过 |
+| └─ 4.3 开发总结 | ✅ 已完成 | 2026-11-22 | 2026-11-22 | LOG.md 收口 + aclnn 文档调用示例补全 |
 
 > 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
 
 ### 第二阶段迭代进度（双轨道并行）
 | 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
 |------|------|----------|----------|----------------|-----|-----|---------|
-| （待 1.3 方案设计后按 PLAN.md iteration_count 生成） | - | - | - | - | - | - | - |
+| 迭代 1 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | A1-Main ✅（MIX AIV 阻塞迭代内闭合）+ 穿刺 3/3 ✅ | UT 25/25 ✅ | L0 6 条 Mock+CPU 自测 ✅ | ST Real 6/6 ✅（iter1-passed） |
+| 迭代 2 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | 单 kernel 三段编排 + 8 TilingKey ✅ + 穿刺 2 ✅ | UT 三重印证 33/33 ✅ | 15 条新增 Mock 21/21 ✅ | ST Real 21/21 ✅（iter2-passed） |
+| 迭代 3 | ✅ 已完成 | 2026-11-21 | 2026-11-21 | cb 256→1024 落地 ✅ + DESIGN v1.1/v1.2 回写 | UT 45/45 ✅ | 31 条新增（累计 52）✅ | ST Real 52/52 ✅（iter3-passed） |
 
 ## 任务清单
 
 ### 当前任务
-- [ ] 进入 1.2 需求分析：读 master 分支 docs/aclnnFusedLinearCrossEntropyLossGrad.md 和 README.md，提取 A2/3 接口能力基线
+- 无（全流程 1.1 → 4.3 已收口）
 
 ### 待完成任务
-- [ ] 1.2 需求分析（能力基线仅限 master 分支两份文档，禁止读算子实现代码）
-- [ ] 1.2.5 spec 生成 + 1.2.5R spec 评审 + CP1.5 spec 确认
-- [ ] 1.3 方案设计（A5 独立全新设计，可参考 ascendc-blaze-best-practice 等 950 技能）
-- [ ] 1.4 测试设计
-- [ ] 第二阶段迭代开发（A5 代码与 A2/3 物理隔离：独立文件 + 独立 config/ascend950 目录）
+- 无（后续 CANN 升级时跟踪 issue_20261121_kernel9_mutex_cann901_unavailable_1 迁移 Mutex 方案，不阻塞上库）
 
 ### 已完成任务
 - [x] 2026-11-20: 1.1 开发准备——环境检查（主 Agent）、LOG.md 创建、issues/ 目录创建
+- [x] 2026-11-20: 1.2 需求分析 + 1.2.5 spec 生成（12-stage PASS）+ 1.2.5R spec 评审（17 条无 ❌）+ CP1.5 确认
+- [x] 2026-11-20: 1.3 方案设计（5 分段并行 + 1.3R 15/15）+ 1.4 测试设计（1.4R R1 复审通过）+ CP2 确认
+- [x] 2026-11-21: 阶段二迭代 1~3（双轨道并行，全部一次通过，tag iter{1,2,3}-passed）
+- [x] 2026-11-21: 开发期黑盒证据校验（514/514）+ W 白盒任务（621/621）+ C PyTorch ST 任务（560/560）
+- [x] 2026-11-21: 3.1 最终精度验收（三源 1747/1747）+ CP3（决策跳过 3.2 性能验收）
+- [x] 2026-11-21: 4.1 文档与示例（README A5 增量 + aclnn 双模式示例 NPU 实测 PASS）
+- [x] 2026-11-21: 4.2 代码检视（两轮 24 项全闭环，HIGH 0）+ CP5
+- [x] 2026-11-22: 4.3 开发总结（LOG.md 收口 + aclnn 文档调用示例补全）
 
 ## 交付件记录
-> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位文件
+> 4.3 收口最终核对（2026-11-22）。算子根目录 = `/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad`，下列相对路径均基于该根目录，全部就位 ✅
 
-- 开发日志：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/LOG.md`
-- 需求文档：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/REQUIREMENTS.md`（待生成）
-- L0 数学契约：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/spec.yaml`（待生成）
-- spec 评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/SPEC_REVIEW.md`（待生成）
-- 详细设计：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/DESIGN.md`（待生成）
-- 方案评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/DESIGN_REVIEW.md`（待生成）
-- 测试设计：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/docs/TEST.md`（待生成）
-- 测试设计评审报告：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/TEST_REVIEW.md`（待生成）
-- ST测试代码：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/`
-- UT测试代码：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/ut/`
-- 代码检视报告（含设计一致性结论）：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/{source_file}_review_summary.md`（待生成）
-- 代码检视概要分析：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/code_summary.md`（待生成）
-- API 预研报告（如有）：`/home/m00813309/gitcode/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tmp/checks/api_prestudy.md`（待生成）
+- 开发日志：`docs/LOG.md` ✅
+- 需求文档：`docs/REQUIREMENTS.md` ✅
+- L0 数学契约：`docs/spec.yaml` ✅（12-stage 校验 PASS）
+- spec 评审报告：`tmp/checks/SPEC_REVIEW.md` ✅
+- 详细设计：`docs/DESIGN.md` ✅（v1.2，含迭代三实证回写）
+- 设计准备 / 迭代计划：`docs/DESIGN_PREP.md`、`docs/PLAN.md` ✅
+- 方案评审报告：`tmp/checks/DESIGN_REVIEW.md`、`tmp/checks/MDE_REVIEW.md` ✅
+- 测试设计：`docs/TEST.md` ✅
+- 测试设计评审报告：`tmp/checks/TEST_REVIEW.md` ✅（R1 版）
+- A5 宿主侧代码：`op_host/arch35/`（tiling 实现 2 文件）✅
+- A5 设备侧代码：`op_kernel/arch35/`（kernel 5 文件）✅
+- A5 二进制配置：`op_host/config/ascend950/fused_linear_cross_entropy_loss_grad_binary.json` ✅（8/8 TilingKey 同集入库）
+- UT 测试代码：`tests/ut/` ✅（38/38，含 4.2 修复期新增 4 例）
+- ST 测试代码：`tests/st/` ✅（testcases 8 文件 + design 契约 + run.sh；Real 56/56）
+- PyTorch ST 工程：`tests/st/torch/`（adapter/golden/compare/test）✅（560/560）
+- 白盒测试证据：`tests/reports/test-branches-merge-exec-report.md` ✅（621/621）+ `tests/st/results/`（st_real/st_dev/st_torch result.json）
+- 迭代报告：`tests/reports/iter{1,2,3}-{integration,acceptance}-report.md` ✅
+- A2/3 隔离回归报告：`tests/reports/iter3-isolation-report.md` ✅（A2/3 文件 43×2 diff 空）
+- 性能对比数据：`tests/reports/iter3-perf-compare.md` ✅（cb1024 全 shape 正收益 −2.3%~−13.8%）
+- 最终精度验收报告：`docs/precision-report.md` ✅（三源 1747/1747）
+- 集成整合报告：`docs/INTEGRATION_REPORT.md` ✅
+- 代码检视报告：`tmp/checks/fused_linear_cross_entropy_loss_grad_review_summary.md` ✅（两轮复检，HIGH 0）
+- README：`README.md` ✅（A5 支持增量更新）
+- aclnn 接口文档：`docs/aclnnFusedLinearCrossEntropyLossGrad.md` ✅（含双模式精简调用示例，4.3 补全）
+- 调用示例：`examples/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp` ✅（4.1 NPU 双模式实测 PASS，ratio=1.0）
+- issues：`issues/`（6 个：5 已闭合 + 1 跟踪中 issue_20261121_kernel9_mutex_cann901_unavailable_1）
 
 ## 场景恢复信息
 
 ### 恢复检查点
 | 项目 | 内容 | 用途 |
 |------|------|------|
-| **中断时的迭代** | 不适用（第一阶段） | 快速定位当前迭代 |
-| **中断时的轨道** | 不适用（第一阶段） | 快速定位当前轨道 |
-| **中断时的任务** | 1.2 需求分析（待开始） | 快速定位当前任务 |
-| **待解决问题** | CANNLab 950 DevEnv 平台授权拒绝（platform authorization denied），不可用但不阻塞（有 docker 容器 w30038782 可用） | 环境备用通道缺失 |
+| **中断时的迭代** | 不适用（开发已完成） | 快速定位当前迭代 |
+| **中断时的轨道** | 不适用（开发已完成） | 快速定位当前轨道 |
+| **中断时的任务** | 无——全流程 1.1 → 4.3 已收口（2026-11-22） | 快速定位当前任务 |
+| **待解决问题** | issue_20261121_kernel9_mutex_cann901_unavailable_1（CANN 9.0.1 无 Mutex 内建，升级后迁移方案；跟踪中，不影响上库交付） | 后续 CANN 版本升级时处理 |
 
 ### 自动恢复提示
 > **主 Agent 读取到此日志时**：
@@ -293,3 +312,9 @@
 - **二轮修复**: ✅ 4 项全修（RED-7 元素域划分+2 条全 0 断言 NPU PASS、LOG-4 EZ0015 正式码、SEC-4.1 snprintf_s+回退、STYLE-1.6 taskIdxInWgrad）；KERNEL-9 豁免跟踪（CANN 9.0.1 无 Mutex 内建，issue 跟踪）
 - **验证**: UT 38/38、ST Real 56/56、PyTorch 560/560 零回归
 - **最终判定**: HIGH 0 项，无 ❌，4.2 通过 → CP5
+
+### 2026-11-22 4.3 开发总结（全流程收口）
+- **状态**: ✅完成
+- **关键结论**: A5（Ascend 950/DAV_3510）重开发全流程 1.1 → 4.3 收口。①设计链一次贯通：1.2 需求（能力基线=A2/3 master 文档锁定）→ 1.2.5 spec 12-stage PASS → 1.2.5R 17 条无 ❌ → 1.3 五分段设计 + 1.3R 15/15 → 1.4 测试设计 + 1.4R R1 复审通过；②开发链 3 迭代双轨道全部一次通过（MIX AIV 分区阻塞迭代一内攻关闭合；cb 256→1024 优化全 shape 正收益 −2.3%~−13.8%，实证回写 DESIGN v1.1/v1.2）；③验收链三源验证 1747/1747 全 PASS（C++ ST 566 + PyTorch 560 + 白盒 621，另 UT 38/38），全 dtype×模式 ratio=1.0000，fp16 容差余量 2.0×~25.6×、bf16 32×；④上库链 4.1 双模式示例 NPU 实测 PASS（4 输出 ratio=1.0），4.2 两轮检视 24 项修复全部闭环（首轮 19 修复 + 复检 5 项中 4 修复 + KERNEL-9 豁免跟踪），HIGH 清零，UT 38/ST 56/PyTorch 560 零回归；⑤A2/3 隔离达标：A5 实现独立落位 op_host/arch35/ + op_kernel/arch35/ + op_host/config/ascend950/，A2/3 文件 43×2 diff 空、A2/3 回归 11/11 通过，共享层仅 tiling.cpp 3 行运行期分发桩（零行为变化）。
+- **交付物**: 见"交付件记录"（4.3 收口核对全部就位）；本阶段更新：docs/LOG.md（收口刷新）、docs/aclnnFusedLinearCrossEntropyLossGrad.md（调用示例按 examples 实测代码补全，含双模式构造说明）
+- **问题**: issue_20261121_kernel9_mutex_cann901_unavailable_1 跟踪中（CANN 升级后迁移，不阻塞上库）
