@@ -1,0 +1,6 @@
+=============== ascend910b: 当前分支(cur_910b) vs 基线(base_910b) ===============
+[PASS] ascend910b: kernel 二进制 + binary.json + 编译参数 43 项 md5 全部一致（diff 为空）
+=============== ascend910_93: 当前分支(cur_910_93) vs 基线(base_910_93) ===============
+[PASS] ascend910_93: kernel 二进制 + binary.json + 编译参数 43 项 md5 全部一致（diff 为空）
+======================================================
+ISOLATION VERDICT: PASS（A2/3 零影响）
