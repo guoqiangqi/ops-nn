@@ -439,13 +439,13 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
 {
     if (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) {
-        return SelectMxL1PlanArch92(currentParams, baseK, baseScaleKL1, true);
+        return SelectMxL1PlanArch92(currentParams, baseK, baseScaleKL1);
     }
-    return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1, true);
+    return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1);
 }
 
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1PlanArch92(
-    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1, bool allowAFullReducedStep) const
+    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
 {
     // DAV_9201/DAV_9202 gain more from a large kL1 than from extra buffers.
     // Prefer 2-buffer with the largest kL1 and a full-K scale window;
@@ -455,7 +455,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     const double l2Bw = GetPerfL2BwTbps(compileInfo_.npuArch, compileInfo_.socSpec) *
                         qmmv3_tiling_const::MTE2_BW_UTILIZATION;
     if (IsMte2Bound(hbmBw, l2Bw)) {
-        return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1, allowAFullReducedStep);
+        return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1);
     }
 
     if (currentParams.kL1 == 0UL) {
@@ -480,7 +480,7 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
 }
 
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::SelectMxL1PlanMultiBufferFirst(
-    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1, bool allowAFullReducedStep) const
+    const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const
 {
     const uint64_t currentKL1 = currentParams.kL1;
     const uint64_t stepK = currentKL1 / baseK;
@@ -497,10 +497,10 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     // has the same total B window as 2 x (stepK 4) and measured slower (smaller contiguous MTE2 copies). Keep
     // the A-full fallback so a grown full-load B depth does not silently drop the plan from 4 buffers to 3.
     const uint64_t stepKTwoKL1 = static_cast<uint64_t>(STEP_K_TWO) * baseK;
-    const bool allowReducedStepK =
-        (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) ?
-            (currentParams.isAFullLoad && allowAFullReducedStep) :
-            isCurrentTwoBufferNotOverK;
+    const bool allowReducedStepK = (compileInfo_.npuArch == Ops::Base::DAV_9201 ||
+                                    compileInfo_.npuArch == Ops::Base::DAV_9202) ?
+                                       currentParams.isAFullLoad :
+                                       isCurrentTwoBufferNotOverK;
     const bool canReduceStepK = allowReducedStepK && (stepK == 3UL || stepK == 4UL) &&
                                 CanReduceStepKToTwo(stepKTwoKL1);
     MxL1EstimateParams stepKTwoParams = currentParams;
@@ -613,18 +613,6 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcUsedL1Size(const MxL1Estimat
 AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::EstimateL1Plan(
     bool isAFullLoad, uint64_t baseM, uint64_t baseN) const
 {
-    return EstimateL1PlanImpl(isAFullLoad, baseM, baseN, true);
-}
-
-AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::EstimateL1PlanForAFullDecision(
-    uint64_t baseM, uint64_t baseN) const
-{
-    return EstimateL1PlanImpl(true, baseM, baseN, false);
-}
-
-AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPITiling::EstimateL1PlanImpl(
-    bool isAFullLoad, uint64_t baseM, uint64_t baseN, bool allowAFullReducedStep) const
-{
     // Faithful dry-run of the final L1 tiling + N-buffer selection for this candidate, mirroring the cube path.
     const L1TilingMode mode = isAFullLoad ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
     L1TilingDataCalculator calculator(inputParams_, compileInfo_, baseM, baseN, adaptiveWin_.baseK, 0UL, true);
@@ -640,9 +628,9 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     const uint64_t baseScaleKL1 = DeriveScaleKL1(scaleFactorA, l1Tiling.stepKa_, scaleFactorB, l1Tiling.stepKb_, baseK);
     const MxL1EstimateParams currentParams = BuildL1EstimateParams(currentKL1, baseScaleKL1, baseM, baseN, isAFullLoad);
     if (compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) {
-        return SelectMxL1PlanArch92(currentParams, baseK, baseScaleKL1, allowAFullReducedStep);
+        return SelectMxL1PlanArch92(currentParams, baseK, baseScaleKL1);
     }
-    return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1, allowAFullReducedStep);
+    return SelectMxL1PlanMultiBufferFirst(currentParams, baseK, baseScaleKL1);
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM,
@@ -766,9 +754,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatusArch92(uint64_t
         isAFullLoad_ = true;
         return;
     }
-    // Use the un-reduced A-full plan for the decision so it does not flip when the executed plan trades stepK
-    // to keep four buffers.
-    const MxL1Plan fullPlan = EstimateL1PlanForAFullDecision(realBaseMSize, adaptiveWin_.baseN);
+    // Compare the actually executed plans: the A-full plan may trade stepK to keep four buffers.
+    const MxL1Plan fullPlan = EstimateL1Plan(true, realBaseMSize, adaptiveWin_.baseN);
     if (fullPlan.kL1 == 0UL) {
         isAFullLoad_ = false;
         return;
@@ -787,9 +774,9 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatusArch92(uint64_t
         isAFullLoad_ = true;
         return;
     }
-    // A-full removes one A reload per N block. Only trade it for a clearly deeper B pipeline (>= 1.25x);
+    // A-full removes one A reload per N block. Only trade it for a clearly deeper B pipeline (>= 1.5x);
     // ties and close calls keep A resident, which avoids the small-M large-N full-to-non-full regressions.
-    isAFullLoad_ = nonFullWindow * 4UL <= fullWindow * 5UL;
+    isAFullLoad_ = nonFullWindow * 2UL <= fullWindow * 3UL;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
