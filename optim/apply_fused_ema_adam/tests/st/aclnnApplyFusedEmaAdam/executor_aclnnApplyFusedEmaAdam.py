@@ -54,7 +54,7 @@ class FunctionApi(BaseApi):
             elif mode == 1:
                 grad_ = grad
             else:
-                return False
+                return ValueError(f"mode only supports 0 or 1, but got {mode}")
             m_ = beta1 * m + (1 - beta1) * grad_
             v_ = beta2 * v + (1 - beta2) * grad_ * grad_
             next_m = m_ / beta1_correction
@@ -66,7 +66,7 @@ class FunctionApi(BaseApi):
             elif mode == 1:
                 update = next_m / denom + weightDecay * var
             else:
-                return False
+                return ValueError(f"mode only supports 0 or 1, but got {mode}")
             var_ = var - lr * update
             s_ = emaDecay * s + (1 - emaDecay) * var_
             return var_, m_, v_, s_
