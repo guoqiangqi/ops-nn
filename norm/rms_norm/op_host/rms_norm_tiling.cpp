@@ -375,6 +375,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
         curSocVersion == platform_ascendc::SocVersion::KIRIN9030) {
         isRegbase = true;
     }
+
     bool isSoc910B = (curSocVersion == platform_ascendc::SocVersion::ASCEND910B);
     const gert::Shape x_shape = context->GetInputShape(X_INDEX)->GetStorageShape();
 

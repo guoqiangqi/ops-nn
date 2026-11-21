@@ -135,6 +135,32 @@ public:
             .ExtendCfgInfo("opFile.value", "rms_norm_apt");
         this->AICore().AddConfig("kirinx90", config_regbase_without_bf16);
         this->AICore().AddConfig("kirin9030", config_regbase_without_bf16);
+
+        OpAICoreConfig config_ascend310b;
+        config_ascend310b.Input("x")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
+            .AutoContiguous();
+        config_ascend310b.Input("gamma")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND})
+            .AutoContiguous();
+        config_ascend310b.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config_ascend310b.Output("rstd")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config_ascend310b.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend310b", config_ascend310b);
     }
 };
 OP_ADD(RmsNorm);
