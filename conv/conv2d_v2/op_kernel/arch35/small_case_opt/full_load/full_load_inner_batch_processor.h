@@ -59,7 +59,7 @@ struct InnerBatchProcessor : FullLoadProcessor<BlockCtx, TilingData, Scheme, Inn
         // alternate AL1 buffer while the current group computes; only when the
         // complete two-buffer layout fits in L1 — otherwise groups reload
         // serially.
-        L1Layout l1Two = this->l1Layout_(tiling, 2, al1ElemPerBuf, bl1ElemCount);
+        L1Layout l1Two = this->l1Layout_(tiling, DOUBLE_BUFFER_NUM, al1ElemPerBuf, bl1ElemCount);
         bool enableGroupDoubleBuffer = (loopBatch > 1) && (l1Two.endBytes <= TOTAL_L1_SIZE);
         L1Layout l1Layout = enableGroupDoubleBuffer ? l1Two : this->l1Layout_(tiling, 1, al1ElemPerBuf, bl1ElemCount);
 
@@ -191,7 +191,7 @@ private:
         const uint32_t innerBatch = static_cast<uint32_t>(tiling.innerBatch);
         const uint32_t loopBatch = CeilDiv(blockCtx.singleCoreBatch, innerBatch);
         const uint32_t tail = blockCtx.singleCoreBatch - (loopBatch - 1) * innerBatch;
-        uint32_t al1ElemPerBuf = l1Layout.al1ElemCount / 2;
+        uint32_t al1ElemPerBuf = l1Layout.al1ElemCount / DOUBLE_BUFFER_NUM;
         uint32_t lastGroup = loopBatch - 1;
         // Preload group 0 into buffer 0.
         BlockCtx bcPre = blockCtx;
