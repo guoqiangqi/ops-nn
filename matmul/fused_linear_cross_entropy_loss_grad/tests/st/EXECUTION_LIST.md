@@ -3,7 +3,7 @@
 > **用例来源**：`tests/st/testcases/`（L0/L1/L2 TTK CSV + spec 锚定 CSV；**禁止使用 tests/cases/**）
 > **迭代 1 范围**（PLAN.md `iterations[1].wave1.b`）：L0 基础用例 —— 高性能模式 fp16 × int64 正常 shape + 边界（BT=0 空 tensor、BT=1、V=128 下界、BT=13 位图尾块）——**已验收，NPU 6/6 PASS**
 > **迭代 2 范围**（PLAN.md `iterations[2].wave1.b`）：省显存模式全链 + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）+ BT=13 位图尾块 / V=128 下界（-MS 变体）+ 两模式数学等价性
-> **迭代 3 范围**（PLAN.md `iterations[3].wave1.b`）：C++ 全量 —— boundary 15（大 BT=8192 两模式 + SPC-ERR-001~010 报错 16 执行项）+ extreme 7（SPC-EXT-001~007）+ 大 BT 精度 + SPC-ADD-002/004/006 + 确定性双跑 ——**已汇合验证：Mock 52/52 + NPU Real 52/52（两轮指纹逐位一致）**
+> **迭代 3 范围**（PLAN.md `iterations[3].wave1.b`）：C++ 全量 —— boundary 15（大 BT=8192 两模式 + SPC-ERR-001~010 报错 16 执行项）+ extreme 7（SPC-EXT-001~007）+ 大 BT 精度 + SPC-ADD-002/004/006 + 确定性双跑 ——**已汇合验证：Mock 52/52 + NPU Real 52/52（两轮指纹逐位一致）；最终迭代联调对 HEAD f70afe5fc 复跑 52/52 全 PASS（§7 末行）**
 > **执行方式**：`bash run.sh --mock`（CPU golden 自测，无 NPU）；`bash run.sh`（NPU，汇合验证阶段执行）
 > **精度口径**：spec.yaml `numerical_tolerance.per_dtype` 混合容差（fp16: atol=rtol=2⁻⁹, ratio≥0.99, max_abs≤0.1；bf16: atol=rtol=2⁻⁶, ratio≥0.99, max_abs≤1.0），不得放宽
 
@@ -197,3 +197,4 @@
 | **迭代 3：容器 Mock 复验（w30038782，CANN 9.0.1，g++ 11.4.0，2026-11-21）** | `logs/iter3_container_mock.log` | **✅ 同上全通过（52/52，119 PASS / 0 FAIL / 16 SKIP）**；源码 md5 与本地一致（929f6e8576601da231cd9710afc6f367） |
 | **迭代 3：NPU Real 执行（aclnn 两段式 + golden 对拍，汇合验证 2026-11-21，算子代码 f948f8a0f 迭代二验收态=当时最新主线）** | `logs/iter3_st_real_npu.log` | **✅ 52/52 全 PASS（迭代 1/2 回归 21 + 迭代 3 新增 31），145 PASS / 0 FAIL**；判定行指纹 3a58b706b7533475ac8dfacbfae6b133；错误码 161001×7/161002×7 精确命中；确定性 4 项 bitwise 一致；大 BT WG max_abs=3.91e-3≤0.1；EXT-004/007 解析解精确命中（max_abs=0）；SPC-ADD-002 与基线 bitwise 一致；SPC-ADD-006 容差内通过（AP-004 反模式未发生） |
 | **迭代 3：NPU Real 复验 R2（同日）** | `logs/iter3_st_real_npu_r2.log` | **✅ 52/52 全 PASS，判定行指纹与 R1 逐位一致（3a58b706…）**；R2 首次裸二进制直跑漏 source vendor set_env.bash → 561103×36（P2-6 环境问题复现，测试侧处置记录见 §3；补齐环境后 52/52） |
+| **迭代 3：NPU Real 汇合验证（最终迭代联调，对最终 HEAD f70afe5fc 全量复跑，2026-11-21）** | `logs/iter3_st_real_npu_final.log`（+ `_final_r2` 复验轮）+ `../reports/iter3-integration-report.md` | **✅ 52/52 全 PASS，2 轮判定行指纹逐位一致（3a58b706…，与 f948f8a0f 上 B R1/R2 + A1-Main cb1024 自查合计 5 轮一致）**（容器 w30038782；部署纪律：HEAD 干净重编 .run SHA256 883729dc… → 官方安装器 → vendors md5 417/417 MATCH + taskRation=1:2 + bin 签名 8/8 与入库 binary.json 同集）；**基线 21 条与迭代二归档逐字节一致（130/130 行 diff 为空，A1-Main 自查独立复核成立）**；R1 全量日志与 B 归档 R1 整文件逐字节一致（md5 b4709fd6…）；PLAN iterations[3].acceptance 三项对账闭合（52 用例全执行 + 隔离 diff 空 + 950 binary.json 入库） |
