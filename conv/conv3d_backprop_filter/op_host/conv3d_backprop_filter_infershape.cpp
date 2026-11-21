@@ -25,13 +25,15 @@ static constexpr size_t kConv2dDimSizeLimit = 4;
 static constexpr size_t kConv3dDimSizeLimit = 5;
 static constexpr size_t kFilterSizeIndex = 1;
 // legacy def布局：strides(0) pads(1) dilations(2) groups(3) data_format(4) output_padding(5)；
-// geir完整物化6公共+2私有(padding/_op_impl_mode_enum)=8个
+// geir完整物化6公共+2私有(padding/_op_impl_mode_enum)=8。旧def布局为7个且槽5为padding(字符串)，
+// 按总数跳过
 static constexpr size_t kOutputPaddingAttrIdx = 5;
-static constexpr size_t kGeirAttrTotal = 8;
+static constexpr size_t kMinAttrNumForLayout = 8;
 
 static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* context)
 {
-    auto padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit, kGeirAttrTotal);
+    auto padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit,
+                                                  kMinAttrNumForLayout);
     if (padding_ret != ge::GRAPH_SUCCESS) {
         return padding_ret;
     }

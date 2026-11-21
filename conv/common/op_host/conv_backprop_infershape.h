@@ -50,10 +50,10 @@ ge::graphStatus InferShapeForConvBackpropExtend3D(gert::InferShapeContext* conte
 ge::graphStatus SetOutputShapeDim(const gert::InferShapeContext* context, const gert::Tensor* const_tensor,
                                   gert::Shape* y_shape);
 int32_t GetConvBackpropIndex(ge::Format format);
-// geir通路的output_padding元素个数校验：按属性总数区分geir布局(def完整物化)与aclnn L0直调布局
-// (调用方手工属性链，无output_padding槽)，总数不足geir布局时跳过
+// geir通路的output_padding元素个数校验：按属性总数区分def完整布局(geir物化全部属性)与
+// 旧def/skew布局及aclnn L0直调布局(无output_padding槽)，总数不足时跳过不误读非列表槽位
 ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, size_t output_padding_attr_idx,
-                                           size_t expected_list_size, size_t geir_attr_total);
+                                           size_t expected_list_size, size_t min_attr_num_for_layout);
 
 } // namespace Conv
 } // namespace NN
