@@ -77,6 +77,7 @@ private:
     bool CalcBasicBlock(std::string& reason);
     bool CalcConservativeTiling(std::string& reason);
     void AdjustBasicBlock();
+    bool FindFullCoreBasicBlock(uint64_t& baseM, uint64_t& baseN, uint64_t& mCnt, uint64_t& nCnt) const;
     void OptimizeEdgeBasicBlock();
     void CalcTailBasicBlock();
     bool CalcPathSpecificL1(std::string& reason);

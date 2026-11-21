@@ -43,6 +43,8 @@ constexpr uint64_t INT4_PACK_NUM = 2UL;
 constexpr uint64_t K_ALIGN_SIZE_MX_L1 = 64UL;
 constexpr uint64_t K_ALIGN_SIZE_MX_BLOCK = 32UL;
 constexpr uint32_t ORDER_N = 1U;
+constexpr uint64_t PERCENT_SCALE = 100UL;
+constexpr uint64_t FULL_CORE_MIN_GAIN_PERCENT = 5UL;
 
 static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
@@ -212,6 +214,9 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
 
     mCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.m, tempBaseM));
     nCnt = std::max<uint64_t>(1UL, CeilDiv(shape_.n, tempBaseN));
+    if (mCnt * nCnt < platform_.aicNum) {
+        FindFullCoreBasicBlock(tempBaseM, tempBaseN, mCnt, nCnt);
+    }
     while (tempBaseN > tempBaseM * BASEM_BASEN_RATIO && nCnt < platform_.aicNum / NUM_TWO &&
            tempBaseN != BLOCK_CUBE_SIZE) {
         nCnt *= NUM_TWO;
@@ -241,6 +246,56 @@ void WeightQuantMxSwatTilingSolver::AdjustBasicBlock()
         runInfo_.baseK = runInfo_.baseK > BASEK_LIMIT ? Align(runInfo_.baseK / NUM_TWO, BASIC_BLOCK_SIZE_256) :
                                                         runInfo_.baseK;
     }
+}
+
+bool WeightQuantMxSwatTilingSolver::FindFullCoreBasicBlock(uint64_t& baseM, uint64_t& baseN, uint64_t& mCnt,
+                                                           uint64_t& nCnt) const
+{
+    const uint64_t mTargetMax = std::min(CeilDiv(shape_.m, BLOCK_CUBE_SIZE), platform_.aicNum);
+    const uint64_t currentBlockCnt = mCnt * nCnt;
+    const uint64_t currentBlockArea = baseM * baseN;
+    bool found = false;
+    uint64_t bestBlockArea = std::numeric_limits<uint64_t>::max();
+    uint64_t bestBaseM = 0UL;
+    uint64_t bestBaseN = 0UL;
+    uint64_t bestMCnt = 0UL;
+    uint64_t bestNCnt = 0UL;
+    for (uint64_t mTargetCnt = 1UL; mTargetCnt <= mTargetMax; ++mTargetCnt) {
+        const uint64_t candidateM = Align(CeilDiv(shape_.m, mTargetCnt), BLOCK_CUBE_SIZE);
+        const uint64_t candidateMCnt = CeilDiv(shape_.m, candidateM);
+        const uint64_t nTargetCnt = CeilDiv(platform_.aicNum, candidateMCnt);
+        const uint64_t candidateN = Align(CeilDiv(shape_.n, nTargetCnt), BLOCK_CUBE_SIZE);
+        const uint64_t candidateNCnt = CeilDiv(shape_.n, candidateN);
+        const uint64_t candidateCnt = candidateMCnt * candidateNCnt;
+        if (candidateCnt != platform_.aicNum || candidateN > candidateM * BASEM_BASEN_RATIO ||
+            candidateM >= candidateN * BASEM_BASEN_RATIO ||
+            !IsL0Feasible(candidateM, candidateN, runInfo_.baseK)) {
+            continue;
+        }
+        const uint64_t blockArea = candidateM * candidateN;
+        if (blockArea < bestBlockArea) {
+            bestBlockArea = blockArea;
+            bestBaseM = candidateM;
+            bestBaseN = candidateN;
+            bestMCnt = candidateMCnt;
+            bestNCnt = candidateNCnt;
+            found = true;
+        }
+    }
+    if (!found) {
+        return false;
+    }
+    const uint64_t currentScore = currentBlockArea * platform_.aicNum * PERCENT_SCALE;
+    const uint64_t fullCoreScore =
+        bestBlockArea * currentBlockCnt * (PERCENT_SCALE + FULL_CORE_MIN_GAIN_PERCENT);
+    if (currentScore <= fullCoreScore) {
+        return false;
+    }
+    baseM = bestBaseM;
+    baseN = bestBaseN;
+    mCnt = bestMCnt;
+    nCnt = bestNCnt;
+    return true;
 }
 
 void WeightQuantMxSwatTilingSolver::OptimizeEdgeBasicBlock()
