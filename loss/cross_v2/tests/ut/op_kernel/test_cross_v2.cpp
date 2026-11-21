@@ -85,9 +85,18 @@ TEST_F(cross_v2_test, test_case_float_0)
     InitEnv(caseName, dtype);
     char* cpath = get_current_dir_name();
     string path(cpath);
-    ReadFile(path + "/cross_v2_data/x1.bin", x1Size, x1, x1Size);
-    ReadFile(path + "/cross_v2_data/x2.bin", x2Size, x2, x2Size);
-    ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
+    bool inputFilesRead = ReadFile(path + "/cross_v2_data/x1.bin", x1Size, x1, x1Size) &&
+                          ReadFile(path + "/cross_v2_data/x2.bin", x2Size, x2, x2Size) &&
+                          ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
+    if (!inputFilesRead) {
+        AscendC::GmFree((void*)x1);
+        AscendC::GmFree((void*)x2);
+        AscendC::GmFree((void*)y);
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        free(cpath);
+        FAIL() << "Failed to read CrossV2 test input or tiling data.";
+    }
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(cross_v2, blockDim, x1, x2, y, workspace, tiling);
@@ -127,9 +136,18 @@ TEST_F(cross_v2_test, test_case_float_1)
     InitEnv(caseName, dtype);
     char* cpath = get_current_dir_name();
     string path(cpath);
-    ReadFile(path + "/cross_v2_data/x1.bin", x1Size, x1, x1Size);
-    ReadFile(path + "/cross_v2_data/x2.bin", x2Size, x2, x2Size);
-    ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
+    bool inputFilesRead = ReadFile(path + "/cross_v2_data/x1.bin", x1Size, x1, x1Size) &&
+                          ReadFile(path + "/cross_v2_data/x2.bin", x2Size, x2, x2Size) &&
+                          ReadFile(path + "/cross_v2_data/tiling.bin", tilingFileSize, tiling, tilingFileSize);
+    if (!inputFilesRead) {
+        AscendC::GmFree((void*)x1);
+        AscendC::GmFree((void*)x2);
+        AscendC::GmFree((void*)y);
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        free(cpath);
+        FAIL() << "Failed to read CrossV2 test input or tiling data.";
+    }
 
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(cross_v2, blockDim, x1, x2, y, workspace, tiling);
