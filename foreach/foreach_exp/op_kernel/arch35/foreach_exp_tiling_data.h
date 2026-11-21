@@ -16,11 +16,16 @@
 #ifndef FOREACH_EXP_TILING_DATA_H
 #define FOREACH_EXP_TILING_DATA_H
 
+constexpr int32_t FOREACH_EXP_MAX_TENSOR_NUM = 256;
+
+// prefix 放在结构体最前面，使其在 GM 中的地址就是 tiling 指针本身（SIMT 侧按 GM 直接读取）。
+// prefix[i] = 前 i 张 tensor 的元素总数（prefix[0] = 0，prefix[tensorCount] = totalElements）。
 struct ForeachExpTilingData {
+    int64_t prefix[FOREACH_EXP_MAX_TENSOR_NUM + 1] = {0};
     int32_t needCoreNum = 0;
     int32_t tensorCount = 0;
     int64_t totalElements = 0;
-    int64_t tensorElements[256] = {0};
+    int32_t tileElements = 0;
 };
 
 #endif // FOREACH_EXP_TILING_DATA_H

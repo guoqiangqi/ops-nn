@@ -13,6 +13,7 @@
  * \brief tiling implementation for foreach_exp (arch35 / Ascend950)
  */
 
+#include <algorithm>
 #include <limits>
 #include "log/log.h"
 #include "util/math_util.h"
@@ -32,6 +33,11 @@ constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
 constexpr size_t MAX_DIM_NUM = 8U;
+// 所有列表统一走 block-cyclic tile：block b 处理 tile b、b+blockDim、…，一轮下来所有 block
+// 合起来覆盖一段连续窗口。tile 大小按 total/blockDim 自适应，保证 numTiles >= blockDim，
+// 小列表退化为 1024 元素 tile，大列表封顶 64K 元素 tile，不存在“大小列表分路”。
+constexpr int64_t SIMT_THREAD_NUM = 1024;
+constexpr int32_t TILE_MAX_ELEMS = 64 * 1024;
 
 struct ForeachExpCompileInfo {};
 
@@ -207,19 +213,28 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto storageShape = shapePtr->GetStorageShape();
         int64_t numel = storageShape.GetShapeSize();
-        tiling->tensorElements[i] = numel;
         totalElements += numel;
+        tiling->prefix[i + 1] = totalElements;
     }
     tiling->totalElements = totalElements;
 
-    if (totalElements == 0) {
-        tiling->needCoreNum = 1;
-        context->SetBlockDim(1);
-    } else {
-        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
-        tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
-        context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+    int64_t needCoreNum = 1;
+    if (totalElements > 0) {
+        needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
     }
+    tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
+    context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
+
+    // tile 大小自适应：先按 total/blockDim 取理想值，向下对齐到 1024，保证 numTiles >= blockDim；
+    // 小列表最小 1024，大列表封顶 64K。
+    const int64_t idealTile = Ops::Base::CeilDiv(totalElements, needCoreNum);
+    const int64_t alignedTile = (idealTile / SIMT_THREAD_NUM) * SIMT_THREAD_NUM;
+    int64_t tileElems = std::max<int64_t>(SIMT_THREAD_NUM, alignedTile);
+    tileElems = std::min<int64_t>(static_cast<int64_t>(TILE_MAX_ELEMS), tileElems);
+    tiling->tileElements = static_cast<int32_t>(tileElems);
+
+    OP_LOGI(context, "ForeachExp tiling: tensorNum=%lu, totalElements=%ld, tileElements=%d, blockDim=%d", tensorNum,
+            totalElements, tiling->tileElements, tiling->needCoreNum);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
