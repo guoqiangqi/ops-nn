@@ -245,6 +245,27 @@ private:
 
     int64_t oriOverflowMode_ = 0; // 存储原始SPR配置
 };
+template <typename T, typename TINDEX>
+__simd_vf__ void InitOutputBuffer_simd_vf_1(T maxDefaultValue, uint16_t repeatMaxTimes, uint32_t maxOutCount,
+                                            uint32_t maxVfCount, __ubuf__ T* maxOutAddr, TINDEX idxDefaultValue,
+                                            uint16_t repeatIdxTimes, uint32_t idxOutCount, uint32_t idxVfCount,
+                                            __ubuf__ TINDEX* idxOutAddr)
+{
+    Reg::RegTensor<T> maxReg;
+    Reg::Duplicate(maxReg, maxDefaultValue);
+    for (uint16_t i = 0; i < repeatMaxTimes; i++) {
+        Reg::MaskReg maxMask = Reg::UpdateMask<T>(maxOutCount);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, maxVfCount);
+        Reg::DataCopy(maxOutAddr, maxReg, offsetReg, maxMask);
+    }
+    Reg::RegTensor<TINDEX> idxReg;
+    Reg::Duplicate(idxReg, idxDefaultValue);
+    for (uint16_t i = 0; i < repeatIdxTimes; i++) {
+        Reg::MaskReg idxMask = Reg::UpdateMask<TINDEX>(idxOutCount);
+        Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, idxVfCount);
+        Reg::DataCopy(idxOutAddr, idxReg, offsetReg, idxMask);
+    }
+}
 
 template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
@@ -266,23 +287,8 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::InitOutputBuffer()
 
     T maxDefaultValue = this->minValue_;
     TINDEX idxDefaultValue = -1;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> maxReg;
-        Reg::Duplicate(maxReg, maxDefaultValue);
-        for (uint16_t i = 0; i < repeatMaxTimes; i++) {
-            Reg::MaskReg maxMask = Reg::UpdateMask<T>(maxOutCount);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<T>(i, maxVfCount);
-            Reg::DataCopy(maxOutAddr, maxReg, offsetReg, maxMask);
-        }
-        Reg::RegTensor<TINDEX> idxReg;
-        Reg::Duplicate(idxReg, idxDefaultValue);
-        for (uint16_t i = 0; i < repeatIdxTimes; i++) {
-            Reg::MaskReg idxMask = Reg::UpdateMask<TINDEX>(idxOutCount);
-            Reg::AddrReg offsetReg = Reg::CreateAddrReg<TINDEX>(i, idxVfCount);
-            Reg::DataCopy(idxOutAddr, idxReg, offsetReg, idxMask);
-        }
-    }
+    InitOutputBuffer_simd_vf_1<T, TINDEX>(maxDefaultValue, repeatMaxTimes, maxOutCount, maxVfCount, maxOutAddr,
+                                          idxDefaultValue, repeatIdxTimes, idxOutCount, idxVfCount, idxOutAddr);
 }
 
 template <typename T, typename TINDEX>
