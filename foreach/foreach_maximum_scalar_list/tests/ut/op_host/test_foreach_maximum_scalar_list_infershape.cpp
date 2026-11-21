@@ -77,6 +77,34 @@ TEST_F(ForeachMaximumScalarListTest, infer_shape_known_success)
     EXPECT_EQ(Ops::Base::ToString(*output_shape_2), "[3]");
 }
 
+TEST_F(ForeachMaximumScalarListTest, infer_shape_unknown_rank_keeps_declared_output_rank)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachMaximumScalarList")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    // x 为未知秩 [-2]；y 已声明为 rank-known 动态 shape [-1, -1, -1]
+    gert::StorageShape x_shape_0 = {{-2}, {-2}};
+    gert::StorageShape scalars_shape = {{1}, {1}};
+    gert::StorageShape y_shape_0 = {{-1, -1, -1}, {-1, -1, -1}};
+
+    std::vector<void*> input_shape_ref = {&x_shape_0, &scalars_shape};
+    std::vector<void*> output_shape_ref = {&y_shape_0};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputShapes(input_shape_ref)
+                      .OutputShapes(output_shape_ref)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+
+    // 不应把 -2 透传给输出，否则运行期会按 1 个元素分配输出（issue #81）
+    auto output_shape_0 = context->GetOutputShape(0);
+    EXPECT_EQ(Ops::Base::ToString(*output_shape_0), "[-1, -1, -1]");
+}
+
 TEST_F(ForeachMaximumScalarListTest, infer_dtype_test_1)
 {
     auto

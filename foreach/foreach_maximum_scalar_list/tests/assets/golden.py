@@ -15,7 +15,9 @@ __spec__ = {
     "foreach_maximum_scalar_list": "ForeachMaximumScalarListKernelSpec",
     "aclnnForeachMaximumScalarList": "AclnnForeachMaximumScalarListSpec",
     "torch._foreach_maximum": "TorchForeachMaximumScalarListSpec",
+    "torch._foreach_maximum.Scalar": "TorchForeachMaximumScalarListSpec",
     "torch._foreach_maximum.ScalarList": "TorchForeachMaximumScalarListSpec",
+    "torch.ops.aten._foreach_maximum.ScalarList": "TorchForeachMaximumScalarListSpec",
 }
 
 import numpy as np
@@ -60,9 +62,31 @@ def _to_scalar(v):
 
 
 def _to_scalars(v):
+    if v is None:
+        return None
     if isinstance(v, (np.ndarray, torch.Tensor)):
         return v.reshape(-1).tolist()
-    return [_to_scalar(t) for t in v]
+    if isinstance(v, (list, tuple)):
+        return [_to_scalar(t) for t in v]
+    return [_to_scalar(v)]
+
+
+def _pick_scalars(xs, scalars, scalar, cached_scalars=None, cached_scalar=None):
+    """按调用期优先、构造期兜底解析标量。
+
+    - scalars（列表）用于 ScalarList 变体；
+    - scalar（单值）用于 Scalar 变体，按 tensor 个数广播；
+    - 两者都缺失时显式报错，避免静默用 None 参与计算。
+    """
+    if scalars is not None:
+        return _to_scalars(scalars)
+    if scalar is not None:
+        return [_to_scalar(scalar)] * len(xs)
+    if cached_scalars is not None:
+        return cached_scalars
+    if cached_scalar is not None:
+        return [cached_scalar] * len(xs)
+    raise ValueError("foreach_maximum_scalar_list requires 'scalars' (or 'scalar')")
 
 
 def _integer_scalar_to_int64(v):
@@ -112,19 +136,23 @@ def _compute(xs, scalars):
 
 
 class _TorchForeachMaximumScalarListImpl:
-    def __init__(self, scalars, **kwargs):
+    def __init__(self, scalars=None, scalar=None, **kwargs):
         self._scalars = _to_scalars(scalars)
+        self._scalar = None if scalar is None else _to_scalar(scalar)
 
-    def __call__(self, x, **kwargs):
-        return _compute(list(x), self._scalars)
+    def __call__(self, x, scalars=None, scalar=None, **kwargs):
+        xs = list(x)
+        return _compute(xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar))
 
 
 class _TorchForeachMaximumScalarListE2EImpl:
-    def __init__(self, scalars, **kwargs):
+    def __init__(self, scalars=None, scalar=None, **kwargs):
         self._scalars = _to_scalars(scalars)
+        self._scalar = None if scalar is None else _to_scalar(scalar)
 
-    def __call__(self, *args, scalars=None):
-        return _compute(list(args[0]), self._scalars)
+    def __call__(self, *args, scalars=None, scalar=None, **kwargs):
+        xs = list(args[0])
+        return _compute(xs, _pick_scalars(xs, scalars, scalar, self._scalars, self._scalar))
 
 
 _THIRD_PARTY = {"torch": _TorchForeachMaximumScalarListImpl}
@@ -223,11 +251,17 @@ class AclnnForeachMaximumScalarListSpec:
 class TorchForeachMaximumScalarListSpec:
     """E2E 路径 — list[torch.Tensor] -> list[torch.Tensor]。"""
 
-    def golden(x, scalars, **kwargs):
-        s_list = _to_scalars(scalars)
-        prepared = _prepare_compute(x, s_list)
+    def golden(x=None, scalars=None, scalar=None, self=None, **kwargs):
+        actual_x = x if x is not None else self
+        if actual_x is None:
+            raise ValueError("foreach_maximum_scalar_list golden requires input tensors")
+        if not isinstance(actual_x, (list, tuple)):
+            actual_x = [actual_x]
+        actual_x = list(actual_x)
+        s_list = _pick_scalars(actual_x, scalars, scalar)
+        prepared = _prepare_compute(actual_x, s_list)
         if prepared is None:
-            return [t.clone() for t in x]
+            return [t.clone() for t in actual_x]
         calc_x, calc_s, out_dtypes = prepared
         result = torch._foreach_maximum(calc_x, calc_s)
         result = _fix_zero_tie(calc_x, calc_s, result)
