@@ -80,12 +80,36 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_001_5add_fp16_normal)
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2, rowsByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma, weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1,
-             weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2,
-             weightBetaByteSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(smooth1);
+        AscendC::GmFree(smooth2);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2,
+                                 rowsByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma,
+                                 weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize,
+                                 smooth1, weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize,
+                                 smooth2, weightBetaByteSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -107,19 +131,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_001_5add_fp16_normal)
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
 
 TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
@@ -158,12 +170,36 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2, rowsByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma, weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1,
-             weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2,
-             weightBetaByteSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(smooth1);
+        AscendC::GmFree(smooth2);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2,
+                                 rowsByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma,
+                                 weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize,
+                                 smooth1, weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize,
+                                 smooth2, weightBetaByteSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -185,19 +221,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_002_3add_bf16_normal)
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
 
 TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row)
@@ -236,12 +260,36 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2, rowsByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma, weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1,
-             weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2,
-             weightBetaByteSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(smooth1);
+        AscendC::GmFree(smooth2);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2,
+                                 rowsByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma,
+                                 weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize,
+                                 smooth1, weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize,
+                                 smooth2, weightBetaByteSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -263,19 +311,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_003_4add_fp16_single_row
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
 
 TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row)
@@ -314,12 +350,36 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2, rowsByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma, weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize, smooth1,
-             weightBetaByteSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize, smooth2,
-             weightBetaByteSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(smooth1);
+        AscendC::GmFree(smooth2);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", rowsByteSize, x2,
+                                 rowsByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", weightBetaByteSize, gamma,
+                                 weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", weightBetaByteSize,
+                                 smooth1, weightBetaByteSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", weightBetaByteSize,
+                                 smooth2, weightBetaByteSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -341,19 +401,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_004_4add_bf16_single_row
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
 
 TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
@@ -389,8 +437,29 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", xSize, x2, xSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", gammaSize, gamma, gammaSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", xSize, x2, xSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", gammaSize, gamma,
+                                 gammaSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -413,17 +482,7 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_005_5add_fp16_cut_d)
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, nullptr, nullptr, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "float16", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
 
 TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
@@ -462,10 +521,35 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
     MultiAddRmsNormDynamicQuantTilingData* tilingDatafromBin = reinterpret_cast<MultiAddRmsNormDynamicQuantTilingData*>(
         tiling);
 
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", xSize, x2, xSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", gammaSize, gamma, gammaSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", smoothSize, smooth1, smoothSize);
-    ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", smoothSize, smooth2, smoothSize);
+    auto cleanup = [&]() {
+        FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
+        AscendC::GmFree(x2);
+        AscendC::GmFree(gamma);
+        AscendC::GmFree(smooth1);
+        AscendC::GmFree(smooth2);
+        AscendC::GmFree(y1);
+        AscendC::GmFree(y2);
+        AscendC::GmFree(x);
+        AscendC::GmFree(y);
+        AscendC::GmFree(outScale1);
+        AscendC::GmFree(outScale2);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+    };
+
+    bool inputFilesLoaded = true;
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/x2.bin", xSize, x2, xSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/gamma.bin", gammaSize, gamma,
+                                 gammaSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth1.bin", smoothSize, smooth1,
+                                 smoothSize);
+    inputFilesLoaded &= ReadFile(path + "/multi_add_rms_norm_dynamic_quant_data/smooth2.bin", smoothSize, smooth2,
+                                 smoothSize);
+
+    if (!inputFilesLoaded) {
+        cleanup();
+        FAIL() << "Failed to read input files for multi_add_rms_norm_dynamic_quant.";
+    }
 
     tilingDatafromBin->useCore = blockDim;
     tilingDatafromBin->numFirstDim = N;
@@ -488,17 +572,5 @@ TEST_F(multi_add_rms_norm_dynamic_quant_test, test_case_006_2add_bf16_cut_d)
     ICPU_RUN_KF(multi_add_rms_norm_dynamic_quant, blockDim, x1, x2, gamma, smooth1, smooth2, y1, y2, x, y, outScale1,
                 outScale2, workspace, (uint8_t*)(tilingDatafromBin));
 
-    FreeTensorList<int16_t>(x1, shapeInfos, "bfloat16_t", 0, "x1");
-    AscendC::GmFree(x2);
-    AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(x);
-    AscendC::GmFree(y);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
+    cleanup();
 }
