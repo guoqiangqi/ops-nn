@@ -1809,3 +1809,53 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_stepk_basek_unaligned_fall
 }
 
 } // namespace
+
+TEST_F(Conv3DBackpropFilterV2TilingRunTime3, ttk_diag_batch16_cout512_cin192)
+{
+    static const Conv3DBpFilterV2TilingTestParam param = {"ttk_diag_batch16_cout512_cin192",
+                                                          "3510",
+                                                          "3510",
+                                                          "Conv3DBackpropFilterV2Tiling",
+                                                          {16, 192, 1, 8, 8},
+                                                          {16, 192, 1, 8, 8},
+                                                          {512, 192, 1, 3, 3},
+                                                          {512, 192, 1, 3, 3},
+                                                          {512, 192, 1, 3, 3},
+                                                          {16, 512, 1, 6, 6},
+                                                          {16, 512, 1, 6, 6},
+                                                          {"NCDHW", "ND", "NCDHW"},
+                                                          1,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          0,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          1,
+                                                          {16, 512, 1, 3, 3},
+                                                          0,
+                                                          "NCDHW",
+                                                          "VALID",
+                                                          1,
+                                                          false,
+                                                          false,
+                                                          1,
+                                                          0,
+                                                          "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 "
+                                                          "2 2 2 2 2 16 16 16 16 16 16 1 1 0 256 256 0 1 1 16 1 "
+                                                          "1 0 32 16 16 1 1 0 16 0 1 0 "};
+    DiagOneCase(param);
+}

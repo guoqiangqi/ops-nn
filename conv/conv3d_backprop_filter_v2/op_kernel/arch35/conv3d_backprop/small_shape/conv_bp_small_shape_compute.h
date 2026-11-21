@@ -50,7 +50,11 @@ __aicore__ inline void MmadCompute(const SmallShapeCtx<SrcT>& ctx, uint32_t bSta
     // 切K(HWOUT)时为本核K段终点，尾子块按段尾收缩）
     const uint32_t kStart = bStart + j * ctx.cfg.baseK;
     const uint32_t kEnd = ctx.kOffset + ctx.kLenTotal;
-    const uint32_t kLen = (kStart + ctx.cfg.baseK <= kEnd) ? ctx.cfg.baseK : (kEnd - kStart);
+    // 批终点钳位：角落批（bKLen<baseK，如residencyK非wo对齐时的行尾钳位批）的子块kLen
+    // 必须按批终点收缩，否则mmad k越批读取L1A陈旧数据（batchEnd≤kEnd恒成立，
+    // 批终点比核终点更紧或相等，非角落批行为不变）
+    const uint32_t batchEnd = bStart + bKLen;
+    const uint32_t kLen = (kStart + ctx.cfg.baseK <= batchEnd) ? ctx.cfg.baseK : (batchEnd - kStart);
     // 3510 load3d硬约束：mExtension/kExtension按16填充（垃圾不被Mmad k/n消费）
     const uint32_t mExt = CeilDivU64(kLen, SS_C0) * SS_C0;
     const uint32_t kExt = CeilDivU64(ctx.nLen, SS_C0) * SS_C0;
