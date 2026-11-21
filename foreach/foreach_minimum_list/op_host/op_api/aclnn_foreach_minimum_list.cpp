@@ -44,6 +44,8 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     switch (GetCurrentPlatformInfo().GetCurNpuArch()) {
         case NpuArch::DAV_2201:
         case NpuArch::DAV_3510:
+        case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
             return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
         default:
             return EMPTY_LIST;
@@ -68,7 +70,7 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+                op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
         return false;
     }
 

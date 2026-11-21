@@ -81,7 +81,7 @@ static const std::initializer_list<ge::DataType>& GetDtypeSupportList()
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+                op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
         return EMPTY_LIST;
     }
 }
@@ -92,7 +92,7 @@ static inline bool CheckDtypeValid(const aclTensorList* subListSelf, const aclTe
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+                op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
         return false;
     }
     if (subListSelf->Size() == 0) {

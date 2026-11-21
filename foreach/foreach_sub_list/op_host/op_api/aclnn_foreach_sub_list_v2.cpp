@@ -96,7 +96,7 @@ static const std::initializer_list<ge::DataType>& GetDtypeSupportList()
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         const std::string reason = (("support for " +
-                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString()) +
                                      " is not implemented"));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
@@ -111,7 +111,7 @@ static inline bool CheckDtypeValid(const aclTensorList* subListV2Self, const acl
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+                               op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
         return false;
     }
     OP_CHECK_DTYPE_NOT_SUPPORT(scalar, FOREACH_SCALAR_SUPPORT_LIST, return false);

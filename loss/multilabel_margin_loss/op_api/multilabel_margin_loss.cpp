@@ -30,7 +30,7 @@ const std::tuple<aclTensor*, aclTensor*> MultilabelMarginLoss(const aclTensor* s
     // is_target dtype 按 soc 隔离(regbase 相对 910b 的差异, 不污染 910b/910_93):
     //   regbase(ascend950/DAV_3510): 跟随 self dtype(torch 契约 is_target==self), kernel 直接产出, 免 int32->float
     //   Cast; 非 regbase(ascend910b/910_93): 保持原始 INT32(其 opp 完整, 有内置 Cast, 不需扩展)。
-    bool isRegBase = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510);
+    bool isRegBase = (Ops::NN::AclnnUtil::IsRegbase());
     op::DataType isTgtDtype = isRegBase ? self->GetDataType() : op::DataType::DT_INT32;
     auto isTarget = executor->AllocTensor(target->GetViewShape(), isTgtDtype, self->GetStorageFormat());
     CHECK_RET(isTarget != nullptr, (std::tuple<aclTensor*, aclTensor*>(nullptr, nullptr)));
