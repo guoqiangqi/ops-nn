@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <cstdlib>
 #include <vector>
 #include <iostream>
 #include <string>
@@ -94,7 +95,7 @@ TEST_F(elu_test, test_case_fp32_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    // system("cd ./elu_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./elu_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(elu_test, test_case_fp32_2)
@@ -140,7 +141,7 @@ TEST_F(elu_test, test_case_fp32_2)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    // system("cd ./elu_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(std::system("cd ./elu_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(elu_test, test_case_fp16_1)
@@ -186,5 +187,5 @@ TEST_F(elu_test, test_case_fp16_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    // system("cd ./elu_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(std::system("cd ./elu_data/ && python3 compare_data.py 'float16'"), 0);
 }
