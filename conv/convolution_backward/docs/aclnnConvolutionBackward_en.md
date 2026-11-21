@@ -43,6 +43,8 @@
     W_{out}=\lfloor \frac{W_{in}+2*padding[2]-dilation[2] * (kernelSize[2] -1) -1}{stride[2]}+1 \rfloor
   $$
 
+  In the 3D formulas above, $padding[i]$ is the padding width on one side of the corresponding spatial dimension, and $2 * padding[i]$ accounts for both sides. Here, $i=0,1,2$ maps to D, H, and W, respectively.
+
   Convolution backward propagation computes the gradients of the input tensor $x$ (input in the function prototype), kernel weight tensor $w$ (weight in the function prototype), and bias $b$ for the convolution forward operation.
 
   - For the gradient of $x$, $\frac{\partial L}{\partial x}$ (corresponding to the gradInput parameter in the function prototype):

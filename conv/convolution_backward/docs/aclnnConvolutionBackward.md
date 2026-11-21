@@ -41,6 +41,8 @@
     W_{out}=\lfloor \frac{W_{in}+2*padding[2]-dilation[2] * (kernelSize[2] -1) -1}{stride[2]}+1 \rfloor
   $$
 
+  对于下方的 3D 公式，$padding[i]$ 表示对应空间维度单侧的填充量，公式中的 $2 * padding[i]$ 表示两侧填充量之和；$i=0,1,2$ 分别对应 D、H、W 维度。
+
   卷积反向传播需要计算对卷积正向的输入张量 $x$（对应函数原型中的input）、卷积核权重张量 $w$ （对应函数原型中的weight）和偏置 $b$ 的梯度。
 
   - 对于 $x$ 的梯度 $\frac{\partial L}{\partial x}$（对应函数原型中的gradInput参数）：
