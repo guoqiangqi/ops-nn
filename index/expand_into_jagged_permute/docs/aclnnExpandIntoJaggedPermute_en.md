@@ -119,7 +119,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>outputSize (int64_t)</td>
         <td>Input</td>
         <td>Represents the length of the output.</td>
-        <td>Must be nonnegative. See Constraints for the product-specific value range.</td>
+        <td>Required. Ascend 950PR&950DT: [0, INT32_MAX]; Atlas A3/A2: nonnegative.</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>Consistent with permute.</td>
         <td>ND</td>
         <td>outputSize</td>
-        <td>√</td>
+        <td>Ascend 950PR&950DT: √; Atlas A3/A2: ×</td>
     </tr>
     <tr>
         <td>workspaceSize (uint64_t *)</td>
@@ -255,29 +255,17 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 4. Let P be the length of permute. When P is 0, outputSize must be 0. When P is greater than 0, outputSize must be
    greater than or equal to P.
 
-5. outputSize must be nonnegative.
-   <!-- npu="950" id9 -->
-   - <term>Ascend 950PR&950DT products</term> (arch35): The value range is [0, INT32_MAX].
-   <!-- end id9 -->
-   <!-- npu="A3,910b" id10 -->
-   - <term>Atlas A3 products</term> and <term>Atlas A2 products</term> (arch22): outputSize is currently only required to be nonnegative. No common upper bound with arch35 is promised.
-   <!-- end id10 -->
+5. ND in the parameter table is the internal primary format seen by Tiling. ACLNN normalizes default-format
+   metadata such as NCHW to ND. Private formats such as FRACTAL_NZ are not supported.
 
-- Data format: ND in the parameter table is the internal primary format seen by Tiling. ACLNN normalizes external
-  default-format metadata, including NCHW, to ND before Tiling. Private formats such as FRACTAL_NZ are not supported.
-
-- Non-contiguous tensor support:
+- Non-contiguous tensors:
   - permute, inputOffsets, and outputOffsets support non-contiguous tensors. The API converts them to contiguous
     tensors before computation.
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR&950DT products</term>: out supports one-dimensional non-contiguous tensors. The storage
-    offset and element stride must be nonnegative. When outputSize is greater than 1, the stride must be greater than
-    0 so that logical output elements do not overlap in storage. The physical address calculated from outputSize,
-    storage offset, and stride must not overflow.
+  - out supports one-dimensional non-contiguous tensors. The storage offset and element stride must be nonnegative,
+    the stride must be greater than 0 when outputSize is greater than 1, and the physical address computed from
+    outputSize, storage offset, and stride must not overflow.
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A3 products</term>, <term>Atlas A2 products</term>: out does not support non-contiguous tensors and must be contiguous.
-  <!-- end id8 -->
 
 ## Example
 

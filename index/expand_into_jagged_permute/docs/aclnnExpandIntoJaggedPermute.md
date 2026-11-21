@@ -117,7 +117,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>outputSize（int64_t）</td>
         <td>输入</td>
         <td>代表输出结果的长度。</td>
-        <td>必须为非负数，具体产品范围见约束说明。</td>
+        <td>必选。Ascend 950PR&950DT：[0, INT32_MAX]；Atlas A3/A2：非负。</td>
         <td>INT64</td>
         <td>-</td>
         <td>-</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
         <td>与permute一致。</td>
         <td>ND</td>
         <td>outputSize</td>
-        <td>√</td>
+        <td>Ascend 950PR&950DT：√；Atlas A3/A2：×</td>
     </tr>
     <tr>
         <td>workspaceSize（uint64_t *）</td>
@@ -251,27 +251,13 @@ aclnnStatus aclnnExpandIntoJaggedPermute(
 
 4. 设P为permute的长度。P=0时outputSize必须为0；P>0时outputSize必须大于等于P。
 
-5. outputSize必须为非负数。
-   <!-- npu="950" id9 -->
-   - <term>Ascend 950PR&950DT系列产品</term>（arch35）：取值范围为[0, INT32_MAX]。
-   <!-- end id9 -->
-   <!-- npu="A3,910b" id10 -->
-   - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>（arch22）：当前仅要求非负，不承诺与arch35统一的上界。
-   <!-- end id10 -->
+5. 参数表中的ND为进入Tiling后的内部主格式；ACLNN将NCHW等默认格式元数据规范化为ND，不支持FRACTAL_NZ等私有格式。
 
-- 数据格式说明：参数表中的ND表示进入Tiling后的内部主格式。ACLNN外部默认格式元数据（包括NCHW）
-  会在进入Tiling前规范化为ND；FRACTAL_NZ等私有格式不支持。
-
-- 非连续Tensor支持：
-  - permute、inputOffsets、outputOffsets支持非连续Tensor，接口在计算前将其转换为连续Tensor。
+- 非连续Tensor：
+  - permute、inputOffsets、outputOffsets支持非连续Tensor，接口计算前转换为连续Tensor。
   <!-- npu="950" id7 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：out支持一维非连续Tensor。storage offset和元素stride
-    必须为非负数；outputSize大于1时stride必须大于0，确保各逻辑输出元素的存储位置不重叠；由
-    outputSize、storage offset和stride计算的物理地址不得溢出。
+  - out支持一维非连续Tensor；storage offset和元素stride必须非负，outputSize大于1时stride必须大于0，且按outputSize、storage offset和stride计算的物理地址不得溢出。
   <!-- end id7 -->
-  <!-- npu="A3,910b" id8 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：out不支持非连续Tensor，仅支持连续Tensor。
-  <!-- end id8 -->
 
 ## 调用示例
 
