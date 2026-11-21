@@ -86,4 +86,6 @@ TEST_F(p_relu_grad_update_test, test_case_fp32_1)
     AscendC::GmFree(update);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    EXPECT_TRUE(kernel_ut::RunCompareData("./p_relu_grad_update_data", {}));
 }
