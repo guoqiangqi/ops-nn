@@ -39,7 +39,8 @@ protected:
 
 TEST_F(repeat_interleave_grad_test, test_case_0)
 {
-    kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
+    ASSERT_TRUE(
+        kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data"));
     // batch, repeat_dim, data_num, axis, data_type
     kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int32"});
 
@@ -89,7 +90,8 @@ TEST_F(repeat_interleave_grad_test, test_case_0)
 
 TEST_F(repeat_interleave_grad_test, test_case_1)
 {
-    kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
+    ASSERT_TRUE(
+        kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data"));
     // batch, repeat_dim, data_num, axis, data_type
     kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int32"});
 
@@ -139,7 +141,8 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
 
 TEST_F(repeat_interleave_grad_test, test_case_2)
 {
-    kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
+    ASSERT_TRUE(
+        kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data"));
     // batch, repeat_dim, data_num, axis, data_type
     kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float32", "int32"});
 
@@ -189,7 +192,8 @@ TEST_F(repeat_interleave_grad_test, test_case_2)
 
 TEST_F(repeat_interleave_grad_test, test_case_10)
 {
-    kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
+    ASSERT_TRUE(
+        kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data"));
     // batch, repeat_dim, data_num, axis, data_type
     kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int64"});
 
@@ -239,7 +243,8 @@ TEST_F(repeat_interleave_grad_test, test_case_10)
 
 TEST_F(repeat_interleave_grad_test, test_case_11)
 {
-    kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
+    ASSERT_TRUE(
+        kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data"));
     // batch, repeat_dim, data_num, axis, data_type
     kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int64"});
 
