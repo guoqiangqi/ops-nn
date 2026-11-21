@@ -114,9 +114,18 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/fused_mat_mul_data/shape_a.bin", shape_a, aGM, shape_a);
-    ReadFile(path + "/fused_mat_mul_data/shape_b.bin", shape_b, bGM, shape_b);
-    ReadFile(path + "/fused_mat_mul_data/shape_output.bin", shape_output, output, shape_output);
+    bool testDataRead = ReadFile(path + "/fused_mat_mul_data/shape_a.bin", shape_a, aGM, shape_a) &&
+                        ReadFile(path + "/fused_mat_mul_data/shape_b.bin", shape_b, bGM, shape_b) &&
+                        ReadFile(path + "/fused_mat_mul_data/shape_output.bin", shape_output, output, shape_output);
+    if (!testDataRead) {
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        AscendC::GmFree((void*)aGM);
+        AscendC::GmFree((void*)bGM);
+        AscendC::GmFree((void*)output);
+        free(path_);
+        FAIL() << "Failed to read fused_mat_mul test data.";
+    }
 
     MatMulV3BasicTilingData* tiling_data = reinterpret_cast<MatMulV3BasicTilingData*>(tiling);
     tiling_data->m = 16;
