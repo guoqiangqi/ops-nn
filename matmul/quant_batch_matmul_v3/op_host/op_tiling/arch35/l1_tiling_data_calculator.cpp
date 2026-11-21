@@ -603,6 +603,30 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
     if (baseBSize == 0UL) {
         return qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
     }
+    if ((compileInfo_.npuArch == Ops::Base::DAV_9201 || compileInfo_.npuArch == Ops::Base::DAV_9202) && 
+        HasPerGroupScale(inputParams_)) {
+        // 9201 MX/HIF4: use the whole remaining L1 to grow the B pipeline depth instead of only satisfying the
+        // 32KB minimum-copy heuristic. This keeps the A-full plan comparable with the non-full plan and makes the
+        // full/non-full decision see the real achievable window. DAV_3510/9202 keep the legacy heuristic below.
+        constexpr uint64_t MAX_FULL_LOAD_STEP_KB = 4UL;
+        uint64_t bestStepKb = 0UL;
+        for (uint64_t stepKb = MAX_FULL_LOAD_STEP_KB; stepKb >= 1UL; --stepKb) {
+            const uint64_t depthKb = stepKb * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+            const uint64_t usedL1 = ops::CeilAlign(depthKb * baseBSize, qmmv3_tiling_const::L1_ALIGN_SIZE);
+            if (usedL1 <= leftSize) {
+                bestStepKb = stepKb;
+                break;
+            }
+            if (stepKb == 1UL) {
+                break;
+            }
+        }
+        if (bestStepKb == 0UL) {
+            // Keep the legacy fallback so the caller can report the L1-size error explicitly.
+            bestStepKb = 1UL;
+        }
+        return bestStepKb * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    }
     uint64_t stepKbBaseScale = 1UL;
     if (leftSize >= MTE2_MIN_LOAD_SIZE * qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
         stepKbBaseScale = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, baseBSize);

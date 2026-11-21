@@ -96,7 +96,7 @@ static ge::graphStatus TilingPrepareForQuantMatmulActivationQuant(gert::TilingPa
     // 获取当前硬件平台芯片架构版本号
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec);
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec, compileInfoPtr->npuArch);
 
     return ge::GRAPH_SUCCESS;
 }

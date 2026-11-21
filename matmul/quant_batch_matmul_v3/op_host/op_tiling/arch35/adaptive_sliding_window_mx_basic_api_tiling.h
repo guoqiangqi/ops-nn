@@ -66,6 +66,13 @@ private:
     MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1, uint64_t baseScaleKL1, uint64_t baseM, uint64_t baseN,
                                              bool isAFullLoad) const;
     MxL1Plan SelectMxL1Plan(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1) const;
+    MxL1Plan SelectMxL1PlanArch92(const MxL1EstimateParams& currentParams, uint64_t baseK, uint64_t baseScaleKL1,
+                                  bool allowAFullReducedStep) const;
+    MxL1Plan SelectMxL1PlanMultiBufferFirst(const MxL1EstimateParams& currentParams, uint64_t baseK,
+                                            uint64_t baseScaleKL1, bool allowAFullReducedStep) const;
+    MxL1Plan EstimateL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
+    MxL1Plan EstimateL1PlanForAFullDecision(uint64_t baseM, uint64_t baseN) const;
+    MxL1Plan EstimateL1PlanImpl(bool isAFullLoad, uint64_t baseM, uint64_t baseN, bool allowAFullReducedStep) const;
     bool MakeMxL1Plan(MxL1EstimateParams params, uint32_t l1BufferNum, MxL1Plan& plan) const;
     uint64_t GetHalfKFallbackScaleKL1(uint64_t scaleKL1, uint64_t kL1) const;
     uint64_t GetFullCoverScaleKL1IfPossible(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
@@ -74,7 +81,11 @@ private:
     uint64_t CalcUsedL1Size(const MxL1EstimateParams& params, uint32_t l1BufferNum) const;
     uint64_t CalcMxFullKLoadSize(uint64_t outerSize, ge::DataType dataDtype, ge::DataType scaleDtype) const;
     bool ShouldKeepAFullLoadByRepeatLoadRatio() const;
+    bool IsMte2Bound(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMte2TimeUs(double gmBandwidthTbps, double l2BandwidthTbps) const;
+    double EstimateMacTimeUs() const;
     void UpdateAFullLoadStatus();
+    void UpdateAFullLoadStatusArch92(uint64_t realBaseMSize);
     bool CanSelectMultiBufferByL1Plan(bool isAFullLoad, uint64_t baseM, uint64_t baseN) const;
     bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();

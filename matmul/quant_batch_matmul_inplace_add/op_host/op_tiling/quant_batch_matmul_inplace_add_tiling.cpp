@@ -94,7 +94,7 @@ static ge::graphStatus TilingPrepareForQuantBatchMatmulInplaceAdd(gert::TilingPa
     compileInfoPtr->supportMmadS8S4 = false;
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec);
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec, compileInfoPtr->npuArch);
 
     return ge::GRAPH_SUCCESS;
 }

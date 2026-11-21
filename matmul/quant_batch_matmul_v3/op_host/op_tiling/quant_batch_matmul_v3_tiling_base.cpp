@@ -971,8 +971,6 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0cSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0aSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0bSize);
-    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfo_.socSpec);
-
     std::string platformRes;
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_fix_pipe_l0c2out", platformRes);
     compileInfo_.supportL0c2Out = !platformRes.empty();
@@ -981,6 +979,7 @@ void QuantBatchMatmulV3TilingBase::InitCompileInfo()
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
     compileInfo_.supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     compileInfo_.npuArch = compileInfo_.supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfo_.socSpec, compileInfo_.npuArch);
     TilingPrepareForOpCache(context_);
     compileInfoInit_ = true;
 }
@@ -998,7 +997,7 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
         // 复用 v3 tiling 类但使用自定义 TilingParse 的算子（inplace_add/fused_quant_mat_mul 等）不填
         // socSpec，在此统一兜底填充，免除逐算子适配；TilingParse/InitCompileInfo 已填则跳过。
         if (compileInfo_.socSpec.freq <= 0.0) {
-            FillSocSpecifyParamsFromPlatform(context_->GetPlatformInfo(), compileInfo_.socSpec);
+            FillSocSpecifyParamsFromPlatform(context_->GetPlatformInfo(), compileInfo_.socSpec, compileInfo_.npuArch);
         }
     }
     OP_LOGE_IF(compileInfo_.aicNum <= 0, false, inputParams_.opName, "coreNum <= 0");
