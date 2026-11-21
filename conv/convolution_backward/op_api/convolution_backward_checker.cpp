@@ -513,6 +513,19 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
     return true;
 }
 
+// 校验outputPadding[opIdx]小于stride/dilation中对应的卷积核空间维元素(spIdx为空间维下标),
+// 报错口径统一为"outputPadding must be less than stride or dilation"
+static bool OutputPaddingLessThanSpatial(const ConvolutionBackwardParams& params, uint64_t opIdx, uint64_t spIdx)
+{
+    OP_CHECK((*params.outputPadding)[opIdx] < (*params.stride)[spIdx] ||
+                 (*params.outputPadding)[opIdx] < (*params.dilation)[spIdx],
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
+                 "when transposed=true, the value of outputPadding must be less than stride or dilation"),
+             return false);
+    return true;
+}
+
 static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t inputDim)
 {
     if (params.transposed) {
@@ -536,26 +549,18 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
         const uint64_t checkDim = std::min(
             {params.outputPadding->Size(), params.stride->Size(), params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
-            OP_CHECK(
-                (*params.outputPadding)[i] < (*params.stride)[i] || (*params.outputPadding)[i] < (*params.dilation)[i],
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                    ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding", AclarrayToString(params.outputPadding).c_str(),
-                    "when transposed=true, the value of outputPadding must be less than stride or dilation"),
-                return false);
+            if (!OutputPaddingLessThanSpatial(params, i, i)) {
+                return false;
+            }
         }
         // 2D卷积outputPadding存在全维入参约定[n,c,pH,pW](Size==4, 前2位为N/C占位): 上述循环
         // checkDim=min(...)截断到2时仅比较了占位元素[0][1], 真实的pH/pW([2][3])漏检。
-        // 全维与空间维([sH,sW])的空间元素存在i -> i/2的维序映射, 追加校验后两位
+        // 全维到空间维存在i -> i-CONV2D_ATTR_DIM的维序映射(2D下i-2==i/2), 追加校验后两位
         if (inputDim == CONV2DINPUTDIM && params.outputPadding->Size() == CONV2DINPUTDIM) {
             for (uint64_t i = CONV2D_ATTR_DIM; i < params.outputPadding->Size(); ++i) {
-                const uint64_t spatialIdx = i - CONV2D_ATTR_DIM;
-                OP_CHECK((*params.outputPadding)[i] < (*params.stride)[spatialIdx] ||
-                             (*params.outputPadding)[i] < (*params.dilation)[spatialIdx],
-                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                             ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
-                             AclarrayToString(params.outputPadding).c_str(),
-                             "when transposed=true, the value of outputPadding must be less than stride or dilation"),
-                         return false);
+                if (!OutputPaddingLessThanSpatial(params, i, i - CONV2D_ATTR_DIM)) {
+                    return false;
+                }
             }
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
