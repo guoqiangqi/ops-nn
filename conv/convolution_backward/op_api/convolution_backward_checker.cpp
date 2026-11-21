@@ -513,9 +513,8 @@ bool ConvolutionBackwardChecker::CheckDtypeValidForBpFilter8bit(const DataType& 
     return true;
 }
 
-// 校验outputPadding[opIdx]小于stride/dilation中对应的卷积核空间维元素(spIdx为空间维下标),
-// 报错口径统一为"outputPadding must be less than stride or dilation"
-static bool OutputPaddingLessThanSpatial(const ConvolutionBackwardParams& params, uint64_t opIdx, uint64_t spIdx)
+// 校验outputPadding[opIdx] < stride[spIdx]或dilation[spIdx]
+static bool CheckOutputPaddingLessThanSpatial(const ConvolutionBackwardParams& params, uint64_t opIdx, uint64_t spIdx)
 {
     OP_CHECK((*params.outputPadding)[opIdx] < (*params.stride)[spIdx] ||
                  (*params.outputPadding)[opIdx] < (*params.dilation)[spIdx],
@@ -546,10 +545,9 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                          "of input"),
                      return false);
         }
-        // outputPadding存在两种入参约定, 维序映射不同:
-        // - 4维[padH0,padH1,padW0,padW1](2D, 与padding的4维[top,bottom,left,right]同构,
-        //   参见ViewPad4dAs6d): {0,1}->s[0]即H方向, {2,3}->s[1]即W方向, 映射为i/2
-        // - 与stride/dilation同长的空间维约定(2D为[sH,sW]对应op[sH,sW]): 同位比较
+        // 2D的outputPadding可为4维[padH0,padH1,padW0,padW1](与padding的4维约定同构):
+        // 前两维属H方向对stride[0], 后两维属W方向对stride[1], 映射为i/2;
+        // 其余场景与stride/dilation同长(2D为[sH,sW]), 同位比较
         const bool isFullDimOutputPadding = inputDim == CONV2DINPUTDIM &&
                                             params.outputPadding->Size() == CONV2DINPUTDIM;
         const uint64_t checkDim = isFullDimOutputPadding ? params.outputPadding->Size() :
@@ -557,7 +555,7 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                                                                      params.stride->Size(), params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
             const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_ATTR_DIM : i;
-            if (!OutputPaddingLessThanSpatial(params, i, spatialIdx)) {
+            if (!CheckOutputPaddingLessThanSpatial(params, i, spatialIdx)) {
                 return false;
             }
         }
