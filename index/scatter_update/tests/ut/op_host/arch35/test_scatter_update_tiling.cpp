@@ -21,6 +21,8 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "../../../../op_host/arch35/scatter_update_tiling_arch35.h"
 #include "../../../../op_kernel/arch310b/scatter_update_tiling_data.h"
 
@@ -1286,11 +1288,11 @@ static void InitPlatform310B(fe::PlatFormInfos& platformInfo, map<string, string
 {
     GetPlatFormInfos(compile_info_string_310b.c_str(), socInfos, aicoreSpec, intrinsics);
     socInfos["NpuArch"] = "3002";
-    platformInfo.Init();
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
     platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
-    platformInfo.SetCoreNumByCoreType("AICore");
     platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platformInfo.Init();
+    platformInfo.SetCoreNumByCoreType("AICore");
 }
 
 TEST_F(ScatterUpdateTilingTest, tiling_310b_float_int32_col_exceed_ub)
@@ -1359,6 +1361,7 @@ TEST_F(ScatterUpdateTilingTest, tiling_310b_float_int32_col_exceed_ub)
     auto* rawTilingData = tilingContext->GetRawTilingData()->GetData();
     ASSERT_NE(rawTilingData, nullptr);
     auto* tiling310B = reinterpret_cast<const ScatterUpdateTilingData310B*>(rawTilingData);
+    EXPECT_EQ(platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetCurNpuArch(), Ops::Base::DAV_3002);
     EXPECT_GT(tiling310B->colUbFactor, 0);
     EXPECT_GT(tiling310B->colLoop, 1);
     EXPECT_GT(tiling310B->colTail, 0);
@@ -1432,6 +1435,7 @@ TEST_F(ScatterUpdateTilingTest, tiling_310b_fp16_int32_col_within_ub)
     auto* rawTilingData = tilingContext->GetRawTilingData()->GetData();
     ASSERT_NE(rawTilingData, nullptr);
     auto* tiling310B = reinterpret_cast<const ScatterUpdateTilingData310B*>(rawTilingData);
+    EXPECT_EQ(platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetCurNpuArch(), Ops::Base::DAV_3002);
     EXPECT_EQ(tiling310B->colUbFactor, 65536);
     EXPECT_EQ(tiling310B->colLoop, 1);
     EXPECT_EQ(tiling310B->colTail, 65536);

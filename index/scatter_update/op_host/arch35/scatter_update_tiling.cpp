@@ -123,7 +123,9 @@ static ge::graphStatus Tiling4ScatterUpdate(gert::TilingContext* context)
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo != nullptr) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        if (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_3002) {
+        auto curArch = ascendcPlatform.GetCurNpuArch();
+        OP_LOGD(context->GetNodeName(), "ScatterUpdate current NpuArch=%u", static_cast<uint32_t>(curArch));
+        if (curArch == Ops::Base::DAV_3002) {
             return Tiling4ScatterUpdate310B(context);
         }
     }
