@@ -431,8 +431,11 @@ private:
     }
 
     // N-block x N-tile x K-block loop with the weight/FM double-buffer state machine.
-    // FM chunks are cached across N tiles of one spatial chunk (tags carry the generation,
-    // stale entries miss automatically); the weight cache is tile-local.
+    // FM chunks are cached across the N blocks/tiles of one spatial chunk: tags carry
+    // the generation and stale entries miss automatically; when all chunks of the K
+    // walk fit in the A1 buffers at once they stay L1-resident until the last tile
+    // (later tiles issue no GM traffic), otherwise the buffers recycle within each
+    // walk and the chunks re-stream per tile. The weight cache is tile-local.
     __aicore__ inline void ProcessTiles(const BlockCtx& blockCtx, const TilingData& tiling, const L1Layout& l1,
                                         GroupCtx& gm, GM_ADDR x, uint32_t groupChanOff, const SpatialChunk& chunk,
                                         const WpNextUnit& nextUnit, WpFmCache& fmCache, uint32_t& l0pp, bool& btUsed,
@@ -445,6 +448,11 @@ private:
         uint32_t fmBufCnt = FmBufCnt(tiling);
         uint32_t wtBufCnt = WtBufCnt(tiling);
         uint32_t kBlkCnt = KBlkCnt(blockCtx, tiling);
+        // When every FM chunk of the K walk fits in the A1 buffers at once, the
+        // chunks stay L1-resident across the N blocks/tiles of this spatial
+        // chunk (zero GM traffic for tiles 1..n); otherwise the buffers recycle
+        // within each walk and every tile re-streams them.
+        uint32_t fmChunkCnt = static_cast<uint32_t>(CeilDiv(fullK, kStep));
         uint32_t nBlk = static_cast<uint32_t>(tiling.nBL1);
         uint32_t nTileStep = NTileStep(tiling);
         // actualCo changes per group iteration (OPT enlarge tail / N-tail cores).
@@ -586,7 +594,17 @@ private:
                         LocalTensor<WeightT> bl1(TPosition::B1,
                                                  l1.bl1OffBytes + wbuf * Bl1ElemPerBuf(tiling) * sizeof(WeightT),
                                                  Bl1ElemPerBuf(tiling));
-                        bool releaseFm = (FmMode != FmapLoadMode::FULL) && (runEnd == chunkEnd);
+                        // Release the FM buffer at the chunk end only when its data is
+                        // consumed for good: with all chunks co-resident
+                        // (fmChunkCnt <= fmBufCnt) the later N blocks/tiles of this
+                        // spatial chunk re-read the SAME chunk from L1, so the buffer
+                        // must be held (and only the last tile may free it) — otherwise
+                        // every tile round re-loads ping+pong from GM. When the walk has
+                        // more chunks than buffers, the buffers recycle inside each walk
+                        // (a later chunk needs this buffer), so the streaming release
+                        // per chunk end stays.
+                        bool releaseFm = (FmMode != FmapLoadMode::FULL) && (runEnd == chunkEnd) &&
+                                         (lastTile || fmChunkCnt > fmBufCnt);
                         bool releaseW = (runEnd == kEnd);
                         bool isFirstRun = (kBlk == 0) && (kCur == kBlkOff);
                         bool isWalkEnd = (runEnd == fullK);
