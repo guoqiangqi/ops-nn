@@ -74,7 +74,7 @@ $$
       <td>output_size</td>
       <td>属性</td>
       <td><ul><li>输出结果的长度。</li></ul></td>
-      <td>INT32、INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
   </tbody></table>
@@ -83,10 +83,15 @@ $$
 
 设P为permute的长度，input_offsets和output_offsets的长度均为P+1。
 P=0时output_size必须为0；P>0时output_size必须大于等于P。
+- <term>Ascend 950PR&950DT系列产品</term>（arch35）：output_size的取值范围为[0, INT32_MAX]。
+- <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>（arch22）：当前仅要求output_size非负，不承诺与arch35统一的上界。
 
 input_offsets和output_offsets必须从0开始，P>0时严格单调递增。
 input_offsets的末值等于输入侧总元素数。
 output_offsets的末值必须等于output_size。
+
+参数表中的ND表示内部主格式。ACLNN外部默认格式元数据（包括NCHW）会在进入Tiling前规范化为ND；
+FRACTAL_NZ等私有格式不支持。
 
 ## 调用说明
 

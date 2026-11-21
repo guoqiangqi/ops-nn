@@ -76,7 +76,7 @@ $$
       <td>output_size</td>
       <td>Attribute</td>
       <td><ul><li>Length of the output result.</li></ul></td>
-      <td>INT32, INT64</td>
+      <td>INT64</td>
       <td>-</td>
     </tr>
   </tbody></table>
@@ -85,10 +85,15 @@ $$
 
 Let P be the length of permute. The lengths of input_offsets and output_offsets must both be P+1.
 When P is 0, output_size must be 0. When P is greater than 0, output_size must be greater than or equal to P.
+- <term>Ascend 950PR&950DT products</term> (arch35): The value range of output_size is [0, INT32_MAX].
+- <term>Atlas A3 products</term> and <term>Atlas A2 products</term> (arch22): output_size is currently only required to be nonnegative. No common upper bound with arch35 is promised.
 
 input_offsets and output_offsets must start at 0 and, when P is greater than 0, must be strictly increasing.
 The last value of input_offsets equals the total number of input-side elements.
 The last value of output_offsets must equal output_size.
+
+ND in the parameter table is the internal primary format. ACLNN normalizes external default-format metadata,
+including NCHW, to ND before Tiling. Private formats such as FRACTAL_NZ are not supported.
 
 ## Invocation Description
 
