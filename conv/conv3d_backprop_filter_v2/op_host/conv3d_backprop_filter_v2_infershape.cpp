@@ -26,11 +26,9 @@ constexpr int32_t DHWCN_N_INDEX = 4;
 constexpr int32_t DHWCN_C_INDEX = 3;
 constexpr int32_t FROM_DEPTHWISE_INDEX = 9;
 // V2 def布局：strides(0) pads(1) dilations(2) groups(3) data_format(4) enable_hf32(5) output_padding(6)；
-// geir完整物化7公共+3私有(padding/_op_impl_mode_enum/from_depthwise)=10，与同文件
-// FROM_DEPTHWISE_INDEX=9的GetAttrNum()>9既有布局判据一致。旧V2布局为9个且槽6为padding(字符串)，
-// 按总数跳过
+// V2的infershape仅geir调用(无L0直调方)，属性总数>=7(公共属性齐全)即按def布局解读
 constexpr size_t kOutputPaddingAttrIdx = 6;
-constexpr size_t kMinAttrNumForLayout = 10;
+constexpr size_t kGeirAttrTotal = 7;
 
 static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferShapeContext* context, ge::graphStatus ret)
 {
@@ -78,7 +76,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
     auto output_padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit,
-                                                         kMinAttrNumForLayout);
+                                                         kGeirAttrTotal);
     if (output_padding_ret != ge::GRAPH_SUCCESS) {
         return output_padding_ret;
     }
