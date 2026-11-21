@@ -10,7 +10,7 @@
 
 /*!
  * \file foreach_sign_regbase.h
- * \brief RegBase (vector) kernel implementation for foreach_sign
+ * \brief RegBase (register) kernel implementation for foreach_sign
  */
 
 #ifndef FOREACH_SIGN_REGBASE_H
@@ -20,6 +20,63 @@
 
 namespace ForeachSign {
 using namespace AscendC;
+
+namespace SignInternal {
+// sign(x) = (x > 0) - (x < 0), built from two scalar compares and two selects.
+// NaN compares false on both sides and therefore maps to 0, exactly like the
+// scalar (T(0) < x) - (x < T(0)) form used by the SIMT kernel.
+template <typename T, typename RegT, const Reg::RegTrait& trait = Reg::RegTraitNumOne>
+__simd_vf__ inline void SignCoreVF(__ubuf__ T* dstUb, __ubuf__ T* srcUb, uint32_t calCount, uint16_t repeatTime,
+                                   uint32_t vlSize)
+{
+    Reg::MaskReg signMask;
+    Reg::MaskReg cmpMaskLt;
+    Reg::MaskReg cmpMaskGt;
+    RegT brcZeroReg;
+    RegT brcOneReg;
+    RegT brcNegOneReg;
+    RegT srcReg;
+    RegT selReg0;
+    RegT selReg1;
+    Reg::Duplicate(brcZeroReg, 0);
+    Reg::Duplicate(brcOneReg, 1);
+    Reg::Duplicate(brcNegOneReg, -1);
+    for (uint16_t i = 0; i < repeatTime; ++i) {
+        signMask = Reg::UpdateMask<T, trait>(calCount);
+        Reg::LoadAlign(srcReg, srcUb + i * vlSize);
+        Reg::CompareScalar<T, CMPMODE::LT>(cmpMaskLt, srcReg, 0, signMask);
+        Reg::CompareScalar<T, CMPMODE::GT>(cmpMaskGt, srcReg, 0, signMask);
+        Reg::Select(selReg0, brcNegOneReg, brcZeroReg, cmpMaskLt);
+        Reg::Select(selReg1, brcOneReg, selReg0, cmpMaskGt);
+        if constexpr (sizeof(T) == 1) {
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B8>(dstUb + i * vlSize, selReg1, signMask);
+        } else if constexpr (sizeof(T) == 2) {
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B16>(dstUb + i * vlSize, selReg1, signMask);
+        } else if constexpr (sizeof(T) == 4) {
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>(dstUb + i * vlSize, selReg1, signMask);
+        } else {
+            Reg::StoreAlign(dstUb + i * vlSize, selReg1, signMask);
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void SignLaunch(__ubuf__ T* dstUb, __ubuf__ T* srcUb, uint32_t calCount)
+{
+    if constexpr (sizeof(T) == 8) {
+        // 64-bit lanes are processed as two 32-bit sub-lanes per repeat.
+        using RegT = Reg::RegTensor<T, Reg::RegTraitNumTwo>;
+        constexpr int32_t vlSize = static_cast<int32_t>(GetVecLen() / sizeof(T) * 2);
+        const uint16_t repeatTime = static_cast<uint16_t>(CeilDivision(calCount, vlSize));
+        SignCoreVF<T, RegT, Reg::RegTraitNumTwo>(dstUb, srcUb, calCount, repeatTime, vlSize);
+    } else {
+        using RegT = Reg::RegTensor<T>;
+        constexpr int32_t vlSize = static_cast<int32_t>(GetVecLen() / sizeof(T));
+        const uint16_t repeatTime = static_cast<uint16_t>(CeilDivision(calCount, vlSize));
+        SignCoreVF<T, RegT>(dstUb, srcUb, calCount, repeatTime, vlSize);
+    }
+}
+} // namespace SignInternal
 
 template <typename T, typename Tiling>
 class ForeachSignRegbase : public ForeachRegbaseUnary<T, Tiling, ForeachSignRegbase<T, Tiling>> {
@@ -33,44 +90,14 @@ public:
                                 TPipe* tPipe)
     {
         Base::Init(inputs, outputs, workspace, tilingData, tPipe);
-        if constexpr (IsSameType<T, bfloat16_t>::value || IsSameType<T, int8_t>::value) {
-            constexpr uint32_t castBytes = IsSameType<T, bfloat16_t>::value ? sizeof(float) : sizeof(half);
-            tPipe->InitBuffer(castBuf_, static_cast<int32_t>(tilingData->inputsTensorUbSize * castBytes));
-        }
     }
 
     __aicore__ inline void Compute(LocalTensor<T> inLocal, LocalTensor<T> outLocal, int64_t dataCount)
     {
-        const uint32_t count = static_cast<uint32_t>(dataCount);
-        if constexpr (IsSameType<T, bfloat16_t>::value) {
-            // bf16 is not covered by the vector Sign static_assert: promote to fp32.
-            LocalTensor<float> castLocal = castBuf_.template Get<float>();
-            Cast(castLocal, inLocal, RoundMode::CAST_NONE, count);
-            PipeBarrier<PIPE_V>();
-            Sign<float, false>(castLocal, castLocal, count);
-            PipeBarrier<PIPE_V>();
-            Cast(outLocal, castLocal, RoundMode::CAST_RINT, count);
-        } else if constexpr (IsSameType<T, int8_t>::value) {
-            // int8 is not covered by the vector Sign static_assert: promote to fp16.
-            LocalTensor<half> castLocal = castBuf_.template Get<half>();
-            Cast(castLocal, inLocal, RoundMode::CAST_NONE, count);
-            PipeBarrier<PIPE_V>();
-            Sign<half, false>(castLocal, castLocal, count);
-            PipeBarrier<PIPE_V>();
-            Cast(outLocal, castLocal, RoundMode::CAST_RINT, count);
-        } else if constexpr (IsSameType<T, int32_t>::value) {
-            // For integers sign(x) == clamp(x, -1, 1); no temporary buffer needed.
-            Maxs(inLocal, inLocal, static_cast<int32_t>(-1), dataCount);
-            PipeBarrier<PIPE_V>();
-            Mins(outLocal, inLocal, static_cast<int32_t>(1), dataCount);
-        } else {
-            // float / half / int64 are natively supported by the vector Sign implementation.
-            Sign<T, false>(outLocal, inLocal, count);
-        }
+        __ubuf__ T* srcUb = reinterpret_cast<__ubuf__ T*>(inLocal.GetPhyAddr());
+        __ubuf__ T* dstUb = reinterpret_cast<__ubuf__ T*>(outLocal.GetPhyAddr());
+        SignInternal::SignLaunch<T>(dstUb, srcUb, static_cast<uint32_t>(dataCount));
     }
-
-private:
-    TBuf<TPosition::VECCALC> castBuf_;
 };
 
 } // namespace ForeachSign
