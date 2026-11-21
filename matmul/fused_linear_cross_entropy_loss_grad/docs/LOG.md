@@ -245,3 +245,8 @@
 - **汇合验证**: ✅ ST Real 21/21 NPU 全 PASS（3 轮逐位一致，容差余量 fp16≤9.77e-4/bf16≤3.91e-3）
 - **验收**: ✅ 通过（UT 8/8 TilingKey 三重印证 33/33、21 条用例来源对账无缺口、第 4 轮复跑指纹一致）
 - **Git**: iter2-passed tag
+
+### 2026-11-21 迭代三 Wave 1
+- **A1-Main**: ✅ cb 256→1024 落地（全 shape 正收益：Vector 主导 −13.8%、典型画像 −2.3~−2.6%）；UT 21/21+12/12、ST 52/52 零回归（基线 21 条逐字节一致）；DESIGN.md v1.1/v1.2 实证回写（wave 级编排、MemBase 定稿、双缓冲假设撤回）；复核发现穿刺 SB 组计时缺陷（issue_20261121_probe_sb_missing_copy_1，"DB 劣化 2.1×"作废，处置不变）
+- **B**: ✅ 全量 31 条新增（boundary 15 + extreme 7 + 大 BT 8192 两模式 + SPC-ADD-002/004/006 + 确定性 4 项），累计 52 条；NPU Real 52/52 两轮指纹一致（基于迭代二主线 f948f8a0f；汇合验证需对 cb1024 最终代码复跑）
+- **性能数据**: tests/reports/iter3-perf-compare.md
