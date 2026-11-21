@@ -1,0 +1,163 @@
+{
+  "operator": "fused_linear_cross_entropy_loss_grad",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 6,
+    "valid_files": 1,
+    "excluded_files": 5
+  },
+  "entries": [
+    {
+      "file": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "priority": "P0",
+      "kind": "kernel_entry",
+      "dispatch_type": "C_constexpr",
+      "entry_mechanism": "if constexpr 模板分派，2 个分支",
+      "entry_functions": [
+        {
+          "name": "fused_linear_cross_entropy_loss_grad",
+          "line": 94,
+          "is_template": false
+        }
+      ],
+      "keys": [],
+      "active_key_count": 0,
+      "total_key_count": 0,
+      "source_cpp": null,
+      "include_level": null,
+      "included_by": null,
+      "include_chain": null,
+      "matched_templates": []
+    }
+  ],
+  "excluded": [
+    {
+      "file": "fused_linear_cross_entropy_loss_grad.cpp",
+      "reason": "Ascend910B 实现（非 arch35），目标 Ascend950 不可达",
+      "key_count": 2,
+      "priority": "P2",
+      "include_level": null,
+      "included_by": null,
+      "include_chain": null
+    },
+    {
+      "file": "arch35/flceg_stage_gemm.h",
+      "reason": "included but no reachable kernel template match",
+      "key_count": 0,
+      "priority": "P2",
+      "include_level": 1,
+      "included_by": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "include_chain": [
+        "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+        "arch35/flceg_stage_gemm.h"
+      ]
+    },
+    {
+      "file": "arch35/flceg_stage_vector.h",
+      "reason": "included but no reachable kernel template match",
+      "key_count": 0,
+      "priority": "P2",
+      "include_level": 1,
+      "included_by": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "include_chain": [
+        "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+        "arch35/flceg_stage_vector.h"
+      ]
+    },
+    {
+      "file": "arch35/flceg_tiling_data.h",
+      "reason": "included but no reachable kernel template match",
+      "key_count": 0,
+      "priority": "P2",
+      "include_level": 1,
+      "included_by": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "include_chain": [
+        "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+        "arch35/flceg_tiling_data.h"
+      ]
+    },
+    {
+      "file": "arch35/flceg_tiling_key.h",
+      "reason": "included but no reachable kernel template match",
+      "key_count": 0,
+      "priority": "P2",
+      "include_level": 1,
+      "included_by": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "include_chain": [
+        "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+        "arch35/flceg_tiling_key.h"
+      ]
+    }
+  ],
+  "reachable_kernel_templates": [
+    {
+      "op_var": "gemmStage",
+      "init_line": 122,
+      "source_file": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "condition": "if constexpr (MODE == FLCEG_MODE_HIGH_PERF) {",
+      "template": "flceg::FlcegGemmStage"
+    },
+    {
+      "op_var": "vecStage",
+      "init_line": 129,
+      "source_file": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "condition": "",
+      "template": "flceg::FlcegVectorStage"
+    },
+    {
+      "op_var": "gemmStage",
+      "init_line": 146,
+      "source_file": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "condition": "",
+      "template": "flceg::FlcegGemmStage"
+    },
+    {
+      "op_var": "vecStage",
+      "init_line": 152,
+      "source_file": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "condition": "",
+      "template": "flceg::FlcegVectorStage"
+    }
+  ],
+  "unresolved_init_calls": [],
+  "include_edges": [
+    {
+      "source": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "target": "arch35/flceg_tiling_key.h",
+      "depth": 1
+    },
+    {
+      "source": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "target": "arch35/flceg_tiling_data.h",
+      "depth": 1
+    },
+    {
+      "source": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "target": "arch35/flceg_stage_vector.h",
+      "depth": 1
+    },
+    {
+      "source": "arch35/flceg_stage_vector.h",
+      "target": "arch35/flceg_tiling_data.h",
+      "depth": 2
+    },
+    {
+      "source": "arch35/fused_linear_cross_entropy_loss_grad.cpp",
+      "target": "arch35/flceg_stage_gemm.h",
+      "depth": 1
+    },
+    {
+      "source": "arch35/flceg_stage_gemm.h",
+      "target": "arch35/flceg_tiling_data.h",
+      "depth": 2
+    }
+  ],
+  "cross_validation": {
+    "extracted_count": 0,
+    "grep_count": 0,
+    "match": true
+  }
+}

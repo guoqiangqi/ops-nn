@@ -1,0 +1,283 @@
+{
+  "schema_version": "S2P2_param_def.contract-1",
+  "operator": "fused_linear_cross_entropy_loss_grad",
+  "platform": "Ascend950PR (DAV_3510/arch35), soc_version=ASCEND950",
+  "tiling_key_formula": "mode*4 + in_dtype_tpl*2 + idx_dtype_tpl（flceg_tiling_key.h:34-42；arch35 tiling:187-198）",
+  "tiling_keys": [
+    {
+      "key": 0,
+      "mode": "high_perf",
+      "in_dtype": "DT_FLOAT16",
+      "idx_dtype": "DT_INT64",
+      "template": {
+        "T_IDX": 0,
+        "T_IN": 0,
+        "MODE": 0
+      }
+    },
+    {
+      "key": 1,
+      "mode": "high_perf",
+      "in_dtype": "DT_FLOAT16",
+      "idx_dtype": "DT_INT32",
+      "template": {
+        "T_IDX": 1,
+        "T_IN": 0,
+        "MODE": 0
+      }
+    },
+    {
+      "key": 2,
+      "mode": "high_perf",
+      "in_dtype": "DT_BF16",
+      "idx_dtype": "DT_INT64",
+      "template": {
+        "T_IDX": 0,
+        "T_IN": 1,
+        "MODE": 0
+      }
+    },
+    {
+      "key": 3,
+      "mode": "high_perf",
+      "in_dtype": "DT_BF16",
+      "idx_dtype": "DT_INT32",
+      "template": {
+        "T_IDX": 1,
+        "T_IN": 1,
+        "MODE": 0
+      }
+    },
+    {
+      "key": 4,
+      "mode": "mem_save",
+      "in_dtype": "DT_FLOAT16",
+      "idx_dtype": "DT_INT64",
+      "template": {
+        "T_IDX": 0,
+        "T_IN": 0,
+        "MODE": 1
+      }
+    },
+    {
+      "key": 5,
+      "mode": "mem_save",
+      "in_dtype": "DT_FLOAT16",
+      "idx_dtype": "DT_INT32",
+      "template": {
+        "T_IDX": 1,
+        "T_IN": 0,
+        "MODE": 1
+      }
+    },
+    {
+      "key": 6,
+      "mode": "mem_save",
+      "in_dtype": "DT_BF16",
+      "idx_dtype": "DT_INT64",
+      "template": {
+        "T_IDX": 0,
+        "T_IN": 1,
+        "MODE": 1
+      }
+    },
+    {
+      "key": 7,
+      "mode": "mem_save",
+      "in_dtype": "DT_BF16",
+      "idx_dtype": "DT_INT32",
+      "template": {
+        "T_IDX": 1,
+        "T_IN": 1,
+        "MODE": 1
+      }
+    }
+  ],
+  "groups": [
+    {
+      "group": "mainline_mem_save",
+      "branch": "mem_save_mainline",
+      "per_dtype": [
+        {
+          "key": 4,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save"
+        },
+        {
+          "key": 5,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save"
+        },
+        {
+          "key": 6,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save"
+        },
+        {
+          "key": 7,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save"
+        }
+      ]
+    },
+    {
+      "group": "mainline_high_perf",
+      "branch": "high_perf_mainline",
+      "per_dtype": [
+        {
+          "key": 0,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf"
+        },
+        {
+          "key": 1,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf"
+        },
+        {
+          "key": 2,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf"
+        },
+        {
+          "key": 3,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf"
+        }
+      ]
+    },
+    {
+      "group": "short_circuit_bt0",
+      "branch": "short_circuit",
+      "per_dtype": [
+        {
+          "key": 0,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 1,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 2,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 3,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 4,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 5,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 6,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        },
+        {
+          "key": 7,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save",
+          "sub_branch": "bt==0 短路：weightGradOut 全 0"
+        }
+      ]
+    },
+    {
+      "group": "short_circuit_h0",
+      "branch": "short_circuit",
+      "per_dtype": [
+        {
+          "key": 0,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 1,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 2,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "high_perf",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 3,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "high_perf",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 4,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 5,
+          "in_dtype": "DT_FLOAT16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 6,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT64",
+          "mode": "mem_save",
+          "sub_branch": "h==0 短路：两输出空"
+        },
+        {
+          "key": 7,
+          "in_dtype": "DT_BF16",
+          "idx_dtype": "DT_INT32",
+          "mode": "mem_save",
+          "sub_branch": "h==0 短路：两输出空"
+        }
+      ]
+    }
+  ],
+  "source": "S2P1_route_dispatch_model.md / S2P1_path_list.json（ascendc-whitebox-design Step 2 Task A）"
+}

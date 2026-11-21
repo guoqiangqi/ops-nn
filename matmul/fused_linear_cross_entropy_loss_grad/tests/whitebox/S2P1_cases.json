@@ -1,0 +1,1010 @@
+[
+  {
+    "id": "RC0",
+    "path_id": "P0",
+    "path_name": "path_P0_T_ARCH35_HIGHPERF_MAIN_TPL3_high_perf_main",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL3_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 357,
+      "h": 521
+    },
+    "purpose": "主线 highPerf DT_BF16/DT_INT32 bt=357 h=521",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC1",
+    "path_id": "P1",
+    "path_name": "path_P1_T_ARCH35_SHORT_TPL3_short_bt_zero_wgrad",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL3_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 128
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_BF16/DT_INT32 h=128",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC2",
+    "path_id": "P2",
+    "path_name": "path_P2_T_ARCH35_SHORT_TPL3_short_h_return",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL3_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 256,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_BF16/DT_INT32 bt=256",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC3",
+    "path_id": "P3",
+    "path_name": "path_P3_T_ARCH35_MEMSAVE_MAIN_TPL4_mem_save_main",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL4_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 16,
+      "h": 6874
+    },
+    "purpose": "主线 memSave DT_FLOAT16/DT_INT64 bt=16 h=6874",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC4",
+    "path_id": "P4",
+    "path_name": "path_P4_T_ARCH35_SHORT_TPL4_short_bt_zero_wgrad",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL4_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 255
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_FLOAT16/DT_INT64 h=255",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC5",
+    "path_id": "P5",
+    "path_name": "path_P5_T_ARCH35_SHORT_TPL4_short_h_return",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL4_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 27,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_FLOAT16/DT_INT64 bt=27",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC6",
+    "path_id": "P6",
+    "path_name": "path_P6_T_ARCH35_MEMSAVE_MAIN_TPL6_mem_save_main",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL6_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 654,
+      "h": 5575
+    },
+    "purpose": "主线 memSave DT_BF16/DT_INT64 bt=654 h=5575",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC7",
+    "path_id": "P7",
+    "path_name": "path_P7_T_ARCH35_SHORT_TPL6_short_bt_zero_wgrad",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL6_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 5515
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_BF16/DT_INT64 h=5515",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC8",
+    "path_id": "P8",
+    "path_name": "path_P8_T_ARCH35_SHORT_TPL6_short_h_return",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL6_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 128,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_BF16/DT_INT64 bt=128",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC9",
+    "path_id": "P9",
+    "path_name": "path_P9_T_ARCH35_MEMSAVE_MAIN_TPL7_mem_save_main",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL7_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 1024,
+      "h": 7528
+    },
+    "purpose": "主线 memSave DT_BF16/DT_INT32 bt=1024 h=7528",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC10",
+    "path_id": "P10",
+    "path_name": "path_P10_T_ARCH35_SHORT_TPL7_short_bt_zero_wgrad",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL7_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 6202
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_BF16/DT_INT32 h=6202",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC11",
+    "path_id": "P11",
+    "path_name": "path_P11_T_ARCH35_SHORT_TPL7_short_h_return",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL7_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 17,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_BF16/DT_INT32 bt=17",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC12",
+    "path_id": "P12",
+    "path_name": "path_P12_T_ARCH35_HIGHPERF_MAIN_TPL2_high_perf_main",
+    "tiling_key": 2,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL2_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 1482,
+      "h": 1140
+    },
+    "purpose": "主线 highPerf DT_BF16/DT_INT64 bt=1482 h=1140",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC13",
+    "path_id": "P13",
+    "path_name": "path_P13_T_ARCH35_SHORT_TPL2_short_bt_zero_wgrad",
+    "tiling_key": 2,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL2_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 129
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_BF16/DT_INT64 h=129",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC14",
+    "path_id": "P14",
+    "path_name": "path_P14_T_ARCH35_SHORT_TPL2_short_h_return",
+    "tiling_key": 2,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL2_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 327,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_BF16/DT_INT64 bt=327",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC15",
+    "path_id": "P15",
+    "path_name": "path_P15_T_ARCH35_MEMSAVE_MAIN_TPL5_mem_save_main",
+    "tiling_key": 5,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL5_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 414,
+      "h": 2048
+    },
+    "purpose": "主线 memSave DT_FLOAT16/DT_INT32 bt=414 h=2048",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC16",
+    "path_id": "P16",
+    "path_name": "path_P16_T_ARCH35_SHORT_TPL5_short_bt_zero_wgrad",
+    "tiling_key": 5,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL5_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 5978
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_FLOAT16/DT_INT32 h=5978",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC17",
+    "path_id": "P17",
+    "path_name": "path_P17_T_ARCH35_SHORT_TPL5_short_h_return",
+    "tiling_key": 5,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL5_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 127,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_FLOAT16/DT_INT32 bt=127",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC18",
+    "path_id": "P18",
+    "path_name": "path_P18_T_ARCH35_HIGHPERF_MAIN_TPL0_high_perf_main",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL0_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 293,
+      "h": 2804
+    },
+    "purpose": "主线 highPerf DT_FLOAT16/DT_INT64 bt=293 h=2804",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC19",
+    "path_id": "P19",
+    "path_name": "path_P19_T_ARCH35_SHORT_TPL0_short_bt_zero_wgrad",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL0_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 4011
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_FLOAT16/DT_INT64 h=4011",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC20",
+    "path_id": "P20",
+    "path_name": "path_P20_T_ARCH35_SHORT_TPL0_short_h_return",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL0_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 2048,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_FLOAT16/DT_INT64 bt=2048",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC21",
+    "path_id": "P21",
+    "path_name": "path_P21_T_ARCH35_HIGHPERF_MAIN_TPL1_high_perf_main",
+    "tiling_key": 1,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL1_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 900,
+      "h": 917
+    },
+    "purpose": "主线 highPerf DT_FLOAT16/DT_INT32 bt=900 h=917",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC22",
+    "path_id": "P22",
+    "path_name": "path_P22_T_ARCH35_SHORT_TPL1_short_bt_zero_wgrad",
+    "tiling_key": 1,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL1_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 2
+    },
+    "purpose": "bt==0 短路（weightGradOut 全 0 清零路径）DT_FLOAT16/DT_INT32 h=2",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC23",
+    "path_id": "P23",
+    "path_name": "path_P23_T_ARCH35_SHORT_TPL1_short_h_return",
+    "tiling_key": 1,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL1_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 1644,
+      "h": 0
+    },
+    "purpose": "h==0 短路（直接 return 路径）DT_FLOAT16/DT_INT32 bt=1644",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC24",
+    "path_id": "P0",
+    "path_name": "path_P0_T_ARCH35_HIGHPERF_MAIN_TPL3_high_perf_main",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL3_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 1289,
+      "h": 4096
+    },
+    "purpose": "主线多样性 0: highPerf DT_BF16/DT_INT32 bt=1289 h=4096",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC25",
+    "path_id": "P3",
+    "path_name": "path_P3_T_ARCH35_MEMSAVE_MAIN_TPL4_mem_save_main",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL4_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 586,
+      "h": 4305
+    },
+    "purpose": "主线多样性 1: memSave DT_FLOAT16/DT_INT64 bt=586 h=4305",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC26",
+    "path_id": "P6",
+    "path_name": "path_P6_T_ARCH35_MEMSAVE_MAIN_TPL6_mem_save_main",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL6_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 1755,
+      "h": 6544
+    },
+    "purpose": "主线多样性 2: memSave DT_BF16/DT_INT64 bt=1755 h=6544",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC27",
+    "path_id": "P9",
+    "path_name": "path_P9_T_ARCH35_MEMSAVE_MAIN_TPL7_mem_save_main",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL7_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 15,
+      "h": 1490
+    },
+    "purpose": "主线多样性 3: memSave DT_BF16/DT_INT32 bt=15 h=1490",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC28",
+    "path_id": "P12",
+    "path_name": "path_P12_T_ARCH35_HIGHPERF_MAIN_TPL2_high_perf_main",
+    "tiling_key": 2,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL2_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 450,
+      "h": 127
+    },
+    "purpose": "主线多样性 4: highPerf DT_BF16/DT_INT64 bt=450 h=127",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC29",
+    "path_id": "P15",
+    "path_name": "path_P15_T_ARCH35_MEMSAVE_MAIN_TPL5_mem_save_main",
+    "tiling_key": 5,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL5_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 1730,
+      "h": 6305
+    },
+    "purpose": "主线多样性 5: memSave DT_FLOAT16/DT_INT32 bt=1730 h=6305",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC30",
+    "path_id": "P18",
+    "path_name": "path_P18_T_ARCH35_HIGHPERF_MAIN_TPL0_high_perf_main",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL0_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 129,
+      "h": 189
+    },
+    "purpose": "主线多样性 6: highPerf DT_FLOAT16/DT_INT64 bt=129 h=189",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC31",
+    "path_id": "P21",
+    "path_name": "path_P21_T_ARCH35_HIGHPERF_MAIN_TPL1_high_perf_main",
+    "tiling_key": 1,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL1_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 470,
+      "h": 4372
+    },
+    "purpose": "主线多样性 7: highPerf DT_FLOAT16/DT_INT32 bt=470 h=4372",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC32",
+    "path_id": "P0",
+    "path_name": "path_P0_T_ARCH35_HIGHPERF_MAIN_TPL3_high_perf_main",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_HIGHPERF_MAIN",
+    "kernel_branch_id": "TPL3_high_perf_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 1394,
+      "h": 1024
+    },
+    "purpose": "主线多样性 8: highPerf DT_BF16/DT_INT32 bt=1394 h=1024",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 high_perf_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 high_perf_main"
+    ]
+  },
+  {
+    "id": "RC33",
+    "path_id": "P3",
+    "path_name": "path_P3_T_ARCH35_MEMSAVE_MAIN_TPL4_mem_save_main",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL4_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 1,
+      "h": 4316
+    },
+    "purpose": "主线多样性 9: memSave DT_FLOAT16/DT_INT64 bt=1 h=4316",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC34",
+    "path_id": "P6",
+    "path_name": "path_P6_T_ARCH35_MEMSAVE_MAIN_TPL6_mem_save_main",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL6_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 732,
+      "h": 1744
+    },
+    "purpose": "主线多样性 10: memSave DT_BF16/DT_INT64 bt=732 h=1744",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC35",
+    "path_id": "P9",
+    "path_name": "path_P9_T_ARCH35_MEMSAVE_MAIN_TPL7_mem_save_main",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_MEMSAVE_MAIN",
+    "kernel_branch_id": "TPL7_mem_save_main",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 1223,
+      "h": 3259
+    },
+    "purpose": "主线多样性 11: memSave DT_BF16/DT_INT32 bt=1223 h=3259",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:261-284 mem_save_mainline",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:117-170 mem_save_main"
+    ]
+  },
+  {
+    "id": "RC36",
+    "path_id": "P1",
+    "path_name": "path_P1_T_ARCH35_SHORT_TPL3_short_bt_zero_wgrad",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL3_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 10
+    },
+    "purpose": "bt==0 短路多样性 0: h=10",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC37",
+    "path_id": "P5",
+    "path_name": "path_P5_T_ARCH35_SHORT_TPL4_short_h_return",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL4_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 2002,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 0: bt=2002",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC38",
+    "path_id": "P10",
+    "path_name": "path_P10_T_ARCH35_SHORT_TPL7_short_bt_zero_wgrad",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL7_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 512
+    },
+    "purpose": "bt==0 短路多样性 1: h=512",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC39",
+    "path_id": "P20",
+    "path_name": "path_P20_T_ARCH35_SHORT_TPL0_short_h_return",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL0_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 1260,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 1: bt=1260",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC40",
+    "path_id": "P19",
+    "path_name": "path_P19_T_ARCH35_SHORT_TPL0_short_bt_zero_wgrad",
+    "tiling_key": 0,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL0_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 1291
+    },
+    "purpose": "bt==0 短路多样性 2: h=1291",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC41",
+    "path_id": "P11",
+    "path_name": "path_P11_T_ARCH35_SHORT_TPL7_short_h_return",
+    "tiling_key": 7,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL7_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 516,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 2: bt=516",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC42",
+    "path_id": "P4",
+    "path_name": "path_P4_T_ARCH35_SHORT_TPL4_short_bt_zero_wgrad",
+    "tiling_key": 4,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL4_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 2706
+    },
+    "purpose": "bt==0 短路多样性 3: h=2706",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC43",
+    "path_id": "P2",
+    "path_name": "path_P2_T_ARCH35_SHORT_TPL3_short_h_return",
+    "tiling_key": 3,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL3_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT32",
+      "bt": 868,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 3: bt=868",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC44",
+    "path_id": "P13",
+    "path_name": "path_P13_T_ARCH35_SHORT_TPL2_short_bt_zero_wgrad",
+    "tiling_key": 2,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL2_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 0,
+      "h": 3296
+    },
+    "purpose": "bt==0 短路多样性 4: h=3296",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC45",
+    "path_id": "P17",
+    "path_name": "path_P17_T_ARCH35_SHORT_TPL5_short_h_return",
+    "tiling_key": 5,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL5_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 1635,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 4: bt=1635",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  },
+  {
+    "id": "RC46",
+    "path_id": "P22",
+    "path_name": "path_P22_T_ARCH35_SHORT_TPL1_short_bt_zero_wgrad",
+    "tiling_key": 1,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL1_short_bt_zero_wgrad",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": false,
+      "inDtype": "DT_FLOAT16",
+      "idxDtype": "DT_INT32",
+      "bt": 0,
+      "h": 6119
+    },
+    "purpose": "bt==0 短路多样性 5: h=6119",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_bt_zero_wgrad"
+    ]
+  },
+  {
+    "id": "RC47",
+    "path_id": "P8",
+    "path_name": "path_P8_T_ARCH35_SHORT_TPL6_short_h_return",
+    "tiling_key": 6,
+    "tiling_path_id": "T_ARCH35_SHORT",
+    "kernel_branch_id": "TPL6_short_h_return",
+    "reachability": "reachable",
+    "case_values": {
+      "memSave": true,
+      "inDtype": "DT_BF16",
+      "idxDtype": "DT_INT64",
+      "bt": 255,
+      "h": 0
+    },
+    "purpose": "h==0 短路多样性 5: bt=255",
+    "evidence": [
+      "op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:202-212 短路分支",
+      "op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:107-115 short_h_return"
+    ]
+  }
+]

@@ -1,0 +1,215 @@
+{
+  "status": "passed",
+  "op_name": "fused_linear_cross_entropy_loss_grad",
+  "duration_s": 124.143,
+  "counts": {
+    "low_cases": 69,
+    "high_cases": 621,
+    "low_csv_rows": 69,
+    "high_csv_rows": 621
+  },
+  "steps": {
+    "input_check": {
+      "status": "passed",
+      "required_for_csv": [
+        "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+        "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/S5_cases_low.json",
+        "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/S5_cases_high.json",
+        "/home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py",
+        "/home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_validate_csv.py",
+        "/home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_precheck_env.py"
+      ],
+      "optional_for_kernel": [
+        "/home/w30038782/ops-test-kit"
+      ],
+      "missing_required_for_csv": [],
+      "missing_optional_for_kernel": [],
+      "ops_test_kit_discovery": {
+        "status": "provided",
+        "provided": true,
+        "search_root": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+        "selected": "/home/w30038782/ops-test-kit",
+        "candidates": []
+      }
+    },
+    "generate_csv": {
+      "cmd": "python3 /home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py --op-name fused_linear_cross_entropy_loss_grad --low-cases /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/S5_cases_low.json --high-cases /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/S5_cases_high.json --low-csv /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low.csv --high-csv /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high.csv",
+      "cwd": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+      "returncode": 0,
+      "duration_s": 0.515,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: wrote 69 low rows to /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low.csv\nPASS: wrote 621 high rows to /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high.csv\n",
+      "low_csv_rows": 69,
+      "high_csv_rows": 621,
+      "status": "passed"
+    },
+    "validate_low_csv": {
+      "cmd": "python3 /home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_validate_csv.py /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low.csv",
+      "cwd": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+      "returncode": 0,
+      "duration_s": 0.107,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "validate_high_csv": {
+      "cmd": "python3 /home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_validate_csv.py /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high.csv",
+      "cwd": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+      "returncode": 0,
+      "duration_s": 0.198,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "precheck": {
+      "cmd": "python3 /home/w30038782/flceg-whitebox-w/ascendc-whitebox-design/scripts/ttk_precheck_env.py --whitebox-dir /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox --ops-test-kit-path /home/w30038782/ops-test-kit",
+      "cwd": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox",
+      "returncode": 0,
+      "duration_s": 0.69,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: TTK environment precheck passed, see /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_precheck_report.json\n",
+      "precheck_status": "passed",
+      "kernel_gate": {
+        "status": "passed",
+        "reason": "passed"
+      },
+      "status": "passed"
+    },
+    "run_low_one": {
+      "cmd": "python3 -m ttk kernel -i /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low.csv -o /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/home/w30038782/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 59.827,
+      "stdout_tail": " np.int32(0), np.int32(4), np.int32(2), np.int32(2), np.int32(2), np.int32(1), np.int32(2), np.int32(128), np.int32(249), np.int32(128), np.int32(249), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(65536), np.int32(0), np.int32(0), np.int32(0))\nTiling Key: 3 (0x0000000000000003)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: Tiling data is None\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((256, 521), (128, 521))\nOutput Dtype: ('bfloat16', 'bfloat16')\nInput Data Range: ((-5.59, 1.79), (-9.87, 6.19), (3.96, 6.12), (-6.89, -3.19), (-3.27, 9.14), (None, None), (None, None), (4.59, 6.14))\nPrecision Tolerance: ((0.001, 0.001), (0.001, 0.001))\nMode: ASCEND_ONBOARD\nPID: 3649108\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-11-21 09:47:42,670 [WARNING] [3649108 case00001 OnDynProfiling] [result.py:186]: CCE Expects 11 arguments, received 10 \n2026-11-21 09:47:45,347 [INFO] [3648900 MP case00001] [instance.py:773]: \n+-------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 51s Rev: 097ba45                      |\n+-------------------------------------------------------------------------------------------------------+\n| 0   Ascend950PR_958b V100 ???C OK        | 3649108 case00001        OnDynProfiling       RUNNING  2s  |\n| AIC   0  % 1650 Mhz / 1650 Mhz           |                                                            |\n| VEC   0  % ???? Mhz                      |                                                            |\n| HBM   7  % 3200 Mhz Bandwidth: 0  %      |                                                            |\n+-------------------------------------------------------------------------------------------------------+ \n2026-11-21 09:47:47,119 [INFO] [3649108 case00001 OnReturning] [worker.py:734]: \n+------------------------------------------------------+\n| MODE    | Performance  | Comparison  | Memory check  |\n+------------------------------------------------------+\n| DYN     | 18.576       | SUPPRESSED  | OK,OK,OK      |\n+------------------------------------------------------+\n| CST     | CST_OFF      | SUPPRESSED  | UNKNOWN       |\n+------------------------------------------------------+\n| BIN     | BIN_OFF      | SUPPRESSED  | UNKNOWN       |\n+------------------------------------------------------+\n| STATUS  | PASS         | SKIP        | PASS          |\n+------------------------------------------------------+ \n2026-11-21 09:47:47,125 [INFO] [3648900 MP case00001] [instance.py:1232]: Testcase case00001 finished: precision_status=SKIP \n2026-11-21 09:47:47,125 [INFO] [3648900 MP case00001] [instance.py:366]: All testcases completed \n2026-11-21 09:47:47,149 [INFO] [3648900 MP case00001] [heartbeat_manager.py:176]: tenant 66149268f235 deleted on 127.0.0.1:9091 \n2026-11-21 09:47:47,149 [INFO] [3648900 MP case00001] [heartbeat_manager.py:176]: tenant 66149268f235 deleted on 127.0.0.1:9091 \n2026-11-21 09:47:52,197 [INFO] [3648900 MP case00001] [instance.py:805]: \n+--------------------------------------------------+\n| Total  | PASS  | FAIL  | SKIP/NA  | PassRate     |\n+--------------------------------------------------+\n| 1      | 0     | 0     | 1        | 0.00% (0/1)  |\n+--------------------------------------------------+ \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "PASS",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    },
+    "run_high_one": {
+      "cmd": "python3 -m ttk kernel -i /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high.csv -o /home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/home/w30038782/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 62.658,
+      "stdout_tail": " np.int32(0), np.int32(4), np.int32(2), np.int32(2), np.int32(2), np.int32(1), np.int32(2), np.int32(128), np.int32(249), np.int32(128), np.int32(249), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(65536), np.int32(0), np.int32(0), np.int32(0))\nTiling Key: 3 (0x0000000000000003)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: Tiling data is None\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((256, 521), (128, 521))\nOutput Dtype: ('bfloat16', 'bfloat16')\nInput Data Range: ((-5.59, 1.79), (-9.87, 6.19), (3.96, 6.12), (-6.89, -3.19), (-3.27, 9.14), (None, None), (None, None), (4.59, 6.14))\nPrecision Tolerance: ((0.001, 0.001), (0.001, 0.001))\nMode: ASCEND_ONBOARD\nPID: 3649950\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-11-21 09:48:45,143 [WARNING] [3649950 case00001 OnDynProfiling] [result.py:186]: CCE Expects 11 arguments, received 10 \n2026-11-21 09:48:48,383 [INFO] [3649742 MP case00001] [instance.py:773]: \n+-------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 54s Rev: 097ba45                      |\n+-------------------------------------------------------------------------------------------------------+\n| 0   Ascend950PR_958b V100 ???C OK        | 3649950 case00001        OnDynProfiling       RUNNING  3s  |\n| AIC   0  % 1650 Mhz / 1650 Mhz           |                                                            |\n| VEC   0  % ???? Mhz                      |                                                            |\n| HBM   7  % 3200 Mhz Bandwidth: 0  %      |                                                            |\n+-------------------------------------------------------------------------------------------------------+ \n2026-11-21 09:48:49,495 [INFO] [3649950 case00001 OnReturning] [worker.py:734]: \n+------------------------------------------------------+\n| MODE    | Performance  | Comparison  | Memory check  |\n+------------------------------------------------------+\n| DYN     | 18.28        | SUPPRESSED  | OK,OK,OK      |\n+------------------------------------------------------+\n| CST     | CST_OFF      | SUPPRESSED  | UNKNOWN       |\n+------------------------------------------------------+\n| BIN     | BIN_OFF      | SUPPRESSED  | UNKNOWN       |\n+------------------------------------------------------+\n| STATUS  | PASS         | SKIP        | PASS          |\n+------------------------------------------------------+ \n2026-11-21 09:48:49,501 [INFO] [3649742 MP case00001] [instance.py:1232]: Testcase case00001 finished: precision_status=SKIP \n2026-11-21 09:48:49,502 [INFO] [3649742 MP case00001] [instance.py:366]: All testcases completed \n2026-11-21 09:48:49,525 [INFO] [3649742 MP case00001] [heartbeat_manager.py:176]: tenant aa8f30554275 deleted on 127.0.0.1:9091 \n2026-11-21 09:48:49,525 [INFO] [3649742 MP case00001] [heartbeat_manager.py:176]: tenant aa8f30554275 deleted on 127.0.0.1:9091 \n2026-11-21 09:48:54,664 [INFO] [3649742 MP case00001] [instance.py:805]: \n+--------------------------------------------------+\n| Total  | PASS  | FAIL  | SKIP/NA  | PassRate     |\n+--------------------------------------------------+\n| 1      | 0     | 0     | 1        | 0.00% (0/1)  |\n+--------------------------------------------------+ \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "PASS",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    }
+  },
+  "outputs": {
+    "low_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low.csv",
+    "high_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high.csv",
+    "precheck_report": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_precheck_report.json",
+    "low_result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low_one_result.csv",
+    "high_result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high_one_result.csv",
+    "module_report": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_module_report.json"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  },
+  "acceptance": {
+    "accepted": true,
+    "status": "passed",
+    "reason": "result_csv_accepted",
+    "summary": "TTK module acceptance passed: low/high result CSV inline analysis passed.",
+    "criteria": {
+      "source": "result_csv_inline_analysis",
+      "required_result_fields": [
+        "testcase_name",
+        "dyn_precision",
+        "memory_oob_status"
+      ],
+      "accepted_dyn_precision": [
+        "SUPPRESSED"
+      ],
+      "accepted_memory_oob_status": [
+        "",
+        "PASS"
+      ],
+      "perf_status_required": false
+    },
+    "results": {
+      "low": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_low_one_result.csv"
+      },
+      "high": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/home/w30038782/flceg-whitebox-w/fused_linear_cross_entropy_loss_grad/tests/whitebox/ttk_fused_linear_cross_entropy_loss_grad_cases_high_one_result.csv"
+      }
+    },
+    "failures": [],
+    "next_action": "none"
+  },
+  "issues": [],
+  "warnings": []
+}

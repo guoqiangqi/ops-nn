@@ -1,0 +1,15 @@
+{
+  "case_id": "low_case_empty_02_range02",
+  "route": "st_real",
+  "criterion": "param_rejected",
+  "status": "passed",
+  "aclnn_ret": 161002,
+  "golden": null,
+  "stage_detail": {
+    "stage1_ret": 161002,
+    "stage2_ret": null,
+    "workspace_size": 0
+  },
+  "note": "V>=128 校验按设计拒绝（161002）",
+  "elapsed_ms": 1
+}

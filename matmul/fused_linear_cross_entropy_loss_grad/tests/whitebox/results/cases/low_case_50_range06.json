@@ -1,0 +1,15 @@
+{
+  "case_id": "low_case_50_range06",
+  "route": "st_real",
+  "criterion": "exec_success",
+  "status": "passed",
+  "aclnn_ret": 0,
+  "golden": null,
+  "stage_detail": {
+    "stage1_ret": 0,
+    "stage2_ret": 0,
+    "workspace_size": 17033728
+  },
+  "note": "data_range 展开信息性验证（aclnn SUCCESS）",
+  "elapsed_ms": 19
+}

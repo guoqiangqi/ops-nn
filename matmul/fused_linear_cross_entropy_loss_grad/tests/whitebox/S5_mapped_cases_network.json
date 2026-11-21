@@ -1,0 +1,1635 @@
+[
+  {
+    "id": "network00000",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          131
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          131,
+          262
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          262
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          17
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          131
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          131,
+          2048
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          131,
+          262
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          262
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "LLaMA-7B_Pretrain_highPerf_bf16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 32000
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT64",
+        "bt": 131,
+        "h": 262,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 32000
+      }
+    }
+  },
+  {
+    "id": "network00001",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          256,
+          512
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          500,
+          512
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int32",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          256,
+          500
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          256,
+          512
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          500,
+          512
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "LLaMA-7B_VocabParallel8_highPerf_bf16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 4000
+      },
+      "v": 500,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT32",
+        "bt": 256,
+        "h": 512,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 4000
+      }
+    }
+  },
+  {
+    "id": "network00002",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          81
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          81,
+          204
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          204
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          11
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          81
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          81
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          81
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          81,
+          204
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          204
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "LLaMA-13B_Pretrain_memSave_bf16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 5120,
+        "v": 51200
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT64",
+        "bt": 81,
+        "h": 204,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 5120,
+        "v": 51200
+      }
+    }
+  },
+  {
+    "id": "network00003",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          83
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          83,
+          500
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          500
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          11
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          83
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          83
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          83
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          83,
+          500
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          500
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "GPT-3_175B_Pretrain_memSave_fp16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 12288,
+        "v": 50257
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_FLOAT16",
+        "idxDtype": "DT_INT64",
+        "bt": 83,
+        "h": 500,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 12288,
+        "v": 50257
+      }
+    }
+  },
+  {
+    "id": "network00004",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          20
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          20,
+          31
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          31
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          3
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int32",
+        "format": "ND",
+        "shape": [
+          20
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          20
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          20
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          20,
+          31
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          31
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "GPT-2_Small_Finetune_memSave_fp16",
+      "original_shapes": {
+        "bt": 512,
+        "h": 768,
+        "v": 50257
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_FLOAT16",
+        "idxDtype": "DT_INT32",
+        "bt": 20,
+        "h": 31,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 512,
+        "h": 768,
+        "v": 50257
+      }
+    }
+  },
+  {
+    "id": "network00005",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          68
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          68,
+          68
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          68
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          9
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          68
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          68,
+          2048
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          68,
+          68
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          68
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "BERT_Large_Pretrain_highPerf_bf16",
+      "original_shapes": {
+        "bt": 1024,
+        "h": 1024,
+        "v": 30522
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT64",
+        "bt": 68,
+        "h": 68,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 1024,
+        "h": 1024,
+        "v": 30522
+      }
+    }
+  },
+  {
+    "id": "network00006",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          55
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          55,
+          69
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          69
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          7
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          55
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          55,
+          2048
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          55,
+          69
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2048,
+          69
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "Qwen-14B_Pretrain_highPerf_bf16",
+      "original_shapes": {
+        "bt": 4096,
+        "h": 5120,
+        "v": 151936
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT64",
+        "bt": 55,
+        "h": 69,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 4096,
+        "h": 5120,
+        "v": 151936
+      }
+    }
+  },
+  {
+    "id": "network00007",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          32,
+          64
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2047,
+          64
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          4
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int32",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          32,
+          64
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          2047,
+          64
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "ChatGLM3-6B_Pretrain_memSave_bf16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 130528
+      },
+      "v": 2047,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT32",
+        "bt": 32,
+        "h": 64,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 4096,
+        "v": 130528
+      }
+    }
+  },
+  {
+    "id": "network00008",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          256,
+          640
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          800,
+          640
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          32
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          256
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          256,
+          640
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          800,
+          640
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "Baichuan2-13B_VocabParallel8_memSave_bf16",
+      "original_shapes": {
+        "bt": 2048,
+        "h": 5120,
+        "v": 6400
+      },
+      "v": 800,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT64",
+        "bt": 256,
+        "h": 640,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 2048,
+        "h": 5120,
+        "v": 6400
+      }
+    }
+  },
+  {
+    "id": "network00009",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          128
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          128,
+          1024
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          500,
+          1024
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          16
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int64",
+        "format": "ND",
+        "shape": [
+          128
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          128,
+          500
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          128,
+          1024
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          500,
+          1024
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "ResNet50_ClassifyHead_highPerf_fp16",
+      "original_shapes": {
+        "bt": 256,
+        "h": 2048,
+        "v": 1000
+      },
+      "v": 500,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_FLOAT16",
+        "idxDtype": "DT_INT64",
+        "bt": 128,
+        "h": 1024,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 256,
+        "h": 2048,
+        "v": 1000
+      }
+    }
+  },
+  {
+    "id": "network00010",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          1
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          1,
+          31
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          31
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          1
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int32",
+        "format": "ND",
+        "shape": [
+          1
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          1
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          1
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          1,
+          31
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "float16",
+        "format": "ND",
+        "shape": [
+          2048,
+          31
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "GPT2_InferDecodeGrad_memSave_fp16",
+      "original_shapes": {
+        "bt": 16,
+        "h": 768,
+        "v": 50257
+      },
+      "v": 2048,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "uint8",
+      "route": {
+        "memSave": true,
+        "inDtype": "DT_FLOAT16",
+        "idxDtype": "DT_INT32",
+        "bt": 1,
+        "h": 31,
+        "tiling_key": null,
+        "path": null
+      },
+      "budget_shrink": {
+        "bt": 16,
+        "h": 768,
+        "v": 50257
+      }
+    }
+  },
+  {
+    "id": "network00011",
+    "source": "network",
+    "attributes": {
+      "label_smoothing": 0.0
+    },
+    "const_inputs": {},
+    "inputs": {
+      "grad": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          128
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "input": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          128,
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "weight": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          128,
+          256
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "target_mask": {
+        "kind": "tensor",
+        "dtype": "uint8",
+        "format": "ND",
+        "shape": [
+          16
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "masked_target": {
+        "kind": "tensor",
+        "dtype": "int32",
+        "format": "ND",
+        "shape": [
+          128
+        ],
+        "param_type": "REQUIRED",
+        "data_range": "normal"
+      },
+      "logits_max": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "sum_expLogits": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": null,
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      },
+      "softmax": {
+        "kind": "tensor",
+        "dtype": "float32",
+        "format": "ND",
+        "shape": [
+          128,
+          128
+        ],
+        "param_type": "OPTIONAL",
+        "data_range": "normal"
+      }
+    },
+    "outputs": {
+      "input_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          128,
+          256
+        ],
+        "param_type": "REQUIRED"
+      },
+      "weight_grad_out": {
+        "kind": "tensor",
+        "dtype": "bfloat16",
+        "format": "ND",
+        "shape": [
+          128,
+          256
+        ],
+        "param_type": "REQUIRED"
+      }
+    },
+    "meta": {
+      "network_name": "LLaMA-7B_MicroBatch_boundary_highPerf_bf16",
+      "original_shapes": {
+        "bt": 128,
+        "h": 256,
+        "v": 128
+      },
+      "v": 128,
+      "target_mask_form": "uint8",
+      "config_target_mask_form": "bool",
+      "route": {
+        "memSave": false,
+        "inDtype": "DT_BF16",
+        "idxDtype": "DT_INT32",
+        "bt": 128,
+        "h": 256,
+        "tiling_key": null,
+        "path": null
+      }
+    }
+  }
+]

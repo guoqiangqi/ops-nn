@@ -1,0 +1,161 @@
+{
+  "schema_version": "S6_tilingkey_coverage.contract-1",
+  "operator": "fused_linear_cross_entropy_loss_grad",
+  "tiling_key_formula": "mode*4 + in_dtype_tpl*2 + idx_dtype_tpl",
+  "total_keys": 8,
+  "kernel_branch_catalog_size": 24,
+  "kernel_orphans": [],
+  "all_keys_covered": true,
+  "coverage": [
+    {
+      "key": 0,
+      "mode": "high_perf",
+      "dtype_combo": "fp16/int64",
+      "kernel_paths": [
+        "high_perf_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 7,
+      "high_case_count": 63,
+      "sample_case_ids": [
+        "low_case_19",
+        "low_case_20",
+        "low_case_21"
+      ],
+      "covered": true
+    },
+    {
+      "key": 1,
+      "mode": "high_perf",
+      "dtype_combo": "fp16/int32",
+      "kernel_paths": [
+        "high_perf_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 5,
+      "high_case_count": 45,
+      "sample_case_ids": [
+        "low_case_22",
+        "low_case_23",
+        "low_case_24"
+      ],
+      "covered": true
+    },
+    {
+      "key": 2,
+      "mode": "high_perf",
+      "dtype_combo": "bf16/int64",
+      "kernel_paths": [
+        "high_perf_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 8,
+      "high_case_count": 72,
+      "sample_case_ids": [
+        "low_case_13",
+        "low_case_14",
+        "low_case_15"
+      ],
+      "covered": true
+    },
+    {
+      "key": 3,
+      "mode": "high_perf",
+      "dtype_combo": "bf16/int32",
+      "kernel_paths": [
+        "high_perf_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 18,
+      "high_case_count": 162,
+      "sample_case_ids": [
+        "low_case_00",
+        "low_case_01",
+        "low_case_02"
+      ],
+      "covered": true
+    },
+    {
+      "key": 4,
+      "mode": "mem_save",
+      "dtype_combo": "fp16/int64",
+      "kernel_paths": [
+        "mem_save_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 8,
+      "high_case_count": 72,
+      "sample_case_ids": [
+        "low_case_04",
+        "low_case_05",
+        "low_case_06"
+      ],
+      "covered": true
+    },
+    {
+      "key": 5,
+      "mode": "mem_save",
+      "dtype_combo": "fp16/int32",
+      "kernel_paths": [
+        "mem_save_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 7,
+      "high_case_count": 63,
+      "sample_case_ids": [
+        "low_case_16",
+        "low_case_17",
+        "low_case_18"
+      ],
+      "covered": true
+    },
+    {
+      "key": 6,
+      "mode": "mem_save",
+      "dtype_combo": "bf16/int64",
+      "kernel_paths": [
+        "mem_save_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 8,
+      "high_case_count": 72,
+      "sample_case_ids": [
+        "low_case_07",
+        "low_case_08",
+        "low_case_09"
+      ],
+      "covered": true
+    },
+    {
+      "key": 7,
+      "mode": "mem_save",
+      "dtype_combo": "bf16/int32",
+      "kernel_paths": [
+        "mem_save_main",
+        "short_bt_zero_wgrad",
+        "short_h_return"
+      ],
+      "low_case_count": 8,
+      "high_case_count": 72,
+      "sample_case_ids": [
+        "low_case_10",
+        "low_case_11",
+        "low_case_12"
+      ],
+      "covered": true
+    }
+  ],
+  "generated_from": [
+    "S2P1_path_list.json",
+    "S5_mapped_cases_low.json",
+    "S5_mapped_cases_high.json"
+  ],
+  "generated_at": "2026-11-21T09:43:46.424122+00:00"
+}

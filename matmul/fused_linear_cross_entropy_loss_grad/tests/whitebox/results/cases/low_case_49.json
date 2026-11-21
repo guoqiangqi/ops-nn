@@ -1,0 +1,29 @@
+{
+  "case_id": "low_case_49",
+  "route": "st_real",
+  "criterion": "golden_compare",
+  "status": "passed",
+  "aclnn_ret": 0,
+  "golden": {
+    "input_grad_out": {
+      "pass": true,
+      "total": 34322,
+      "matched": 34322,
+      "ratio": 1.0,
+      "max_abs_err": 0.0078125
+    },
+    "weight_grad_out": {
+      "pass": true,
+      "total": 536576,
+      "matched": 536576,
+      "ratio": 1.0,
+      "max_abs_err": 0.0078125
+    }
+  },
+  "stage_detail": {
+    "stage1_ret": 0,
+    "stage2_ret": 0,
+    "workspace_size": 17314304
+  },
+  "elapsed_ms": 49
+}

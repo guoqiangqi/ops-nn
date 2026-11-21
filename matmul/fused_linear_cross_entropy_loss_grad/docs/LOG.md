@@ -260,3 +260,9 @@
 ### 2026-11-21 开发期黑盒证据校验
 - **状态**: ✅ PASSED（blackbox required=514/passed=514/failed=0/missing=0；四方对账 L0 8/L1 500/L2 6 全相等）
 - **关键结论**: NPU Real 566/566 全 PASS（52 锚定 + 514 CSV 驱动全量）；case_manifest/test-report/st_dev_result 机器证据落盘；spec 锚定 CSV 归位 design/；UT 34/34
+
+### 2026-11-21 W 任务（白盒测试生成与用例汇合）
+- **状态**: ✅完成
+- **关键结论**: 白盒按 ascendc-whitebox-design 工作流生成（Step1-5+TTK，gate=skipped-by-user-authorization）；low=69/high=621 用例 NPU 真实执行 621/621 通过（pytest 14.82s：golden 对拍 68 条 min_ratio=1.0、param_rejected 9 条 161002、exec_success 544 条）；5 契约文件 + tests/reports/test-branches-merge-exec-report.md + tests/st/results/st_real_result.json（566 条 Real 副本）落盘；cp3 校验器除 precision-report 缺失（3.1 产出，预期）外 0 错误。
+- **问题处置**: 官方 libopapi 符号劫持（按 P2-6 先例 vendor 优先加载）；targetMask BOOL 形态 spec 域外（统一 uint8 位图并记录）；容器补装 pytest。
+- **Git**: W tag

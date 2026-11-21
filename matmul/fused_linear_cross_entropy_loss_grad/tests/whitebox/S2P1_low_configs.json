@@ -1,0 +1,206 @@
+[
+  {
+    "network_name": "LLaMA-7B_Pretrain_highPerf_bf16",
+    "layer_context": "7B 模型预训练 LM-head 交叉熵反传（单卡全词汇表），前级已物化 softmax，高性能模式；targetMask UINT8 bitpack，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 4096],
+      "weight_shape": [32000, 4096],
+      "targetMask_shape": [256],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [2048, 32000],
+      "inputGradOut_shape": [2048, 4096],
+      "weightGradOut_shape": [32000, 4096]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA-7B_VocabParallel8_highPerf_bf16",
+    "layer_context": "7B 模型 8 卡词汇表并行（V=32000/8=4000）预训练反传，softmax 已物化，高性能模式；targetMask BOOL，maskedTarget int32",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 4096],
+      "weight_shape": [4000, 4096],
+      "targetMask_shape": [2048],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [2048, 4000],
+      "inputGradOut_shape": [2048, 4096],
+      "weightGradOut_shape": [4000, 4096]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "LLaMA-13B_Pretrain_memSave_bf16",
+    "layer_context": "13B 模型预训练反传，softmax 不物化（省显存模式），logitsMax/sumExp 由前级通信算子给出；targetMask UINT8，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 5120],
+      "weight_shape": [51200, 5120],
+      "targetMask_shape": [256],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": [2048],
+      "sumExpLogitsOptional_shape": [2048],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [2048, 5120],
+      "weightGradOut_shape": [51200, 5120]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "GPT-3_175B_Pretrain_memSave_fp16",
+    "layer_context": "175B 模型预训练反传（H=12288 大隐藏维），省显存模式；targetMask BOOL，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 12288],
+      "weight_shape": [50257, 12288],
+      "targetMask_shape": [2048],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": [2048],
+      "sumExpLogitsOptional_shape": [2048],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [2048, 12288],
+      "weightGradOut_shape": [50257, 12288]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "GPT-2_Small_Finetune_memSave_fp16",
+    "layer_context": "GPT-2 small 微调反传（H=768 中小隐藏维），省显存模式；targetMask UINT8，maskedTarget int32",
+    "shapes": {
+      "grad_shape": [512],
+      "input_shape": [512, 768],
+      "weight_shape": [50257, 768],
+      "targetMask_shape": [64],
+      "maskedTarget_shape": [512],
+      "logitsMaxOptional_shape": [512],
+      "sumExpLogitsOptional_shape": [512],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [512, 768],
+      "weightGradOut_shape": [50257, 768]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "BERT_Large_Pretrain_highPerf_bf16",
+    "layer_context": "BERT-large MLM 头反传（H=1024），softmax 已物化，高性能模式；targetMask BOOL，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [1024],
+      "input_shape": [1024, 1024],
+      "weight_shape": [30522, 1024],
+      "targetMask_shape": [1024],
+      "maskedTarget_shape": [1024],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [1024, 30522],
+      "inputGradOut_shape": [1024, 1024],
+      "weightGradOut_shape": [30522, 1024]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "Qwen-14B_Pretrain_highPerf_bf16",
+    "layer_context": "Qwen-14B 预训练反传（大词汇表 151936，大 batch 4096），高性能模式（softmax 2×BT×V FP32 物化已由前级完成）；targetMask UINT8，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [4096],
+      "input_shape": [4096, 5120],
+      "weight_shape": [151936, 5120],
+      "targetMask_shape": [512],
+      "maskedTarget_shape": [4096],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [4096, 151936],
+      "inputGradOut_shape": [4096, 5120],
+      "weightGradOut_shape": [151936, 5120]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "ChatGLM3-6B_Pretrain_memSave_bf16",
+    "layer_context": "ChatGLM3-6B 预训练反传（V=130528），省显存模式避免物化 [BT,V] softmax；targetMask BOOL，maskedTarget int32",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 4096],
+      "weight_shape": [130528, 4096],
+      "targetMask_shape": [2048],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": [2048],
+      "sumExpLogitsOptional_shape": [2048],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [2048, 4096],
+      "weightGradOut_shape": [130528, 4096]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "Baichuan2-13B_VocabParallel8_memSave_bf16",
+    "layer_context": "Baichuan2-13B 8 卡词汇表并行（V=125696/8≈6400 取分片）预训练反传，省显存模式；targetMask UINT8，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [2048],
+      "input_shape": [2048, 5120],
+      "weight_shape": [6400, 5120],
+      "targetMask_shape": [256],
+      "maskedTarget_shape": [2048],
+      "logitsMaxOptional_shape": [2048],
+      "sumExpLogitsOptional_shape": [2048],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [2048, 5120],
+      "weightGradOut_shape": [6400, 5120]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "ResNet50_ClassifyHead_highPerf_fp16",
+    "layer_context": "分类头线性交叉熵反传（小词汇 V=1000 类别，H=2048 特征），softmax 已物化，高性能模式；targetMask BOOL，maskedTarget int64",
+    "shapes": {
+      "grad_shape": [256],
+      "input_shape": [256, 2048],
+      "weight_shape": [1000, 2048],
+      "targetMask_shape": [256],
+      "maskedTarget_shape": [256],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [256, 1000],
+      "inputGradOut_shape": [256, 2048],
+      "weightGradOut_shape": [1000, 2048]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "GPT2_InferDecodeGrad_memSave_fp16",
+    "layer_context": "decode 微批反传（BT=16 单 wave stripe 邻近边界），省显存模式；targetMask UINT8，maskedTarget int32",
+    "shapes": {
+      "grad_shape": [16],
+      "input_shape": [16, 768],
+      "weight_shape": [50257, 768],
+      "targetMask_shape": [2],
+      "maskedTarget_shape": [16],
+      "logitsMaxOptional_shape": [16],
+      "sumExpLogitsOptional_shape": [16],
+      "softmaxOptional_shape": null,
+      "inputGradOut_shape": [16, 768],
+      "weightGradOut_shape": [50257, 768]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "LLaMA-7B_MicroBatch_boundary_highPerf_bf16",
+    "layer_context": "微批/边界邻近配置（BT=128=stripe R，V=128=op_api 下限，H=256 小隐藏维），高性能模式，用于 stripe/下限边界白盒覆盖；targetMask BOOL，maskedTarget int32",
+    "shapes": {
+      "grad_shape": [128],
+      "input_shape": [128, 256],
+      "weight_shape": [128, 256],
+      "targetMask_shape": [128],
+      "maskedTarget_shape": [128],
+      "logitsMaxOptional_shape": null,
+      "sumExpLogitsOptional_shape": null,
+      "softmaxOptional_shape": [128, 128],
+      "inputGradOut_shape": [128, 256],
+      "weightGradOut_shape": [128, 256]
+    },
+    "dtypes": "bfloat16"
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "status": "pass",
+  "owner_task": null,
+  "failures": [],
+  "warnings": [],
+  "checked_files": {
+    "Task A": [
+      "S2P1_route_dispatch_model.md",
+      "S2P1_tiling_glossary.md",
+      "S2P1_route_extract.py",
+      "S2P1_case_generator.py",
+      "S2P1_route_cases.json",
+      "S2P1_path_list.json",
+      "S2P1_cases.json"
+    ],
+    "Task B": [
+      "S2P1_operator_model.json"
+    ],
+    "Task C": [
+      "S2P1_low_configs.json"
+    ]
+  }
+}
