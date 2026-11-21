@@ -542,7 +542,7 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                                                            std::min({params.outputPadding->Size(),
                                                                      params.stride->Size(), params.dilation->Size()});
         for (uint64_t i = 0; i < checkDim; ++i) {
-            const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_ATTR_DIM : i;
+            const uint64_t spatialIdx = isFullDimOutputPadding ? i / CONV2D_OUTPUT_PADDING_SPATIAL_GROUP : i;
             OP_CHECK(
                 (*params.outputPadding)[i] < (*params.stride)[spatialIdx] ||
                     (*params.outputPadding)[i] < (*params.dilation)[spatialIdx],
