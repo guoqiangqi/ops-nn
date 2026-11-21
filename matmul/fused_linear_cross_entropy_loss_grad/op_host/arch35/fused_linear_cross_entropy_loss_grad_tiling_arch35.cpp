@@ -56,9 +56,13 @@ constexpr uint32_t ALIGN_16 = 16;
 constexpr uint32_t ALIGN_32B = 32;
 constexpr uint32_t VEC_BT_TILE = 16;      // rb：≤32（DAV_3510 2D strided blockCount 隐式上限钳制）
 
-// MIX split-core 下 AIV UB 与 AIC Matmul 共享同一物理 UB 池（248KB/核）：
-// 迭代一保守预算 in 2×16×256×4B=32KB + out 16KB + aux ~3KB ≈ 51KB，余量待 P-1 实测后扩满（迭代三）
-constexpr uint32_t VEC_V_TILE_MAX = 256;
+// Vector 段列 tile 上限（迭代三性能定稿）：cb=1024（rb=16）。依据 probe_regbase_vector
+// 全工作量口径（DB 预取链完整拷贝数据，迭代三复核确认 SB 侧计时缺拷贝不可比）：16×1024 较
+// 16×512 提速 ~3%（0.6824→0.6606ms），扩列 2048 无进一步收益（8×2048=0.6571ms 持平）——
+// 更大连续列块摊销 MTE2 2D 搬运与队列开销。MIX split-core 下 AIV UB 与 AIC Matmul 共享同一
+// 物理 UB 池（248KB/核）：cb=1024 时 in 2×64KB + out 2×32KB + aux ~4.4KB ≈ 196KB ≤ 248KB
+//（DESIGN §3.10）。小 V 自适应 cb=min(alignUp(V,16),1024)（16 元素对齐保证 UB 行 32B 下限）。
+constexpr uint32_t VEC_V_TILE_MAX = 1024;
 
 // 省显存 stripe 行数 R（DESIGN §3.4 步骤 6）：16 对齐、≥ rb 且为 rb 整数倍（128 = 8×16）
 constexpr uint32_t STRIPE_ROWS = 128;

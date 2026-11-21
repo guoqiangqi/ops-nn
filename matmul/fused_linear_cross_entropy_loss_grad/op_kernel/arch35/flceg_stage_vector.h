@@ -73,8 +73,8 @@ private:
     GlobalTensor<TIdx> idxGm_;              // [BT] maskedTarget 局部索引
     GlobalTensor<TIn> uGm_;                 // GM workspace U [BT, V]（dtype=input dtype）
 
-    TQue<QuePosition::VECIN, 2> inQue_;    // softmax/logits tile FP32 双缓冲（DESIGN §3.9 inDB）
-    TQue<QuePosition::VECOUT, 2> outQue_;  // U tile（TIn）双缓冲（outDB）
+    TQue<QuePosition::VECIN, 2> inQue_;    // softmax/logits tile FP32（双槽串行消费：tile 级 MTE2→V 事件配对）
+    TQue<QuePosition::VECOUT, 2> outQue_;  // U tile（TIn）（双槽串行消费：V→MTE3 事件配对 + MTE3 排空余量）
     TBuf<> auxBuf_;                         // 行向量辅助：grad / lmax / lsum / idx / mask 字节段 / 行系数 scratch
 
     uint32_t bt_ = 0;
@@ -126,9 +126,12 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::Init(const FlcegTilingData *
     aivStride_ = blockDim * static_cast<uint32_t>(taskRation > 0 ? taskRation : 1);
 
     // UB 规划（DESIGN §3.9/§3.10；MIX split-core 模式下 AIV UB 与 AIC Matmul shareUbSize 同池竞争，
-    // 迭代一保守取 cb=256 → 峰值 ≈ 52KB ≤ 248KB，余量结论见 probe/POC_CONCLUSIONS.md P-1）
-    pipe_->InitBuffer(inQue_, 2, rb_ * cb_ * sizeof(float));   // inDB：FP32 双缓冲
-    pipe_->InitBuffer(outQue_, 2, rb_ * cb_ * sizeof(TIn));    // outDB：TIn 双缓冲
+    // 每核 248KB 预算）：迭代三性能定稿 cb=1024（host 侧 VEC_V_TILE_MAX 钳制）→ 峰值
+    // in 2×64KB + out 2×32KB + aux ~4.4KB ≈ 196KB ≤ 248KB；TQue 双槽为串行消费形态
+    //（tile 间不预取，MTE3 排空余量），非双缓冲流水——迭代三复核穿刺 SB/DB 对比数据无效
+    //（穿刺 SB 路径缺列块拷贝），流水机制未采纳、维持迭代二已验证串行形态
+    pipe_->InitBuffer(inQue_, 2, rb_ * cb_ * sizeof(float));   // FP32 P/logits tile
+    pipe_->InitBuffer(outQue_, 2, rb_ * cb_ * sizeof(TIn));    // U tile（TIn）
     const uint32_t auxBytes = rb_ * sizeof(float)              // grad 行段
         + rb_ * sizeof(float)                                   // logitsMax 行段（memSave）
         + rb_ * sizeof(float)                                   // sumExpLogits 行段（memSave）

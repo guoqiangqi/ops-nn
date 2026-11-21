@@ -77,7 +77,7 @@ void FillVectorTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32_t h)
     t.tilingKey = 0;
     t.blockDim = 1;
     t.vecBtTile = 16;
-    uint32_t cb = v < 256 ? ((v + 15) / 16 * 16) : 256;
+    uint32_t cb = v < 1024 ? ((v + 15) / 16 * 16) : 1024;  // 镜像 host VEC_V_TILE_MAX=1024（迭代三定稿）
     if (cb == 0) {
         cb = 16;
     }
@@ -238,11 +238,11 @@ TEST_F(FlcegArch35KernelCpuSim, vector_stage_u_materialization_golden)
     RunVectorStageCase(bt, v, softmax, grad, mask, idx);
 }
 
-// ── 2. 行/列尾块 + 位图 padding + 越界掩码：BT=13（行尾 13%16、位图 2 字节）+ V=272（列尾 16）──
+// ── 2. 行/列尾块 + 位图 padding + 越界掩码：BT=13（行尾 13%16、位图 2 字节）+ V=1040（列尾 16）──
 TEST_F(FlcegArch35KernelCpuSim, vector_stage_u_row_tail_col_tail_mask_golden)
 {
     const uint32_t bt = 13;
-    const uint32_t v = 272;  // cb=256 + 尾列块 16
+    const uint32_t v = 1040;  // cb=1024（迭代三定稿）+ 尾列块 16：colCnt=2、colTail=16
     std::vector<float> softmax((size_t)bt * v);
     for (size_t k = 0; k < softmax.size(); k++) {
         softmax[k] = 0.0005f * (float)((k * 31) % 211) / 211.0f;
@@ -254,7 +254,7 @@ TEST_F(FlcegArch35KernelCpuSim, vector_stage_u_row_tail_col_tail_mask_golden)
     std::vector<uint8_t> mask = {0x00, 0x00};
     mask[0] = (uint8_t)(1u << 3);
     mask[1] = (uint8_t)((1u << 3) | 0xF8u);
-    std::vector<int64_t> idx = {271, 256, 200, 5, 64, 100, 150, 250, 0, 271, 9, 66, 33};
+    std::vector<int64_t> idx = {1039, 1024, 200, 5, 64, 100, 150, 250, 0, 1039, 9, 66, 33};
     RunVectorStageCase(bt, v, softmax, grad, mask, idx);
 }
 

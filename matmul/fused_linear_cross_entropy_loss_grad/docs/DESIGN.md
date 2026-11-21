@@ -5,6 +5,8 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 基于 spec.yaml（11-stage PASS）生成初始方案设计：A5（Ascend 950PR/950DT，DAV_3510）独立重新开发，对外能力对齐 A2/3 基线 | 2026-11-20 | CANNBot |
+| v1.1 | 迭代二回写：8 TilingKey 全 dtype 矩阵（fp16/bf16 × int64/int32 × 两模式）、省显存 wave 级编排（KFC 约束下替代 §3.5 原 CrossCore flag 握手形态）、fwd transB 列切分闭合 | 2026-11-21 | CANNBot |
+| v1.2 | 迭代三性能实证回写：§3.4 tile 定稿 cb=1024（host `VEC_V_TILE_MAX` 256→1024，穿刺全工作量口径实证）；§3.4/§3.5 多核任务映射定稿为轮转分块（P-1 定稿 + 穿刺 GEMM 统一任务池连续分块劣化 +55.2% 定量）；§3.5 同步设计修订（wave 级编排替代 flag 握手）；§3.9/§3.10/§4.2 双缓冲流水假设修订（穿刺 DB 数据有效、SB 对照组缺拷贝无效——主线维持串行消费 + TQue 双槽形态，未采纳预取流水）；§3.5/§3.6 Vector 段路线定稿 MemBase（RegBase 同构无红利 +14~31%，融合形态 B2 备选不采纳） | 2026-11-21 | CANNBot |
 
 ## 1. 概述
 
@@ -212,8 +214,8 @@ operators/fused_linear_cross_entropy_loss_grad/
 
 | 步骤 | 数据流 | 说明 |
 | --- | --- | --- |
-| 1. Vector 段 | GM `softmax[BT,V]`（FP32）→ UB（按 `[BT_tile, V_tile]` 分块、双缓冲）；GM `grad[BT]`、`targetMask`（位图，仅读前 BT 个 bit）、`maskedTarget[BT]` → UB 行向量/标量辅助 buffer | UB 内完成：行广播乘 grad（`grad[i]` 广播至整行）→ one-hot 行散射减（`targetMask` bit=0 范围内样本：在 `maskedTarget[i]` 位置减 1；bit=1 越界样本：不减） |
-| 2. U 物化 | UB U tile（FP16/BF16，双缓冲）→ GM workspace `U[BT,V]` | U dtype = input dtype；全量物化一次，供双反向 GEMM 共用，避免 `[BT,V]` 二次物化 |
+| 1. Vector 段 | GM `softmax[BT,V]`（FP32）→ UB（按 `[rb, cb]` 分块、TQue 双槽串行消费）；GM `grad[BT]`、`targetMask`（位图，仅读前 BT 个 bit）、`maskedTarget[BT]` → UB 行向量/标量辅助 buffer | UB 内完成：行广播乘 grad（`grad[i]` 广播至整行）→ one-hot 行散射减（`targetMask` bit=0 范围内样本：在 `maskedTarget[i]` 位置减 1；bit=1 越界样本：不减） |
+| 2. U 物化 | UB U tile（FP16/BF16，TQue 双槽串行消费）→ GM workspace `U[BT,V]` | U dtype = input dtype；全量物化一次，供双反向 GEMM 共用，避免 `[BT,V]` 二次物化 |
 | 3. dgradGemm（Cube） | GM `U[BT,V]` × GM `weight[V,H]`（K=V）→ L0C FP32 累加 → FP32→FP16/BF16 单次舍入 → GM `inputGradOut[BT,H]` | GEMM 由 `AscendC::Matmul` 承载（KFC 路径，用法组合 POC 待验证） |
 | 4. wgradGemm（Cube） | GM `U^T[V,BT]`（`SetTensorA(U, isTransposeA=true)` 直接表达转置，零额外转置搬运）× GM `input[BT,H]`（K=BT 大 K 规约）→ L0C FP32 固定序累加 → 单次舍入 → GM `weightGradOut[V,H]` | K 维不跨核切分、禁用原子归约，满足确定性要求 |
 
@@ -230,7 +232,7 @@ operators/fused_linear_cross_entropy_loss_grad/
 
 | 存储层 | 容量（运行期动态获取，禁止硬编码） | 用途 |
 | --- | --- | --- |
-| UB | 248KB/核 | softmax/logits tile FP32 双缓冲（inUB）、U tile FP16/BF16 双缓冲（outUB）、行向量辅助（grad/logitsMax/sumExp/targetMask/maskedTarget + one-hot 标量修正），示意预算约 104KB，tile 可扩满（逐项核算见 §3.10） |
+| UB | 248KB/核 | softmax/logits tile FP32（TQue 双槽串行消费）、U tile FP16/BF16（同）、行向量辅助（grad/logitsMax/sumExp/targetMask/maskedTarget + one-hot 标量修正 + 行系数 scratch），迭代三定稿 cb=1024 峰值 ≈ 196.4KB（逐项核算见 §3.9/§3.10） |
 | L0C | 256KB/核 | 3 个 GEMM 的 C 面 FP32 累加（单 tile 内 K 循环固定序） |
 | L1 | matmul tiling 自管（depthA1/depthB1） | GEMM A/B 分量缓存 |
 | GM workspace | host GetWorkspaceSize 动态计算 | U 全量 `2·BT·V` 字节 + 省显存模式 logits tile 双缓冲 + 少量辅助；典型形态 BT=8192、V=16384 时 U ≈ 256MB |
@@ -287,7 +289,7 @@ aclnnFusedLinearCrossEntropyLossGrad(workspace, workspaceSize, executor, stream)
 | 目标架构 | Ascend 950PR / Ascend 950DT（目标设备实测 `Ascend950PR_958b`），编译宏架构 **DAV_3510**（`__NPU_ARCH__=3510`，构建短名 `ascend950`） | DESIGN_PREP §1.1；REQUIREMENTS §2 |
 | 触发条件 | 目标架构为 DAV_3510 × 算子类型为 MatMul 类融合算子（Contraction 主导，非 vector 类）× 目标环境与构建体系均无 Blaze 源 | DESIGN_PREP §1.2/§1.3 |
 | **最终路线（GEMM 段）** | **标准 `AscendC::Matmul` 高阶 API（CANN 9.0.1，DAV_3510 路由 KFC 路径：`matmul_intf.h` L17-21 实测 `__NPU_ARCH__==3510 → impl/adv_api/detail/kfc/kernel_kfc.h`）承载全部 3 个 GEMM** | DESIGN_PREP §1.3 路线 C（证据 A-3/A-4/A-5） |
-| **最终路线（Vector 段）** | **经典 MemBase 兼容 API（`AscendC::Exp`/`Div`/`Mul`/`Sub`/`DataCopy` 族）承载非 GEMM 链路**（softmax 重建、广播乘、逐行 one-hot 散射减、U 舍入物化）；RegBase/`__VEC_SCOPE__` 为性能优化备选 | DESIGN_PREP §1.4（npu-arch：DAV_3510 兼容 MemBase 风格；V-7/V-8/V-9 已验证存在） |
+| **最终路线（Vector 段，迭代三定稿）** | **经典 MemBase 兼容 API（`AscendC::Exp`/`Div`/`Mul`/`Sub`/`DataCopy` 族）承载非 GEMM 链路**（softmax 重建、广播乘、逐行 one-hot 散射减、U 舍入物化）。**迭代三实证定稿**（probe_regbase_vector NPU A/B）：RegBase 同构重写（`__VEC_SCOPE__` VF 链 + PipeV2S/S2V 事件对）同 tile 劣化 +14~31%（固定进出/事件开销），RegBase 融合形态（B2）与 MemBase 持平（+2.0%，one-hot 位至多 1 ULP 容差内）——3510 MemBase 兼容层已被编译器充分 VF 化，显式 MicroAPI 重写无红利；**MemBase 定稿，B2 列为备选**（启用条件：需 UB 空间换 tile 扩档或将 exp/div 重建链做多算子 VF 融合） | DESIGN_PREP §1.4（npu-arch：DAV_3510 兼容 MemBase 风格；V-7/V-8/V-9 已验证存在）；probe_regbase_vector §3.1（A/B1/B2 全 case bitwise/容差通过 + 3 轮性能均值） |
 | 编排形态 | 单一 kernel 入口（`__global__ __aicore__`），内部三段编排（省显存 prologue → Vector 段 → 双反向 GEMM），段间/stripe 间同步原语由 P-3 POC 定稿 | DESIGN_PREP §2.2 |
 | Host 侧 | `matmul_tiling::MatmulApiTiling` ×3 + 自研 vector/stripe tiling 组合，plain struct 输出 | DESIGN_PREP §2.4（V-4/V-5 已验证） |
 | 后备路线 | 直调 MMAD（`kernel_operator_mm_intf.h`，容器实测存在）：POC 失败或性能不达标时按迭代升级 | DESIGN_PREP §1.3 路线 B（V-11） |
@@ -400,8 +402,8 @@ Host tiling 实现位于新文件 `op_host/arch35/fused_linear_cross_entropy_los
    - fwdT（仅 memSave）：`SetShape(R, V, H)` + 转置/精度配置（transB=true，A/B=input dtype，C=FP32）→ `GetTiling(fwdT)`；随后强制覆写 M/N/Ka/Kb（api-matmul 检查清单）；host 调整 `singleCoreN` 为 `vecVTile` 整数倍（多核切分扩展的收缩循环中保持 `ALIGNED_H=16` 对齐且不小于 `baseN`）。
    - dgradT：`SetShape(BT, H, V)`（transA=false，C=input dtype）；wgradT：`SetShape(V, H, BT)`（**transA=true**：A 逻辑形状 [V,BT]、物理存储为 U [BT,V]，`SetTensorA(gm, isTransposeA=true)` 直接表达，免物化转置）。
    - 每份 tiling 独立执行多核切分扩展：`totalBlock < AIC 核数` 时交替对半缩小 `singleCoreM/N`（保持 16 对齐、≥ baseM/baseN），同步刷新 `dgrad/wgradBlockCnt` 与尾块字段；`enAtomic` 路径不使用（确定性）。
-6. **Vector/stripe tiling（自研）**：`cb` 默认 512（V 小于 512 时取 `alignUp(min(V,512),16)` 自适应，保证 FP32 行 8 元素/FP16 行 16 元素的 32B 对齐）；`rb=16`（≤32 约束）；`R` 默认 128（16 对齐、≥ rb 且为 rb 整数倍、满足 `2×R×V×4B` workspace 预算；可按 `max(fwdT.baseM,128)` 对齐上调）。推导 `vecColCnt/vecColTail/stripeCnt/stripeTailRows/fwdMBlocksPerStripe`。**对齐分级对照（BC-7）**：Broadcast 范式按合轴后维数分级——OneDim 128B (CACHE_LINE) / 多维 256B (REPEAT)；本算子行广播合轴后为 2 维（§3.5「行广播范式推导」），分级取**多维档 256B (REPEAT)**，OneDim 128B 档不适用（无 OneDim 分支；行系数 1D 搬入为辅助数据路径，rbe×4B 以 32B 硬对齐保证即可）。32B 对齐是 DataCopy/UB 起址的硬约束下限（正确性边界），256B 分级是向量运算 REPEAT 满载的性能准则：主路径 `cb=512` 下 FP32 行 2048B / FP16-BF16 行 1024B，均为 256B 整数倍，满足 REPEAT 分级；自适应缩小（V<512，如 V=144 时 FP32 行 576B）与列尾块（cbe<cb，行 pitch pad 到 32B）为尾部路径，可能低于 256B——每问题至多一个尾列块，且以 32B 硬对齐保证搬运正确性，REPEAT 满载损失仅限尾部，按「主路径走 256B 性能分级、尾块走 32B 正确性下限」取舍，不在尾块强求 256B。
-7. **多核任务映射（负载均衡）**：核心组（1 AIC + 若干 AIV，配比 P-1 定稿）为最小编排单元。省显存模式按**列方向切片**到核心组（组 g 的列区间 = 其 fwdT nBlock 覆盖范围，保证生产-消费局部性）；高性能模式 vector 任务按总 tile 数在全部 AIV 间连续分块；段3 任务 = `dgradBlockCnt + wgradBlockCnt` 的并集在全部 AIC 间连续分块（每任务归属与 mIdx/nIdx 由 kernel 侧按计数推导，TilingData 只存计数与尾块）。
+ 6. **Vector/stripe tiling（自研，迭代三性能定稿）**：`cb` 默认 **1024**（V 小于 1024 时取 `alignUp(min(V,1024),16)` 自适应，保证 FP32 行 8 元素/FP16 行 16 元素的 32B 对齐）；`rb=16`（≤32 约束）；`R` 默认 128（16 对齐、≥ rb 且为 rb 整数倍、满足 `2×R×V×4B` workspace 预算）。**cb=1024 实证依据**（probe_regbase_vector 全工作量口径——DB 预取链完整拷贝数据；SB 计时组缺列块拷贝不可比，迭代三复核更正）：16×1024 较 16×512 提速 ~3%（0.6824→0.6606ms），扩列 2048 无进一步收益（8×2048=0.6571ms 持平）；主线实测对比见 `tests/reports/iter3-perf-compare.md`。推导 `vecColCnt/vecColTail/stripeCnt/stripeTailRows/fwdMBlocksPerStripe`。**对齐分级对照（BC-7）**：Broadcast 范式按合轴后维数分级——OneDim 128B (CACHE_LINE) / 多维 256B (REPEAT)；本算子行广播合轴后为 2 维（§3.5「行广播范式推导」），分级取**多维档 256B (REPEAT)**，OneDim 128B 档不适用（无 OneDim 分支；行系数 1D 搬入为辅助数据路径，rbe×4B 以 32B 硬对齐保证即可）。32B 对齐是 DataCopy/UB 起址的硬约束下限（正确性边界），256B 分级是向量运算 REPEAT 满载的性能准则：主路径 `cb=1024` 下 FP32 行 4096B / FP16-BF16 行 2048B，均为 256B 整数倍，满足 REPEAT 分级；自适应缩小（V<1024，如 V=144 时 FP32 行 576B）与列尾块（cbe<cb，行 pitch pad 到 32B）为尾部路径，可能低于 256B——每问题至多一个尾列块，且以 32B 硬对齐保证搬运正确性，REPEAT 满载损失仅限尾部，按「主路径走 256B 性能分级、尾块走 32B 正确性下限」取舍，不在尾块强求 256B。
+ 7. **多核任务映射（负载均衡，P-1 定稿 + 穿刺定量实证）**：核心组（1 AIC + 2 AIV，MIX_AIC_1_2）为最小编排单元。省显存模式按 **wave 级编排**（见 §3.5 修订）：每 wave 的 fwd 块任务与两 stripe 槽的 vector tile 任务分别在全部 AIV 间**轮转分块**（task t → AIV 全局核号 t, t+aivStride, …）；高性能模式 vector 任务同款轮转；段3 任务 = `dgradBlockCnt + wgradBlockCnt` 的并集在全部 AIV 间**轮转分块**（每任务归属与 mIdx/nIdx 由 kernel 侧按计数推导，TilingData 只存计数与尾块）。**轮转映射实证**（probe_regbase_vector GEMM 实验，NPU 定量）：统一任务池下连续分块把单块耗时 2× 的 dgrad 块集中到少数核 → 核间负载失衡，实测 **+55.2% 劣化**（22.59 vs 14.54ms）；轮转映射把异构任务均匀撒到全部核，耗时 ≈ 两 GEMM 理论串行和，零失衡零气泡；launch=任务数的硬件调度形态额外 +31.7%（每 block Init 开销显性化），禁止在块数≫核数时使用。
 8. **workspace 计算**：`wsUSize = alignUp(BT×V×sizeof(inDtype), 32)`；`wsLogitsSize = mode==memSave ? alignUp(2×R×V×4B, 32) : 0`。BT=0 时两者为 0（走清零短路路径）。
 9. **序列化与下发**：`FlcegTilingData` 序列化到 device tiling buffer（blocking copy），校验 `sizeof(FlcegTilingData) ≤ max_tiling_data_size`（D-2）。
 10. **注册与返回**：`SetTilingKey(KEY)`、`SetBlockDim(按核配比动态计算)`、`SetWorkspaceSize`；返回 tiling 成功。V<128/labelSmoothing≠0/可选输入组合非法不进入 tiling（共享 op_api 已拦截）。
@@ -435,19 +437,19 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 | BT 非 8 倍数 | 位图打包 | targetMask 为 LSB-first 位图、尾部 padding bit 置 1（上游契约）；kernel **只读取前 BT 个 bit**（行索引 i<BT 才访问），padding bit 永不读取 |
 | NaN 传播 | 输入含 NaN | FP 运算自然传播，不做任何抑制/特判（spec extreme_inputs 口径，ST 覆盖） |
 
-**角色与段编排**：kernel 以 Mix 形态在同一二进制内含 AIC（Cube）与 AIV（Vector）角色，编译期 `ASCEND_IS_AIC`/`ASCEND_IS_AIV` 分支隔离（api-crosscore-sync 口径；核配比与 KFC 类选择为 P-1 项）。同步设计：
+**角色与段编排**：kernel 以 Mix 形态在同一二进制内含 AIC（Cube）与 AIV（Vector）角色，编译期 `ASCEND_IS_AIC`/`ASCEND_IS_AIV` 分支隔离（api-crosscore-sync 口径；核配比与 KFC 类选择为 P-1 项）。同步设计（**迭代二修订：原 CrossCore flag 握手形态在 KFC 模型下不可实现，落地为 wave 级编排**）：
 
-- **省显存 stripe 流水**：核心组内生产者-消费者计数式握手（`CrossCoreSetFlag`/`CrossCoreWaitFlag`，无模板 Wait 形态为官方配对惯例），双缓冲槽（slot = s%2）；组内 AIC 产出 stripe s 后 Set（pipe 覆盖产出路径 `PIPE_FIX`，AIC fixpipe 写出），组内 AIV Wait 后消费、写完置回压 flag；**stripe 循环内无全核 SyncAll**（性能纪律）。
-- **段2→段3 唯一一次全参与屏障**：U 全量物化完成后、段3 读 U 前，一次 `SyncAll<false>()`（AIC+AIV 全参与；950 支持 SyncAllConfig 变体）或 def 级 softsync（P-2/P-3 定稿，见 §3.7 待验证项）。
-- flagId 分配：自定义通道取 {8,9,10}（避开 SyncAll 保留区 [11,14] 与 Matmul mode-4 占用区 [0,2N-1]∪{15}；实际保留范围以 P-1 对所用 KFC 实现 grep `CrossCore` 结果为准）。
+- **省显存 wave 级编排（落地形态，替代原 stripe 级 flag 握手）**：KFC 编程模型下 AIC 分区在 `REGIST_MATMUL_OBJ` 宏内进 KfcServer 服务循环、无用户态代码，原设计「AIC 产出 stripe 后 Set ready flag → AIV Wait」的 CrossCore 握手无 AIC 侧挂载点。落地形态：logits 双缓冲槽（slot = stripe%2，2×[R,V] FP32，不物化全量 [BT,V] logits）按 wave 推进——每 wave 由 AIV client 轮转驱动本 wave 两 stripe 的 fwdGemm 块（`IterateAll` sync=true 保证逐请求 fixpipe 完成 GM 可见）→ `SyncAll()`（AIV 全核，槽全量就绪）→ AIV 消费两槽（softmax 重建 + U 物化，tile 轮转分块）→ `SyncAll()`（消费完毕、槽可复用；末 wave 兼作段2→段3 屏障）。wave 循环内 SyncAll 为 KFC 约束下的正确性编排；跨 wave 生产/消费重叠（细粒度流水）经穿刺实证不采纳（§4.2 修订）。
+- **段2→段3 唯一一次全参与屏障**：U 全量物化完成后、段3 读 U 前，一次 `SyncAll()`（P-3 定稿：KFC 模型下 AIC 已在服务循环内，取 AIV-only 屏障；AIV 侧 tile 级 outQue DeQue 已保证自身 MTE3 排空）。
+- ~~flagId 分配：自定义通道取 {8,9,10}~~（wave 级编排下无自定义 flag 通道需求，保留区规则仅作后续扩展参考）。
 
-**段1：省显存 prologue（仅 mode=memSave，AIC 角色）**——`logits = input·weight^T` 重算，按 stripe 流式产出、**不物化全量 [BT,V] logits**：
+**段1：省显存 prologue（仅 mode=memSave，AIC 服务循环承载）**——`logits = input·weight^T` 重算，按 stripe 流式产出、**不物化全量 [BT,V] logits**（**迭代二修订：落地为 wave 级编排**，AIV client 驱动，AIC 侧 KfcServer 按请求服务）：
 
-对每个 stripe s（行区间 `[s·R, min((s+1)·R, BT))`，尾 stripe 行数 stripeTailRows）：
+对每个 wave w（消费 stripe 对 `{2w, 2w+1}`，槽 slot = stripe%2；尾 stripe 行数 stripeTailRows）：
 
-1. 若 s≥2：Wait 回压 flag（slot s%2 可复用）。
-2. 组内本核的 fwd 块任务（stripe 内 `fwdMBlocksPerStripe × 本组 nBlock 份额`，连续分块）逐块执行：`SetSingleShape(curM, curN, H)`（尾块用 stripeTailRows / nBaseTail）→ `SetTensorA(inputGm + 行偏移, false)` → `SetTensorB(weightGm, true)`（transB=true 表达 `weight^T`，`SetOrgShape` 使用对齐后维度）→ `IterateAll(logitsSlot[s%2] + 列偏移, /*enAtomic=*/0)`（C=FP32 直写 GM workspace）。
-3. 全部本组 stripe-s 块完成后 Set ready flag（`PIPE_FIX`）。
+1. AIV client 轮转分块驱动本 wave 两 stripe 的全部 fwd 块任务（`for t = aivGlobalIdx; t < totalBlocks; t += aivStride`）：`SetSingleShape(curM, curN, H)`（尾块用 min(sc, 剩余行) / curN 泛化）→ `SetTensorA(inputGm + 行偏移, false)` → `SetTensorB(weightGm + n0·H, true)`（transB=true 列切片表达 `weight^T`，物理行 [n0, n0+curN)）→ `IterateAll(logitsSlot[s%2] + 列偏移, /*enAtomic=*/0)`（C=FP32 直写 GM workspace；`IterateAll` sync=true 保证逐请求 fixpipe 完成 GM 可见）。
+2. `SyncAll()`（AIV 全核）：两槽全量就绪，段2 可消费。
+3. （段2 消费两槽后）`SyncAll()`：消费完毕、槽可复用；末 wave 兼作段2→段3 屏障。
 
 **行广播范式推导（Broadcast 范式公共前置：BC-2 合轴（DimensionCollapse）→ BC-3 场景判定 → BC-4 广播方式决策链）**：
 
@@ -494,7 +496,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 
 对组内本核的每个 vector tile（行块 `[r0, r0+rbe)`（rbe = rb 或行尾）、列块 `[c0, c0+cbe)`（cbe = cb 或 vecColTail））：
 
-1. **stripe 门控**（memSave）：本 tile 所属 stripe 的 ready flag 未消费则 Wait（每 stripe 一次，非每 tile）。
+1. **wave 门控**（memSave）：本 tile 所属 wave 的前置 `SyncAll()`（段1 侧）已在 wave 循环内完成，槽数据全量就绪，无需 tile 级握手（迭代二 wave 级编排，替代原 stripe ready-flag 门控）。
 2. **批量搬入**（多行一次 2D `DataCopyPad`，blockCount=rbe≤32，遵守 DAV_3510 2D strided 搬运行数隐式上限）：
    - in tile（FP32）：memSave ← workspace logits slot（行距 `(V−cbe)×4B` 字节 srcStride）；highPerf ← `softmaxOptional` GM 直读（同款行距）。blockLen = `cbe×4B` 字节粒度；UB 侧行 pitch 对齐到 32B（尾块 pad），dstStride 为 pad 差的 32B 块数。**GM 侧仅要求元素类型对齐**，任意 V 的行起点合法（api-datacopy 实测口径）。
    - 行向量辅助（每 tile 各一次 1D 搬入）：`grad[r0..r0+rbe)`、（memSave）`logitsMax`/`sumExpLogits`、`maskedTarget[r0..)`、`targetMask` 覆盖行区间所需字节段。
@@ -504,9 +506,9 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 4. **公共更新**：逐行 `u_i = Mul(p_i, grad_i)`（FP32；行系数侧合轴后 strides=[1,0]——「stride-0 广播形态」即合轴规则 ④ 广播轴 stride 置 0 的产物，推导见本节「行广播范式推导」；基线以标量变体向量算子承载，数据广播形态与 BC-4 决策链路由结论见 §3.6）。
 5. **one-hot 行散射减（每行 1 元素）**：逐行 i：`idx_i = clamp(GetValue(idxUB,i), 0, V−1)`（与 formula 的 `np.clip` 对齐；上游契约保证 ∈[0,V)）→ `bit_i = (GetValue(maskUB, i>>3) >> (i&7)) & 1`（LSB-first 解包，spec §11 位图口径）→ `upd_i = 1.0f − bit_i`（范围内 bit=0 → upd=1 在目标位减 1；越界 bit=1 → upd=0 本卡不减）→ 若 `idx_i ∈ [c0, c0+cbe)`：对 UB 上 FP32 u tile 的 `i×pitch + (idx_i−c0)` 位置做 1 元素减写（`SetValue`）。**1 元素定位写为结构性例外**：one-hot 位置由运行期索引决定，无等价向量化路径（构造 one-hot 需 arange+compare+select 全新 API 链，pass 数更多；同 api-scalar-access #16 的"无向量化路径"论证），每行仅 1 次、非逐元素。
 6. **U 舍入物化**：整块向量 `Cast`（FP32→input dtype，就近舍入）→ out tile；2D `DataCopyPad` 写出 U 分片（GM dstStride=`(V−cbe)×2B` 字节，UB 侧 pad 差/32B 块；UB 写出侧起址 32B 对齐由行 pitch 保证）。
-7. （memSave）本 stripe 组内全部 tile 完成、slot 数据读毕后 Set 回压 flag。
+7. （memSave）本 wave 组内全部 tile 完成、slot 数据读毕 → wave 尾 `SyncAll()` 放行槽复用（迭代二 wave 级编排，替代原回压 flag Set）。
 
-**段3：双反向 GEMM（AIC 角色）**——U 全量物化后（全参与屏障放行）执行统一任务映射（`dgradBlockCnt + wgradBlockCnt` 并集，连续分块，无跨核依赖）：
+**段3：双反向 GEMM（AIC 服务循环承载，AIV client 驱动）**——U 全量物化后（全参与屏障放行）执行统一任务映射（`dgradBlockCnt + wgradBlockCnt` 并集，**轮转分块**（P-1 定稿；穿刺定量实证：统一任务池连续分块把单块耗时 2× 的 dgrad 块集中到少数核，劣化 +55.2%；轮转映射均匀撒核零失衡），无跨核依赖）：
 
 - dgrad 任务（t < dgradBlockCnt，mIdx/nIdx 由计数推导）：`SetSingleShape(curM_d, curN_d, V)` → `SetTensorA(uGm + mIdx 行偏移, false)` → `SetTensorB(weightGm, false)` → `IterateAll(inputGradGm + 偏移, 0)`。
 - wgrad 任务：`SetSingleShape(curM_w, curN_w, BT)` → `SetTensorA(uGm, /*isTransposeA=*/true)`（物理 U [BT,V] 上表达逻辑 `U^T` [V,BT]）→ `SetTensorB(inputGm, false)` → `IterateAll(weightGradGm + 偏移, 0)`。K=BT 大 K 规约在单核内以固定序 FP32 L0C 累加完成。
@@ -538,7 +540,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 | one-hot 散射修正 | `LocalTensor::GetValue`/`SetValue`（1 元素定位减写）+ 位图标量读取 | 行内偏移写 | **待验证**（新 API，basic_api 层） | fp32/int64/int32/uint8 | GM 侧 GetValue 黑名单已规避（先批量搬 UB）；1 元素定位写为结构性例外（§3.5 论证） | compare+select 全向量化 one-hot（需 arange/compare/select 新 API 链，pass 更多，不采纳） |
 | GM↔UB 搬运 | `DataCopy(dst,src,count)` / `DataCopyPad`（`DataCopyExtParams` 2D blockCount+stride，统一 Ext 版本） | blockLen 字节粒度；GM 侧 stride 字节、UB 侧 stride 32B 块 | 族已验证存在（V-9）；具体形态随 POC | fp32/fp16/bf16/int64/int32/uint8 | `DataCopy(count)` 需 32B 对齐否则静默截断；UB 侧起址必须 32B 对齐（GM 侧元素对齐即可）；blockCount≤4095；**DAV_3510 2D strided 搬运 blockCount 隐式上限 ~29-32 行（静默丢行）→ rb=16 且 host 钳制**；逐 tile 批量一次 flag 配对 | NDDMA 5 维搬运（待验证，优化） |
 | 行向量批搬入 | `DataCopyPad` blockCount 模式（grad/max/sum/idx/mask） | 一批多行一次搬运 | 同上 | 同上 | 遵守"多行一次 2D 搬运、一批一次 Set/Wait flag"纪律（api-datacopy） | 无 |
-| 段间/stripe 同步 | `CrossCoreSetFlag<mode,pipe>`/`CrossCoreWaitFlag`（无模板形态）/`SyncAll<false>` | 计数式配对 Set/Wait | **待验证（P-3）**；skill 参考 api-crosscore-sync（950 规则+官方 arch35 仓示例） | — | Set pipe 覆盖产出路径（`PIPE_FIX`）；Wait 无模板形态（官方配对）；flagId ∈ {8,9,10}（避 [11,14]/[0,2N-1]/15）；SyncAll 不进 stripe 热路径 | def 级 `softsync.flag`（P-2 先例：gemm_v3 950） |
+| 段间/stripe 同步 | **落地（迭代二定稿）**：wave 级编排 + `SyncAll()`（AIV 全核，默认 isAIVOnly=true）；KFC 模型下 AIC 在服务循环内、无用户态 flag 挂载点 | 每段一次全核屏障 | **已验证（P-3 闭合，迭代一/二 ST 21/21）** | — | 段2→段3 屏障在 KFC 模型下取 AIV-only（AIC 侧由 KfcServer 请求序隐式同步）；原 `CrossCoreSetFlag/WaitFlag` 形态不可实现，保留区规则仅作后续扩展参考 | def 级 `softsync.flag`（P-2 先例：gemm_v3 950；本算子未采用 def 级配置） |
 | BT=0 清零路径 | `AscendC::Duplicate(0)` + `DataCopyPad` | 分块清零写出 | Duplicate **待验证**（新 API） | fp16/bf16 | weightGradOut 全量清零；分块循环 | 向量全零构造 + 写出 |
 | Host 平台参数 | `TilingContext::GetPlatformInfo()` → `PlatformAscendC`（`GetCoreNumAiv/Aic`、`GetCoreMemSize`） | 运行期获取 | 已验证（V-10） | — | 核数/UB/L0C 禁硬编码（950PR 形态差异 28/32 核） | 无 |
 | tiling 加载 | `GET_TILING_DATA` | GM→stack | 已验证存在（仓 arch35 先例 A-8） | — | tiling 元数据严禁经 UB/L1（api-matmul 反模式） | 手写 GM→stack 循环（同语义，先例已含宏） |
@@ -568,7 +570,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 | `Mul`/`Sub`/`Div` 标量变体 | `kernel_operator_vec_binary_scalar_intf.h` | 文件存在（A-7 备注）；逐 op 待确认 | **待验证** | 行广播乘/减基线机制之一 |
 | 动态 UB `Broadcast`/`GetBroadcastTilingInfo` | skill 参考 `ascendc-tiling-design/references/broadcast/dynamic-ub-broadcast.md`（DAV_3510 专用，rank 1~9，无对齐限制） | skill 文档有 API 语义；容器实测未做 | **待验证** | 行广播优化候选；BC-3 阶段判定（§3.5）指向的 UB 内部广播分支（合轴后 2 维 ⊆ rank 1~9） |
 | NDDMA `MultiCopyParams`/`DataCopy<T,5,config>` | skill 参考 `.../broadcast/nddma-broadcast.md`（DAV_3510，GM→UB stride=0 硬件广播，最大 5 维） | 同上 | **待验证** | 广播/多维搬运优化候选；BC-4 决策链（§3.5）优先级 4 路由落点（行系数 FP32、非 NLast，形式落「其他→NDDMA」级；仅当优化启用 GM→UB 阶段 stride=0 广播搬入时生效） |
-| `CrossCoreSetFlag`/`CrossCoreWaitFlag`/`SyncAll<false>` | skill 参考 `ascendc-api-best-practices/references/api-crosscore-sync.md`（头文件 `basic_api/kernel_operator_block_sync_intf.h`；950 官方 arch35 仓示例：chunk_gated_delta_rule、matmul_reduce_scatter_v2） | skill 文档有签名/规则/示例 | **待验证（P-3）** | flagId 保留区规则、Wait 形态选择、SyncAll 保留区 [11,14] 均按该参考执行；本算子编排下 POC 验证 |
+| `CrossCoreSetFlag`/`CrossCoreWaitFlag`/`SyncAll<false>` | skill 参考 `ascendc-api-best-practices/references/api-crosscore-sync.md`（头文件 `basic_api/kernel_operator_block_sync_intf.h`；950 官方 arch35 仓示例：chunk_gated_delta_rule、matmul_reduce_scatter_v2） | skill 文档有签名/规则/示例 | **P-3 已闭合（迭代一/二）**：落地为 `SyncAll()`（AIV-only）+ wave 级编排；CrossCore flag 形态经 KFC 约束评估不采纳（AIC 分区无用户态挂载点） | `SyncAll` 语义/保留区规则以实测为准（迭代一/二 ST 全量通过） |
 | `GET_TILING_DATA` | 仓 arch35 先例（transpose_batch_mat_mul） | `GET_TILING_DATA(tilingData, tilingGM)` 实际使用 | 已验证存在（先例） | tiling GM→stack 加载 |
 
 未验证清单（全部纳入 POC/开发迭代闭合，与 DESIGN_PREP §1.6 一致）：P-1（Matmul KFC 用法组合、C=FP32 支持面、非对齐维支持面、多 Matmul 对象共存 Init 的 L1/UB 行为、asc_opc 编译）、P-2（def 950 `ExtendCfgInfo` softsync 语义）、P-3（段间同步编排）、V-3 细粒度 Iterate 尾块调用面，以及本节新增待验证 API（Cast/GetValue/SetValue/Duplicate/标量变体/Broadcast/NDDMA/CrossCore 族）。除此之外无待验证 API。
@@ -583,14 +585,14 @@ workspace:
 └─ logits 槽 ×2（仅 memSave）[R, V] × FP32 ×2  ← 段1 双缓冲产出，段2 消费（不物化全量 [BT,V]）
 ```
 
-**省显存模式（mode=memSave）**：
+**省显存模式（mode=memSave，迭代二定稿 wave 级编排）**：
 
-1. （各核心组并行）段1 AIC 按 stripe 流水产出 logits：stripe s 的 `[R_tail, V]` FP32 分片 → 槽 s%2；组内计数式 flag 握手（ready → 消费 → 回压）。
-2. 段2 AIV（与段1 组内流水重叠，滞后一个 stripe）按 `[rb, cb]` tile 从槽 s%2 读 logits 分片 → UB inDB（双缓冲 TQue）；同批搬入 grad/max/sum/idx/mask 行向量。
-3. UB 计算链（FP32）：减给定行 max → Exp → 除给定行和 → 乘 grad（行系数）→ one-hot 行散射减（LSB-first 位图解码）→ 向量 Cast 舍入为 input dtype → outDB。
-4. outDB → 2D `DataCopyPad` 写出 U 分片（GM）。
-5. 末 stripe 消费完成 → **全参与屏障**（每 kernel 一次）。
-6. 段3 AIC 统一任务映射：dgrad `U·weight`（K=V）写 `inputGradOut [BT,H]`；wgrad `U^T·input`（K=BT，isTransposeA）写 `weightGradOut [V,H]`；FP32 L0C 累加、fixpipe 单次舍入直写 GM 输出。
+1. （全部 AIV 并行）wave w：AIV client 轮转驱动段1 fwdGemm 块（两 stripe 的 `[R_tail, V]` FP32 分片 → 槽 2w%2 / (2w+1)%2，`IterateAll` sync=true 逐请求可见）→ `SyncAll()`（槽全量就绪）。
+2. 段2 AIV 按 `[rb, cb]` tile（轮转分块）从槽 s%2 读 logits 分片 → UB in tile（TQue 双槽串行消费）；同批搬入 grad/max/sum/idx/mask 行向量。两槽消费完毕 → `SyncAll()`（槽可复用；末 wave 兼作段2→段3 屏障）。
+3. UB 计算链（FP32）：减给定行 max → Exp → 除给定行和 → 乘 grad（行系数）→ one-hot 行散射减（LSB-first 位图解码）→ 向量 Cast 舍入为 input dtype → out tile。
+4. out tile → 2D `DataCopyPad` 写出 U 分片（GM）。
+5. （末 wave 尾 `SyncAll()` 即全参与屏障）。
+6. 段3 AIV client 统一任务映射（轮转分块，AIC 服务循环承载）：dgrad `U·weight`（K=V）写 `inputGradOut [BT,H]`；wgrad `U^T·input`（K=BT，isTransposeA）写 `weightGradOut [V,H]`；FP32 L0C 累加、fixpipe 单次舍入直写 GM 输出。
 7. `End`，kernel 返回。
 
 **高性能模式（mode=highPerf）**：无段1/无 logits 槽（workspace 仅 U）。段2 直接从 `softmaxOptional` GM 按 tile 读入（原样消费，不写回）；其余与省显存模式步骤 3-7 相同。
@@ -599,16 +601,18 @@ workspace:
 
 ### 3.9 内存管理
 
-**UB（AIV，Vector 段，TBuf 池复用：三段 UB 生命周期互斥，复用同一池）**：
+**UB（AIV，Vector 段，每核 248KB 池内）**：
 
 | Buffer | 公式（字节） | 说明 |
 | --- | --- | --- |
-| inDB（logits/softmax tile，FP32） | 2 × rb × alignUp(cb,8) × 4 | 双缓冲（TQue bufferNum=2）；尾块行 pitch 按 32B 对齐 |
-| outDB（U tile，FP16/BF16） | 2 × rb × alignUp(cb,16) × 2 | 双缓冲；写出前 Cast 完成 |
-| 行向量辅助 | grad: rbe×4；max/sum: rbe×4×2（memSave）；idx: rbe×8（int64）；mask: ceil(rbe/8)+pad | 每 buffer 32B 对齐分配，合计 < 1KB |
+| in（logits/softmax tile，FP32） | 2 × rb × cb × 4 = 2×64KB（cb=1024） | TQue 双槽串行消费（tile 级 MTE2→V 事件配对；**非预取流水**，见下方「双缓冲流水修订」）；尾块行 pitch 按 32B 对齐 |
+| out（U tile，FP16/BF16） | 2 × rb × cb × 2 = 2×32KB（cb=1024） | TQue 双槽串行消费（V→MTE3 事件配对 + MTE3 排空余量）；写出前 Cast 完成 |
+| 行向量辅助 + 行系数 scratch | grad: rb×4；max/sum: rb×4×2（memSave）；idx: rb×8（int64）；mask 字节段 64B；gRow scratch: cb×4 | 合计 ~4.4KB（cb=1024 档） |
 | 标量/临时 | — | 行系数寄存器化；Div/Exp 内部 tmp 由 API 语义管理，预留余量 |
 
-dtype 对 element size 的影响：FP32=4B（32B 对齐 = 8 元素）、FP16/BF16=2B（= 16 元素）、INT64=8B、INT32=4B、UINT8=1B；`cb` 的 8/16 整数倍约束即由 UB 侧行 32B 对齐推导（32B 为 DataCopy/UB 起址的硬对齐下限）。**与 BC-7 对齐分级的关系**：本算子行广播合轴后为 2 维（§3.5「行广播范式推导」），Broadcast 范式对齐分级取多维档 256B (REPEAT)（OneDim 128B/CACHE_LINE 档不适用）；32B 硬对齐为正确性下限，256B 分级为主路径性能准则——`cb=512` 主路径 FP32 行 2048B、FP16/BF16 行 1024B 均满足 256B 整数倍，尾列块与小 V 自适应块以 32B 下限承载（取舍论证见 §3.4 步骤 6）。AIC 侧（GEMM 段）UB 由 Matmul KFC 自管（tiling 内 `shareUbSize` 等，P-1 确认）；GEMM 段与 Vector 段生命周期互斥，共享同一 TBuf 池不冲突。
+dtype 对 element size 的影响：FP32=4B（32B 对齐 = 8 元素）、FP16/BF16=2B（= 16 元素）、INT64=8B、INT32=4B、UINT8=1B；`cb` 的 16 元素对齐约束即由 UB 侧行 32B 对齐推导（32B 为 DataCopy/UB 起址的硬对齐下限）。**与 BC-7 对齐分级的关系**：本算子行广播合轴后为 2 维（§3.5「行广播范式推导」），Broadcast 范式对齐分级取多维档 256B (REPEAT)（OneDim 128B/CACHE_LINE 档不适用）；32B 硬对齐为正确性下限，256B 分级为主路径性能准则——`cb=1024` 主路径 FP32 行 4096B、FP16/BF16 行 2048B 均满足 256B 整数倍，尾列块与小 V 自适应块以 32B 下限承载（取舍论证见 §3.4 步骤 6）。AIC 侧（GEMM 段）UB 由 Matmul KFC 自管（tiling 内 `shareUbSize` 等，P-1 已确认）；MIX split-core 下 AIC/AIV 为不同物理核、各持 248KB 独立 UB 池，两侧 buffer 规划互不挤占。
+
+**双缓冲流水修订（迭代三，实证）**：原 §3.9/§4.2「Vector 段 in/out 双缓冲流水（CopyIn/Compute/CopyOut 三段重叠）」为**假设项**，主线落地形态自迭代一起即为**串行 tile 消费**（每 tile 内 Alloc→CopyIn→EnQue→DeQue→Compute→Cast→EnQue→DeQue→CopyOut→Free，tile 间不预取，TQue 双槽仅提供 MTE3 排空余量），三段重叠从未发生。迭代三对「TQue 双槽预取流水（DB）」做 NPU 实证复核（probe_regbase_vector + 迭代三主线复核）：**穿刺 SB 对照组存在实现缺陷**（列块循环仅拷入块 0、块 1+ 消费陈旧数据，迭代三以 V=256/cb=128 复现 matched_ratio=0.7075），其"SB 提速 13.8% / DB 劣化 2.1×"结论**无效**；穿刺 **DB 组（全工作量、预取链完整）数据有效**：16×1024 较 16×512 提速 ~3%，扩列无收益。**决策**：主线维持串行消费 + TQue 双槽形态（迭代一/二 21/21 ST 已验证形态，槽位 MTE3 排空余量为正确性余量），不引入预取流水机制（无正向实证收益）；如后续追求 tile 间流水收益，需手动 TBuf + MTE2/V 事件对照实验或 msprof MTE2/V timeline 归因后重验（见 issue_20261121_probe_sb_missing_copy_1）。
 
 **L1 / L0A / L0B / L0C（AIC，Matmul 自管）**：`depthA1/depthB1`、`dbL0A/dbL0B/dbL0C`、`shareL1Size` 由 `MatmulApiTiling` 给出（`TCubeTiling` 字段）；L0C 为 C 累加面，约束 `baseM×baseN×4B ≤ 256KB`（如 128×256 FP32=128KB），由 GetTiling 保证，无需手工规划。3 个 Matmul 对象（fwd/dgrad/wgrad）在同核上的使用生命周期互斥（fwd 与 dgrad/wgrad 不同段），顺序 Init/复用，资源行为 P-1 确认。
 
@@ -616,7 +620,7 @@ dtype 对 element size 的影响：FP32=4B（32B 对齐 = 8 元素）、FP16/BF1
 
 **stack（标量元数据）**：`FlcegTilingData`（≈720B）经 `GET_TILING_DATA` 加载为 stack-resident；TCubeTiling 子结构以 stack 指针供 `Matmul::Init`（api-matmul 反模式：严禁 UB/L1 中转，否则 MPU 507015 异常）。
 
-**double buffer 决策**：Vector 段 in/out 双缓冲（tile 间搬运-计算流水，TQue 自动事件配对，一批一 flag）；省显存 logits 槽 stripe 级双缓冲（段1/段2 组内流水衔接）；GEMM 段内部 dbL0* 由 GetTiling 给出。事件/flag 纪律：批量数据一次 Set/Wait，逐行/逐 tile 配对为性能反模式（api-datacopy 纪律）。
+**double buffer 决策（迭代三修订后）**：Vector 段 in/out 为 **TQue 双槽串行消费**（非预取流水，见上方「双缓冲流水修订」）；省显存 logits 槽 stripe 级双缓冲（slot=stripe%2，wave 级编排衔接）保留；GEMM 段内部 dbL0* 由 GetTiling 给出。事件/flag 纪律：批量数据一次 Set/Wait，逐行/逐 tile 配对为性能反模式（api-datacopy 纪律）。
 
 ### 3.10 UB 容量验证
 
@@ -624,9 +628,9 @@ dtype 对 element size 的影响：FP32=4B（32B 对齐 = 8 元素）、FP16/BF1
 
 | 平台 | 可用 UB | Buffer 总和公式 | 验证结论 |
 | --- | --- | --- | --- |
-| DAV_3510（Ascend 950PR/950DT） | 248KB/核（动态获取） | 峰值（memSave，FP32 in + FP16 out 双缓冲）：2×16×512×4 + 2×16×512×2 + 行辅助(<1KB) + 余量 = 64KB + 32KB + ~1KB ≈ **97KB** | **97KB ≤ 248KB ✓**（余量 151KB） |
-| DAV_3510（tile 扩满上限探测） | 248KB/核 | cb=1024：2×16×1024×4 + 2×16×1024×2 + ~1KB = 128KB + 64KB + ~1KB ≈ **193KB** | 193KB ≤ 248KB ✓（tile 扩满空间成立，性能迭代采用） |
-| DAV_3510（AIC 侧 GEMM 段） | 248KB/核（段间复用同池） | Matmul KFC 自管（TCubeTiling `shareUbSize`/内部深度字段） | 与 Vector 段生命周期互斥、复用同池；**内部占用需 P-1 POC 确认**（KFC split-core 模式下 AIV 侧占用若存在，同池互斥仍成立） |
+| DAV_3510（Ascend 950PR/950DT，迭代三主线定稿） | 248KB/核（动态获取） | 峰值（cb=1024，FP32 in + FP16 out，TQue 双槽串行）：2×16×1024×4 + 2×16×1024×2 + 行辅助+scratch(~4.4KB) = 128KB + 64KB + ~4.4KB ≈ **196.4KB** | **196.4KB ≤ 248KB ✓**（余量 ~52KB） |
+| DAV_3510（迭代一保守档，cb=256，已废弃） | 248KB/核 | 2×16×256×4 + 2×16×256×2 + ~3KB = 32KB + 16KB + ~3KB ≈ **51KB** | 51KB ≤ 248KB ✓（余量 197KB，tile 未扩满——迭代三按穿刺实证扩至 cb=1024） |
+| DAV_3510（AIC 侧 GEMM 段） | 248KB/核（AIC/AIV 各持独立物理核 UB） | Matmul KFC 自管（TCubeTiling `shareUbSize`/内部深度字段） | P-1 已确认；MIX split-core 下 AIC/AIV 为不同物理核，与 Vector 段 UB 规划互不挤占 |
 
 L0C 旁证：wgrad/fwd 的 base tile 面 `baseM×baseN×4B ≤ 256KB`（L0C 256KB/核）由 `MatmulApiTiling` 内建保证（tile 可缩：128×128 FP32=64KB 起，R-3 缓解项）。
 
@@ -645,7 +649,7 @@ L0C 旁证：wgrad/fwd 的 base tile 面 `baseM×baseN×4B ≤ 256KB`（L0C 256K
 | GEMM 段核间切分 | 两个反向 GEMM（dgrad `[BT,H]`、K=V；wgrad `[V,H]`、K=BT）与省显存模式 fwdGemm（`[BT,V]`、K=H）均**只按 M/N 方向切分多核，K 维不跨核切分**；单核 tile 由 host 侧 `matmul_tiling::MatmulApiTiling::SetShape(m,n,k) + GetTiling(TCubeTiling&)` 逐 GEMM 计算（共 3 份 TCubeTiling） | spec `determinism`（固定累加顺序）；DESIGN_PREP §2.2/§2.4 |
 | K 维累加 | 单 tile 内 K 循环**固定序 FP32 L0C 累加**，输出前仅一次 FP32→FP16/BF16 舍入；不引入跨核原子归约（`enAtomic` 禁用） | spec `numerical_stability.fp32_intermediate_and_accumulator`（AP-007）、`determinism.accumulation_order: tree` |
 | 多核利用率扩展 | 当 GEMM 总块数 `< 核数`（小 BT/小 V 场景，如 BT=1、V=128 边界）时，缩小 `singleCoreM/singleCoreN` 扩充并行块数（保持 tile 对齐约束、不低于 baseM/baseN，并同步更新尾块派生字段）；tile 对齐与 base 参数以容器 CANN 9.0.1 实测 `MatmulApiTiling` 输出为准，POC（P-1）复核 | MatMul 高阶 API 方法论（ascendc-api-matmul-tiling.md「多核切分扩展」）；DESIGN_PREP V-4/V-5 |
-| Vector 段核间切分 | `[BT,V]` 流式 elementwise + 行广播乘 + 每行 1 元素 one-hot 散射修正，按 BT-tile 任务映射到多核（带宽型负载，核间均分 tile 数） | DESIGN_PREP §1.4/§4.2 |
+| Vector 段核间切分 | `[BT,V]` 流式 elementwise + 行广播乘 + 每行 1 元素 one-hot 散射修正，按 `[rb,cb]` tile 任务在全部 AIV 间**轮转分块**（P-1 定稿：task t → AIV 全局核号 t, t+aivStride, …；带宽型负载，核间均分 tile 数） | DESIGN_PREP §1.4/§4.2；P-1 定稿（迭代一/二 ST 验证） |
 | 负载均衡 | dgrad 与 wgrad 任务形状不同（M=BT vs M=V），需分别核算 `usedCoreNum` 与整核/尾核分配（核间 base 块数差 ≤ 1）；段间全核同步保证两段任务映射互不干扰 | REQUIREMENTS §10.2 风险 4；DESIGN_PREP §4.3 |
 | 核数获取 | 核数经 `GetBlockDim()` / `TilingContext::GetPlatformInfo() → PlatformAscendC` **运行期动态获取，禁止硬编码**（950PR Cube 核数 28（PCIE 形态）/32（Server 形态），形态可变） | DESIGN_PREP §4.3 性能优化基线、V-10 |
 | 内存层次利用 | GM↔UB 分块流式搬运；L0C 承载 GEMM FP32 累加面；**U 中间量 `[BT,V]` 单一物化、双 GEMM 复用**（wgrad 经 `SetTensorA(U, isTransposeA=true)` 直接表达转置，零额外转置搬运、无二次物化） | DESIGN_PREP §2.2/§4.3 |
@@ -654,11 +658,11 @@ L0C 旁证：wgrad/fwd 的 base tile 面 `baseM×baseN×4B ≤ 256KB`（L0C 256K
 
 | 流水环节 | 设计 | 说明 |
 | --- | --- | --- |
-| Vector 段双缓冲 | softmax/logits 搬入块与 U 写出块均按 tile 双缓冲（预算示意：inUB 2×16×512×4B=64KB，outUB 2×16×512×2B=32KB），CopyIn/Compute/CopyOut 三段重叠 | tile 尺寸在 UB 上限内扩满（UB 复用与扩满原则），最终由 §3.10 逐项核算 |
-| 行向量常驻复用 | `grad`/`logitsMaxOptional`/`sumExpLogitsOptional`/targetMask 位图/`maskedTarget` 等行级小向量每核一次读入 UB 常驻，主循环内复用，消除冗余 GM 读 | 带宽型负载下冗余读是首要退化源（broadcast 性能方法论：源常驻化） |
-| fwdGemm→Vector 流水衔接 | 省显存模式 fwdGemm **按 BT-tile 分块产出 logits tile（tile 级双缓冲 workspace），不物化全量 `[BT,V]` logits**；Vector 段逐 tile 消费并写 U 至 GM | `[BT,V]` FP32 全量（典型 512MB）远超 UB/L2，必须分块流式（REQUIREMENTS §10.1/§10.2） |
+| Vector 段 tile 消费（**迭代三修订**：原「双缓冲三段重叠」假设不采纳） | softmax/logits tile 搬入与 U 写出为**串行 tile 消费**（TQue 双槽：MTE2→V / V→MTE3 事件配对 + MTE3 排空余量，tile 间不预取）；tile 尺寸 cb=1024 扩满摊销单 tile 开销（§3.4/§3.10） | 「CopyIn/Compute/CopyOut 三段重叠」为原假设项，从未在主线发生；穿刺 DB 预取链全工作量数据有效但无对照收益（SB 组缺拷贝无效，迭代三复核更正，issue_20261121_probe_sb_missing_copy_1）；主线维持迭代二已验证串行形态 |
+| 行向量常驻复用 | `grad`/`logitsMaxOptional`/`sumExpLogitsOptional`/targetMask 位图/`maskedTarget` 等行级小向量每 tile 一批读入 UB 复用（每核每 tile 一次） | 带宽型负载下冗余读是首要退化源（broadcast 性能方法论：源常驻化） |
+| fwdGemm→Vector 流水衔接 | 省显存模式 fwdGemm **按 wave 产出 stripe 对 logits 分片（双缓冲槽 slot=stripe%2，2×[R,V] FP32 workspace），不物化全量 `[BT,V]` logits**；wave 内 SyncAll 编排生产-消费交接（迭代二定稿） | `[BT,V]` FP32 全量（典型 512MB）远超 UB/L2，必须分块流式（REQUIREMENTS §10.1/§10.2）；跨 wave 细粒度流水（生产-消费重叠）为后续迭代候选，需专门实验 |
 | GEMM 段内流水 | L1（depthA1/depthB1）与 L0（dbL0A/dbL0B/dbL0C）双缓冲由 `MatmulApiTiling` 输出的 TCubeTiling 字段承载 | 高阶 API 自管，参数以 CANN 9.0.1 实测为准 |
-| 段间同步 | GEMM→Vector→GEMM 段间**全核同步**（softsync/SyncAll 机制，具体机制与 def 950 `ExtendCfgInfo` 配套由 POC P-2/P-3 定稿）；tile 间以事件/BufferID 机制同步 | KFC 路径 Cube/Vector 协同为 DESIGN_PREP 关键待验证项 P-3 |
+| 段间同步 | GEMM→Vector→GEMM 段间 `SyncAll()`（AIV 全核；P-3 已闭合：KFC 模型下 AIC 在服务循环内，AIV-only 屏障 + client sync 语义保证 C 面 GM 可见）；tile 间以 TQue 事件/BufferID 机制同步 | KFC 路径 Cube/Vector 协同已由迭代一/二 ST 全量验证 |
 | one-hot 行散射修正 | 每行仅 1 个位置减 update（每行 1 元素标量修正），以行内偏移写/标量寻址实现，成本可忽略；RegBase/`__VEC_SCOPE__`（SIMT）标量寻址为性能优化备选 | DESIGN_PREP §1.4、V-12 |
 | 精度贯穿 | 流水设计不得改变累加顺序：GEMM K 循环 FP32 L0C 固定序累加、输出单次舍入在任意 tile/双缓冲配置下保持不变（确定性约束优先于流水优化） | spec `determinism`；DESIGN_PREP §2.2 |
 

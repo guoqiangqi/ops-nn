@@ -28,15 +28,34 @@
  *   - SPC-ADD-003：两模式数学等价（一致链 D-1 同批数据，HP 与 MS 输出容差内等价；
  *     HP 侧 P=softmaxOptional 直通，MS 侧 P=exp(logits−给定max)/给定sum 数值自洽）
  *
+ * 迭代 3 范围（PLAN.md iterations[3].wave1.b）——本文件新增 GetIteration3Cases()：
+ *   C++ 全量用例：boundary 15 条 + extreme 7 条 + 大 BT=8192 精度用例：
+ *   - SPC-BND-005-HP/-MS：大 BT=8192（grad_weight 对 BT 维大 K 规约，FP32 累加，
+ *     max_abs_error 不得越过 fp16 硬上限 0.1；绑定确定性双跑——SPC-ADD-004 note
+ *     "大 BT 变体绑定 SPC-BND-005 双跑"）
+ *   - SPC-ERR-001~010：spec 10 条 raises_error case 全量（161001×3 类空指针 +
+ *     161002×7 类参数非法；SPC-ERR-008 展开 a~e 5 条子用例逐个空指针注入）
+ *   - SPC-EXT-001~007：extreme 7 条全量（NaN 传播×3：grad/logitsMax/input 注入；
+ *     fp16 上溢边界 AP-004：input=6e4 → logits=2.4e5 超 65504、max-shift 后 exp(0)=1；
+ *     targetMask 全 0/全 1 掩码极性；grad 全零+全越界 → 两输出全零）
+ *   - SPC-ADD-002：高性能模式 + logitsMax/sumExp 非空 = 被忽略不报错（正向验证：
+ *     logitsMax 注入全 NaN 强化被忽略证据 + 与不传 max/sum 的基线输出一致性对拍）
+ *   - SPC-ADD-004-HP/-MS：确定性双跑（同配置连续执行 ≥2 次逐元素 bitwise 一致）
+ *   - SPC-ADD-006：省显存模式给定 max 偏置（D-2 落例：logitsMax=本地行 max+2.0、
+ *     sumExp=本卡部分和×2，golden 按给定值重建 P；实现误用本地重算 max → 整行
+ *     缩放 e²≈7.39、误重算 sum → 整行缩放×2，均超容差即被捕获，AP-004 反模式检测）
+ *
  * 用例来源（tests/st/testcases/，禁止使用 tests/cases/）：
  *   - aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv（L0 自动用例：迭代 1 消费
  *     L0_001/L0_004 的 -HP 形态；迭代 2 消费 L0_001 -MS 变体 + L0_004 原生 MS 形态）
  *   - fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv（spec 锚定：
  *     迭代 1 消费 SPC-BND-001~004 -HP 变体；迭代 2 消费 SPC-BND-001~004 -MS 变体）
  *   - fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv（spec 锚定：
- *     迭代 2 消费 SPC-DTYPE-001~008 + SPC-ADD-003）
- *   - 迭代 3 扩展（预留）：SPC-EXT-001~007、SPC-ERR-001~010、SPC-ADD-001/002/004/005/006、
- *     SPC-BND-005（大 BT=8192）、L1/L2 CSV（check_kind 分发、空指针注入槽位已就绪）
+ *     迭代 2 消费 SPC-DTYPE-001~008 + SPC-ADD-003；迭代 3 消费 SPC-ADD-002/004/006）
+ *   - fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv（spec 锚定：
+ *     迭代 3 消费 SPC-EXT-001~007 全量）
+ *   - 迭代 3 其余扩展（非本迭代 scope，随主 Agent 排期）：SPC-ADD-001（非连续）、
+ *     SPC-ADD-005（非归一化直通，P2）、L1 CSV 多 shape（500 条）、L2 CSV 自动行
  *
  * CPU golden 构造（TEST.md §5 / spec.yaml math_semantics，FP64 计算）：
  *   统一语义：
@@ -85,6 +104,10 @@
  *   T5 掩码全 0 极性解析解（SPC-EXT-005 语义：one-hot 减 1）
  *   T6 fp16/bf16 软件转换往返（x86 无 _Float16，软件编解码正确性）
  *   T7 位图 LSB-first 解码 + padding bit 置 1（D-4/D-6）
+ *   T8 D-2 给定 max 偏置 golden 自测（SPC-ADD-006/AP-004：P 行和=0.5、
+ *      误用本地重算 max/sum 的 golden 偏差超容差可捕获）
+ *   T9 NaN 传播 golden 自测（SPC-EXT-001/002/003 语义：grad/logitsMax/input
+ *      注入 NaN → inputGrad 对应行全 NaN、weightGrad 全 NaN）
  * ============================================================================
  */
 
@@ -264,7 +287,8 @@ enum class CheckKind {
     EQUALS_ZERO,            // 两输出逐元素 == 0（SPC-EXT-007）
     MODE_EQUIVALENCE,       // 两模式数学等价（SPC-ADD-003）
     BITWISE_DUAL_RUN,       // 确定性双跑 bitwise 一致（SPC-ADD-004）
-    NAN_PROPAGATES          // NaN 传播语义（SPC-EXT-001~003）
+    NAN_PROPAGATES,         // NaN 传播语义（SPC-EXT-001~003）
+    IGNORED_COMBINATION     // 高性能模式 + logitsMax/sumExp 非空 = 被忽略不报错（SPC-ADD-002）
 };
 
 // tensor 槽位编号（RAISES_ERROR 空指针注入用，SPC-ERR-006/007/008a~e）
@@ -278,6 +302,21 @@ enum TensorSlot : int {
     SLOT_LOGITS_MAX = 5,
     SLOT_SUM_EXP = 6,
     SLOT_SOFTMAX = 7
+};
+
+// 数据构造 pattern（TEST.md §5.2 D 规则 + spec 锚定 CSV data_pattern 列；
+// 迭代三 SPC-EXT/SPC-ADD 消费，默认 NORMAL_RANDOM = D-1 一致链）
+enum class DataPattern {
+    NORMAL_RANDOM,       // D-1 一致链：CPU 重算 logits → 行 max/行 exp 和 → 同源 max/sum/softmax
+    NAN_GRAD,            // SPC-EXT-001：grad[3] 注入 NaN（inject_nan_one_element@grad[3]）
+    NAN_LOGITS_MAX,      // SPC-EXT-002：logitsMax[3] 注入 NaN（省显存模式重建路径）
+    NAN_INPUT,           // SPC-EXT-003：input[3,1] 注入 NaN（省显存模式 logits 行 NaN）
+    ALL_NAN_LOGITS_MAX,  // SPC-ADD-002：logitsMax 全 NaN（高性能模式被忽略证据）
+    FP16_OVERFLOW,       // SPC-EXT-004：input=6e4 全量解析数据（fp16 上溢边界，AP-004）
+    MASK_ALL_IN_MT3,     // SPC-EXT-005：targetMask 全 0 + maskedTarget 全 3（one-hot 减 1）
+    MASK_ALL_OUT,        // SPC-EXT-006：targetMask 全 1（全越界，update=0 不减）
+    GRAD_ZERO_MASK_OUT,  // SPC-EXT-007：grad 全零 + 掩码全 1 → U≡0 两输出全零
+    GIVEN_MAX_BIAS       // SPC-ADD-006：logitsMax=本地行 max+Δ(2.0)、sumExp=本卡部分和×2（D-2）
 };
 
 struct CaseSpec {
@@ -300,6 +339,13 @@ struct CaseSpec {
     double inLo, inHi;         // input 温和幅度
     double wLo, wHi;           // weight 温和幅度
     uint32_t seed;             // 每用例固定种子（数据可复现）
+    // ---- 迭代三扩展字段（带默认值，迭代一/二用例聚合初始化不受影响，数据完全可复现）----
+    DataPattern pattern = DataPattern::NORMAL_RANDOM;  // 数据构造 pattern（CSV data_pattern）
+    int64_t wH = 0;        // weight 第 2 维覆盖（0=与 H 相同；SPC-ERR-002 H 维不匹配报错）
+    int64_t smV = 0;       // softmaxOptional 第 2 维覆盖（0=V；SPC-ERR-003 dgrad K 维不匹配）
+    int64_t mtLen = 0;     // maskedTarget 长度覆盖（0=BT；SPC-ERR-004 BT 维对齐破坏）
+    uint32_t nullMask = 0; // 附加空指针注入位掩码（bit<<slot；SPC-ADD-002 基线运行不传 max/sum）
+    bool dualRun = false;  // 确定性双跑绑定（SPC-BND-005 大 BT 变体，Real 阶段双跑 bitwise 断言）
 };
 
 static std::string ModeTag(OpMode m)
@@ -315,8 +361,9 @@ static std::string CheckTag(CheckKind c)
         case CheckKind::RAISES_ERROR:          return "raises_error";
         case CheckKind::EQUALS_ZERO:           return "equals_0.0";
         case CheckKind::MODE_EQUIVALENCE:      return "mode_equivalence";
-        case CheckKind::BITWISE_DUAL_RUN:      return "bitwise_reproducible";
-        case CheckKind::NAN_PROPAGATES:        return "nan_propagates";
+        case CheckKind::BITWISE_DUAL_RUN:       return "bitwise_reproducible";
+        case CheckKind::NAN_PROPAGATES:         return "nan_propagates";
+        case CheckKind::IGNORED_COMBINATION:    return "ignored_combination";
     }
     return "unknown";
 }
@@ -563,16 +610,331 @@ static std::vector<CaseSpec> GetIteration2Cases()
     return cases;
 }
 
-// 迭代 3 用例组在此追加（GetIteration3Cases）：
-//   SPC-EXT-001~007（NaN×3/上溢/极性×2/全零）、SPC-ERR-001~010（161001/161002 错误码）、
-//   SPC-ADD-001/002/004/005/006（非连续/被忽略/确定性/直通/给定 max 偏置 D-2）、
-//   SPC-BND-005（大 BT=8192 精度）、L1 CSV 多 shape、L2 CSV
+// ----------------------------------------------------------------------------
+// 迭代 3 用例表（PLAN.md iterations[3].wave1.b）：C++ 全量用例
+//   boundary 15 条（SPC-BND-005 大 BT=8192 两模式 + SPC-ERR-001~010 报错 16 条执行项）
+//   + extreme 7 条（SPC-EXT-001~007）+ 大 BT 精度 + SPC-ADD-002/004/006
+// 来源：tests/st/testcases/ 下 spec boundary/extreme/supplement 锚定 CSV
+// 种子段：300001~300031（与迭代一 100001~、迭代二 200001~ 不重叠）
+// ----------------------------------------------------------------------------
+static std::vector<CaseSpec> GetIteration3Cases()
+{
+    std::vector<CaseSpec> cases;
+
+    // ==== SPC-BND-005：大 BT=8192（spec boundary[5]，mode=both 两模式各 1 次）====
+    // grad_weight 对 BT 维大 K 规约（K=8192）：FP32 累加 + 确定性固定累加顺序，
+    // 重点断言 weightGradOut max_abs_error ≤ 0.1（fp16 硬上限，spec 明确 ST 必须覆盖
+    // 万级 token 用例）；按 supplement CSV SPC-ADD-004 note "大 BT 变体绑定 SPC-BND-005
+    // 双跑" 绑定确定性双跑（dualRun=true）
+    cases.push_back({"SPC-BND-005-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-005",
+                     "大 BT=8192：grad_weight 大 K 规约精度（FP32 累加，max_abs<=0.1 硬上限；-HP 变体，绑定确定性双跑）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8192, 128, 4, 1024,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300001U,
+                     DataPattern::NORMAL_RANDOM, 0, 0, 0, 0, true});
+
+    cases.push_back({"SPC-BND-005-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-005",
+                     "大 BT=8192：grad_weight 大 K 规约精度（FP32 累加，max_abs<=0.1 硬上限；-MS 变体，绑定确定性双跑）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8192, 128, 4, 1024,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300002U,
+                     DataPattern::NORMAL_RANDOM, 0, 0, 0, 0, true});
+
+    // ==== SPC-ERR-001~010：spec 10 条 raises_error case 全量（错误码精确断言）====
+    // 报错用例数据内容不参与计算（GetWorkspaceSize 阶段 host 侧校验即返回），
+    // GenHostData 对 RAISES_ERROR 跳过 D-1 一致链（softmax/max/sum 保持 0 填充）
+
+    // SPC-ERR-001：V=127 < 128（weight 第 1 维下界破坏，161002）
+    cases.push_back({"SPC-ERR-001",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-001",
+                     "V=127 < 128（weight 第 1 维下界破坏）-> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 127, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300101U});
+
+    // SPC-ERR-002：H 维不匹配 input.dim1=4 != weight.dim1=5（wH=5，161002）
+    cases.push_back({"SPC-ERR-002",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-002",
+                     "H 维不匹配：input[8,4] vs weight[128,5] -> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300102U,
+                     DataPattern::NORMAL_RANDOM, 5, 0, 0, 0, false});
+
+    // SPC-ERR-003：softmaxOptional 第 2 维 120 != weight 第 1 维 128（smV=120，161002）
+    cases.push_back({"SPC-ERR-003",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-003",
+                     "softmaxOptional[8,120] 第 2维 != V=128（dgrad K 维不匹配）-> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300103U,
+                     DataPattern::NORMAL_RANDOM, 0, 120, 0, 0, false});
+
+    // SPC-ERR-004：maskedTarget 长度 6 != BT=8（mtLen=6，161002）
+    cases.push_back({"SPC-ERR-004",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-004",
+                     "maskedTarget 长度 6 与 grad/BT=8 不一致 -> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300104U,
+                     DataPattern::NORMAL_RANDOM, 0, 0, 6, 0, false});
+
+    // SPC-ERR-005：targetMask 7 字节 56 bit < BT=64（位图覆盖不足，161002）
+    cases.push_back({"SPC-ERR-005",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-005",
+                     "targetMask 7 字节 56 bit < BT=64（位图覆盖不足）-> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     64, 128, 4, 7,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300105U});
+
+    // SPC-ERR-006：省显存模式 logitsMaxOptional 空指针（161001）
+    cases.push_back({"SPC-ERR-006",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-006",
+                     "省显存模式（softmax=nullptr）且 logitsMaxOptional 空指针 -> 161001",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_LOGITS_MAX, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300106U});
+
+    // SPC-ERR-007：省显存模式 sumExpLogitsOptional 空指针（161001）
+    cases.push_back({"SPC-ERR-007",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-007",
+                     "省显存模式（softmax=nullptr）且 sumExpLogitsOptional 空指针 -> 161001",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_SUM_EXP, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300107U});
+
+    // SPC-ERR-008a~e：非可选输入逐个空指针（spec 计 1 条 case、ST 展开 5 条执行；
+    // 输出张量仍合法创建；错误于参数校验阶段触发、与模式无关，CSV mode=highPerf）
+    cases.push_back({"SPC-ERR-008a",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-008",
+                     "非可选输入空指针注入：grad=nullptr -> 161001",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_GRAD, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300108U});
+    cases.push_back({"SPC-ERR-008b",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-008",
+                     "非可选输入空指针注入：input=nullptr -> 161001",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_INPUT, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300109U});
+    cases.push_back({"SPC-ERR-008c",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-008",
+                     "非可选输入空指针注入：weight=nullptr -> 161001",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_WEIGHT, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300110U});
+    cases.push_back({"SPC-ERR-008d",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-008",
+                     "非可选输入空指针注入：targetMask=nullptr -> 161001",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_TARGET_MASK, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300111U});
+    cases.push_back({"SPC-ERR-008e",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-008",
+                     "非可选输入空指针注入：maskedTarget=nullptr -> 161001",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161001, SLOT_MASKED_TARGET, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300112U});
+
+    // SPC-ERR-009：labelSmoothing=0.1 != 0（attribute_value_out_of_range，161002）
+    cases.push_back({"SPC-ERR-009",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-009",
+                     "labelSmoothing=0.1 != 0（attribute_value_out_of_range）-> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.1f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300113U});
+
+    // SPC-ERR-010：input/weight/输出 dtype=FP32 不在 {FP16,BF16}（dtype_not_supported，161002）
+    cases.push_back({"SPC-ERR-010",
+                     "fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-ERR-010",
+                     "input/weight/输出 dtype=FP32 不在 {FP16,BF16}（dtype_not_supported）-> 161002",
+                     OpMode::HIGH_PERF, InDtype::FP32_ERR, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::RAISES_ERROR, 161002, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300114U});
+
+    // ==== SPC-EXT-001~007：spec extreme_inputs 7 条全量 ====
+    // CSV 锚定形态：BT=8, V=128, H=4, maskBytes=1, fp16+int64
+
+    // SPC-EXT-001：grad 单元素 NaN -> 该 token 行梯度 NaN，向两输出传播（两模式各 1 次）
+    cases.push_back({"SPC-EXT-001-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-001",
+                     "grad[3] NaN 传播：inputGradOut 第 3 行全 NaN、weightGradOut 混入 NaN（-HP 变体）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::NAN_PROPAGATES, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300201U,
+                     DataPattern::NAN_GRAD, 0, 0, 0, 0, false});
+    cases.push_back({"SPC-EXT-001-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-001",
+                     "grad[3] NaN 传播：inputGradOut 第 3 行全 NaN、weightGradOut 混入 NaN（-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::NAN_PROPAGATES, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300202U,
+                     DataPattern::NAN_GRAD, 0, 0, 0, 0, false});
+
+    // SPC-EXT-002：logitsMax 单元素 NaN（省显存模式重建路径，仅 -MS 变体）
+    cases.push_back({"SPC-EXT-002-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-002",
+                     "logitsMax[3] NaN（省显存模式重建路径）：softmax 重建 NaN，向两输出传播",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::NAN_PROPAGATES, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300203U,
+                     DataPattern::NAN_LOGITS_MAX, 0, 0, 0, 0, false});
+
+    // SPC-EXT-003：input 单元素 NaN（省显存模式，仅 -MS 变体；
+    // 高性能模式下 input 不参与 P 重建、仅进入 wgradGemm —— 该差异为模式语义，见 CSV notes）
+    cases.push_back({"SPC-EXT-003-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-003",
+                     "input[3,1] NaN：logits 行 NaN -> softmax 重建 NaN，向两输出传播（省显存模式）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::NAN_PROPAGATES, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300204U,
+                     DataPattern::NAN_INPUT, 0, 0, 0, 0, false});
+
+    // SPC-EXT-004：fp16 上溢边界（AP-004）：input=6e4 使 logits=2.4e5 超 fp16 上限 65504，
+    // max-shift 后 exp(0)=1 无溢出；期望解析解：P=1/128 均匀、inputGradOut 恒 1.0、
+    // weightGradOut 恒 3750（CSV mode=memorySaving；全量解析数据与 T4 自测同款）
+    cases.push_back({"SPC-EXT-004-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-004",
+                     "fp16 上溢边界：input=6e4 -> logits=2.4e5 超 65504，max-shift 后无溢出（AP-004）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     1.0, 1.0, 1.0, -1.0, 1.0, -1.0, 1.0, 300205U,
+                     DataPattern::FP16_OVERFLOW, 0, 0, 0, 0, false});
+
+    // SPC-EXT-005：targetMask 全 0（全范围内）-> 每行 maskedTarget=3 位置 one-hot 减 1
+    cases.push_back({"SPC-EXT-005-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-005",
+                     "targetMask 全 0（全部范围内）：每行在 maskedTarget=3 位置减 1（极性正向锚定，-HP 变体）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300206U,
+                     DataPattern::MASK_ALL_IN_MT3, 0, 0, 0, 0, false});
+    cases.push_back({"SPC-EXT-005-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-005",
+                     "targetMask 全 0（全部范围内）：每行在 maskedTarget=3 位置减 1（极性正向锚定，-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300207U,
+                     DataPattern::MASK_ALL_IN_MT3, 0, 0, 0, 0, false});
+
+    // SPC-EXT-006：targetMask 全 1（全越界）-> softmax_update=0 不做 one-hot 减法，U=P*grad
+    // （与 SPC-EXT-005 构成极性对拍；对更新项符号/缺失类缺陷敏感）
+    cases.push_back({"SPC-EXT-006-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-006",
+                     "targetMask 全 1（全部越界）：update=0 不减 1，U=P*grad（极性反向锚定，-HP 变体）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300208U,
+                     DataPattern::MASK_ALL_OUT, 0, 0, 0, 0, false});
+    cases.push_back({"SPC-EXT-006-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-006",
+                     "targetMask 全 1（全部越界）：update=0 不减 1，U=P*grad（极性反向锚定，-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300209U,
+                     DataPattern::MASK_ALL_OUT, 0, 0, 0, 0, false});
+
+    // SPC-EXT-007：grad 全零 + targetMask 全 1 -> U≡0，两输出全零
+    // （对掩码极性接反——错做减 1 -> U 非零——与更新项缺失类缺陷敏感；equals 0.0）
+    cases.push_back({"SPC-EXT-007-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-007",
+                     "grad 全零 + 全越界：U=0，两输出逐元素全 0（-HP 变体）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::EQUALS_ZERO, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300210U,
+                     DataPattern::GRAD_ZERO_MASK_OUT, 0, 0, 0, 0, false});
+    cases.push_back({"SPC-EXT-007-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_extreme_cases.csv#SPC-EXT-007",
+                     "grad 全零 + 全越界：U=0，两输出逐元素全 0（-MS 变体）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::EQUALS_ZERO, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300211U,
+                     DataPattern::GRAD_ZERO_MASK_OUT, 0, 0, 0, 0, false});
+
+    // ==== SPC-ADD-002：高性能模式 + logitsMax/sumExp 非空 = 被忽略不报错（正向验证）====
+    // logitsMax 注入全 NaN 强化被忽略证据（若实现误用 logitsMax -> 输出 NaN 被捕获）；
+    // 同时与"不传 logitsMax/sumExp（nullptr）"的同数据基线对拍：不报错 + 输出一致
+    //（SPEC_REVIEW 附加提示③：严禁将该组合生成报错用例）
+    cases.push_back({"SPC-ADD-002",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-002",
+                     "高性能 + logitsMax 全 NaN（被忽略）：不报错，输出与不传 max/sum 基线一致",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::IGNORED_COMBINATION, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300301U,
+                     DataPattern::ALL_NAN_LOGITS_MAX, 0, 0, 0, 0, false});
+
+    // ==== SPC-ADD-004：确定性双跑（spec determinism.required=true，mode=both 两模式）====
+    // 同一用例连续执行 >= 2 次，输出逐元素 bitwise 一致（同 tiling 配置固定累加顺序；
+    // CSV shape BT=1024, V=1024, H=256, maskBytes=128）
+    cases.push_back({"SPC-ADD-004-HP",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-004",
+                     "确定性双跑：同配置连续执行 bitwise 一致（-HP 变体，BT=1024 V=1024 H=256）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     1024, 1024, 256, 128,
+                     CheckKind::BITWISE_DUAL_RUN, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300302U});
+    cases.push_back({"SPC-ADD-004-MS",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-004",
+                     "确定性双跑：同配置连续执行 bitwise 一致（-MS 变体，BT=1024 V=1024 H=256）",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     1024, 1024, 256, 128,
+                     CheckKind::BITWISE_DUAL_RUN, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300303U});
+
+    // ==== SPC-ADD-006：省显存模式给定 max 偏置（D-2 落例，AP-004 反模式检测）====
+    // logitsMax=本地行 max+2.0（模拟跨卡 all-reduce 后全局 max >= 本卡 max）、
+    // sumExp=本卡部分和 x2（模拟他卡对全局 sum 的贡献）；golden 按给定值重建 P
+    //（本卡行和 0.5<1，词表并行合法形态）；实现误用本地重算 max -> 整行缩放 e^2~=7.39、
+    // 误重算 sum -> 整行缩放 x2，均远超 fp16 容差（2^-9）即被捕获
+    cases.push_back({"SPC-ADD-006",
+                     "fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-006",
+                     "省显存给定 max 偏置（D-2）：logitsMax=本地max+2.0、sumExp=部分和x2，golden 按给定值重建 P",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     8, 128, 4, 1,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300304U,
+                     DataPattern::GIVEN_MAX_BIAS, 0, 0, 0, 0, false});
+
+    return cases;
+}
 
 static std::vector<CaseSpec> GetAllCases()
 {
     std::vector<CaseSpec> cases = GetIteration1Cases();
     const std::vector<CaseSpec> iter2 = GetIteration2Cases();
     cases.insert(cases.end(), iter2.begin(), iter2.end());
+    const std::vector<CaseSpec> iter3 = GetIteration3Cases();
+    cases.insert(cases.end(), iter3.begin(), iter3.end());
     return cases;
 }
 
@@ -586,14 +948,17 @@ struct HostData {
     int64_t H = 0;
     bool isBf16 = false;
     bool idxIsInt32 = false;
+    int64_t wH = 0;    // weight 第 2 维有效值（0 = 与 H 相同；SPC-ERR-002 覆盖）
+    int64_t smV = 0;   // softmaxOptional 第 2 维有效值（0 = V；SPC-ERR-003 覆盖）
+    int64_t mtLen = 0; // maskedTarget 长度有效值（0 = BT；SPC-ERR-004 覆盖）
     std::vector<float> grad;           // [BT] FP32
-    std::vector<uint16_t> input;       // [BT*H] 位模式
-    std::vector<uint16_t> weight;      // [V*H] 位模式
+    std::vector<uint16_t> input;       // [BT*H] 位模式（FP32_ERR 用例为 2x 元素承载 float 位）
+    std::vector<uint16_t> weight;      // [V*wH] 位模式
     std::vector<uint8_t> targetMask;   // [maskBytes] LSB-first 位图
-    std::vector<int64_t> maskedTarget; // [BT]
+    std::vector<int64_t> maskedTarget; // [mtLen]
     std::vector<float> logitsMax;      // [BT] FP32（给定全局行最大，all-reduce 结果）
     std::vector<float> sumExp;         // [BT] FP32（给定全局 exp 行和）
-    std::vector<float> softmax;        // [BT*V] FP32（高性能模式非空；省显存模式为空 -> nullptr）
+    std::vector<float> softmax;        // [BT*smV] FP32（高性能模式非空；省显存模式为空 -> nullptr）
     std::vector<double> inputD;        // 量化值反解（golden 与一致链共用，保证与设备可见值一致）
     std::vector<double> weightD;
 };
@@ -606,30 +971,74 @@ static HostData GenHostData(const CaseSpec &spec)
     d.H = spec.H;
     d.isBf16 = (spec.inDtype == InDtype::BF16);
     d.idxIsInt32 = (spec.idxDtype == IdxDtype::INT32);
+    d.wH = spec.wH > 0 ? spec.wH : spec.H;
+    d.smV = spec.smV > 0 ? spec.smV : spec.V;
+    d.mtLen = spec.mtLen > 0 ? spec.mtLen : spec.BT;
+
+    const int64_t BT = spec.BT, V = spec.V, H = spec.H;
+    const int64_t wH = d.wH;
+
+    // ---- SPC-EXT-004：fp16 上溢边界全量解析数据（AP-004；与 golden 自测 T4 同款）----
+    // input 全 60000（fp16 精确可表示）、weight 全 1（H=4 -> logits=240000 超 fp16 上限
+    // 65504）、给定 logitsMax=240000、给定 sumExp=128、grad 全 1、targetMask=0xFF（全越界
+    // 不减 1）、maskedTarget 全 0。期望解析解：P=exp(0)/128=1/128 均匀、U=P*grad、
+    // inputGradOut 逐元素恒 1.0、weightGradOut 逐元素恒 3750（=BT*60000/128，fp16 可表示）
+    if (spec.pattern == DataPattern::FP16_OVERFLOW) {
+        d.input.assign(static_cast<size_t>(BT * H), FloatToFp16(60000.0f));
+        d.weight.assign(static_cast<size_t>(V * wH), FloatToFp16(1.0f));
+        d.inputD.assign(static_cast<size_t>(BT * H), 60000.0);
+        d.weightD.assign(static_cast<size_t>(V * wH), 1.0);
+        d.grad.assign(static_cast<size_t>(BT), 1.0f);
+        d.targetMask.assign(static_cast<size_t>(spec.maskBytes), 0xFFU);  // 全越界：update=0
+        d.maskedTarget.assign(static_cast<size_t>(d.mtLen), 0);
+        d.logitsMax.assign(static_cast<size_t>(BT), 240000.0f);            // 给定全局 max（非本地重算）
+        d.sumExp.assign(static_cast<size_t>(BT), 128.0f);                  // 给定全局 exp 和
+        d.softmax.assign(static_cast<size_t>(spec.mode == OpMode::HIGH_PERF ? BT * d.smV : 0),
+                         1.0f / static_cast<float>(V));                   // 均匀 1/128（HP 变体可选直通）
+        return d;
+    }
 
     std::mt19937_64 rng(spec.seed);
     auto uniform = [&rng](double lo, double hi) {
         return std::uniform_real_distribution<double>(lo, hi)(rng);
     };
 
-    const int64_t BT = spec.BT, V = spec.V, H = spec.H;
-
     // input / weight：随机生成后量化到目标 dtype；golden 使用量化后的值（与设备可见值一致）
-    d.input.assign(static_cast<size_t>(BT * H), 0U);
-    d.weight.assign(static_cast<size_t>(V * H), 0U);
-    for (int64_t i = 0; i < BT * H; ++i) {
-        d.input[static_cast<size_t>(i)] = DoubleToBits(uniform(spec.inLo, spec.inHi), d.isBf16);
-    }
-    for (int64_t i = 0; i < V * H; ++i) {
-        d.weight[static_cast<size_t>(i)] = DoubleToBits(uniform(spec.wLo, spec.wHi), d.isBf16);
-    }
-    d.inputD.resize(static_cast<size_t>(BT * H));
-    d.weightD.resize(static_cast<size_t>(V * H));
-    for (int64_t i = 0; i < BT * H; ++i) {
-        d.inputD[static_cast<size_t>(i)] = BitsToDouble(d.input[static_cast<size_t>(i)], d.isBf16);
-    }
-    for (int64_t i = 0; i < V * H; ++i) {
-        d.weightD[static_cast<size_t>(i)] = BitsToDouble(d.weight[static_cast<size_t>(i)], d.isBf16);
+    // SPC-ERR-010（FP32_ERR）：dtype_not_supported 报错用例——每 float 元素按 2 个
+    // uint16 承载位模式，字节量与 ACL_FLOAT 的 [BT,H]/[V,wH] 一致（错误用例不计算 golden）
+    if (spec.inDtype == InDtype::FP32_ERR) {
+        auto genFp32Bits = [&uniform](int64_t n, double lo, double hi) {
+            std::vector<float> f(static_cast<size_t>(n));
+            for (int64_t k = 0; k < n; ++k) {
+                f[static_cast<size_t>(k)] = static_cast<float>(uniform(lo, hi));
+            }
+            std::vector<uint16_t> v(static_cast<size_t>(n * 2));
+            if (n > 0) {
+                std::memcpy(v.data(), f.data(), static_cast<size_t>(n) * sizeof(float));
+            }
+            return v;
+        };
+        d.input = genFp32Bits(BT * H, spec.inLo, spec.inHi);
+        d.weight = genFp32Bits(V * wH, spec.wLo, spec.wHi);
+        d.inputD.assign(static_cast<size_t>(BT * H), 0.0);   // 占位（错误用例不计算 golden）
+        d.weightD.assign(static_cast<size_t>(V * wH), 0.0);
+    } else {
+        d.input.assign(static_cast<size_t>(BT * H), 0U);
+        d.weight.assign(static_cast<size_t>(V * wH), 0U);
+        for (int64_t i = 0; i < BT * H; ++i) {
+            d.input[static_cast<size_t>(i)] = DoubleToBits(uniform(spec.inLo, spec.inHi), d.isBf16);
+        }
+        for (int64_t i = 0; i < V * wH; ++i) {
+            d.weight[static_cast<size_t>(i)] = DoubleToBits(uniform(spec.wLo, spec.wHi), d.isBf16);
+        }
+        d.inputD.resize(static_cast<size_t>(BT * H));
+        d.weightD.resize(static_cast<size_t>(V * wH));
+        for (int64_t i = 0; i < BT * H; ++i) {
+            d.inputD[static_cast<size_t>(i)] = BitsToDouble(d.input[static_cast<size_t>(i)], d.isBf16);
+        }
+        for (int64_t i = 0; i < V * wH; ++i) {
+            d.weightD[static_cast<size_t>(i)] = BitsToDouble(d.weight[static_cast<size_t>(i)], d.isBf16);
+        }
     }
 
     // grad：D-9 温和幅度（FP32）
@@ -639,55 +1048,134 @@ static HostData GenHostData(const CaseSpec &spec)
     }
 
     // targetMask / maskedTarget：D-3/D-4/D-5
+    // 注：随机数消费次序与迭代一/二完全一致（先越界判定、再 mt 抽样），
+    // 保证既有 21 条用例数据逐位可复现；SPC-ERR-005（位图覆盖不足）时仅前
+    // min(BT, maskBytes*8) 个 bit 可写、SPC-ERR-004（mt 长度破坏）时仅写前 mtLen 个
     d.targetMask.assign(static_cast<size_t>(spec.maskBytes), 0U);
-    d.maskedTarget.assign(static_cast<size_t>(BT), 0);
+    d.maskedTarget.assign(static_cast<size_t>(d.mtLen), 0);
+    const int64_t writableBits = std::min(BT, spec.maskBytes * 8);
     for (int64_t i = 0; i < BT; ++i) {
-        if (uniform(0.0, 1.0) < spec.outOfRangeProb) {
+        const bool outOfRange = (uniform(0.0, 1.0) < spec.outOfRangeProb);
+        int64_t mt = 0;
+        if (!outOfRange) {
+            // bit=0（范围内）-> update=1 在 maskedTarget 位置减 1；maskedTarget ∈ [0,V) 随机（D-3）
+            const int64_t m = static_cast<int64_t>(uniform(0.0, 1.0) * static_cast<double>(V));
+            mt = std::min(std::max<int64_t>(m, 0), V - 1);
+        }
+        if (outOfRange && i < writableBits) {
             // bit=1（越出本卡分片范围）-> update=0 不减；maskedTarget 填 0（上游契约，减 0 无副作用）
             d.targetMask[static_cast<size_t>(i >> 3)] |= static_cast<uint8_t>(1U << (i & 7));
-            d.maskedTarget[static_cast<size_t>(i)] = 0;
-        } else {
-            // bit=0（范围内）-> update=1 在 maskedTarget 位置减 1；maskedTarget ∈ [0,V) 随机（D-3）
-            const int64_t mt = static_cast<int64_t>(uniform(0.0, 1.0) * static_cast<double>(V));
-            d.maskedTarget[static_cast<size_t>(i)] = std::min(std::max<int64_t>(mt, 0), V - 1);
         }
-    }
-    // padding bit（BT <= p < maskBytes*8）置 1（越界语义，D-4/D-6）
-    for (int64_t p = BT; p < spec.maskBytes * 8; ++p) {
-        d.targetMask[static_cast<size_t>(p >> 3)] |= static_cast<uint8_t>(1U << (p & 7));
+        if (i < d.mtLen) {
+            d.maskedTarget[static_cast<size_t>(i)] = outOfRange ? 0 : mt;
+        }
     }
 
     // D-1 一致链：CPU FP64 重算 logits = input·weight^T -> 行 max / 行 exp 和
     //   -> 同源产出 logitsMax / sumExp / softmax（模拟上游 all-reduce 与前向链路）
     //   高性能模式：softmaxOptional = 该归一化 softmax（非空）
     //   省显存模式：softmaxOptional = 空（nullptr），仅提供 logitsMax / sumExp
-    d.logitsMax.assign(static_cast<size_t>(BT), 0.0f);
-    d.sumExp.assign(static_cast<size_t>(BT), 0.0f);
-    d.softmax.assign(static_cast<size_t>(spec.mode == OpMode::HIGH_PERF ? BT * V : 0), 0.0f);
-    std::vector<double> logitsRow(static_cast<size_t>(V));
-    for (int64_t i = 0; i < BT; ++i) {
-        double rowMax = -std::numeric_limits<double>::infinity();
-        for (int64_t j = 0; j < V; ++j) {
-            double s = 0.0;
-            for (int64_t h = 0; h < H; ++h) {
-                s += d.inputD[static_cast<size_t>(i * H + h)] *
-                     d.weightD[static_cast<size_t>(j * H + h)];
-            }
-            logitsRow[static_cast<size_t>(j)] = s;
-            rowMax = std::max(rowMax, s);
-        }
-        double se = 0.0;
-        for (int64_t j = 0; j < V; ++j) {
-            se += std::exp(logitsRow[static_cast<size_t>(j)] - rowMax);
-        }
-        d.logitsMax[static_cast<size_t>(i)] = static_cast<float>(rowMax);
-        d.sumExp[static_cast<size_t>(i)] = static_cast<float>(se);
-        if (spec.mode == OpMode::HIGH_PERF) {
+    //   RAISES_ERROR 用例跳过（报错于 host 侧参数校验，数据内容不参与计算；
+    //   softmax/max/sum 保持空容器，tensor 创建按空/哑元路径处理）；
+    //   FP32_ERR 跳过（位模式不按目标 dtype 解释，golden 不计算）
+    const bool needChain = (spec.check != CheckKind::RAISES_ERROR) &&
+                           (spec.inDtype != InDtype::FP32_ERR);
+    if (needChain) {
+        d.logitsMax.assign(static_cast<size_t>(BT), 0.0f);
+        d.sumExp.assign(static_cast<size_t>(BT), 0.0f);
+        d.softmax.assign(static_cast<size_t>(spec.mode == OpMode::HIGH_PERF ? BT * d.smV : 0), 0.0f);
+        std::vector<double> logitsRow(static_cast<size_t>(V));
+        for (int64_t i = 0; i < BT; ++i) {
+            double rowMax = -std::numeric_limits<double>::infinity();
             for (int64_t j = 0; j < V; ++j) {
-                d.softmax[static_cast<size_t>(i * V + j)] =
-                    static_cast<float>(std::exp(logitsRow[static_cast<size_t>(j)] - rowMax) / se);
+                double s = 0.0;
+                for (int64_t h = 0; h < H; ++h) {
+                    s += d.inputD[static_cast<size_t>(i * H + h)] *
+                         d.weightD[static_cast<size_t>(j * wH + h)];
+                }
+                logitsRow[static_cast<size_t>(j)] = s;
+                rowMax = std::max(rowMax, s);
+            }
+            double se = 0.0;
+            for (int64_t j = 0; j < V; ++j) {
+                se += std::exp(logitsRow[static_cast<size_t>(j)] - rowMax);
+            }
+            d.logitsMax[static_cast<size_t>(i)] = static_cast<float>(rowMax);
+            d.sumExp[static_cast<size_t>(i)] = static_cast<float>(se);
+            if (spec.mode == OpMode::HIGH_PERF) {
+                for (int64_t j = 0; j < V; ++j) {
+                    d.softmax[static_cast<size_t>(i * V + j)] =
+                        static_cast<float>(std::exp(logitsRow[static_cast<size_t>(j)] - rowMax) / se);
+                }
             }
         }
+    }
+
+    // ---- spec 锚定 CSV data_pattern 覆写（迭代三 SPC-EXT/SPC-ADD 消费）----
+    // 注：置于 D-1 一致链之后 —— NAN_LOGITS_MAX/ALL_NAN_LOGITS_MAX/GIVEN_MAX_BIAS
+    // 修改的是链产出的给定 max/sum，须在链填充后覆写；NAN_INPUT 在链后注入使
+    // 给定 max/sum 保持与无 NaN 部分一致（golden 与算子消费同批数据，语义不变）
+    const float nanF = std::numeric_limits<float>::quiet_NaN();
+    switch (spec.pattern) {
+        case DataPattern::NAN_GRAD:
+            // SPC-EXT-001：grad[3] 注入 NaN -> 该 token 行梯度 NaN，向两输出传播
+            d.grad[3] = nanF;
+            break;
+        case DataPattern::NAN_LOGITS_MAX:
+            // SPC-EXT-002：logitsMax[3] 注入 NaN（省显存模式重建路径 P[3,:]=NaN）
+            d.logitsMax[3] = nanF;
+            break;
+        case DataPattern::NAN_INPUT: {
+            // SPC-EXT-003：input[3,1] 注入 NaN（MS 模式 logits 行 NaN -> P 行 NaN）
+            const size_t idx = static_cast<size_t>(3 * H + 1);
+            d.input[idx] = d.isBf16 ? 0x7FC0U : 0x7E00U;
+            d.inputD[idx] = std::numeric_limits<double>::quiet_NaN();
+            break;
+        }
+        case DataPattern::ALL_NAN_LOGITS_MAX:
+            // SPC-ADD-002：logitsMax 全 NaN（高性能模式被忽略证据；softmax 保持一致链干净值）
+            for (auto &v : d.logitsMax) {
+                v = nanF;
+            }
+            break;
+        case DataPattern::MASK_ALL_IN_MT3:
+            // SPC-EXT-005：掩码极性全 0（全部范围内）+ maskedTarget 全 3（one-hot 减 1 锚定列）
+            std::fill(d.targetMask.begin(), d.targetMask.end(), 0x00U);
+            std::fill(d.maskedTarget.begin(), d.maskedTarget.end(), 3);
+            break;
+        case DataPattern::MASK_ALL_OUT:
+            // SPC-EXT-006：掩码极性全 1（全部越界，update=0 不减）；maskedTarget 清 0（D-3 配对）
+            std::fill(d.targetMask.begin(), d.targetMask.end(), 0xFFU);
+            std::fill(d.maskedTarget.begin(), d.maskedTarget.end(), 0);
+            break;
+        case DataPattern::GRAD_ZERO_MASK_OUT:
+            // SPC-EXT-007：grad 全零 + 掩码全 1 -> U = P*0 - 0 = 0，两输出全零
+            std::fill(d.grad.begin(), d.grad.end(), 0.0f);
+            std::fill(d.targetMask.begin(), d.targetMask.end(), 0xFFU);
+            std::fill(d.maskedTarget.begin(), d.maskedTarget.end(), 0);
+            break;
+        case DataPattern::GIVEN_MAX_BIAS:
+            // SPC-ADD-006（D-2）：logitsMax[i]=本地行 max+Δ（Δ=+2.0，模拟跨卡 all-reduce 后
+            // 全局 max >= 本卡 max）；sumExp[i]=本卡部分和 x2（Σexp(l-max-Δ)=e^{-Δ}·se，
+            // 模拟他卡对全局 sum 的贡献）；golden 按给定值重建 P（本卡行和=0.5<1 合法形态）
+            for (int64_t i = 0; i < BT; ++i) {
+                d.logitsMax[static_cast<size_t>(i)] =
+                    static_cast<float>(static_cast<double>(d.logitsMax[static_cast<size_t>(i)]) + 2.0);
+                d.sumExp[static_cast<size_t>(i)] =
+                    static_cast<float>(static_cast<double>(d.sumExp[static_cast<size_t>(i)]) *
+                                       std::exp(-2.0) * 2.0);
+            }
+            break;
+        case DataPattern::NORMAL_RANDOM:
+        case DataPattern::FP16_OVERFLOW:
+        default:
+            break;
+    }
+
+    // padding bit（BT <= p < maskBytes*8）置 1（越界语义，D-4/D-6）；
+    // 置于 pattern 覆写之后，保证掩码类 pattern 覆写不破坏 padding 语义
+    for (int64_t p = BT; p < spec.maskBytes * 8; ++p) {
+        d.targetMask[static_cast<size_t>(p >> 3)] |= static_cast<uint8_t>(1U << (p & 7));
     }
     return d;
 }
@@ -709,6 +1197,9 @@ struct GoldenOut {
 static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
 {
     const int64_t BT = d.BT, V = d.V, H = d.H;
+    // weight 行 stride：SPC-ERR-002（H 维不匹配）用 wH 覆盖；手工构造的 HostData
+    //（golden 自测 T1/T4/T5）未填 wH（=0）时回退 H —— 正常用例 wH == H 行为不变
+    const int64_t wH = d.wH > 0 ? d.wH : d.H;
     GoldenD g;
     g.inputGrad.assign(static_cast<size_t>(BT * H), 0.0);
     g.weightGrad.assign(static_cast<size_t>(V * H), 0.0);
@@ -733,7 +1224,7 @@ static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
                 double logitsIJ = 0.0;
                 for (int64_t h = 0; h < H; ++h) {
                     logitsIJ += d.inputD[static_cast<size_t>(i * H + h)] *
-                                d.weightD[static_cast<size_t>(j * H + h)];
+                                d.weightD[static_cast<size_t>(j * wH + h)];
                 }
                 P[static_cast<size_t>(i * V + j)] = std::exp(logitsIJ - givenMax) / givenSum;
             }
@@ -754,7 +1245,7 @@ static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
             if (u == 0.0) {
                 continue;
             }
-            const double *wRow = &d.weightD[static_cast<size_t>(j * H)];
+            const double *wRow = &d.weightD[static_cast<size_t>(j * wH)];
             double *igRow = &g.inputGrad[static_cast<size_t>(i * H)];
             double *wgRow = &g.weightGrad[static_cast<size_t>(j * H)];
             const double *inRow = &d.inputD[static_cast<size_t>(i * H)];
@@ -1171,10 +1662,153 @@ static void SelfT7BitmapDecode()
     SelfCheck("掩码/目标配对遵循 D-3（越界->0，范围内->[0,V)）", pairOk);
 }
 
+// T8：D-2 给定 max 偏置 golden 自测（SPC-ADD-006 语义 / AP-004 反模式捕获能力）
+//   构造 MS 模式 + 全越界掩码（无 one-hot 减法，纯 U=P*grad 路径）+ pattern=GIVEN_MAX_BIAS：
+//   (1) 给定 max 偏置生效：logitsMax[i] == 本地行 max + 2.0，sumExp[i] == 2*本卡部分和
+//       （Σ exp(l−给定max)），golden P 行和 = 部分/（2*部分）= 0.5（词表并行合法形态）；
+//   (2) AP-004 反模式捕获演示：误用"本地重算 max/sum"的 golden 与按给定值重建的真 golden
+//       的偏差超出 fp16 混合容差（整行 ~e^{Δ} 缩放），即容差判据可捕获该类缺陷
+static void SelfT8GivenMaxBias()
+{
+    LOG_PRINT("T8 D-2 给定 max 偏置 golden 自测（SPC-ADD-006/AP-004）");
+    const CaseSpec spec = {"SELF-T8", "自测", "D-2 偏置", OpMode::MEM_SAVE, InDtype::FP16,
+                            IdxDtype::INT64, 4, 128, 4, 1, CheckKind::MATCHES_ORACLE, 0, SLOT_NONE,
+                            0.0f, 1.0, 0.5, 1.0, -0.5, 0.5, -0.5, 0.5, 434343U,
+                            DataPattern::GIVEN_MAX_BIAS};
+    const HostData d = GenHostData(spec);
+    const int64_t BT = 4, V = 128, H = 4;
+
+    // (1) 偏置生效核验 + golden P 行和 = 0.5
+    bool biasOk = true;
+    bool rowSumOk = true;
+    std::vector<float> localMax(static_cast<size_t>(BT));
+    std::vector<float> localSum(static_cast<size_t>(BT));
+    for (int64_t i = 0; i < BT; ++i) {
+        double rowMax = -std::numeric_limits<double>::infinity();
+        std::vector<double> logits(static_cast<size_t>(V));
+        for (int64_t j = 0; j < V; ++j) {
+            double s = 0.0;
+            for (int64_t h = 0; h < H; ++h) {
+                s += d.inputD[static_cast<size_t>(i * H + h)] *
+                     d.weightD[static_cast<size_t>(j * H + h)];
+            }
+            logits[static_cast<size_t>(j)] = s;
+            rowMax = std::max(rowMax, s);
+        }
+        localMax[static_cast<size_t>(i)] = static_cast<float>(rowMax);
+        double seLocal = 0.0;
+        double rowSumP = 0.0;
+        for (int64_t j = 0; j < V; ++j) {
+            seLocal += std::exp(logits[static_cast<size_t>(j)] - rowMax);
+            rowSumP += std::exp(logits[static_cast<size_t>(j)] -
+                                static_cast<double>(d.logitsMax[static_cast<size_t>(i)])) /
+                       static_cast<double>(d.sumExp[static_cast<size_t>(i)]);
+        }
+        localSum[static_cast<size_t>(i)] = static_cast<float>(seLocal);
+        // logitsMax = 本地行 max + 2.0
+        if (std::fabs(static_cast<double>(d.logitsMax[static_cast<size_t>(i)]) - rowMax - 2.0) > 1e-6) {
+            biasOk = false;
+        }
+        // golden P 行和 = 0.5（本卡部分和 / (2 x 本卡部分和)）
+        if (std::fabs(rowSumP - 0.5) > 1e-6) {
+            rowSumOk = false;
+        }
+    }
+    SelfCheck("D-2 偏置生效：logitsMax = 本地行 max + 2.0", biasOk);
+    SelfCheck("golden 按给定值重建 P，行和 = 0.5（词表并行合法形态）", rowSumOk);
+
+    // (2) AP-004 反模式捕获：误用本地重算 max/sum 的 golden vs 真 golden 超 fp16 容差
+    HostData dLocal = d;
+    for (int64_t i = 0; i < BT; ++i) {
+        dLocal.logitsMax[static_cast<size_t>(i)] = localMax[static_cast<size_t>(i)];
+        dLocal.sumExp[static_cast<size_t>(i)] = localSum[static_cast<size_t>(i)];
+    }
+    const GoldenD gTrue = ComputeGoldenDouble(spec, d);
+    const GoldenD gLocal = ComputeGoldenDouble(spec, dLocal);
+    SelfCheck("AP-004 反模式捕获：误用本地重算 max/sum 的 golden 超 fp16 容差（可捕获）",
+              !VecClose(gTrue.inputGrad, gLocal.inputGrad, 1.953125e-3, 1.953125e-3) ||
+              !VecClose(gTrue.weightGrad, gLocal.weightGrad, 1.953125e-3, 1.953125e-3));
+}
+
+// T9：NaN 传播 golden 自测（SPC-EXT-001/002/003 语义）
+//   (a) grad[3] NaN（HP）：inputGrad 第 3 行全 NaN、其余行有限；weightGrad 全 NaN（BT 维规约混入）
+//   (b) logitsMax[3] NaN（MS 重建路径）：inputGrad 第 3 行全 NaN；weightGrad 全 NaN
+//   (c) input[3,1] NaN（MS 重算路径）：logits 行 NaN -> P 行 NaN -> 同 (b) 形态
+static void SelfT9NanPropagation()
+{
+    LOG_PRINT("T9 NaN 传播 golden 自测（SPC-EXT-001/002/003）");
+    auto rowAllNan = [](const std::vector<double> &m, int64_t row, int64_t H) {
+        for (int64_t h = 0; h < H; ++h) {
+            if (!std::isnan(m[static_cast<size_t>(row * H + h)])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    auto rowAllFinite = [](const std::vector<double> &m, int64_t row, int64_t H) {
+        for (int64_t h = 0; h < H; ++h) {
+            if (std::isnan(m[static_cast<size_t>(row * H + h)])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    auto allNan = [](const std::vector<double> &m) {
+        for (double v : m) {
+            if (!std::isnan(v)) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // (a) grad NaN（HP 变体语义；EXT-001）
+    {
+        const CaseSpec spec = {"SELF-T9a", "自测", "grad NaN", OpMode::HIGH_PERF, InDtype::FP16,
+                                IdxDtype::INT64, 8, 128, 4, 1, CheckKind::NAN_PROPAGATES, 0,
+                                SLOT_NONE, 0.0f, 0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 444444U,
+                                DataPattern::NAN_GRAD};
+        const HostData d = GenHostData(spec);
+        const GoldenD g = ComputeGoldenDouble(spec, d);
+        SelfCheck("grad[3] NaN：inputGrad 第 3 行全 NaN", rowAllNan(g.inputGrad, 3, 4));
+        bool otherFinite = true;
+        for (int64_t i = 0; i < 8; ++i) {
+            if (i != 3 && !rowAllFinite(g.inputGrad, i, 4)) {
+                otherFinite = false;
+            }
+        }
+        SelfCheck("grad[3] NaN：inputGrad 其余行有限（行间独立）", otherFinite);
+        SelfCheck("grad[3] NaN：weightGrad 全 NaN（BT 维规约混入）", allNan(g.weightGrad));
+    }
+    // (b) logitsMax NaN（MS 重建路径；EXT-002）
+    {
+        const CaseSpec spec = {"SELF-T9b", "自测", "logitsMax NaN", OpMode::MEM_SAVE, InDtype::FP16,
+                                IdxDtype::INT64, 8, 128, 4, 1, CheckKind::NAN_PROPAGATES, 0,
+                                SLOT_NONE, 0.0f, 0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 444445U,
+                                DataPattern::NAN_LOGITS_MAX};
+        const HostData d = GenHostData(spec);
+        const GoldenD g = ComputeGoldenDouble(spec, d);
+        SelfCheck("logitsMax[3] NaN：inputGrad 第 3 行全 NaN（P 重建 NaN）", rowAllNan(g.inputGrad, 3, 4));
+        SelfCheck("logitsMax[3] NaN：weightGrad 全 NaN", allNan(g.weightGrad));
+    }
+    // (c) input NaN（MS 重算路径；EXT-003）
+    {
+        const CaseSpec spec = {"SELF-T9c", "自测", "input NaN", OpMode::MEM_SAVE, InDtype::FP16,
+                                IdxDtype::INT64, 8, 128, 4, 1, CheckKind::NAN_PROPAGATES, 0,
+                                SLOT_NONE, 0.0f, 0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 444446U,
+                                DataPattern::NAN_INPUT};
+        const HostData d = GenHostData(spec);
+        const GoldenD g = ComputeGoldenDouble(spec, d);
+        SelfCheck("input[3,1] NaN：inputGrad 第 3 行全 NaN（logits 行 NaN -> P 行 NaN）",
+                  rowAllNan(g.inputGrad, 3, 4));
+        SelfCheck("input[3,1] NaN：weightGrad 全 NaN", allNan(g.weightGrad));
+    }
+}
+
 static void RunGoldenSelfTests()
 {
     LOG_PRINT("\n========================================");
-    LOG_PRINT("CPU Golden 正确性自测（T1~T7）");
+    LOG_PRINT("CPU Golden 正确性自测（T1~T9）");
     LOG_PRINT("========================================");
     SelfT1HandComputed();
     SelfT2ModeEquivalence();
@@ -1183,6 +1817,8 @@ static void RunGoldenSelfTests()
     SelfT5MaskPolarityAllIn();
     SelfT6FloatConvert();
     SelfT7BitmapDecode();
+    SelfT8GivenMaxBias();
+    SelfT9NanPropagation();
     LOG_PRINT("----------------------------------------");
     LOG_PRINT("Golden 自测汇总: %s（失败 %d 项）", g_selfFail == 0 ? "全部通过" : "存在失败", g_selfFail);
 }
@@ -1217,16 +1853,28 @@ static bool RunCaseMock(const CaseSpec &spec)
             ReportCmp("weightGradOut(管线自检)", stWG);
             bool ok = stIG.pass && stWG.pass;
             if (spec.check == CheckKind::MATCHES_ORACLE) {
-                // 正常随机用例 golden 不应含 NaN（NaN 注入 pattern 属后续迭代 SPC-EXT 用例）
+                // 正常随机用例 golden 不应含 NaN（NaN 注入 pattern 属 SPC-EXT 用例）
                 if (HasNaNBits(golden.inputGradBits, spec.inDtype) ||
                     HasNaNBits(golden.weightGradBits, spec.inDtype)) {
                     LOG_PRINT("  [FAIL] 正常随机用例 golden 出现 NaN（数据构造/一致链异常）");
                     ok = false;
                 }
             }
+            if (spec.check == CheckKind::NAN_PROPAGATES) {
+                // NaN 传播语义 golden 侧断言（SPC-EXT-001~003）：注入生效且两输出均含 NaN
+                //（inputGrad 对应行全 NaN / weightGrad BT 维规约混入 NaN，T9 自测锚定形态）
+                const bool nanIG = HasNaNBits(golden.inputGradBits, spec.inDtype);
+                const bool nanWG = HasNaNBits(golden.weightGradBits, spec.inDtype);
+                LOG_PRINT("  [%s] golden NaN 传播语义断言（两输出均含 NaN）",
+                          (nanIG && nanWG) ? "PASS" : "FAIL");
+                ok = ok && nanIG && nanWG;
+            }
             if (spec.check == CheckKind::EQUALS_ZERO) {
                 ok = ok && AllZeroBits(golden.inputGradBits, spec.inDtype) &&
                      AllZeroBits(golden.weightGradBits, spec.inDtype);
+            }
+            if (spec.dualRun) {
+                LOG_PRINT("  [NOTE] dualRun 绑定：确定性双跑断言在 NPU Real 阶段执行（Mock 无算子）");
             }
             return ok;
         }
@@ -1246,6 +1894,30 @@ static bool RunCaseMock(const CaseSpec &spec)
             LOG_PRINT("  [SKIP] 参数校验报错用例需真实算子（NPU 执行阶段验证错误码 %ld）",
                       static_cast<long>(spec.expectErr));
             return true;  // Mock 阶段不计失败
+        case CheckKind::IGNORED_COMBINATION: {
+            // SPC-ADD-002（Mock：golden 侧被忽略语义自检）
+            // (1) 数据构造自检：logitsMax 全 NaN 注入生效（被忽略证据）；
+            // (2) HP golden（P=softmaxOptional 直通）不受 logitsMax 影响 —— 不含 NaN；
+            // (3) 管线自检（golden vs golden 容差链路）
+            const HostData d = GenHostData(spec);
+            bool nanInjected = !d.logitsMax.empty();
+            for (float v : d.logitsMax) {
+                if (!std::isnan(v)) {
+                    nanInjected = false;
+                }
+            }
+            LOG_PRINT("  [%s] logitsMax 全 NaN 注入生效（被忽略证据）", nanInjected ? "PASS" : "FAIL");
+            const GoldenOut golden = RoundGolden(ComputeGoldenDouble(spec, d), spec.inDtype);
+            const bool clean = !HasNaNBits(golden.inputGradBits, spec.inDtype) &&
+                               !HasNaNBits(golden.weightGradBits, spec.inDtype);
+            LOG_PRINT("  [%s] HP golden（softmax 直通）不受 logitsMax 影响（不含 NaN）",
+                      clean ? "PASS" : "FAIL");
+            const CmpStat stIG = CompareTolerance(golden.inputGradBits, golden.inputGradBits, spec.inDtype);
+            ReportCmp("inputGradOut(管线自检)", stIG);
+            const CmpStat stWG = CompareTolerance(golden.weightGradBits, golden.weightGradBits, spec.inDtype);
+            ReportCmp("weightGradOut(管线自检)", stWG);
+            return nanInjected && clean && stIG.pass && stWG.pass;
+        }
         case CheckKind::MODE_EQUIVALENCE: {
             // 迭代 2：Mock 阶段验证 golden 侧两模式等价链（一致链 D-1）——
             // 同批数据下 HP golden（P=softmaxOptional 直通，与重算链同源产出）与
@@ -1357,6 +2029,9 @@ struct RealRunResult {
 };
 
 // 两段式调用全流程（含 workspace 分配/释放、同步、输出回读）
+// spec 形状覆盖字段（wH/smV/mtLen，0=默认与 H/V/BT 相同）承载 SPC-ERR-002/003/004 的
+// 破坏形状；nullSlot（单槽位）+ nullMask（位掩码）承载空指针注入（SPC-ERR-006/007/008、
+// SPC-ADD-002 基线运行的 max/sum 双空）
 static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtStream stream)
 {
     RealRunResult res;
@@ -1381,14 +2056,19 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
     const size_t maxBytes = d.logitsMax.size() * sizeof(float);
     const size_t sumBytes = d.sumExp.size() * sizeof(float);
     const size_t smBytes = d.softmax.size() * sizeof(float);
-    const size_t igBytes = static_cast<size_t>(spec.BT * spec.H) * sizeof(uint16_t);
-    const size_t wgBytes = static_cast<size_t>(spec.V * spec.H) * sizeof(uint16_t);
+    // 输出元素字节数：FP32_ERR 用例输出为 FP32（SPC-ERR-010），其余为 FP16/BF16
+    const size_t outElemBytes = (spec.inDtype == InDtype::FP32_ERR) ? 4 : 2;
+    const size_t igBytes = static_cast<size_t>(spec.BT * spec.H) * outElemBytes;
+    const size_t wgBytes = static_cast<size_t>(spec.V * (spec.wH > 0 ? spec.wH : spec.H)) * outElemBytes;
     const aclDataType inAclDt = InDtypeToAcl(spec.inDtype);
 
     DevBuf bGrad, bInput, bWeight, bMask, bMt, bMax, bSum, bSm, bIg, bWg;
     bool created = true;
-    // 空指针注入槽位（SPC-ERR-006/007/008a~e）：跳过创建，调用时传 nullptr
-    auto ifNot = [&spec](int slot) -> bool { return spec.nullSlot != slot; };
+    // 空指针注入槽位（SPC-ERR-006/007/008a~e 单槽位；SPC-ADD-002 基线运行 nullMask 双槽位）：
+    // 跳过创建，调用时传 nullptr
+    auto ifNot = [&spec](int slot) -> bool {
+        return spec.nullSlot != slot && (spec.nullMask & (1u << slot)) == 0u;
+    };
     do {
         if (ifNot(SLOT_GRAD)) {
             created = CreateDevTensor(d.grad.data(), gradBytes, {d.BT}, ACL_FLOAT, &bGrad);
@@ -1397,14 +2077,15 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
             created = CreateDevTensor(d.input.data(), inBytes, {d.BT, d.H}, inAclDt, &bInput);
         }
         if (created && ifNot(SLOT_WEIGHT)) {
-            created = CreateDevTensor(d.weight.data(), wBytes, {d.V, d.H}, inAclDt, &bWeight);
+            created = CreateDevTensor(d.weight.data(), wBytes, {d.V, spec.wH > 0 ? spec.wH : d.H},
+                                      inAclDt, &bWeight);
         }
         if (created && ifNot(SLOT_TARGET_MASK)) {
             created = CreateDevTensor(d.targetMask.data(), maskBytes, {spec.maskBytes}, ACL_UINT8,
                                       &bMask);
         }
         if (created && ifNot(SLOT_MASKED_TARGET)) {
-            created = CreateDevTensor(mtHost, mtBytes, {d.BT},
+            created = CreateDevTensor(mtHost, mtBytes, {spec.mtLen > 0 ? spec.mtLen : d.BT},
                                       d.idxIsInt32 ? ACL_INT32 : ACL_INT64, &bMt);
         }
         if (created && ifNot(SLOT_LOGITS_MAX)) {
@@ -1416,7 +2097,8 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
         // 高性能模式：softmaxOptional 为合法 tensor（BT=0 时为 [0,V] 空 tensor，仍非 nullptr）；
         // 省显存模式：softmaxOptional = nullptr（TEST.md §10 编码约定：mode=MEM_SAVE 即空指针）
         if (created && spec.mode == OpMode::HIGH_PERF && ifNot(SLOT_SOFTMAX)) {
-            created = CreateDevTensor(d.softmax.data(), smBytes, {d.BT, d.V}, ACL_FLOAT, &bSm);
+            created = CreateDevTensor(d.softmax.data(), smBytes, {d.BT, spec.smV > 0 ? spec.smV : d.V},
+                                      ACL_FLOAT, &bSm);
         }
         if (created) {
             // 输出缓冲须按实际 shape 字节数分配（BT>0）；bytes=0（BT=0 空 tensor）由
@@ -1425,7 +2107,8 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
             created = CreateDevTensor(nullptr, igBytes, {d.BT, d.H}, inAclDt, &bIg);   // 输出
         }
         if (created) {
-            created = CreateDevTensor(nullptr, wgBytes, {d.V, d.H}, inAclDt, &bWg);    // 输出
+            created = CreateDevTensor(nullptr, wgBytes, {d.V, spec.wH > 0 ? spec.wH : d.H},
+                                      inAclDt, &bWg);                                  // 输出
         }
     } while (false);
 
@@ -1520,6 +2203,43 @@ static bool RunCaseReal(const CaseSpec &spec, aclrtStream stream)
             LOG_PRINT("  [%s] 确定性双跑 bitwise 一致", ok ? "PASS" : "FAIL");
             return ok;
         }
+        case CheckKind::IGNORED_COMBINATION: {
+            // SPC-ADD-002：高性能模式 + logitsMax/sumExp 非空（logitsMax 注入全 NaN）= 被忽略不报错
+            // 断言 (1) 不报错；(2) 输出与同数据不传 max/sum 的基线一致（容差内，bitwise 加报）
+            // —— SPEC_REVIEW 附加提示③：该组合严禁生成报错用例，此处仅正向验证
+            const RealRunResult rA = InvokeAclnn(spec, d, stream);   // HP + NaN logitsMax + sumExp
+            if (!rA.callOk) {
+                LOG_PRINT("  [FAIL] 被忽略组合调用失败（不应报错）: ret=%ld",
+                          static_cast<long>(rA.retCode));
+                return false;
+            }
+            LOG_PRINT("  [PASS] 被忽略组合不报错（logitsMax 全 NaN 传入）");
+            CaseSpec specB = spec;
+            specB.nullMask = (1u << SLOT_LOGITS_MAX) | (1u << SLOT_SUM_EXP);  // 不传 max/sum 基线
+            const RealRunResult rB = InvokeAclnn(specB, d, stream);
+            if (!rB.callOk) {
+                LOG_PRINT("  [FAIL] 基线（max/sum=nullptr）调用失败: ret=%ld",
+                          static_cast<long>(rB.retCode));
+                return false;
+            }
+            const GoldenOut golden = RoundGolden(ComputeGoldenDouble(spec, d), spec.inDtype);
+            const CmpStat s1 = CompareTolerance(golden.inputGradBits, rA.inputGradBits, spec.inDtype);
+            const CmpStat s2 = CompareTolerance(golden.weightGradBits, rA.weightGradBits, spec.inDtype);
+            const CmpStat s3 = CompareTolerance(golden.inputGradBits, rB.inputGradBits, spec.inDtype);
+            const CmpStat s4 = CompareTolerance(golden.weightGradBits, rB.weightGradBits, spec.inDtype);
+            ReportCmp("HP+NaN logitsMax inputGradOut vs golden（被忽略，输出不受影响）", s1);
+            ReportCmp("HP+NaN logitsMax weightGradOut vs golden", s2);
+            ReportCmp("基线(max/sum=nullptr) inputGradOut vs golden", s3);
+            ReportCmp("基线(max/sum=nullptr) weightGradOut vs golden", s4);
+            const CmpStat s5 = CompareTolerance(rA.inputGradBits, rB.inputGradBits, spec.inDtype);
+            const CmpStat s6 = CompareTolerance(rA.weightGradBits, rB.weightGradBits, spec.inDtype);
+            ReportCmp("被忽略组合 vs 基线 inputGradOut 一致（容差内）", s5);
+            ReportCmp("被忽略组合 vs 基线 weightGradOut 一致（容差内）", s6);
+            const bool bitwise = rA.inputGradBits == rB.inputGradBits &&
+                                 rA.weightGradBits == rB.weightGradBits;
+            LOG_PRINT("  [%s] 被忽略组合 vs 基线 bitwise 一致（附加证据）", bitwise ? "PASS" : "INFO");
+            return s1.pass && s2.pass && s3.pass && s4.pass && s5.pass && s6.pass;
+        }
         case CheckKind::MODE_EQUIVALENCE: {
             // 一致链数据：HP 与 MS 各自执行，均与各自模式 golden 对拍，并交叉互拍
             CaseSpec hp = spec;
@@ -1558,6 +2278,22 @@ static bool RunCaseReal(const CaseSpec &spec, aclrtStream stream)
                 LOG_PRINT("  [FAIL] aclnn 调用失败: ret=%ld", static_cast<long>(r.retCode));
                 return false;
             }
+            // 确定性双跑绑定（SPC-BND-005 大 BT 变体，supplement CSV SPC-ADD-004 note）：
+            // 同配置第二次执行，输出逐元素 bitwise 一致（spec determinism.required）
+            if (spec.dualRun) {
+                const RealRunResult r2 = InvokeAclnn(spec, d, stream);
+                if (!r2.callOk) {
+                    LOG_PRINT("  [FAIL] 双跑第二次 aclnn 调用失败: ret=%ld",
+                              static_cast<long>(r2.retCode));
+                    return false;
+                }
+                const bool detOk = r.inputGradBits == r2.inputGradBits &&
+                                   r.weightGradBits == r2.weightGradBits;
+                LOG_PRINT("  [%s] 确定性双跑（大 BT 变体绑定）bitwise 一致", detOk ? "PASS" : "FAIL");
+                if (!detOk) {
+                    return false;
+                }
+            }
             const GoldenOut golden = RoundGolden(ComputeGoldenDouble(spec, d), spec.inDtype);
             if (spec.check == CheckKind::EMPTY_WITH_ZERO_WGRAD) {
                 const bool emptyOk = r.inputGradBits.empty();
@@ -1572,6 +2308,14 @@ static bool RunCaseReal(const CaseSpec &spec, aclrtStream stream)
             ReportCmp("inputGradOut", stIG);
             const CmpStat stWG = CompareTolerance(golden.weightGradBits, r.weightGradBits, spec.inDtype);
             ReportCmp("weightGradOut", stWG);
+            if (spec.dualRun) {
+                // 大 BT 规约重点断言（SPC-BND-005）：max_abs_error 不得越过 dtype 硬上限
+                //（fp16 0.1 / bf16 1.0；CompareTolerance 已含整体判定，此处显式报告数值）
+                const TolSpec tol = GetTol(spec.inDtype == InDtype::BF16);
+                LOG_PRINT("  [NOTE] 大 BT 规约重点：weightGradOut max_abs_err=%.6e（硬上限 %.3f，%s）",
+                          stWG.maxAbsErr, tol.maxAbsErrLimit,
+                          stWG.maxAbsErr <= tol.maxAbsErrLimit ? "未越过" : "越界");
+            }
             bool ok = stIG.pass && stWG.pass;
             if (spec.check == CheckKind::MATCHES_ORACLE) {
                 // 正常随机用例 golden 不应含 NaN（数据构造/一致链异常防御，与 Mock 同口径）
@@ -1580,6 +2324,16 @@ static bool RunCaseReal(const CaseSpec &spec, aclrtStream stream)
                     LOG_PRINT("  [FAIL] 正常随机用例 golden 出现 NaN（数据构造/一致链异常）");
                     ok = false;
                 }
+            }
+            if (spec.check == CheckKind::NAN_PROPAGATES) {
+                // NaN 传播语义 golden 侧断言（SPC-EXT-001~003）：注入生效且两输出均含 NaN；
+                // 算子输出经 NaN-aware 比对（同位 NaN 匹配、非 NaN 位数值对拍）——
+                // 若算子未传播 NaN（如置 0/置 1），NaN 位错配或数值错配即 FAIL
+                const bool nanIG = HasNaNBits(golden.inputGradBits, spec.inDtype);
+                const bool nanWG = HasNaNBits(golden.weightGradBits, spec.inDtype);
+                LOG_PRINT("  [%s] golden NaN 传播语义断言（两输出均含 NaN）",
+                          (nanIG && nanWG) ? "PASS" : "FAIL");
+                ok = ok && nanIG && nanWG;
             }
             if (spec.check == CheckKind::EQUALS_ZERO) {
                 ok = ok && AllZeroBits(r.inputGradBits, spec.inDtype) &&
@@ -1616,6 +2370,9 @@ int main(int argc, char *argv[])
     LOG_PRINT("          （BT=0 空 tensor / BT=1 / V=128 下界 / BT=13 位图尾块）");
     LOG_PRINT("迭代 2 范围: 省显存模式全链（SPC-BND -MS 变体 + 正常 shape MS + L0_004 原生 MS 形态）");
     LOG_PRINT("          + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）+ 两模式数学等价");
+    LOG_PRINT("迭代 3 范围: C++ 全量 —— boundary 15（大 BT=8192 两模式 + SPC-ERR-001~010 错误码）");
+    LOG_PRINT("          + extreme 7（NaN 传播×3 / fp16 上溢 / 掩码极性×2 / 全零输出）");
+    LOG_PRINT("          + 大 BT 精度（grad_weight 规约硬上限）+ SPC-ADD-002/004/006 + 确定性双跑");
 
     std::vector<std::string> filters;
     bool listOnly = false;
@@ -1675,7 +2432,7 @@ int main(int argc, char *argv[])
 #endif
 
     LOG_PRINT("\n========================================");
-    LOG_PRINT("执行测试用例（迭代 1+2 累计：%zu 条注册）", allCases.size());
+    LOG_PRINT("执行测试用例（迭代 1+2+3 累计：%zu 条注册）", allCases.size());
     LOG_PRINT("========================================");
     for (const auto &c : allCases) {
         if (!filters.empty()) {

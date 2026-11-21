@@ -147,7 +147,7 @@ inline void FillVectorTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32
     t.tilingKey = 0;
     t.blockDim = 1;
     t.vecBtTile = 16;
-    uint32_t cb = v < 256 ? ((v + 15) / 16 * 16) : 256;
+    uint32_t cb = v < 1024 ? ((v + 15) / 16 * 16) : 1024;  // 镜像 host VEC_V_TILE_MAX=1024（迭代三定稿）
     if (cb == 0) {
         cb = 16;
     }

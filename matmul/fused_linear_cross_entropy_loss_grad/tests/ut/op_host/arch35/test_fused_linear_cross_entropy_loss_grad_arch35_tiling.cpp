@@ -324,13 +324,14 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
                 (td->wgradT.singleCoreM <= td->wgradT.baseM * 2 && td->wgradT.singleCoreN <= td->wgradT.baseN * 2))
         << "wgrad grid should saturate cores or hit shrink floor";
 
-    // vector 编排参数（自研 tiling）：rb=16；cb=min(alignUp(V,16),256)=256；行/列计数与尾块
+    // vector 编排参数（自研 tiling）：rb=16；cb=min(alignUp(V,16),1024)=1024（迭代三性能定稿
+    // VEC_V_TILE_MAX=1024，穿刺全工作量口径实证）；行/列计数与尾块
     EXPECT_EQ(td->vecBtTile, 16U);
-    EXPECT_EQ(td->vecVTile, 256U);
+    EXPECT_EQ(td->vecVTile, 1024U);
     EXPECT_EQ(td->vecRowCnt, CeilDiv(bt, 16));
     EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt - (CeilDiv(bt, 16) - 1) * 16));
-    EXPECT_EQ(td->vecColCnt, CeilDiv(v, 256));
-    EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 256) - 1) * 256));
+    EXPECT_EQ(td->vecColCnt, CeilDiv(v, 1024));
+    EXPECT_EQ(td->vecColTail, static_cast<uint32_t>(v - (CeilDiv(v, 1024) - 1) * 1024));
     EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt);
 
     // 高性能模式：省显存 fwd/stripe/wave 字段全部清零（迭代二起由 mode 分支填充）
@@ -484,7 +485,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
 
     // vector 编排参数（memSave 与高性能共用字段；重建链按 tile 消费 logits 槽）
     EXPECT_EQ(td->vecBtTile, 16U);
-    EXPECT_EQ(td->vecVTile, 256U);  // V=256 → cb = alignUp(min(256, 256), 16) = 256
+    EXPECT_EQ(td->vecVTile, 256U);  // V=256 → cb = alignUp(min(256, 1024), 16) = 256（< 新上限，不受影响）
     EXPECT_EQ(td->vecRowCnt, CeilDiv(bt, 16));
     EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt - (CeilDiv(bt, 16) - 1) * 16));
     EXPECT_EQ(td->vecColCnt, CeilDiv(v, 256));
