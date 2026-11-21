@@ -62,8 +62,7 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
         return;
     }
 
-    self->ctx.b1WWindow_ = self->ctx.isSplitWo_ ||
-                           (self->ctx.needWWindow_ && self->ctx.curSingleCoreDk_ == 1);
+    self->ctx.b1WWindow_ = self->ctx.isSplitWo_ || (self->ctx.needWWindow_ && self->ctx.curSingleCoreDk_ == 1);
 
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
