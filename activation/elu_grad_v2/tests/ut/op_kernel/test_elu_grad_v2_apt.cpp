@@ -87,4 +87,6 @@ TEST_F(elu_grad_v2_test, test_case_fp32_is_result_true)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    EXPECT_TRUE(kernel_ut::RunCompareData("./elu_grad_v2_data", {}));
 }
