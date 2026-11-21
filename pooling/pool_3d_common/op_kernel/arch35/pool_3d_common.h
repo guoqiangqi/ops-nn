@@ -343,7 +343,7 @@ __aicore__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t cal
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     Reg::RegTensor<T> v0;
