@@ -616,15 +616,9 @@ ge::graphStatus ForeachRegbaseTilingSign::DoOpTiling()
                     context_->GetNodeName(), "x", std::to_string(static_cast<int>(dataType_)).c_str(),
                     ("The datatype size is neg: " + std::to_string(sizePerElem) + ".")),
                 return ge::GRAPH_FAILED);
-    // Sign is computed in the native dtype for half/float/int32/int64 (the vector Sign
-    // implementation supports them directly). bf16 is promoted to fp32 and int8 to fp16,
-    // so those two need one extra share of cast buffer in the UB budget.
+    // The sign VF compares and selects in the native dtype for every storage width,
+    // so the UB budget only needs the double-buffered input and output tiles.
     int64_t ubSizePerNumber = sizePerElem * DOUBLE_BUFFER + DOUBLE_BUFFER * sizePerElem;
-    if (dataType_ == ge::DT_BF16) {
-        ubSizePerNumber += sizeof(float);
-    } else if (dataType_ == ge::DT_INT8) {
-        ubSizePerNumber += sizeof(uint16_t);
-    }
     int64_t ubSizeCanUse = aicoreParams_.ubSize;
     int64_t inputsTensorUbSize = ubSizeCanUse / ubSizePerNumber;
     inputsTensorUbSize = Ops::Base::FloorAlign(inputsTensorUbSize * sizePerElem, blockSize) / sizePerElem;
