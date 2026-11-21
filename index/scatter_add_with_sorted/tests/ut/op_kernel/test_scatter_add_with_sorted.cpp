@@ -66,8 +66,8 @@ TEST_F(scatter_add_with_sorted_test, test_case_fp32)
 
     kernel_ut::SetupTestEnvironment("index/scatter_add_with_sorted/tests/ut/op_kernel/scatter_add_with_sorted_data",
                                     "scatter_add_with_sorted_data");
-    kernel_ut::RunGenData("./scatter_add_with_sorted_data", {"float32"});
-    kernel_ut::RunGenTiling("./scatter_add_with_sorted_data", {});
+    ASSERT_TRUE(kernel_ut::RunGenData("./scatter_add_with_sorted_data", {"float32"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./scatter_add_with_sorted_data", {}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/scatter_add_with_sorted_data/var.bin", var_size, var, var_size);
