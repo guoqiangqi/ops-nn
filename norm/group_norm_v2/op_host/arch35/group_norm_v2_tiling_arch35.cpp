@@ -15,6 +15,7 @@
 #include "group_norm_v2_tiling_arch35.h"
 #include "op_api/runtime2_util_nn.h"
 #include "error_util.h"
+#include "norm/norm_common/op_host/norm_error_report.h"
 #include <nlohmann/json.hpp>
 #include "op_host/tiling_templates_registry.h"
 
@@ -245,7 +246,7 @@ static int64_t GetOptionalInputTensorSize(const gert::TilingContext* context, in
     }
 
     auto storageShape = context->GetInputShape(index);
-    OP_CHECK_NULL_WITH_CONTEXT(context, storageShape);
+    // SetTilingData validates descriptor/shape consistency before calculating sizes.
     auto shape = storageShape->GetStorageShape();
     int64_t num = 1;
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
@@ -624,6 +625,14 @@ static void SetTilingForAscend950(const gert::TilingContext* context, GroupNormV
 ge::graphStatus SetTilingData(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start running Tiling4GroupNormV2.");
+    for (const auto index : {INPUT_IDX_GAMMA, INPUT_IDX_BETA}) {
+        OP_CHECK_IF(context->GetInputDesc(index) != nullptr && context->GetInputShape(index) == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(
+                        context->GetNodeName(),
+                        std::string("Optional input descriptor exists but shape metadata is missing: ") +
+                            (index == INPUT_IDX_GAMMA ? "gamma" : "beta")),
+                    return ge::GRAPH_FAILED);
+    }
     OP_CHECK_IF((CheckInputParams(context) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "InputParams is invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckAttrParams(context) != ge::GRAPH_SUCCESS),
