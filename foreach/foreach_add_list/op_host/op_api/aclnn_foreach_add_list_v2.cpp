@@ -100,7 +100,7 @@ static const std::initializer_list<DataType>& ForeachAddListV2GetDtypeSupportLis
         return FOREACH_ADD_LIST_V2_ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         const std::string reason = (("support for " +
-                                     std::string(op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString()) +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
                                      " is not implemented"));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
@@ -115,7 +115,7 @@ static inline bool ForeachAddListV2CheckDtypeValid(const aclTensorList* self, co
     const auto& dtypeSupportList = ForeachAddListV2GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                               op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString());
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
 
