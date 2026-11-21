@@ -10,9 +10,46 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <vector>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/group_norm_grad_proto.h"
+
+namespace {
+ge::graphStatus RunInferDtype(std::vector<ge::DataType> inDtypes, std::vector<ge::DataType>& outDtypes)
+{
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad")->infer_datatype;
+    if (data_type_func == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    std::vector<void*> inputRefs;
+    std::vector<void*> outputRefs;
+    for (auto& dtype : inDtypes) {
+        inputRefs.push_back(&dtype);
+    }
+    for (auto& dtype : outDtypes) {
+        outputRefs.push_back(&dtype);
+    }
+    auto faker = gert::InferDataTypeContextFaker();
+    faker.NodeIoNum(inDtypes.size(), outDtypes.size()).InputDataTypes(inputRefs).OutputDataTypes(outputRefs);
+    for (size_t i = 0; i < inDtypes.size(); ++i) {
+        faker.NodeInputTd(static_cast<int32_t>(i), inDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto contextHolder = faker.Build();
+    auto context = contextHolder.GetContext<gert::InferDataTypeContext>();
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto ret = data_type_func(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    for (size_t i = 0; i < outDtypes.size(); ++i) {
+        outDtypes[i] = context->GetOutputDataType(i);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
 
 class GroupNormGradProto : public testing::Test {
 protected:
@@ -46,28 +83,48 @@ TEST_F(GroupNormGradProto, group_norm_grad_infershape_test)
     EXPECT_EQ(output_desc3.GetShape().GetDims(), expected_output_shape3);
 }
 
-TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_test)
+// 全同 dtype：dx/dgamma/dbeta 均跟随输入
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_same_dtype_test)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad")->infer_datatype;
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT16);
+}
 
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType output_ref = ge::DT_FLOAT16;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .NodeIoNum(5, 3)
-                                  .IrInstanceNum({1, 1, 1, 1, 1})
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &input_ref, &input_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &output_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-    }
+// 混合精度 fp16+f32：dx 跟随 dy，dgamma/dbeta 跟随 gamma
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_mixed_f16f32_test)
+{
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// 混合精度 bf16+f32：dx 跟随 dy，dgamma/dbeta 跟随 gamma
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_mixed_bf16f32_test)
+{
+    std::vector<ge::DataType> inDtypes = {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_BF16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// 判别用例：mean 与 gamma dtype 不一致时，dgamma/dbeta 跟随 gamma（而非 mean）
+// （该输入组合不满足 tiling 的参数同 dtype 校验，会被 tiling 拒绝；此处仅锁定 inferdtype 锚点）
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_gamma_ne_mean_test)
+{
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT16);
 }

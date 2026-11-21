@@ -55,9 +55,10 @@ static graphStatus GroupNormGradInferDtype(gert::InferDataTypeContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto inputDtype = context->GetInputDataType(GROUPNORMGRAD_IDX_IN_DY);
+    auto gammaDtype = context->GetInputDataType(GROUPNORMGRAD_IDX_IN_GAMMA);
     context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DX, inputDtype);
-    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DGAMMA, inputDtype);
-    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DBETA, inputDtype);
+    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DGAMMA, gammaDtype);
+    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DBETA, gammaDtype);
 
     OP_LOGD(context->GetNodeName(), "GroupNormGradInferDtype end");
 
