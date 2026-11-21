@@ -74,8 +74,8 @@ void RunKernelCase(int64_t elementCount, int64_t blockFactor, uint32_t blockDim,
 
     kernel_ut::SetupTestEnvironment("activation/hard_sigmoid/tests/ut/op_kernel/hard_sigmoid_data",
                                     "hard_sigmoid_data");
-    kernel_ut::RunGenData("./hard_sigmoid_data",
-                          {"'(" + std::to_string(elementCount) + ")'", std::to_string(alpha), std::to_string(beta)});
+    ASSERT_TRUE(kernel_ut::RunGenData("./hard_sigmoid_data", {"'(" + std::to_string(elementCount) + ")'",
+                                                              std::to_string(alpha), std::to_string(beta)}));
     const std::string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/hard_sigmoid_data/input_x.bin", tensorBytes, x.get(), tensorBytes);
 
