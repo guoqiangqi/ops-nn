@@ -151,6 +151,7 @@ bool CleanGeneratedBinFiles(const std::string& dirPath)
     }
 
     int cleanedCount = 0;
+    bool success = true;
     struct dirent* entry;
 
     while ((entry = readdir(dir)) != nullptr) {
@@ -169,13 +170,14 @@ bool CleanGeneratedBinFiles(const std::string& dirPath)
                 cleanedCount++;
             } else {
                 KERNEL_UT_LOG_ERROR("[KernelUTHelper] Failed to remove file: %s, errno: %d", fullPath.c_str(), errno);
+                success = false;
             }
         }
     }
 
     closedir(dir);
     KERNEL_UT_LOG_INFO("[KernelUTHelper] Cleaned %d .bin files in directory: %s", cleanedCount, dirPath.c_str());
-    return true;
+    return success;
 }
 
 std::string BuildLocalDataPath(const std::string& localDirName)
