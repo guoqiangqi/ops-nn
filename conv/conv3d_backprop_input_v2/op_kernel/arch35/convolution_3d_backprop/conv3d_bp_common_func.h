@@ -359,6 +359,9 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     }
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    // L0 装载提前发射标志: 上一迭代尾已提前发射本迭代的 L0 装载时,
+    // 本迭代的装载段(Wait/装载)整体跳过, MMAD 段照常执行
+    bool l0Hoisted = false;
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
@@ -369,22 +372,23 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             ComputeBTBias<Intf>(self);
         }
 
-        if ASCEND_IS_AIC_SCALAR {
-            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-            l0a = (l0PingPongFlag != 0) ? l0aPP0[l0aPPAddr] : l0aPP0;
-            l0b = (l0PingPongFlag != 0) ? l0bPP0[l0bPPAddr] : l0bPP0;
-            UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-            // kernel拆分后，A1全载处理
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
-            } else {
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+        if (likely(!l0Hoisted)) {
+            if ASCEND_IS_AIC_SCALAR {
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                l0a = (l0PingPongFlag != 0) ? l0aPP0[l0aPPAddr] : l0aPP0;
+                l0b = (l0PingPongFlag != 0) ? l0bPP0[l0bPPAddr] : l0bPP0;
+                UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+                // kernel拆分后，A1全载处理
+                if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                    ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+                } else {
+                    ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                }
             }
-        }
 
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        }
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
@@ -394,6 +398,31 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         }
 
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+
+        // L0 装载提前: 下一迭代是 A/B 窗口头时, 把它的 L0 装载段整体搬移到
+        // 本迭代 MMAD 发射之后(此时 MTE1 处理完本迭代装载后处于空闲段,
+        // 窗口数据已由窗口预载提前发射)。消除窗口切换时 MTE1 发射断流,
+        // 标量不被 M_MTE1 卡住 → 更早到达 MTE2 预载发射点 → MTE2 空泡消除。
+        l0Hoisted = false;
+        if (kIdx + 1 < kIter && (l0aKIdx == 0 || l0bKIdx == 0)) {
+            UpdateL1KParams<Intf>(self, kIdx + 1, curStepKa, curStepKb);
+            if ASCEND_IS_AIC_SCALAR {
+                l0a = (l0PingPongFlag != 0) ? l0aPP0[l0aPPAddr] : l0aPP0;
+                l0b = (l0PingPongFlag != 0) ? l0bPP0[l0bPPAddr] : l0bPP0;
+                UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                    ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+                } else {
+                    ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                }
+            }
+            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx + 1);
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            }
+            l0Hoisted = true;
+        }
     }
 }
 
