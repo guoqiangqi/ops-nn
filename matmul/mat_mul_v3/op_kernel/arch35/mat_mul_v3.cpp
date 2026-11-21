@@ -18,7 +18,7 @@
 // Writeback: 0 = normal, 1 = one row per copy, 2 = raw UB capture for a debug launcher.
 // Mode 2 requires workspaceGM to be a dedicated 73728-byte GM buffer.
 #ifndef BLAZE_FIXPIPE_1V1_COPY_PROBE
-#define BLAZE_FIXPIPE_1V1_COPY_PROBE 0
+#define BLAZE_FIXPIPE_1V1_COPY_PROBE 2
 #endif
 #ifndef BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE
 #define BLAZE_FIXPIPE_1V1_WRITEBACK_PROBE 0
