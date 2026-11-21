@@ -55,8 +55,8 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_false)
     memset(workspace, 0, 16 * 1024 * 1024);
 
     kernel_ut::SetupTestEnvironment("index/embedding_dense_grad_v2/tests/ut/op_kernel/data", "data");
-    kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"});
-    kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_false_false"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_false_false"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/data/grad.bin", gradSize, grad, gradSize);
@@ -93,8 +93,8 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_false_true)
     memset(workspace, 0, 16 * 1024 * 1024);
 
     kernel_ut::SetupTestEnvironment("index/embedding_dense_grad_v2/tests/ut/op_kernel/data", "data");
-    kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"});
-    kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_false_true"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_false_true"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/data/grad.bin", gradSize, grad, gradSize);
@@ -132,8 +132,8 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_false)
     memset(workspace, 0, workSpaceSize);
 
     kernel_ut::SetupTestEnvironment("index/embedding_dense_grad_v2/tests/ut/op_kernel/data", "data");
-    kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"});
-    kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_true_false"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_true_false"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/data/grad.bin", gradSize, grad, gradSize);
@@ -171,8 +171,8 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_4096_100_true_true)
     memset(workspace, 0, workSpaceSize);
 
     kernel_ut::SetupTestEnvironment("index/embedding_dense_grad_v2/tests/ut/op_kernel/data", "data");
-    kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"});
-    kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_true_true"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./data", {"1024", "4096", "100", "False"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./data", {"test_case_1024_4096_100_true_true"}));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/data/grad.bin", gradSize, grad, gradSize);
@@ -210,7 +210,7 @@ TEST_F(embedding_dense_grad_v2_test, test_case_1024_256_100_false_false)
     memset(workspace, 0, workSpaceSize);
 
     kernel_ut::SetupTestEnvironment("index/embedding_dense_grad_v2/tests/ut/op_kernel/data", "data");
-    kernel_ut::RunGenData("./data", {"48", "256", "100", "False"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./data", {"48", "256", "100", "False"}));
 
     EmbeddingDenseGradV2TilingData* tilingData = reinterpret_cast<EmbeddingDenseGradV2TilingData*>(tiling);
     tilingData->params.coreNum = 48;
