@@ -24,58 +24,27 @@
 #include <cstdint>
 #include <string>
 
-#include "exe_graph/runtime/infer_datatype_context.h" // InferDataTypeContext (V2)
-#include "exe_graph/runtime/infer_shape_context.h"    // InferShapeContext, gert::Shape
-#include "exe_graph/runtime/runtime_attrs.h"          // gert::RuntimeAttrs
-#include "graph/tensor.h"                             // ge::TensorDesc, ge::Shape
-#include "graph/types.h"                              // ge::DataType constants
-#include "op_common/log/log.h"                        // OP_CHECK_NULL_WITH_CONTEXT, OP_LOGE_FOR_*
-#include "register/op_impl_registry.h"                // IMPL_OP_INFERSHAPE macro
+#include "exe_graph/runtime/infer_datatype_context.h"    // InferDataTypeContext (V2)
+#include "exe_graph/runtime/infer_shape_context.h"       // InferShapeContext, gert::Shape
+#include "exe_graph/runtime/infer_shape_range_context.h" // InferShapeRangeContext
+#include "exe_graph/runtime/runtime_attrs.h"             // gert::RuntimeAttrs
+#include "graph/infer_format_context.h"                  // InferFormatContext (V2)
+#include "graph/tensor.h"                                // ge::TensorDesc, ge::Shape
+#include "graph/types.h"                                 // ge::DataType constants
+#include "op_common/log/log.h"                           // OP_CHECK_NULL_WITH_CONTEXT, OP_LOGE_FOR_*
+#include "register/op_impl_registry.h"                   // IMPL_OP_INFERSHAPE macro
 
 using namespace ge;
 
 namespace ops {
 
-namespace ascend_dequant_graph {
-
-constexpr int64_t kRankMin = 1;
-constexpr int64_t kRankMax = 8;
-constexpr int64_t kAttrDtypeFloat32 = 0; // y = float32（proto 缺省）
-constexpr int64_t kAttrDtypeFloat16 = 1; // y = float16
-constexpr int64_t kAttrDtypeDefault = kAttrDtypeFloat32;
-
-// attr dtype 合法值域（InferShape / InferDataType / tiling 共用同一判据与措辞）
-inline const char* DtypeAttrRangeReason() { return "attribute dtype must be 0 (float32) or 1 (float16)"; }
-
-inline bool IsSupportedDtypeAttr(int64_t dtypeAttr)
-{
-    return dtypeAttr == kAttrDtypeFloat32 || dtypeAttr == kAttrDtypeFloat16;
-}
-
-// attr dtype -> 声明的 y 数据类型（调用前需保证 IsSupportedDtypeAttr 成立）
-inline ge::DataType OutputDtypeForAttr(int64_t dtypeAttr)
-{
-    return dtypeAttr == kAttrDtypeFloat32 ? ge::DT_FLOAT : ge::DT_FLOAT16;
-}
-
-// attr dtype 值域校验与映射。成功时 *expectedY 为 attr 推出的 y 数据类型。
-inline ge::graphStatus DtypeAttrToOutput(const char* entityName, int64_t dtypeAttr, ge::DataType& expectedY)
-{
-    const std::string entity(entityName == nullptr ? "AscendDequant" : entityName);
-    if (!IsSupportedDtypeAttr(dtypeAttr)) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(entity.c_str(), "dtype", std::to_string(dtypeAttr).c_str(),
-                                              DtypeAttrRangeReason());
-        return ge::GRAPH_FAILED;
-    }
-    expectedY = OutputDtypeForAttr(dtypeAttr);
-    return ge::GRAPH_SUCCESS;
-}
-
-} // namespace ascend_dequant_graph
+// attr `dtype` 直接映射为 y 的数据类型（0 -> float32，1 -> float16）。与老版一致，
+// 不做值域校验；属性缺失时沿用输入 dtype（老版 OneInOneOutDynamicInfer 先把 y 设为 x 的 dtype）。
 
 namespace {
 
 constexpr size_t X_IDX = 0;
+constexpr size_t SCALE_IDX = 1;
 constexpr size_t Y_IDX = 0;
 constexpr size_t ATTR_IDX_DTYPE = 2;
 
@@ -116,16 +85,73 @@ static ge::graphStatus InferDataTypeForAscendDequant(gert::InferDataTypeContext*
     }
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     const int64_t* dtypePtr = (attrs == nullptr) ? nullptr : attrs->GetInt(ATTR_IDX_DTYPE);
-    const int64_t dtypeAttr = (dtypePtr == nullptr) ? ascend_dequant_graph::kAttrDtypeDefault : *dtypePtr;
-    ge::DataType expectedDtype = ge::DT_UNDEFINED;
-    if (ascend_dequant_graph::DtypeAttrToOutput(context->GetNodeName(), dtypeAttr, expectedDtype) !=
-        ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
+    if (dtypePtr != nullptr) {
+        // 老版：op.GetAttr("dtype", type) 成功即按属性设置，无值域校验
+        context->SetOutputDataType(Y_IDX, static_cast<ge::DataType>(*dtypePtr));
+    } else {
+        // 老版：属性缺失时保留 OneInOneOutDynamicInfer 写入的输入 dtype
+        context->SetOutputDataType(Y_IDX, context->GetInputDataType(X_IDX));
     }
-    context->SetOutputDataType(Y_IDX, expectedDtype);
     return ge::GRAPH_SUCCESS;
 }
 
-// IMPL_OP_INFERSHAPE(AscendDequant).InferShape(func).InferDataType(func) — V2 registration.
-IMPL_OP_INFERSHAPE(AscendDequant).InferShape(InferShape4AscendDequant).InferDataType(InferDataTypeForAscendDequant);
+// ---------------------------------------------------------------------------
+// InferShapeRangeForAscendDequant(context) — 复刻老版 OneInOneOutDynamicInfer 对动态
+//   shape 的处理：y 的 shape range 直接取自 x（老版还会 MakeUpShapeRange 补全，缺省区间
+//   即 shape 本身，拷贝上下界等价）。
+// ---------------------------------------------------------------------------
+static ge::graphStatus InferShapeRangeForAscendDequant(gert::InferShapeRangeContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE_FOR_INVALID_GRAPH_NODE("AscendDequant", "InferShapeRange context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Range<gert::Shape>* xRange = context->GetInputShapeRange(X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xRange);
+    gert::Range<gert::Shape>* yRange = context->GetOutputShapeRange(Y_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yRange);
+    *yRange->GetMin() = *xRange->GetMin();
+    *yRange->GetMax() = *xRange->GetMax();
+    return ge::GRAPH_SUCCESS;
+}
+
+// ---------------------------------------------------------------------------
+// InferFormatForAscendDequant(context) — 复刻老版 canndev quantize_ops.cc 的格式推导
+//   ① AscendDequantInferFormat: y 的 origin/storage format 跟随 x
+//   ② AscendDequantInferShape: deq_scale 的 origin/storage format 固定为 NCHW
+// ---------------------------------------------------------------------------
+static ge::graphStatus InferFormatForAscendDequant(gert::InferFormatContext* context)
+{
+    if (context == nullptr) {
+        OP_LOGE_FOR_INVALID_GRAPH_NODE("AscendDequant", "InferFormat context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+
+    // ① y 跟随 x 的格式
+    gert::StorageFormat* xFormat = context->GetInputFormat(X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xFormat);
+    gert::StorageFormat* yFormat = context->GetOutputFormat(Y_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yFormat);
+    yFormat->SetOriginFormat(xFormat->GetOriginFormat());
+    yFormat->SetStorageFormat(xFormat->GetStorageFormat());
+
+    // ② deq_scale 固定 NCHW
+    gert::StorageFormat* scaleFormat = context->GetInputFormat(SCALE_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scaleFormat);
+    scaleFormat->SetOriginFormat(ge::FORMAT_NCHW);
+    scaleFormat->SetStorageFormat(ge::FORMAT_NCHW);
+
+    // TODO: 复刻老版 SetQuant3DFormat(op, DUAL_INPUT)：rank(x)==5 时按相邻 Conv3D 的 format
+    //   与 tf_tag 属性把 x/y/deq_scale 统一设为 NCDHW 或 NDHWC。V2 InferFormatContext 只暴露
+    //   本节点的输入/输出/属性，无法访问图邻居（GetInDataNodes），此项待用 op_graph 图 pass 补齐，
+    //   在此之前不做无邻居信息下的近似处理。
+    return ge::GRAPH_SUCCESS;
+}
+
+// IMPL_OP_INFERSHAPE(AscendDequant).InferShape(...).InferDataType(...).InferFormat(...)
+IMPL_OP_INFERSHAPE(AscendDequant)
+    .InferShape(InferShape4AscendDequant)
+    .InferShapeRange(InferShapeRangeForAscendDequant)
+    .InferDataType(InferDataTypeForAscendDequant)
+    .InferFormat(InferFormatForAscendDequant);
 } // namespace ops
