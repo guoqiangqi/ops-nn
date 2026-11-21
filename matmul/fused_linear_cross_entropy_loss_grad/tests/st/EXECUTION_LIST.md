@@ -122,4 +122,4 @@
 | **迭代 2：本地 Mock 编译 + CPU golden 自测（g++ 10.5, x86_64，2026-11-21）** | `logs/iter2_cpu_golden_selftest.log` | **✅ 21/21（迭代 1+2 累计）全 PASS**：Golden 自测 T1~T7 通过；迭代 2 新增 15 用例管线自检全通过（SPC-ADD-003 golden 交叉等价 IG max_abs=0 / WG max_abs=7.63e-6） |
 | **迭代 2：容器 Mock 复验（w30038782，CANN 9.0.1，g++ 11.4，2026-11-21）** | `logs/iter2_container_mock.log` | **✅ 同上全通过（EXIT=0，73 PASS / 0 FAIL）**；源码 md5 与本地一致（3bade0b9a4771ea754618cb99a1a848e） |
 | **迭代 2：Real 模式编译链接验证（仓内 aclnn 头 + 本地 CANN 9.1.0，2026-11-21）** | 开发期记录（响应日志） | 编译链接通过（libascendcl + libopapi + libnnopbase，`-Wl,-rpath-link` 解间接依赖；两段式符号 U 引用即运行时解析 libcust_opapi.so，符合符号劫持防护设计） |
-| 迭代 2：NPU Real 执行 | — | 留待汇合验证（算子迭代二代码由并行 A1-Main 开发中；省显存/4 dtype/等价性用例将随汇合阶段 `bash run.sh` 全量执行） |
+| **迭代 2：NPU Real 执行（aclnn 两段式 + golden 对拍，汇合验证 2026-11-21）** | `logs/iter2_st_real_npu.log`（+ `_r2/_r3` 复验轮）+ `../reports/iter2-integration-report.md` | **✅ 21/21 全 PASS（迭代 1 回归 6 + 迭代 2 新增 15），3 轮全量复验逐位一致**（容器 w30038782；部署纪律：重编 .run → 官方安装器 → vendors md5 417/417 MATCH + taskRation=1:2 + 8 kernel 二进制；全部 ratio=1.0000，fp16 max_abs≤9.77e-04、bf16 max_abs≤3.91e-03，均远优于门限；验收对账：省显存/高性能多 shape ✅ + 4 组 dtype 组合 ✅ + 两模式等价 ✅） |
