@@ -65,8 +65,7 @@ void CheckGradYShape(const at::Tensor& gradY, const at::Tensor& x)
                 ") must be half of x last dim (", xLastDim, ")");
 }
 
-void CheckOptionalWeight(const c10::optional<at::Tensor>& weight, const at::Tensor& gradY,
-                         const c10::optional<at::Tensor>& yOrigin)
+void CheckOptionalWeight(const c10::optional<at::Tensor>& weight, const at::Tensor& gradY)
 {
     if (!weight.has_value() || !weight.value().defined()) {
         return;
@@ -79,14 +78,15 @@ void CheckOptionalWeight(const c10::optional<at::Tensor>& weight, const at::Tens
                     gradY.size(i), ")");
     }
     TORCH_CHECK(w.size(w.dim() - 1) == 1, "weight last dim must be 1, but got ", w.size(w.dim() - 1));
-    TORCH_CHECK(yOrigin.has_value() && yOrigin.value().defined(), "y_origin must be provided when weight is provided");
 }
 
-void CheckOptionalYOrigin(const c10::optional<at::Tensor>& yOrigin, const at::Tensor& gradY)
+void CheckOptionalYOrigin(const c10::optional<at::Tensor>& yOrigin, const at::Tensor& gradY,
+                          const c10::optional<at::Tensor>& weight)
 {
     if (!yOrigin.has_value() || !yOrigin.value().defined()) {
         return;
     }
+    TORCH_CHECK(weight.has_value() && weight.value().defined(), "weight must be provided when y_origin is provided");
     const auto& yo = yOrigin.value();
     TORCH_CHECK(yo.scalar_type() == gradY.scalar_type(), "y_origin dtype (", yo.scalar_type(),
                 ") must match gradY dtype (", gradY.scalar_type(), ")");
@@ -135,21 +135,24 @@ std::tuple<at::Tensor, at::Tensor> swiglu_group_quant_backward(const at::Tensor&
 
     CheckXShape(x);
     CheckGradYShape(grad_y, x);
-    CheckOptionalYOrigin(y_origin, grad_y);
-    CheckOptionalWeight(weight, grad_y, y_origin);
+    CheckOptionalYOrigin(y_origin, grad_y, weight);
+    CheckOptionalWeight(weight, grad_y);
     CheckOptionalGroupIndex(group_index);
     CheckClampLimit(clamp_limit);
 
     // grad_x: same shape and dtype as x
     at::Tensor grad_x = at::empty(x.sizes(), x.options());
 
-    // grad_weight: same shape as weight if provided, otherwise empty
-    at::Tensor grad_weight = at::empty({0}, x.options().dtype(at::kFloat));
-    if (weight.has_value() && weight.value().defined()) {
-        grad_weight = at::empty(weight.value().sizes(), x.options().dtype(at::kFloat));
+    // grad_weight: only computed when both weight and y_origin are provided
+    const bool needGradWeight = weight.has_value() && weight.value().defined() && y_origin.has_value() &&
+                                y_origin.value().defined();
+    c10::optional<at::Tensor> gradWeightOut = c10::nullopt;
+    if (needGradWeight) {
+        gradWeightOut = at::empty(weight.value().sizes(), x.options().dtype(at::kFloat));
     }
 
-    ACLNN_CMD(aclnnSwigluGroupQuantGrad, grad_y, x, weight, y_origin, group_index, clamp_limit, grad_x, grad_weight);
+    ACLNN_CMD(aclnnSwigluGroupQuantGrad, grad_y, x, weight, y_origin, group_index, clamp_limit, grad_x, gradWeightOut);
+    at::Tensor grad_weight = needGradWeight ? gradWeightOut.value() : at::empty({0}, x.options().dtype(at::kFloat));
     return std::make_tuple(grad_x, grad_weight);
 }
 

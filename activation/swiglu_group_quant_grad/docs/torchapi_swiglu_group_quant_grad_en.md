@@ -65,12 +65,13 @@ cann_ops_nn.swiglu_group_quant_backward(
 | Name | Type | Description | Data Type | Dimension (Shape) |
 | --- | --- | --- | --- | --- |
 |`grad_x`| Tensor | Gradient of input `x`, with the same data type as `x`. | Same as `x` | ND, same as `x` |
-|`grad_weight`| Tensor | Gradient of weight `weight`. If `weight` is not provided, an empty tensor with shape `[0]` is returned. |`torch.float32`| ND, same as `weight`, or `[0]`|
+|`grad_weight`| Tensor | Gradient of weight `weight`. Computed only when both `weight` and `y_origin` are provided; otherwise an empty tensor with shape `[0]` is returned. |`torch.float32`| ND, same as `weight`, or `[0]`|
 
 ## Constraints
 
 - This API supports both single-operator mode and TorchAir graph mode.
 -`grad_y` and `x` must be NPU tensors; optional tensors can be passed as `None`.
+-`y_origin` must be provided together with `weight`; when only `weight` is provided, only `grad_x` is computed and an empty `grad_weight` is returned.
 - The rank of input `x` must be greater than 0, and the last dimension must be an even number.
 -`clamp_limit` uses the default value `-1.0` when not enabled; when enabled, it must be greater than `0` and must be consistent with forward `clamp_limit`.
 - Empty tensors and non-contiguous tensors are not supported.

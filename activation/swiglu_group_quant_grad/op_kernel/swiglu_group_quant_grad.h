@@ -81,11 +81,11 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Init(GM_ADDR gradY, GM_ADDR x, G
 
     if (hasWeight) {
         weightGm.SetGlobalBuffer((__gm__ float*)weight, totalTokens);
-        gradWeightGm.SetGlobalBuffer((__gm__ float*)gradWeight, totalTokens);
     }
 
     if (hasYOrigin) {
         yOriginGm.SetGlobalBuffer((__gm__ T*)yOrigin, totalTokens * dimH);
+        gradWeightGm.SetGlobalBuffer((__gm__ float*)gradWeight, totalTokens);
     }
 
     if (hasGroupIndex) {
@@ -424,7 +424,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ZeroOutTrunc()
         gradXCopyParams.srcStride = 0;
         gradXCopyParams.dstStride = 0;
         DataCopyPad(gradXGm[t * dim2H], zeroXLocal, gradXCopyParams);
-        if (hasWeight) {
+        if (hasYOrigin) {
             DataCopyParams gradWightCopyParams{1, 1 * sizeof(float), 0, 0};
             DataCopyPad(gradWeightGm[t], zeroWeightLocal, gradWightCopyParams);
         }
@@ -490,13 +490,16 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ProcessTile(LocalTensor<float>& 
     LocalTensor<float> gradYFloatLocalTensor = gradYQueue.DeQue<float>();
     LocalTensor<float> xFloatLocalTensor = xQueue.DeQue<float>();
 
-    // 2.update grad_y with weight and compute grad_weight
-    if (hasWeight) {
+    // 2.compute grad_weight with y_origin and update grad_y with weight
+    if (hasYOrigin) {
         CopyInYOrigin(tokenIdx, hTileIdx, computeSize);
         LocalTensor<float> yOriginFloatLocalTensor = yOriginQueue.DeQue<float>();
         AccumulateGradWeight(xFloatLocalTensor, gradYFloatLocalTensor, yOriginFloatLocalTensor, weightLocalTensor,
                              currentTileTokens, currentTileH, hTileIdx);
         yOriginQueue.FreeTensor<float>(yOriginFloatLocalTensor);
+    }
+
+    if (hasWeight) {
         UpdateGradY(gradYFloatLocalTensor, weightLocalTensor, currentTileTokens, currentTileH);
     }
 
@@ -549,8 +552,10 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::Process()
                 ProcessTile(weightLocalTensor, tokenIdx, hTileIdx, currentTileTokens, currentTileH);
             }
 
-            if (hasWeight) {
+            if (hasYOrigin) {
                 CopyOutGradWeight(weightLocalTensor, tokenIdx, currentTileTokens);
+            }
+            if (hasWeight) {
                 weightQueue.FreeTensor<float>(weightLocalTensor);
             }
             tokenIdx += currentTileTokens;

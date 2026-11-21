@@ -411,8 +411,8 @@ inline ge::graphStatus CheckInputShape(const gert::TilingContext* context, Swigl
         return ge::GRAPH_FAILED;
     }
 
-    if (compileInfo.hasWeight != ZERO && compileInfo.hasYOrigin == ZERO) {
-        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "y_origin");
+    if (compileInfo.hasYOrigin != ZERO && compileInfo.hasWeight == ZERO) {
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "weight");
         return ge::GRAPH_FAILED;
     }
 
@@ -465,8 +465,13 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext* context)
         }
     }
 
-    auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT_INDEX);
-    if (weightShape != nullptr) {
+    auto yOriginShape = context->GetOptionalInputShape(INPUT_Y_ORIGIN_INDEX);
+    if (yOriginShape != nullptr) {
+        auto weightShape = context->GetOptionalInputShape(INPUT_WEIGHT_INDEX);
+        if (weightShape == nullptr) {
+            OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "weight");
+            return ge::GRAPH_FAILED;
+        }
         auto gradWeightShape = context->GetOutputShape(OUTPUT_GRAD_WEIGHT_INDEX);
         if (gradWeightShape == nullptr) {
             const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?

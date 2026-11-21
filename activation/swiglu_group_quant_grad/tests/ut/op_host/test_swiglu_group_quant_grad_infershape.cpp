@@ -129,7 +129,7 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     for (size_t dim = 0; dim < xShape.GetDimNum(); ++dim) {
         EXPECT_EQ(outputGradXShape->GetDim(dim), xShape.GetDim(dim));
     }
-    if (testCase.hasWeight) {
+    if (testCase.hasYOrigin) {
         auto* outputGradWeightShape = context->GetOutputShape(1);
         ASSERT_NE(outputGradWeightShape, nullptr);
         EXPECT_EQ(outputGradWeightShape->GetDimNum(), weightShape.GetDimNum());
@@ -270,11 +270,11 @@ TEST_F(SwigluGroupQuantGradInferShapeTest, infershape_rejects_group_index_rank)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupQuantGradInferShapeTest, infershape_rejects_unpaired_weight)
+TEST_F(SwigluGroupQuantGradInferShapeTest, infershape_accepts_weight_without_y_origin)
 {
     InferShapeCase testCase;
     testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.weightShape = {4, 1};
     ExecuteInferShapeCase(testCase);
 }
 
@@ -391,7 +391,7 @@ void ExecuteInferDataTypeCase(const InferDataTypeCase& testCase)
         return;
     }
     EXPECT_EQ(context->GetOutputDataType(0), testCase.gradYDtype);
-    if (testCase.hasWeight) {
+    if (testCase.hasYOrigin) {
         EXPECT_EQ(context->GetOutputDataType(1), ge::DT_FLOAT);
     }
 }
@@ -460,10 +460,17 @@ TEST_F(SwigluGroupQuantGradInferDataTypeTest, inferdatatype_rejects_group_index_
     ExecuteInferDataTypeCase(testCase);
 }
 
-TEST_F(SwigluGroupQuantGradInferDataTypeTest, inferdatatype_rejects_unpaired_weight)
+TEST_F(SwigluGroupQuantGradInferDataTypeTest, inferdatatype_accepts_weight_without_y_origin)
 {
     InferDataTypeCase testCase;
     testCase.hasWeight = true;
+    ExecuteInferDataTypeCase(testCase);
+}
+
+TEST_F(SwigluGroupQuantGradInferDataTypeTest, inferdatatype_rejects_y_origin_without_weight)
+{
+    InferDataTypeCase testCase;
+    testCase.hasYOrigin = true;
     testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferDataTypeCase(testCase);
 }

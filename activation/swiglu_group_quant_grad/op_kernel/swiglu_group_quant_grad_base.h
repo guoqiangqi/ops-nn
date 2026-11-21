@@ -79,6 +79,8 @@ public:
         if (hasWeight) {
             pipe.InitBuffer(weightQueue, BUFFER_NUM,
                             AlignUp(tileTokens, FP32_32B_ALIGN_NUM) * sizeof(float) + tileLength * sizeof(float));
+        }
+        if (hasYOrigin) {
             pipe.InitBuffer(yOriginQueue, BUFFER_NUM, castBufferFactor * tileLength * sizeof(float));
         }
     }

@@ -34,7 +34,7 @@ class SwigluGroupQuantBackwardOpBuilder(OpBuilder):
             grad_y, x, *, weight=None, y_origin=None, group_index=None, clamp_limit=-1.0
         ):
             grad_x = x.new_empty(x.shape)
-            if weight is not None:
+            if weight is not None and y_origin is not None:
                 grad_weight = x.new_empty(weight.shape, dtype=torch.float32)
             else:
                 grad_weight = x.new_empty([0], dtype=torch.float32)

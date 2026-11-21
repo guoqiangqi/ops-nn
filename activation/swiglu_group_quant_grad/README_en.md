@@ -133,14 +133,14 @@ English | [简体中文](./README.md)
     <tr>
       <td>weightOptional</td>
       <td>Input</td>
-      <td>MoE weight tensor.</td>
+      <td>MoE weight tensor. It can be provided alone, in which case it is only used to compute gradX.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>yOriginOptional</td>
       <td>Input</td>
-      <td>Original activation value output of the SwiGLU forward propagation.</td>
+      <td>Original activation value output of the SwiGLU forward propagation. Valid only when weight is also provided, and used to compute gradWeight.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
     </tr>
@@ -168,7 +168,7 @@ English | [简体中文](./README.md)
     <tr>
       <td>gradWeightOutOptional</td>
       <td>Output</td>
-      <td>Weight gradient tensor.</td>
+      <td>Weight gradient tensor. Output only when both weight and yOrigin are provided.</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -184,7 +184,8 @@ English | [简体中文](./README.md)
   - The shapes of the first n-1 dimensions of gradY and x must be the same
 
 - Optional parameter constraints:
-  - When weight is provided, yOrigin must be provided at the same time to compute gradWeight
+  - weight can be provided alone, in which case it is only used to compute gradX and gradWeight is not computed
+  - yOrigin can only be provided together with weight, and is used to compute gradWeight
   - The number of elements of weight must equal the product of the number of elements of x or gradY excluding the last dimension
   - The shape of yOrigin must be the same as that of gradY
 

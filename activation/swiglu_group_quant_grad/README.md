@@ -131,14 +131,14 @@
     <tr>
       <td>weightOptional</td>
       <td>输入</td>
-      <td>MoE权重张量。</td>
+      <td>MoE权重张量。可单独提供，此时仅参与gradX计算。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>yOriginOptional</td>
       <td>输入</td>
-      <td>SwiGLU前向传播的原始激活值输出。</td>
+      <td>SwiGLU前向传播的原始激活值输出。仅当同时提供weight时有效，用于计算gradWeight。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -166,7 +166,7 @@
     <tr>
       <td>gradWeightOutOptional</td>
       <td>输出</td>
-      <td>权重梯度张量。</td>
+      <td>权重梯度张量。仅当同时提供weight和yOrigin时输出。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -182,7 +182,8 @@
   - gradY与x的前n-1维shape必须一致
 
 - 可选参数约束：
-  - weight提供时，必须同时提供yOrigin才能计算gradWeight
+  - weight可单独提供，此时仅参与gradX计算，不计算gradWeight
+  - yOrigin必须在同时提供weight时才能传入，用于计算gradWeight
   - weight元素个数需等于x或gradY除最后一维外的元素个数之积
   - yOrigin的shape需与gradY一致
 

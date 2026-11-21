@@ -184,7 +184,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>weightOptional (aclTensor*)</td>
       <td>Input (optional)</td>
       <td>MoE weight tensor.</td>
-      <td><ul><li>If weight is not empty, the number of elements must equal the product of the dimensions of x or gradY excluding the last dimension. Common shapes are [T] or [B, S].</li><li>If weight is provided, yOrigin must also be provided to compute gradWeight.</li></ul></td>
+      <td><ul><li>If weight is not empty, the number of elements must equal the product of the dimensions of x or gradY excluding the last dimension. Common shapes are [T] or [B, S].</li><li>weight can be provided alone, in which case it is only used to compute gradX; gradWeight is computed only when yOrigin is also provided.</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1~8</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>yOriginOptional (aclTensor*)</td>
       <td>Input (optional)</td>
       <td>Raw activation output of SwiGLU forward propagation.</td>
-      <td><ul><li>shape=[..., H]. Common shapes are [T, H] or [B, S, H], and the shape must be the same as that of gradY.</li><li>If weight is provided, yOrigin must also be provided to compute gradWeight.</li></ul></td>
+      <td><ul><li>shape=[..., H]. Common shapes are [T, H] or [B, S, H], and the shape must be the same as that of gradY.</li><li>Valid only when weight is also provided, and used to compute gradWeight.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>2~8</td>
@@ -234,7 +234,7 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
       <td>gradWeightOutOptional (aclTensor*)</td>
       <td>Output (optional)</td>
       <td>Weight gradient tensor.</td>
-      <td><ul><li>Output when weight is provided. The shape is the same as that of the input weight.</li><li>Data type is FLOAT.</li></ul></td>
+      <td><ul><li>Output when both weight and yOrigin are provided. The shape is the same as that of the input weight.</li><li>Data type is FLOAT.</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1~8</td>
@@ -352,7 +352,8 @@ aclnnStatus aclnnSwigluGroupQuantGrad(
   - The shapes of the first n-1 dimensions of gradY and x must be the same.
 
 - Optional parameter constraints:
-  - If weight is provided, yOrigin must also be provided to compute gradWeight.
+  - weight can be provided alone, in which case it is only used to compute gradX and gradWeight is not computed.
+  - yOrigin can only be provided together with weight, and is used to compute gradWeight.
   - The number of elements in weight must equal the product of the element counts of x or gradY excluding the last dimension.
   - The shape of yOrigin must be the same as that of gradY.
 

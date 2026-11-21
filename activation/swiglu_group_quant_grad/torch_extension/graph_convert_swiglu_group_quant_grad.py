@@ -70,7 +70,7 @@ if _TORCHAIR_AVAILABLE:
         )
 
         grad_x.desc.dtype = x.desc.dtype
-        if weight is not None:
+        if weight is not None and y_origin is not None:
             grad_weight.desc.dtype = _ge_dtype_to_ge_proto_dtype(DataType.DT_FLOAT)
         else:
             grad_weight = ge.Fill([0], ge.Cast(0.0, dst_type=DataType.DT_FLOAT))

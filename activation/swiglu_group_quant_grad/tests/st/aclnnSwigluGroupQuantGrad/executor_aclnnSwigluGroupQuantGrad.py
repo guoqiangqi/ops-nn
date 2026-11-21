@@ -69,16 +69,17 @@ def swiglu_group_quant_backward(
         trunc = int(group_index.sum().item())
 
     if weight is not None:
-        grad_weight = torch.sum(grad_y * y_origin, dim=-1, keepdim=True)
-        if group_index is not None:
-            original_gw_shape = grad_weight.shape
-            grad_weight = grad_weight.reshape([-1, 1])
-            num_rows = grad_weight.shape[0]
-            row = torch.arange(num_rows, device=grad_weight.device)
-            mask = (row < trunc).unsqueeze(-1).float()
-            grad_weight = grad_weight * mask
-            grad_weight = grad_weight.reshape(original_gw_shape)
         grad_y0 = grad_y * weight.float()
+        if y_origin is not None:
+            grad_weight = torch.sum(grad_y * y_origin, dim=-1, keepdim=True)
+            if group_index is not None:
+                original_gw_shape = grad_weight.shape
+                grad_weight = grad_weight.reshape([-1, 1])
+                num_rows = grad_weight.shape[0]
+                row = torch.arange(num_rows, device=grad_weight.device)
+                mask = (row < trunc).unsqueeze(-1).float()
+                grad_weight = grad_weight * mask
+                grad_weight = grad_weight.reshape(original_gw_shape)
     else:
         grad_y0 = grad_y
 
