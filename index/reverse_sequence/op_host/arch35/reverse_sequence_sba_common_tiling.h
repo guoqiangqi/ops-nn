@@ -70,6 +70,7 @@ protected:
     int64_t ubFactorA_{0};
     int64_t a1Loop_{0};
     int64_t bLoop_{0};
+    int64_t bFactor_{0};
     int64_t sLoop_{0};
     int64_t aLoop_{0};
     int64_t oneBlockNum_{32};

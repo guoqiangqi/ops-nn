@@ -102,11 +102,24 @@ bool ReverseSequenceSBACommonTiling::DoDmaTiling()
     sLoop_ = Ops::Base::CeilDiv(inputData_.inputDim[DIM_S], rows);
     bLoop_ = 1;
     aLoop_ = 1;
-    int64_t totalLoop = a1Loop_ * sLoop_;
+    int64_t baseLoops = a1Loop_ * sLoop_;
+    // b 维拆核: 仅欠核(totalLoop<coreNum)且 UB 行距均匀(srcStrideBytes==aLenBytes, 即行 32B 对齐
+    // 且未触发 bank pad)时启用。此时 CopyIn 的 2D 源跨距 (bDim-bCount)*aLenBytes 恰为 32B 倍数,
+    // dstStride=0 保持 UB 行距均匀, Scatter 源行距只需 bDim 替换为段内 bCount。
+    if (baseLoops < static_cast<int64_t>(coreNum_) && inputData_.inputDim[DIM_B] > 1 &&
+        srcStrideBytes == aLenBytes) {
+        bLoop_ = std::min(inputData_.inputDim[DIM_B], Ops::Base::CeilDiv(static_cast<int64_t>(coreNum_), baseLoops));
+        bFactor_ = Ops::Base::CeilDiv(inputData_.inputDim[DIM_B], bLoop_);
+        bLoop_ = Ops::Base::CeilDiv(inputData_.inputDim[DIM_B], bFactor_);
+    }
+    int64_t totalLoop = a1Loop_ * sLoop_ * bLoop_;
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum_);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum_);
     usedCoreNum_ = blockFactor_ == 0 ? blockTail_ : static_cast<int64_t>(coreNum_);
-    dmaDataUbBytes_ = rows * inputData_.inputDim[DIM_B] * srcStrideBytes;
+    if (bLoop_ == 1) {
+        bFactor_ = inputData_.inputDim[DIM_B];
+    }
+    dmaDataUbBytes_ = rows * bFactor_ * srcStrideBytes;
     dmaOffsetUbBytes_ = rows * OFFSET_TYPE_BYTES;
     return true;
 }
@@ -137,6 +150,8 @@ void ReverseSequenceSBACommonTiling::SetDmaTilingData()
     tilingData->aLenBytes = aLenBytes;
     tilingData->srcStrideBytes = srcStrideBytes;
     tilingData->dtypeSize = inputData_.xDtypeSize;
+    tilingData->bLoop = bLoop_;
+    tilingData->bFactor = bFactor_;
 }
 
 void ReverseSequenceSBACommonTiling::InitializationVars()
@@ -396,8 +411,8 @@ void ReverseSequenceSBACommonTiling::DumpTilingInfo()
 {
     OP_LOGD("ReverseSequenceSBACommonTiling::DumpTilingInfo begin");
     if (dmaUsed_) {
-        OP_LOGI("SBATiling", "ReverseSequenceSBA DMA tilingInfo is used, a1Loop:%ld sLoop:%ld ubFactorS:%ld "
-                "usedCoreNum:%ld", a1Loop_, sLoop_, ubFactorS_, usedCoreNum_);
+        OP_LOGI("SBATiling", "ReverseSequenceSBA DMA tilingInfo is used, a1Loop:%ld sLoop:%ld bLoop:%ld bFactor:%ld "
+                "ubFactorS:%ld usedCoreNum:%ld", a1Loop_, sLoop_, bLoop_, bFactor_, ubFactorS_, usedCoreNum_);
         return;
     }
     ReverseSequence::ReverseSequenceA1SBATilingData*

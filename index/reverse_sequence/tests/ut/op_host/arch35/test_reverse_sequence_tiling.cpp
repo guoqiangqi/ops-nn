@@ -278,7 +278,9 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma)
     gert::StorageShape shape2 = {{20}, {20}};
     // a1Dim sDim bDim aDim blockFactor blockTail a1Loop sLoop ubFactorS dataUbBytes offsetUbBytes seqUbBytes
     // aLenBytes srcStrideBytes dtypeSize; seqBytes=96, rows=245152/5440=45, blocks=45*20=900
-    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    // 拆核: baseLoops=1*3=3<64 且 srcStride==aLenBytes(128) -> bLoop=20, bFactor=1,
+    // totalLoop=60 满核, dataUb=45*1*128=5760(每核只搬 1 个 b)
+    string expectTilingData = "1 100 20 64 0 60 60 1 3 45 5760 360 128 128 2 20 1 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -292,7 +294,9 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma)
 {
     gert::StorageShape shape1 = {{2, 100, 20, 64}, {2, 100, 20, 64}};
     gert::StorageShape shape2 = {{20}, {20}};
-    string expectTilingData = "2 100 20 64 0 6 6 2 3 45 115200 360 128 128 2 ";
+    // 拆核: baseLoops=2*3=6<64 -> bLoop=min(20,ceil(64/6)=11)=11, bFactor=ceil(20/11)=2, bLoop=10,
+    // totalLoop=2*3*10=60 满核, dataUb=45*2*128=11520
+    string expectTilingData = "2 100 20 64 0 60 60 2 3 45 11520 360 128 128 2 10 2 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 2;
     int64_t seqDim = 1;
@@ -307,7 +311,8 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_bank_conflict)
     gert::StorageShape shape1 = {{100, 4, 512}, {100, 4, 512}};
     gert::StorageShape shape2 = {{4}, {4}};
     // srcStride=1280, rows=245248/(2*4*1288)=23, sLoop=5, dataUb=23*4*1280=117760, offsetUb=184
-    string expectTilingData = "1 100 4 512 0 5 5 1 5 23 117760 184 1024 1280 2 ";
+    // srcStride=1280(1024+256 bank pad) != aLenBytes -> 不拆核, bLoop=1, bFactor=bDim=4
+    string expectTilingData = "1 100 4 512 0 5 5 1 5 23 117760 184 1024 1280 2 1 4 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -321,8 +326,8 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_int64_seq)
 {
     gert::StorageShape shape1 = {{100, 20, 64}, {100, 20, 64}};
     gert::StorageShape shape2 = {{20}, {20}};
-    // 与 int32 seq 用例同 shape: seq dtype 不进 tilingData, 期望序列一致
-    string expectTilingData = "1 100 20 64 0 3 3 1 3 45 115200 360 128 128 2 ";
+    // 与 int32 seq 用例同 shape: seq dtype 不进 tilingData, 期望序列一致; 拆核同 sba_dma 用例
+    string expectTilingData = "1 100 20 64 0 60 60 1 3 45 5760 360 128 128 2 20 1 ";
     uint64_t tilingKeyValue = 86; // SBA_DMA(6) | fp16(1<<4) | INT64(1<<6)
     int64_t batchDim = 1;
     int64_t seqDim = 0;
@@ -387,8 +392,9 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma_keep_correct_path)
 {
     gert::StorageShape shape1 = {{23, 25, 30, 29, 24}, {23, 25, 30, 29, 24}};
     gert::StorageShape shape2 = {{29}, {29}};
-    // [A1=575,S=30,B=29,A=24]: rows=(245760-512)/(2*29*200)=21, sLoop=2, totalLoop=1150, 17+62 分布
-    string expectTilingData = "575 30 29 24 17 62 64 575 2 21 116928 168 192 192 8 ";
+    // [A1=575,S=30,B=29,A=24]: rows=(245760-512)/(2*29*200)=21, sLoop=2, baseLoops=1150>=64 满核不拆核,
+    // bLoop=1, bFactor=29, totalLoop=1150, 17+62 分布
+    string expectTilingData = "575 30 29 24 17 62 64 575 2 21 116928 168 192 192 8 1 29 ";
     uint64_t tilingKeyValue = 118; // SBA_DMA(6) | B64(3<<4) | INT64(1<<6)
 
     ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);

@@ -140,6 +140,8 @@ public:
     int64_t aLenBytes;
     int64_t srcStrideBytes;
     int64_t dtypeSize;
+    int64_t bLoop;   // b 维拆核段数, 1 表示不拆(满核或行距非均匀时保持单段)
+    int64_t bFactor; // 每段 b 数上限, 末段按 bDim - bIdx*bFactor 收尾
 };
 
 class ReverseSequenceA1SBATilingData {
