@@ -266,3 +266,8 @@
 - **关键结论**: 白盒按 ascendc-whitebox-design 工作流生成（Step1-5+TTK，gate=skipped-by-user-authorization）；low=69/high=621 用例 NPU 真实执行 621/621 通过（pytest 14.82s：golden 对拍 68 条 min_ratio=1.0、param_rejected 9 条 161002、exec_success 544 条）；5 契约文件 + tests/reports/test-branches-merge-exec-report.md + tests/st/results/st_real_result.json（566 条 Real 副本）落盘；cp3 校验器除 precision-report 缺失（3.1 产出，预期）外 0 错误。
 - **问题处置**: 官方 libopapi 符号劫持（按 P2-6 先例 vendor 优先加载）；targetMask BOOL 形态 spec 域外（统一 uint8 位图并记录）；容器补装 pytest。
 - **Git**: W tag
+
+### 2026-11-21 C 任务（PyTorch ST 测试开发）
+- **状态**: ✅完成
+- **关键结论**: torch/ 工程一次性交付：L0+L1 CSV 508 条 + 锚定 52 条共 560 用例 NPU Real 全部通过（100%，0 失败）；golden T1~T9 28 项自测 PASS；4 dtype×2 模式全覆盖（BT=0/1/13、V=128、大 BT=8192）；run.sh --torch 全链路实测通过；符号劫持防护/头文件 guard 竞争/void* 占位等 4 项踩坑已固化注释。
+- **Git**: C tag

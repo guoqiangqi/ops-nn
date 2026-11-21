@@ -15,6 +15,9 @@
 #   bash run.sh --csv           # CSV 驱动全量（Real：TTK L0/L1/L2 514 条 + 锚定 52 条，
 #                               #   并行分片；产出 tests/st/results/st_dev_result.json）
 #   bash run.sh --mock --csv    # CSV 驱动 Mock 自测（L0/L1 管线自检；L2 显示 SKIP）
+#   bash run.sh --torch         # PyTorch 接入测试（Real：CSV L0+L1 508 + 锚定 52，
+#                               #   并行分片；产出 tests/st/results/st_torch_result.json）
+#   bash run.sh --torch --mock  # PyTorch 通道 CPU golden 自测（--golden-only）
 #   bash run.sh -- SPC-BND-004  # 透传 case_id 子串过滤（仅执行匹配用例）
 #   bash run.sh -- list         # 列出注册用例
 #
@@ -26,6 +29,13 @@
 #   1) 锚定 52 条（spec 锚定回归）+ 2) TTK CSV 按索引分片并行（CSV_SHARDS，默认 16）
 #   3) 分片 JSONL 汇总为 tests/st/results/st_dev_result.json（case_id 级，route=st_real）
 #   4) 全量执行日志归档 tests/st/logs/csv_st_real_full_<TS>.log（case_id 级证据）
+#
+# PyTorch 模式（--torch）编排（tests/st/torch/，仅支持 Real 模式）：
+#   1) 构建 libtorch_adapter.so（torch/ 适配层，ACLNN 两段式封装）
+#   2) CPU golden 自测（T1~T9；--mock 时到这一步为止，--golden-only）
+#   3) CSV L0+L1（508）+ spec 锚定（52）分片并行执行（TORCH_SHARDS，默认 8）
+#   4) 分片 JSONL 汇总为 tests/st/results/st_torch_result.json（route=st_torch）
+#   5) 全量执行日志归档 tests/st/logs/torch_st_real_full_<TS>.log
 # ============================================================================
 
 set -e
@@ -43,6 +53,8 @@ show_help() {
     echo "  --real          Real 模式（NPU 执行，默认）"
     echo "  --csv           CSV 驱动全量（TTK L0/L1/L2 514 条 + 锚定 52 条；Real 产出 st_dev_result.json）"
     echo "                  可用环境变量 CSV_SHARDS 控制并行分片数（默认 16）"
+    echo "  --torch         PyTorch 接入测试（CSV L0+L1 508 + 锚定 52；产出 st_torch_result.json）"
+    echo "                  可用环境变量 TORCH_SHARDS 控制并行分片数（默认 8）"
     echo "  --help          显示帮助"
     echo ""
     echo "Binary args（透传给测试程序）:"
@@ -53,6 +65,8 @@ show_help() {
     echo "  $0 --mock                    # 本地 CPU golden 自测"
     echo "  $0                           # NPU 锚定全量执行（需算子包已安装）"
     echo "  $0 --csv                     # NPU CSV 驱动全量（514 CSV + 52 锚定，并行分片）"
+    echo "  $0 --torch                    # NPU PyTorch 接入全量（508 CSV + 52 锚定，并行分片）"
+    echo "  $0 --torch --mock            # PyTorch 通道 CPU golden 自测（--golden-only）"
     echo "  $0 -- SPC-BND-001-HP         # NPU 单用例执行"
 }
 
@@ -61,11 +75,182 @@ while [[ $# -gt 0 ]]; do
         --mock) USE_MOCK="-DUSE_MOCK=ON"; shift ;;
         --real) USE_MOCK=""; shift ;;
         --csv) CSV_MODE="1"; shift ;;
+        --torch) TORCH_MODE="1"; shift ;;
         --help|-h) show_help; exit 0 ;;
         --) shift; while [[ $# -gt 0 ]]; do BIN_ARGS+=("$1"); shift; done ;;
         *) echo "未知参数: $1"; show_help; exit 1 ;;
     esac
 done
+
+# ============================================================================
+# PyTorch 接入测试路径（仅支持 Real 模式；--mock 时仅执行 CPU golden 自测）
+# ============================================================================
+if [ -n "$TORCH_MODE" ]; then
+    TORCH_DIR="${SCRIPT_DIR}/torch"
+    cd "${TORCH_DIR}"
+    TORCH_BUILD_DIR="${TORCH_DIR}/build"
+    echo "========================================"
+    echo "fused_linear_cross_entropy_loss_grad ST 测试 (PyTorch)"
+    echo "========================================"
+    echo "工作目录: ${TORCH_DIR}"
+    echo "========================================"
+    echo ""
+
+    # ---- 依赖检查 ----
+    echo "检查依赖..."
+    command -v python3 > /dev/null || { echo "错误: 未找到 python3"; exit 1; }
+    command -v cmake  > /dev/null || { echo "错误: 未找到 cmake"; exit 1; }
+    if ! python3 -c "import torch" 2>/dev/null; then
+        echo "错误: 未找到 torch（PyTorch 接入测试需要 torch + torch_npu）"; exit 1
+    fi
+    if ! python3 -c "import torch_npu" 2>/dev/null; then
+        echo "错误: 未找到 torch_npu"; exit 1
+    fi
+    echo "torch:      $(python3 -c 'import torch; print(torch.__version__)')"
+    echo "torch_npu:  $(python3 -c 'import torch_npu; print(torch_npu.__version__)')"
+
+    # CANN 环境（Real 模式需要；--mock 仅 CPU golden 自测可无 CANN）
+    if [ -z "$USE_MOCK" ]; then
+        if [ -z "$ASCEND_HOME_PATH" ] || [ ! -d "$ASCEND_HOME_PATH" ]; then
+            for env_sh in /usr/local/Ascend/ascend-toolkit/set_env.sh \
+                          /usr/local/Ascend/cann-9.0.1/set_env.sh \
+                          "$HOME/Ascend/ascend-toolkit/set_env.sh"; do
+                if [ -f "$env_sh" ]; then
+                    echo "未设置 ASCEND_HOME_PATH，自动 source ${env_sh}"
+                    source "$env_sh"
+                    break
+                fi
+            done
+        fi
+        if [ -z "$ASCEND_HOME_PATH" ] || [ ! -d "$ASCEND_HOME_PATH" ]; then
+            echo "错误: ASCEND_HOME_PATH 未设置且自动 source 失败"; exit 1
+        fi
+        echo "ASCEND_HOME_PATH: ${ASCEND_HOME_PATH}"
+        # vendor set_env.bash（P2-6 实测踩坑：缺失 ASCEND_CUSTOM_OPP_PATH 时 op_host/tiling 库
+        # 加载失败 → aclnn 两段式第二段 ret=561103）+ vendor lib 目录 LD_LIBRARY_PATH
+        for vendor_env in "${ASCEND_HOME_PATH}"/vendors/*/bin/set_env.bash \
+                          "${ASCEND_HOME_PATH}"/opp/vendors/*/bin/set_env.bash; do
+            if [ -f "$vendor_env" ]; then
+                echo "source vendor env: ${vendor_env}"
+                source "$vendor_env"
+            fi
+        done
+        for lib_dir in "${ASCEND_HOME_PATH}"/vendors/*/op_api/lib \
+                       "${ASCEND_HOME_PATH}"/opp/vendors/*/op_api/lib; do
+            if [ -d "$lib_dir" ]; then
+                export LD_LIBRARY_PATH="${lib_dir}:${LD_LIBRARY_PATH}"
+            fi
+        done
+    fi
+    echo "依赖检查完成"
+    echo ""
+
+    # ---- 构建 libtorch_adapter.so ----
+    echo "创建构建目录: ${TORCH_BUILD_DIR}"
+    mkdir -p "${TORCH_BUILD_DIR}"
+    cd "${TORCH_BUILD_DIR}"
+    TORCH_CMAKE_PREFIX="$(python3 -c 'import torch; print(torch.utils.cmake_prefix_path)')"
+    echo "CMake 配置... (CMAKE_PREFIX_PATH=${TORCH_CMAKE_PREFIX})"
+    cmake .. -DCMAKE_PREFIX_PATH="${TORCH_CMAKE_PREFIX}"
+    if [ $? -ne 0 ]; then echo "错误: CMake 配置失败"; exit 1; fi
+    echo ""
+    echo "编译 libtorch_adapter.so..."
+    make -j"$(nproc)"
+    if [ $? -ne 0 ]; then echo "错误: 编译失败"; exit 1; fi
+    echo "编译成功: ${TORCH_BUILD_DIR}/libtorch_adapter.so"
+    echo ""
+
+    # ---- --mock：PyTorch 通道仅 CPU golden 自测（无 NPU 路径）----
+    if [ -n "$USE_MOCK" ]; then
+        echo "========================================"
+        echo "执行 PyTorch 通道 CPU golden 自测（--golden-only）"
+        echo "========================================"
+        cd "${TORCH_DIR}"
+        python3 test.py --golden-only
+        exit $?
+    fi
+
+    # ---- Real：单用例过滤模式（BIN_ARGS 透传，单进程）----
+    cd "${TORCH_DIR}"
+    if [ ${#BIN_ARGS[@]} -gt 0 ]; then
+        echo "========================================"
+        echo "执行 PyTorch 测试（单用例过滤: ${BIN_ARGS[*]}）"
+        echo "========================================"
+        python3 test.py --lib "${TORCH_BUILD_DIR}/libtorch_adapter.so" \
+            --case "${BIN_ARGS[0]}"
+        exit $?
+    fi
+
+    # ---- Real：全量执行（CSV L0+L1 508 + 锚定 52，并行分片）----
+    NSHARD="${TORCH_SHARDS:-8}"
+    TOTAL_CORES="$(nproc)"
+    SHARD_THREADS=$(( TOTAL_CORES / NSHARD > 0 ? TOTAL_CORES / NSHARD : 1 ))
+    export OMP_NUM_THREADS="${SHARD_THREADS}"
+    export MKL_NUM_THREADS="${SHARD_THREADS}"
+    TS="$(date +%Y%m%d_%H%M%S)"
+    OUTDIR="${TORCH_BUILD_DIR}/torch_run_${TS}"
+    LOGDIR="${SCRIPT_DIR}/logs"
+    RESULTS_DIR="${SCRIPT_DIR}/results"
+    mkdir -p "${OUTDIR}" "${LOGDIR}" "${RESULTS_DIR}"
+
+    echo "========================================"
+    echo "执行 PyTorch 全量测试（${NSHARD} 分片并行，每分片 OMP 线程 ${SHARD_THREADS}）"
+    echo "========================================"
+    PIDS=()
+    PAD_WIDTH=$(( ${#NSHARD} ))
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        python3 test.py --lib "${TORCH_BUILD_DIR}/libtorch_adapter.so" \
+            --shard "$k/${NSHARD}" \
+            --results-jsonl "${OUTDIR}/shard_${KK}.jsonl" \
+            > "${OUTDIR}/shard_${KK}.log" 2>&1 &
+        PIDS+=($!)
+    done
+    SHARD_FAIL=0
+    for idx in "${!PIDS[@]}"; do
+        if ! wait "${PIDS[$idx]}"; then
+            KK="$(printf "%0${PAD_WIDTH}d" "$idx")"
+            echo "错误: 分片 ${idx} 执行失败，详见 ${OUTDIR}/shard_${KK}.log"
+            tail -20 "${OUTDIR}/shard_${KK}.log"
+            SHARD_FAIL=$(( SHARD_FAIL + 1 ))
+        fi
+    done
+
+    echo "汇总执行日志与结果 JSON..."
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        cat "${OUTDIR}/shard_${KK}.log" >> "${LOGDIR}/torch_st_real_full_${TS}.log"
+    done
+    MERGE_ARGS=()
+    for ((k = 0; k < NSHARD; ++k)); do
+        KK="$(printf "%0${PAD_WIDTH}d" "$k")"
+        MERGE_ARGS+=("${OUTDIR}/shard_${KK}.jsonl")
+    done
+    MERGE_RET=0
+    python3 test.py --merge "${RESULTS_DIR}/st_torch_result.json" "${MERGE_ARGS[@]}" \
+        || MERGE_RET=$?
+
+    TORCH_TOTAL=$(grep -c '^TORCH_CASE |' "${LOGDIR}/torch_st_real_full_${TS}.log" || true)
+    TORCH_PASS=$(grep -c '^TORCH_CASE |.*| passed$' "${LOGDIR}/torch_st_real_full_${TS}.log" || true)
+    TORCH_FAIL=$(grep -c '^TORCH_CASE |.*| failed$' "${LOGDIR}/torch_st_real_full_${TS}.log" || true)
+    echo "PyTorch 用例: 总计 ${TORCH_TOTAL}, 通过 ${TORCH_PASS}, 失败 ${TORCH_FAIL}"
+    echo "执行日志: ${LOGDIR}/torch_st_real_full_${TS}.log"
+    echo "结果 JSON: ${RESULTS_DIR}/st_torch_result.json"
+    echo ""
+    echo "========================================"
+    if [ "${SHARD_FAIL}" -eq 0 ] && [ "${MERGE_RET}" -eq 0 ] && [ "${TORCH_FAIL}" -eq 0 ]; then
+        echo "PyTorch 全量结果: PASS（${TORCH_PASS} 用例全部通过）"
+        echo "========================================"
+        exit 0
+    fi
+    echo "PyTorch 全量结果: FAIL（分片失败 ${SHARD_FAIL}，用例失败 ${TORCH_FAIL}——详见执行日志）"
+    echo "========================================"
+    exit 1
+fi
+
+# ============================================================================
+# 以下为 C++ 原生测试路径（默认；--torch 分支已在上方处理并退出）
+# ============================================================================
 
 if [ -n "$USE_MOCK" ]; then
     BUILD_DIR="${SCRIPT_DIR}/build-mock"
