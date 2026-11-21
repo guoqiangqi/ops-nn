@@ -275,9 +275,7 @@ static void TestOneParamCase(const WeightQuantBatchMatmulV2TilingTestParam& para
     ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_SUCCESS);
 }
 
-// Test ASW DoTiling directly for INT4/NZ cases that the framework rejects.
-// This covers 4-bit dtype branches (GetShapeWithDataType, GetSizeWithDataType)
-// and NZ tail split branches (IsValidWeightNzTailSplit, CalUsedCoreNum).
+// Verify INT4/NZ per-group inputs are rejected by ASW and handled by ASW-VC.
 TEST(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTilingDirect, DirectDoTilingInt4Nz)
 {
     int64_t m = 128;
@@ -376,9 +374,9 @@ TEST(TestWeightQuantBatchMatmulV2AdaptiveSlidingWindowTilingDirect, DirectDoTili
     ASSERT_NE(tilingParseFunc, nullptr);
     ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // Call tiling directly (bypass framework template selection which rejects INT4+NZ on this platform)
+    // ASW only supports A16W8 ND; INT4/NZ per-group inputs belong to ASW-VC.
     auto aswTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASW(tilingContext);
-    ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(aswTiling.DoTiling(), ge::GRAPH_PARAM_INVALID);
     auto aswVcTiling = optiling::weight_quant_batch_matmul_v2::WeightQuantBatchMatmulV2TilingASWVC(tilingContext);
     ASSERT_TRUE(aswVcTiling.IsCapable());
     ASSERT_EQ(aswVcTiling.DoTiling(), ge::GRAPH_SUCCESS);
