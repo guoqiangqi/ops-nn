@@ -45,6 +45,12 @@ constexpr uint64_t K_ALIGN_SIZE_MX_BLOCK = 32UL;
 constexpr uint32_t ORDER_N = 1U;
 constexpr uint64_t PERCENT_SCALE = 100UL;
 constexpr uint64_t FULL_CORE_MIN_GAIN_PERCENT = 5UL;
+constexpr uint64_t K256_N_SPLIT_BASE_K = 128UL;
+constexpr uint64_t K256_N_SPLIT_K = 256UL;
+constexpr uint64_t K256_N_SPLIT_N = 256UL;
+constexpr uint64_t K256_N_SPLIT_MAX_M = 128UL;
+constexpr uint64_t K256_N_SPLIT_MIN_N = 8192UL;
+constexpr uint64_t K256_N_SPLIT_MAX_K = 1536UL;
 
 static uint64_t CeilDiv(uint64_t lhs, uint64_t rhs) { return rhs == 0UL ? 0UL : (lhs + rhs - 1UL) / rhs; }
 
@@ -394,6 +400,20 @@ void WeightQuantMxSwatTilingSolver::CalcTailBasicBlock()
 
 bool WeightQuantMxSwatTilingSolver::CalcPathSpecificL1(std::string& reason)
 {
+    if (ShouldUseK256NSplit()) {
+        uint64_t nBubSize = 0UL;
+        uint64_t kBubSize = 0UL;
+        if (FindBubSize(std::min(shape_.n, runInfo_.baseN), K256_N_SPLIT_K, nBubSize, kBubSize)) {
+            runInfo_.tileShapeKL1 = K256_N_SPLIT_K;
+            runInfo_.tileShapeScaleKL1 = shape_.k;
+            runInfo_.nBubSize = nBubSize;
+            runInfo_.kBubSize = kBubSize;
+            return true;
+        }
+        reason = "K256 N-split path cannot satisfy UB capacity constraints";
+        return false;
+    }
+
     uint64_t maxStepK = std::min(STEPK_THRESHOLD, CeilDiv(shape_.k, runInfo_.baseK));
     for (uint64_t stepK = maxStepK; stepK > 0UL; --stepK) {
         uint64_t kBl1Size = std::min(shape_.k, stepK * runInfo_.baseK);
@@ -425,6 +445,16 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcMaxScaleFactor(uint64_t stepK) const
 {
     uint64_t kL1Size = stepK * runInfo_.baseK;
     return std::max<uint64_t>(1UL, std::min(SCALE_FACTOR_MAX, CeilDiv(shape_.k, kL1Size)));
+}
+
+bool WeightQuantMxSwatTilingSolver::ShouldUseK256NSplit() const
+{
+    // Wide-N short-K decode reuses A across two N128 fragments on each K256 stage.
+    return weightNz_ && !hasBias_ && shape_.m <= K256_N_SPLIT_MAX_M &&
+           shape_.n >= K256_N_SPLIT_MIN_N && shape_.n % K256_N_SPLIT_N == 0UL &&
+           shape_.k > K256_N_SPLIT_K && shape_.k <= K256_N_SPLIT_MAX_K &&
+           shape_.k % K256_N_SPLIT_K == 0UL && runInfo_.baseN == K256_N_SPLIT_N &&
+           runInfo_.baseK == K256_N_SPLIT_BASE_K;
 }
 
 bool WeightQuantMxSwatTilingSolver::ValidateTilingResult() const
