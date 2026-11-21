@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：对输入张量列表x中的每个张量进行指数运算，指数为张量scale，对应公式中的`exponent`。
+- 接口功能：对输入张量列表x中的每个张量进行指数运算，指数为标量scalar，对应公式中的`exponent`。
 
 - 计算公式：
 
@@ -44,7 +44,7 @@
 aclnnStatus aclnnForeachPowScalarGetWorkspaceSize(
   const aclTensorList *x,
   const aclTensor     *scalar,
-  const aclTensorList *out,
+  aclTensorList       *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```
@@ -161,17 +161,15 @@ aclnnStatus aclnnForeachPowScalar(
       <td>传入的x、scalar、out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x、scalar、out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="4">561002</td>
-      <td>x与out的shape不满足约束。</td>
+      <td>x与out的shape不满足约束，或x与out的TensorList长度不一致。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>

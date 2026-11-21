@@ -379,7 +379,8 @@ static void VerifyTilingDataValid(const gert::TilingData* tiling_data)
 // 通用 tiling 全链路测试模板
 static void RunTilingIntegrationTest(const gert::StorageShape& in_a, const gert::StorageShape& in_b,
                                      const gert::StorageShape& out, ge::DataType dtype, ge::DataType out_dtype,
-                                     ge::graphStatus expect_status)
+                                     ge::graphStatus expect_status, bool allow_zero_cores = false,
+                                     uint64_t expected_tiling_key = 0)
 {
     gert::StorageShape in_copy_a = in_a;
     gert::StorageShape in_copy_b = in_b;
@@ -449,7 +450,17 @@ static void RunTilingIntegrationTest(const gert::StorageShape& in_a, const gert:
 
     EXPECT_EQ(tiling_func(ctx), expect_status);
     if (expect_status == ge::GRAPH_SUCCESS) {
-        VerifyTilingDataValid(ctx->GetRawTilingData());
+        if (expected_tiling_key != 0) {
+            EXPECT_EQ(ctx->GetTilingKey(), expected_tiling_key);
+        }
+        if (allow_zero_cores) {
+            // 空 Tensor 短路: 布局 raw[4] = multicore.num_cores，须为 0；per_buf 仍有效
+            auto* raw = reinterpret_cast<const int64_t*>(ctx->GetRawTilingData()->GetData());
+            EXPECT_EQ(raw[4], 0);
+            EXPECT_GT(raw[9], 0);
+        } else {
+            VerifyTilingDataValid(ctx->GetRawTilingData());
+        }
     }
 }
 
@@ -487,4 +498,50 @@ TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_unsupported_dtype_failed)
 {
     gert::StorageShape shape = {{2, 3}, {2, 3}};
     RunTilingIntegrationTest(shape, shape, shape, ge::DT_INT32, ge::DT_INT32, ge::GRAPH_FAILED);
+}
+
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_fp32_rank9_uses_framework_template)
+{
+    gert::StorageShape shape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, false,
+                             GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_FRAMEWORK_RANK));
+}
+
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_fp32_empty_tensor_shortcut)
+{
+    // 空 Tensor（numel==0）：tiling 短路成功，num_cores=0 且 SetBlockDim(1)，Kernel 侧早退
+    gert::StorageShape shape = {{0, 3}, {0, 3}};
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, true);
+}
+
+TEST_F(SoftplusV2GradTilingIntegrationTest, high_rank_empty_shapes_shortcut_before_heuristic)
+{
+    for (size_t rank : {9u, 17u, 25u}) {
+        for (size_t zeroAxis : {size_t(0), rank / 2, rank - 1}) {
+            SCOPED_TRACE(::testing::Message() << "rank=" << rank << ", zeroAxis=" << zeroAxis);
+            gert::StorageShape shape;
+            shape.MutableOriginShape().SetDimNum(rank);
+            shape.MutableStorageShape().SetDimNum(rank);
+            for (size_t d = 0; d < rank; ++d) {
+                int64_t size = d == zeroAxis ? 0 : 2;
+                shape.MutableOriginShape().SetDim(d, size);
+                shape.MutableStorageShape().SetDim(d, size);
+            }
+            RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, true,
+                                     GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_FRAMEWORK_RANK));
+        }
+    }
+}
+
+TEST_F(SoftplusV2GradTilingIntegrationTest, high_rank_nonempty_heuristic_control)
+{
+    gert::StorageShape shape;
+    shape.MutableOriginShape().SetDimNum(17);
+    shape.MutableStorageShape().SetDimNum(17);
+    for (size_t d = 0; d < 17; ++d) {
+        shape.MutableOriginShape().SetDim(d, 2);
+        shape.MutableStorageShape().SetDim(d, 2);
+    }
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, false,
+                             GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_FRAMEWORK_RANK));
 }

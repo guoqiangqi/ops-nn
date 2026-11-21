@@ -16,19 +16,21 @@
 
 #include <new>
 #include "error_util.h"
+#include "platform/platform_infos_def.h"
 #include "quant_batch_matmul_v3_checker.h"
 #include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 namespace {
-// Minimum HBM bandwidth of Ascend 950 series, in TB/s.
+// Minimum HBM bandwidth of DAV_3510 series, in TB/s.
 constexpr double HBM_BW = 1.4;
-// Minimum L2 bandwidth of Ascend 950 series, in TB/s.
+// Minimum L2 bandwidth of DAV_3510 series, in TB/s.
 constexpr double L2_BW = 5.2;
-// MXFP4 Cube throughput of 32-core Ascend 950 series, in TFLOPS.
+// MXFP4 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
 constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
-// MXFP8 Cube throughput of 32-core Ascend 950 series, in TFLOPS.
+// MXFP8 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
 constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
@@ -68,14 +70,7 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t m = inputParams.mSize;
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
-    bool isMxfp4Input = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
-                        inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    bool isMxfp8Input = inputParams.isMxPerGroup &&
-                        (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-                        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
-    if (!isMxfp4Input && !isMxfp8Input) {
-        return false;
-    }
+    const bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1;
     const double cubeThroughput = isMxfp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
@@ -102,23 +97,87 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     return computeCost > transferCost;
 }
 
+// 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
+constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
+constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
+constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
+constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
+constexpr uint64_t LB_KB_SIZE = 1024UL;
+
+// 平台规格字符串转数值，非法/负值/未完全解析时回退默认值。
+int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    try {
+        size_t pos = 0;
+        long long parsed = std::stoll(str, &pos, 10); // 10: 十进制
+        if (pos != str.size() || parsed < 0) {
+            return defaultValue;
+        }
+        return static_cast<int64_t>(parsed);
+    } catch (const std::exception&) {
+        return defaultValue;
+    }
+}
+
+// 平台规格字符串转正数值：在 LbStrToIntWithDefault 基础上，解析结果为 0 同样视为非法并回退默认值，
+// 保证解析出的 hbmBw/l2Bw 恒大于 0。
+int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultValue)
+{
+    int64_t parsed = LbStrToIntWithDefault(str, defaultValue);
+    return parsed > 0 ? parsed : defaultValue;
+}
+
 } // namespace
 
-bool IsMxL0CPingpong(const QuantBatchMatmulInfo& inputParams)
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo)
 {
-    bool isMxfp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    bool isMxfp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-                        (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2);
-    bool isMxDataInput = isMxfp4Input || isMxfp8Input;
-    bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
-    uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
-    uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
-    uint64_t innerAxisAlignSize = isMxfp4Input ? MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE :
-                                                 MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
-    bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
-                              GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
-    return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && isSupportedOutputDtype && isInnerAxisAligned && IsMxCubeBound(inputParams);
+    if (platformInfo == nullptr) {
+        return;
+    }
+    std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
+    std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
+    std::string l2RateStr = std::to_string(LB_DEFAULT_L2_RATE);
+    std::string freqStr = std::to_string(LB_DEFAULT_FREQ_MHZ);
+
+    (void)platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    (void)platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    (void)platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    (void)platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+
+    outInfo.freq = static_cast<double>(LbStrToPositiveIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) /
+                   static_cast<double>(GHZ_TO_MHZ);
+    // 解析结果（含字符串 "0"）为 0 时统一回退默认规格，保证 hbmBw/l2Bw 恒大于 0。
+    int64_t coreCnt = LbStrToPositiveIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT);
+    int64_t ddrRate = LbStrToPositiveIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE);
+    int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
+    outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
+    outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+}
+
+MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,
+                                                     bool tensorApiEnabled)
+{
+    if (npuArch != Ops::Base::DAV_3510 || !tensorApiEnabled || !IsMxBasicApiCapable(inputParams)) {
+        return {};
+    }
+
+    // The legacy tail path has additional gates and also controls the original scale window adjustment.
+    if (inputParams.scaleDtype != ge::DT_FLOAT8_E8M0 ||
+        (inputParams.cDtype != ge::DT_FLOAT16 && inputParams.cDtype != ge::DT_BF16)) {
+        return {true, false};
+    }
+    const uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
+    const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
+    const uint64_t innerAxisAlignSize = inputParams.aDtype == ge::DT_FLOAT4_E2M1 ?
+                                            MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE :
+                                            MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
+    const bool legacyTail = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
+                            GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL &&
+                            IsMxCubeBound(inputParams);
+    return {true, legacyTail};
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,
@@ -165,10 +224,10 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(gert::TilingContext* context, cons
                                               const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     switch (compileInfo.npuArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
             return CheckDtypeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams);
         case NpuArch::DAV_RESV:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
@@ -187,11 +246,11 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(gert::TilingContext* context, cons
                                               const std::vector<int64_t>& dimValueOfMKN)
 {
     switch (compileInfo.npuArch) {
-        case NpuArch::DAV_3510:
+        case Ops::Base::DAV_3510:
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams, mandatoryShape, biasShape,
                                                                     pertokenShape, dimValueOfMKN);
-        case NpuArch::DAV_9201:
-        case NpuArch::DAV_9202:
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
             return CheckShapeWithChecker<QuantBatchMatmulV3CheckerArch9201>(context, inputParams, mandatoryShape,
                                                                             biasShape, pertokenShape, dimValueOfMKN);
         case NpuArch::DAV_RESV:

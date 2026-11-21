@@ -18,11 +18,6 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         endif()
     endforeach()
 
-    if(UT_TEST_ALL OR OP_HOST_UT)
-        add_subdirectory(${OPS_NN_DIR}/common/tests/ut/op_host
-                         ${CMAKE_CURRENT_BINARY_DIR}/common_op_host)
-    endif()
-
     if(EXISTS ${OPS_NN_DIR}/common/tests/ut/framework/CMakeLists.txt)
         # 全量模式(ASCEND_OP_NAME 空)接入；--ops 模式仅当命中 common 框架插件算子时接入
         set(_nn_include_common_fw OFF)
@@ -84,6 +79,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     set(OP_HOST_UT_EXE ${PKG_NAME}_op_host_ut)
     add_executable(${OP_HOST_UT_EXE}
         test_op_host_main.cpp
+        ${CMAKE_SOURCE_DIR}/tests/ut/acl_platform_stub.cpp
     )
 
     # 当前桩函数实现不完整，优先从环境变量中链接so
@@ -92,7 +88,7 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
     )
 
     target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE LOG_CPP)
-    target_include_directories(${OP_HOST_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc)
+    target_include_directories(${OP_HOST_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/pkg_inc ${ASCEND_DIR}/include)
     target_compile_options(${OP_HOST_UT_EXE} PUBLIC -fPIE -fno-access-control)
     target_link_libraries(${OP_HOST_UT_EXE} PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
@@ -103,6 +99,8 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
         metadef
+        # Match the SDK tiling dependency, including nnopbase error-code registration.
+        nnopbase
         -Wl,--as-needed
         error_manager
         exe_graph

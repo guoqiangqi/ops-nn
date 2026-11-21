@@ -14,15 +14,17 @@
  */
 #include <string>
 #include <vector>
+#include "base/err_msg.h"
 #include "quant_matmul_activation_mx_quant_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_key.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace QuantMatmulActivationQuantArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510)};
 } // namespace
 
 namespace optiling {
@@ -35,7 +37,7 @@ QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPI
 
 void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 {
-    ResetActivationQuantTilingData(tilingData_);
+    tilingData_ = {};
     withoutBatchTilingData_ = {};
     useWithoutBatchTilingData_ = false;
     tilingDataSize_ = sizeof(QMMAQ::QMMAQTilingData);
@@ -47,9 +49,13 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {
     // CoreNum==0 is rejected by the common platform-info checks before DoOpTiling().
     if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
-        OP_LOGE(inputParams_.opName,
-                "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:2; got aicNum=%u, aivNum=%u.",
-                compileInfo_.aicNum, compileInfo_.aivNum);
+        const std::string msg = "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:2; got aicNum=" +
+                                std::to_string(compileInfo_.aicNum) +
+                                ", aivNum=" + std::to_string(compileInfo_.aivNum) + ".";
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", msg.c_str());
+        const std::vector<const char*> msgKey = {"message"};
+        const std::vector<const char*> msgValue = {msg.c_str()};
+        REPORT_PREDEFINED_ERR_MSG("EZ1001", msgKey, msgValue);
         return false;
     }
     return true;
@@ -93,7 +99,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::UpdateTilingData()
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData() const
 {
     const bool isSwiglu = tilingData_.activationType == QMMAQ::ActivationAlg::SWIGLU;
-    const uint64_t baseNAlign = isSwiglu ? SWIGLU_BASEN_ALIGN : GELU_BASEN_ALIGN;
+    const uint64_t baseNAlign = isSwiglu ? SWIGLU_BASEN_ALIGN : MX_BASEN_ALIGN;
     OP_TILING_CHECK(
         tilingData_.baseN % baseNAlign != 0,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "baseN", std::to_string(tilingData_.baseN).c_str(),
@@ -104,7 +110,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::ValidateTilingData()
     if (!isSwiglu && tilingData_.nTailTile != 0U) {
         const uint64_t ceilDiv = ops::CeilDiv(static_cast<uint64_t>(tilingData_.baseN),
                                               static_cast<uint64_t>(tilingData_.nTailTile));
-        OP_TILING_CHECK(ceilDiv % GELU_BASEN_ALIGN != 0,
+        OP_TILING_CHECK(ceilDiv % MX_BASEN_ALIGN != 0,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "CeilDiv(baseN, nTailTile)",
                                                               std::to_string(ceilDiv).c_str(),
                                                               "CeilDiv(baseN, nTailTile) should be aligned to 32."),
@@ -145,18 +151,29 @@ void QuantMatmulActivationQuantMXBasicAPITiling::SetFinalTilingData()
     }
 }
 
-uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
+uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetFullLoadMode() const
+{
+    return isAFullLoad_ ? TPL_A_FULLLOAD : TPL_NO_FULLLOAD;
+}
+
+uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetEpilogueType() const
 {
     if (tilingData_.activationType == QMMAQ::ActivationAlg::SWIGLU) {
-        return isAFullLoad_ ? TPL_SWIGLU_FULLLOAD : TPL_SWIGLU_NO_FULLLOAD;
+        return TPL_EPILOGUE_SWIGLU;
     }
-    return isAFullLoad_ ? TPL_GELU_FULLLOAD : TPL_GELU_NO_FULLLOAD;
+    if (tilingData_.activationType == QMMAQ::ActivationAlg::SILU) {
+        return TPL_EPILOGUE_SILU;
+    }
+    if (tilingData_.activationType == QMMAQ::ActivationAlg::SIGMOID) {
+        return TPL_EPILOGUE_SIGMOID_MUL;
+    }
+    return TPL_EPILOGUE_GELU;
 }
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBatchMode(), GetKernelType());
+                              GetBatchMode(), GetFullLoadMode(), GetEpilogueType());
 }
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetBatchMode() const

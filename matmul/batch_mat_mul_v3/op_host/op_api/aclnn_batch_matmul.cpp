@@ -149,8 +149,10 @@ static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclT
 
 static inline bool CheckBmmResIsEmpty(const aclTensor* self, const aclTensor* mat2)
 {
-    return self->GetViewShape().GetDim(FIRST_DIM) == 0 || self->GetViewShape().GetDim(SECOND_DIM) == 0 ||
-           mat2->GetViewShape().GetDim(THIRD_DIM) == 0;
+    // batch 维允许单侧为 1 广播，结果 batch = max(self[0], mat2[0])，
+    // 仅当 self[0] 与 mat2[0] 同时为 0 时结果才为空，可按空 tensor 早退
+    return (self->GetViewShape().GetDim(FIRST_DIM) == 0 && mat2->GetViewShape().GetDim(FIRST_DIM) == 0) ||
+           self->GetViewShape().GetDim(SECOND_DIM) == 0 || mat2->GetViewShape().GetDim(THIRD_DIM) == 0;
 }
 
 static aclnnStatus CheckParamsV2(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
@@ -326,7 +328,9 @@ aclnnStatus aclnnBatchMatMulGetWorkspaceSize(const aclTensor* self, const aclTen
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 空tensor场景
     if (CheckBmmResIsEmpty(self, mat2)) {
@@ -373,7 +377,9 @@ aclnnStatus aclnnBatchMatMulWeightNzGetWorkspaceSize(const aclTensor* self, cons
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK(uniqueExecutor.get() != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Failed to create executor."),
+             return ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 从最初的接口进入bmm计算
     auto bmmOut = ExecBmmOp(self, mat2, out, cubeMathType, uniqueExecutor.get());

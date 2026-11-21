@@ -185,7 +185,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
     <tr>
       <td>attnWeight</td>
       <td>输入</td>
-      <td>采样点权重tensor。对应公式中的`​attnWeight`。</td>
+      <td>采样点权重tensor。对应公式中的`attnWeight`。</td>
       <td>shape为(bs, num_queries, num_heads, num_levels, num_points)。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -328,7 +328,7 @@ aclnnStatus aclnnMultiScaleDeformableAttentionGrad(
 ## 约束说明
 
 - 确定性计算
-  - aclnnMultiScaleDeformableAttentionGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnMultiScaleDeformableAttentionGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 - 通道数channels%8 = 0，且channels<=256
 - 查询的数量num_queries < 500000

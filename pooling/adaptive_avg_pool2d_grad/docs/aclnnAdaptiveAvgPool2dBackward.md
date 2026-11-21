@@ -1,6 +1,5 @@
 # aclnnAdaptiveAvgPool2dBackward
 
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -152,8 +151,8 @@ aclnnStatus aclnnAdaptiveAvgPool2dBackward(
         <td>传入的gradOutput或self是空指针。</td>
       </tr>
       <tr>
-        <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-        <td rowspan="6">161002</td>
+        <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="5">161002</td>
         <td>gradOutput或self的数据类型和数据格式不在支持的范围之内。</td>
       </tr>
       <tr>
@@ -217,7 +216,7 @@ aclnnStatus aclnnAdaptiveAvgPool2dBackward(
 
 - 确定性计算：
   <!-- npu="A3,910b,310p,910" id11 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAdaptiveAvgPool2dBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnAdaptiveAvgPool2dBackward默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id11 -->
   <!-- npu="950" id12 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnAdaptiveAvgPool2dBackward默认确定性实现。

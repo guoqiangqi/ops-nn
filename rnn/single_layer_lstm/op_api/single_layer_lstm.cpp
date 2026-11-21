@@ -65,8 +65,9 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
     if (x == nullptr || initH == nullptr || direction == nullptr) {
         return no("x, initH or direction is null");
     }
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
-        return no("this operator is implemented for ascend950 only");
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950 &&
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND350) {
+        return no("this operator is implemented for ascend950/ascend350 only");
     }
     /* All floating inputs and outputs share the declared dtype. */
     const int64_t inBytes = WidthOf(initH->GetDataType());
@@ -82,13 +83,16 @@ bool SingleLayerLstmSupports(const aclTensor* x, const aclTensor* initH, const c
 
     const op::Shape& xShape = x->GetViewShape();
     const op::Shape& hShape = initH->GetViewShape();
-    if (xShape.GetDimNum() != 3 || hShape.GetDimNum() == 0) {
-        return no("x must be [T, B, I] and initH must have at least one dimension");
+    if (xShape.GetDimNum() != 3 || hShape.GetDimNum() != 2) {
+        return no("x must be [T, B, I] and initH must be [B, H]");
     }
     const int64_t steps = xShape.GetDim(0);
     const int64_t batch = xShape.GetDim(1);
     const int64_t inputSize = xShape.GetDim(2);
-    const int64_t hidden = hShape.GetDim(hShape.GetDimNum() - 1);
+    const int64_t hidden = hShape.GetDim(1);
+    if (hShape.GetDim(0) != batch) {
+        return no("initH batch extent must equal x batch extent");
+    }
     if (steps <= 0 || batch <= 0 || inputSize <= 0 || hidden <= 0) {
         return no("every extent of T, B, input_size and hidden_size must be positive");
     }
@@ -141,8 +145,9 @@ const SingleLayerLstmResult SingleLayerLstm(const aclTensor* x, const aclTensor*
      * launching lets the caller report an unsupported-SoC error instead of the framework refusing at
      * binary lookup with "binary_info_config.json of socVersion [...] does not support opType", which
      * says nothing about which operator the caller asked for. */
-    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SingleLayerLstm is implemented for ascend950 only.");
+    if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950 &&
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND350) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "SingleLayerLstm is implemented for ascend950/ascend350 only.");
         return LSTM_NULLPTR_INNER;
     }
 

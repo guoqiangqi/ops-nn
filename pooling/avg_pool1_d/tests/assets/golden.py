@@ -43,9 +43,84 @@ import torch.nn.functional as F
 # __spec__: TestSpec registry.
 # TTK Test framework looks up operator name via this dict "avg_pool1_d" corresponding TestSpec class,
 # then calls TestSpec.golden() method to get CPU reference result,with NPU output for precision comparison.
+# Also register the OpDef name "AvgPool1D": delivered CSVs use op_name=AvgPool1D and TTK resolves
+# the plugin by that literal name, so registering only the file name makes TTK report
+# "Golden function for operator AvgPool1D is not provided".
 __spec__ = {
     "avg_pool1_d": "AvgPool1DTestSpec",
+    "AvgPool1D": "AvgPool1DTestSpec",
 }
+
+
+def _compute_l_out(L, ksize, strides, pad_left, pad_right, ceil_mode):
+    """L_out by the README formula, identical to op_host ComputeLOut.
+
+    floor/ceil semantics as documented; Python // is floor, which matters when the
+    numerator L + pads - ksize is negative (ksize > L_padded, L > 0).
+    strides >= 1 and ksize >= 1 are validated operator preconditions.
+    """
+    if L == 0:
+        return 0
+    if ceil_mode:
+        numerator = L + pad_left + pad_right - ksize + strides - 1
+    else:
+        numerator = L + pad_left + pad_right - ksize
+    L_out = numerator // strides + 1
+    # 需求 §4.5.2：ceil 修正仅在 pad_left > 0 时生效（算子语义，与 PyTorch 的 ceil_mode 有意不同）
+    if pad_left > 0 and (L_out - 1) * strides >= L + pad_left:
+        L_out -= 1
+    return max(L_out, 0)
+
+
+# PyTorch pooling APIs take C int (int32) for ksize/stride/padding and raise
+# "integer out of range" for larger values.  For those boundary cases the window
+# count is tiny, so an explicit reference loop is both exact and cheap.
+_POOL_API_INT_MAX = 2**31 - 1
+_MANUAL_LOOP_MAX_OUT = 4096
+
+
+def _needs_manual_pool(ksize, strides, pad_left, pad_right, L_out):
+    return (
+        max(ksize, strides, pad_left, pad_right) > _POOL_API_INT_MAX
+        and L_out <= _MANUAL_LOOP_MAX_OUT
+    )
+
+
+def _manual_avg_pool1d(
+    x, L, L_out, ksize, strides, pad_left, pad_right, count_include_pad
+):
+    """Explicit avg_pool1d reference, mirroring op_kernel window semantics.
+
+    x: (..., L) float32 tensor.  Used when the parameter values exceed the
+    PyTorch C-int API range (e.g. stride = INT64_MAX boundary cases).
+    """
+    lead = tuple(x.shape[:-1])
+    y = x.new_zeros(lead + (L_out,))
+    L_padded = L + pad_left + pad_right
+    for w in range(L_out):
+        start = strides * w
+        end = start + ksize
+        if count_include_pad:
+            lo = start
+            hi = min(end, L_padded)
+        else:
+            lo = max(start, pad_left)
+            hi = min(end, pad_left + L)
+        divisor = hi - lo
+        if divisor <= 0:
+            divisor = 1
+            lo = hi = 0
+        vlo = max(lo, pad_left)
+        vhi = min(hi, pad_left + L)
+        if vhi > vlo:
+            seg = x[..., vlo - pad_left : vhi - pad_left]
+            # The spec fixes the accumulation order (left to right, float32);
+            # a tree reduction would drift on cancellation-heavy windows.
+            acc = torch.zeros(seg.shape[:-1], dtype=seg.dtype, device=seg.device)
+            for j in range(seg.shape[-1]):
+                acc = acc + seg[..., j]
+            y[..., w] = acc / divisor
+    return y
 
 
 def _torch_compute(
@@ -70,6 +145,17 @@ def _torch_compute(
     """
     orig_ndim = x.ndim
     orig_shape = list(x.shape)
+    orig_dtype = x.dtype
+
+    L = orig_shape[-1]
+    L_out = _compute_l_out(L, ksize, strides, pad_left, pad_right, ceil_mode)
+
+    # @constraint: empty input (L=0 or any leading dim 0) and L>0 with L_out=0 both return an empty
+    # output of shape (original leading dims, L_out), matching the operator Output shape.
+    # Must return before reshape/pad: x.reshape(-1, 1, 0) and F.avg_pool1d on an empty tensor both
+    # raise, while the README documents L=0 empty-tensor input as supported.
+    if x.numel() == 0 or L_out == 0:
+        return x.new_zeros(orig_shape[:-1] + [L_out])
 
     # avg_pool1d input(L)onPyTorch 3D input (N, C, L)
     # - >3D: beforefor Nin C=1after L not
@@ -80,14 +166,20 @@ def _torch_compute(
     elif orig_ndim == 2:
         x = x.unsqueeze(0)
 
-    L = x.shape[-1]
+    # Compute in float32: the operator accumulates in float32 and rounds to the
+    # output dtype once.  Doing the reference math in the input dtype (half)
+    # loses precision and overflows on the count_include_pad=False rescale path
+    # (y_with_pad * divisor_padded can exceed the half range).
+    work_dtype = (
+        torch.float32 if orig_dtype in (torch.float16, torch.bfloat16) else orig_dtype
+    )
+    if x.dtype != work_dtype:
+        x = x.to(work_dtype)
 
-    if L == 0:
-        # @constraint: SE section 1.4 boundary: L==0 returns L_out=0
-        # PyTorch avg_pool1d does not support L=0, return empty tensor early
-        y_shape = list(x.shape)
-        y_shape[-1] = 0
-        y = x.new_zeros(y_shape)
+    if _needs_manual_pool(ksize, strides, pad_left, pad_right, L_out):
+        y = _manual_avg_pool1d(
+            x, L, L_out, ksize, strides, pad_left, pad_right, count_include_pad
+        )
     elif pad_left == pad_right and pad_left <= ksize / 2:
         # ===== paddingpad_left == pad_right=====
         # padding PyTorch avg_pool1d
@@ -111,17 +203,8 @@ def _torch_compute(
         x_padded = F.pad(x, (pad_left, pad_right), mode="constant", value=0)
         L_padded = L + pad_left + pad_right
 
-        # Compute L_out by SE section 5.2 formula (with ceil_mode fix).
-        # PyTorch avg_pool1d in padding=0 not ceil_mode not
-        # in padding after SE output 1
-        # SE compute L_out PyTorch output
-        if ceil_mode:
-            L_out = (L_padded - ksize + strides - 1) // strides + 1
-        else:
-            L_out = (L_padded - ksize) // strides + 1
-        if pad_left > 0 and (L_out - 1) * strides >= L + pad_left:
-            L_out -= 1
-        L_out = max(L_out, 0)
+        # L_out is computed at function entry by the README formula (same as op_host ComputeLOut);
+        # it is not derived again here. The L_out=0 case already returned an empty output above.
 
         if count_include_pad:
             # ----- 2acount_include_pad=True -----
@@ -189,6 +272,18 @@ def _torch_compute(
                 * divisor_padded.view(1, 1, -1)
                 / divisor_valid.view(1, 1, -1)
             )
+
+    # 复现算子语义（README 约束 / 需求 §4.5.2）：pad_left == 0 时算子保留最后一个窗口，而 PyTorch 的
+    # ceil_mode 会丢弃它。该窗口完全落在原始数据区之外、不含有效元素，kernel 将 divisor 钳为 1，
+    # 因此算子在该位置的取值恒为 0。此处按算子输出长度截断/补齐，使参考与算子口径一致。
+    if y.shape[-1] > L_out:
+        y = y[..., :L_out]
+    elif y.shape[-1] < L_out:
+        y = torch.cat([y, y.new_zeros(*y.shape[:-1], L_out - y.shape[-1])], dim=-1)
+
+    # Reference math runs in float32; round once to the operator output dtype.
+    if y.dtype != orig_dtype:
+        y = y.to(orig_dtype)
 
     # Restore original ndim: reshape back to original shape
     if orig_ndim > 3:

@@ -21,6 +21,7 @@
 #include <cstdarg>
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "securec.h"
@@ -49,7 +50,8 @@ bool IsArchAfter35(const gert::TilingContext* context)
 {
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
            context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202 ||
+           context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_5162;
 }
 
 static bool IsSocVersion960(const gert::TilingContext* context)
@@ -57,6 +59,12 @@ static bool IsSocVersion960(const gert::TilingContext* context)
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
            context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
 }
+
+bool IsArch51(const gert::TilingContext* context)
+{
+    return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_5162;
+}
+
 static bool IsFilterDxStorageNcdhw(const gert::TilingContext* context)
 {
     return ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
@@ -330,8 +338,8 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
     OP_CHECK_IF(outputPadding == nullptr,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
-                OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding",
-                                               std::to_string(outputPadding->GetSize()).c_str(), "5"),
+                OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "output_padding",
+                                             std::to_string(outputPadding->GetSize()).c_str(), "5"),
                 return false);
     const auto outputPaddingData = static_cast<const int64_t*>(outputPadding->GetData());
     if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
@@ -1352,6 +1360,9 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
     int32_t dy_c_extend = MathUtil::Lcm(static_cast<int64_t>(dy_c_ori), dyAlign) / dy_c_ori;
     otherParams.multiple_extend = std::min(MathUtil::Lcm(dx_c_extend, dy_c_extend),
                                            static_cast<int64_t>(runInfoV2.groups));
+    if (IsArch51(context)) {
+        otherParams.multiple_extend = 1;
+    }
     runInfoV2.real_g = (static_cast<int64_t>(runInfoV2.groups) + otherParams.multiple_extend - 1) /
                        otherParams.multiple_extend;
     otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c, dxAlign);
@@ -1743,26 +1754,24 @@ static bool CheckAttrSizes(const char* op_name, const gert::ContinuousVector* st
                            const int64_t* groups)
 {
     // stridesDim == 5
-    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", "null", "non_empty_value"),
+    OP_CHECK_IF(strides == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "strides"), return false);
+    OP_CHECK_IF(strides->GetSize() != kStridesDim,
+                OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "strides", std::to_string(strides->GetSize()),
+                                             std::to_string(kStridesDim)),
                 return false);
-    OP_CHECK_IF(
-        strides->GetSize() != kStridesDim,
-        OP_LOGE_WITH_INVALID_ATTR(op_name, "strides", std::to_string(strides->GetSize()), std::to_string(kStridesDim)),
-        return false);
     // padsDim == 6
-    OP_CHECK_IF(pads == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "pads", "null", "non_empty_value"), return false);
-    OP_CHECK_IF(pads->GetSize() != kPadsDim,
-                OP_LOGE_WITH_INVALID_ATTR(op_name, "pads", std::to_string(pads->GetSize()), std::to_string(kPadsDim)),
-                return false);
+    OP_CHECK_IF(pads == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "pads"), return false);
+    OP_CHECK_IF(
+        pads->GetSize() != kPadsDim,
+        OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "pads", std::to_string(pads->GetSize()), std::to_string(kPadsDim)),
+        return false);
     // dilationsDim == 5
-    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "dilations", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(dilations == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "dilations"), return false);
     OP_CHECK_IF(dilations->GetSize() != kDilationsDim,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "dilations", std::to_string(dilations->GetSize()),
+                OP_LOGE_FOR_INVALID_LISTSIZE(op_name, "dilations", std::to_string(dilations->GetSize()),
                                              std::to_string(kDilationsDim)),
                 return false);
-    OP_CHECK_IF(groups == nullptr, OP_LOGE_WITH_INVALID_ATTR(op_name, "groups", "null", "non_empty_value"),
-                return false);
+    OP_CHECK_IF(groups == nullptr, OP_LOGE_WITH_INVALID_INPUT(op_name, "groups"), return false);
     return true;
 }
 
@@ -1849,7 +1858,7 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
 bool CalScale(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
               const OtherParams& otherParams)
 {
-    if (!IsSocVersionFuse(context)) {
+    if (!IsSocVersionFuse(context) || IsArch51(context)) {
         return true;
     }
     const char* opName = context->GetNodeName();

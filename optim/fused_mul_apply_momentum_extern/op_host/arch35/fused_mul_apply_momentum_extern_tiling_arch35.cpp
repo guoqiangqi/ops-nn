@@ -97,6 +97,27 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                         varShape->GetStorageShape().GetDimNum()),
                 return ge::GRAPH_FAILED);
 
+    // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
+    // 但拒绝空 scalar：kernel 固定读取第一个元素，空 tensor 会越界。
+    constexpr size_t scalarIndices[] = {2, 4, 5}; // lr/momentum/x2
+    const char* scalarNames[] = {"lr", "momentum", "x2"};
+    const gert::Shape* scalarShapes[3] = {nullptr, nullptr, nullptr};
+    for (size_t i = 0; i < sizeof(scalarIndices) / sizeof(scalarIndices[0]); ++i) {
+        auto scalarShape = context->GetInputShape(scalarIndices[i]);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        const auto& storage = scalarShape->GetStorageShape();
+        OP_CHECK_IF(storage.GetShapeSize() == 0,
+                    OP_LOGE(context, "FusedMulApplyMomentumExtern: %s must not be an empty scalar, got %s",
+                            scalarNames[i], Ops::Base::ToString(storage).c_str()),
+                    return ge::GRAPH_FAILED);
+        scalarShapes[i] = &storage;
+    }
+    OP_CHECK_IF(*scalarShapes[0] != *scalarShapes[1] || *scalarShapes[0] != *scalarShapes[2],
+                OP_LOGE(context, "FusedMulApplyMomentumExtern: lr/momentum/x2 shapes must be equal, got %s, %s, %s",
+                        Ops::Base::ToString(*scalarShapes[0]).c_str(), Ops::Base::ToString(*scalarShapes[1]).c_str(),
+                        Ops::Base::ToString(*scalarShapes[2]).c_str()),
+                return ge::GRAPH_FAILED);
+
     // dtype 校验：var 恒 FP32；accum/lr/x1/momentum/x2 须同 dtype（FP32/FP16）；
     // var_copy 须为 FP16。
     auto varDesc = context->GetInputDesc(IDX_VAR);

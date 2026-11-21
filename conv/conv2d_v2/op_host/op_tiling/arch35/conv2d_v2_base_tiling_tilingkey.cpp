@@ -27,14 +27,7 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
         return static_cast<uint64_t>(flagInfo_.convGroupType);
     }
 
-    if (shapeInfo_.ci != attrInfo_.groups || shapeInfo_.co != shapeInfo_.ci) {
-        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
-    }
-
-    uint64_t dilatedKernelH = (shapeInfo_.kh - 1) * attrInfo_.dilationH + 1;
-    uint64_t dilatedKernelW = (shapeInfo_.kw - 1) * attrInfo_.dilationW + 1;
-    if (dilatedKernelH < attrInfo_.padTop || dilatedKernelH < attrInfo_.padBottom ||
-        dilatedKernelW < attrInfo_.padLeft || dilatedKernelW < attrInfo_.padRight) {
+    if (shapeInfo_.ci != attrInfo_.groups) {
         return CONV_GROUP_TYPE_OPT_GROUP_CONV;
     }
 
@@ -58,7 +51,10 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
     // Condition group 4: single-core split
     bool singleCoreOk = numBlocksRes.nDim == 1;
 
-    if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && singleCoreOk) {
+    // Condition group 5: arch (9201/9202 do not support simplified group conv)
+    bool archOk = opInfo_->npuArch != NpuArch::DAV_9201 && opInfo_->npuArch != NpuArch::DAV_9202;
+
+    if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && singleCoreOk && archOk) {
         return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
     }
 
@@ -168,7 +164,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    if (IsSmallKernelBlocked()) {
+    if (IsSmallKernelBlocked() || IsArch5162(opInfo_->npuArch)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -192,7 +188,6 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
 
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
-    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
 
     bool al1Fullload;
     if (flagInfo_.mSplitModeFlag) {
@@ -205,9 +200,11 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         al1Fullload = kAL1FullloadFlag && hoL1FullloadFlag && woL1FullloadFlag;
     }
 
-    // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16 or INT8*INT8.
+    // FmPartload: FM not fullload L1, Weight fullload L1, NZ format, FP16*FP16, INT8*INT8 or FP16*INT8.
     // Multiple batches per core use four FM buffers when L1 permits, otherwise the kernel serializes them.
-    bool fmPartloadCond = !al1Fullload && bl1Fullload && groupOk;
+    // InnerBatch>1 falls back to the legacy framework: FmPartload/Parallelism do
+    // not support innerbatch — the base class (FullLoadProcessor) is the only path.
+    bool fmPartloadCond = !al1Fullload && bl1Fullload && tilingData_.get_innerBatch() == 1;
     bool dtypeFmPartloadOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 &&
                               descInfo_.weightDtype == ge::DataType::DT_FLOAT16) ||
                              (descInfo_.fMapDtype == ge::DataType::DT_INT8 &&
@@ -243,6 +240,11 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
 bool Conv2dBaseTiling::IsSmallKernelBlocked()
 {
+    // Defensive: innerBatch>1 is only produced by the M-mode tiling algorithms
+    // (EnableInnerBatchBasicBlock / CalFormulaicInnerBatch); HW-mode never sets it.
+    if (tilingData_.get_innerBatch() > 1 && !flagInfo_.mSplitModeFlag) {
+        return true;
+    }
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
@@ -251,24 +253,42 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
         return true;
     }
 
-    // Pad must not exceed kernel size.
-    if (tilingData_.get_padLeft() > tilingData_.get_kernelW() ||
-        tilingData_.get_padRight() > tilingData_.get_kernelW() ||
-        tilingData_.get_padTop() > tilingData_.get_kernelH() ||
-        tilingData_.get_padBottom() > tilingData_.get_kernelH()) {
+    bool groupOk = (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1);
+    if (!flagInfo_.mSplitModeFlag && !groupOk) {
         return true;
     }
 
-    // The A16W8 small-kernel path does not support multiple batches per core.
-    if (static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) > 1 &&
-        descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 && descInfo_.weightDtype == ge::DataType::DT_INT8) {
+    // Pad must be smaller than kernel size (small kernel register-window logic
+    // assumes pad < kernel; pad == kernel also breaks it).
+    if (tilingData_.get_padLeft() >= tilingData_.get_kernelW() ||
+        tilingData_.get_padRight() >= tilingData_.get_kernelW() ||
+        tilingData_.get_padTop() >= tilingData_.get_kernelH() ||
+        tilingData_.get_padBottom() >= tilingData_.get_kernelH()) {
         return true;
     }
 
-    if (tilingData_.get_innerBatch() > 1) {
-        return true;
-    }
     return false;
+}
+
+void Conv2dBaseTiling::ClampMSplitHoL1()
+{
+    // M 模式主路径/simplified 的 L0A 2D set mStartPt 为 16bit, 窗口起点 posM 最大约
+    // mAL1 + orgWo, 超 65535 地址回绕导致取数错位; 需在 tilingKey 生成前约束 hoL1。
+    // SmallKernel 路径的 posM 为块内相对位置(不含 mAL1 累计项), 约束对其无正确性收益,
+    // 且会扰动 smallKernel SEL 判定(al1Fullload 含 hoL1), 故跳过。
+    if (!flagInfo_.mSplitModeFlag || GetSmallKernelVal() != CONV_NOT_SMALL_KERNEL) {
+        return;
+    }
+    uint64_t hoL1 = tilingData_.get_hoL1();
+    uint64_t hoL0 = tilingData_.get_hoL0();
+    constexpr uint64_t M_START_PT_MAX = 0xFFFF;
+    uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo_.wo ? M_START_PT_MAX - shapeInfo_.wo : 0;
+    if (hoL1 > mAL1Limit && hoL0 != 0) {
+        OP_LOGD(paramInfo_.nodeType.c_str(),
+                "AscendC: clamp M-mode hoL1 %lu -> %lu for 16bit mStartPt (orgWo %lu, hoL0 %lu).", hoL1,
+                mAL1Limit / hoL0 * hoL0, shapeInfo_.wo, hoL0);
+        tilingData_.set_hoL1(static_cast<uint32_t>(mAL1Limit / hoL0 * hoL0));
+    }
 }
 
 uint64_t Conv2dBaseTiling::GetFmpTilingValForHWSplit(bool kAL1FullloadFlag)
@@ -365,7 +385,7 @@ void Conv2dBaseTiling::ReSetTilingKeyPara()
     if (!flagInfo_.mSplitModeFlag) {
         sceneFlag = sceneFlag && tilingData_.get_woL1() == tilingData_.get_woL0();
     }
-    bool otherFlag = tilingKeyPara_.iterOrder == 0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN;
+    bool otherFlag = tilingData_.get_iterateMNOrder() == 0 && tilingKeyPara_.l1PingPong == L1_PB_ALL_OPEN;
     if (sceneFlag && otherFlag) {
         bool updateFmapTilingFlag = true;
         if (flagInfo_.mSplitModeFlag) {
@@ -386,6 +406,22 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
     return CONV_HAS_PAD;
 }
 
+uint64_t Conv2dBaseTiling::GetConvToL1Mode() const
+{
+    if (!IsArch5162(opInfo_->npuArch)) {
+        return CONV_TO_L1_DISABLE;
+    }
+
+    if (!conv2dApiTiling_.GetIsWeightBypassL1() && conv2dApiTiling_.GetIsTilingKh()) {
+        return CONV_TO_L1_ENABLE_TILING_KH;
+    }
+
+    if (!conv2dApiTiling_.GetIsWeightBypassL1()) {
+        return CONV_TO_L1_ENABLE_L1;
+    }
+    return CONV_TO_L1_ENABLE_WEIGHT_BY_PASS;
+}
+
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
     tilingKeyPara_.groupType = GetGroupTypeVal();
@@ -394,47 +430,49 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.l1PingPong = GetL1PingPongVal();
     tilingKeyPara_.l0PingPong = GetL0PingPongVal();
     tilingKeyPara_.outputOrder = GetOutputOrderVal();
-    tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.get_iterateMNOrder());
     tilingKeyPara_.enableSmallChannel = static_cast<uint64_t>(flagInfo_.enableC04Flag);
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch = GetEnableInnerBatch();
-    tilingKeyPara_.disContinuous = static_cast<uint64_t>(flagInfo_.disContinuousFlag);
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    tilingKeyPara_.isAswt = (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) &&
+                                    flagInfo_.isASWT ?
+                                CONV_ASWT_ENABLE :
+                                CONV_ASWT_DISABLE;
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
     }
     tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
-    if (IsWeightNZFormat(descInfo_.weightFormat)) {
+    tilingKeyPara_.convToL1 = GetConvToL1Mode();
+    if (IsWeightNZFormat(descInfo_.weightFormat) && !IsArch5162(opInfo_->npuArch)) {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
-            tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,
-            tilingKeyPara_.enableSmallChannel, tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
-            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, tilingKeyPara_.batchOne, tilingKeyPara_.noPad,
-            tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel);
+            tilingKeyPara_.outputOrder, tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
+            tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode, tilingKeyPara_.innerBatch,
+            tilingKeyPara_.batchOne, tilingKeyPara_.noPad, tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel,
+            tilingKeyPara_.isAswt);
     } else {
         tilingKey_ = GET_TPL_TILING_KEY(
             tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling, tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
-            tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder, tilingKeyPara_.groupType,
-            tilingKeyPara_.enableSmallChannel, tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
-            tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel);
+            tilingKeyPara_.outputOrder, tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
+            tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode, tilingKeyPara_.innerBatch, 0, 0, 0,
+            tilingKeyPara_.smallKernel, tilingKeyPara_.isAswt, tilingKeyPara_.convToL1);
     }
 
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d", paramInfo_.nodeType.c_str(),
-            flagInfo_.enableC04Flag);
+    OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: c04 mode status is: %d.", flagInfo_.enableC04Flag);
     std::stringstream ss;
-    ss << paramInfo_.nodeType << " AscendC: tiling key: " << tilingKey_ << ". fmpTiling[" << tilingKeyPara_.fmpTiling
-       << "], weightTiling[" << tilingKeyPara_.weightTiling << "], l1PingPong[" << tilingKeyPara_.l1PingPong
-       << "], l0PingPong[" << tilingKeyPara_.l0PingPong << "], outputOrder[" << tilingKeyPara_.outputOrder
-       << "], iterOrder[" << tilingKeyPara_.iterOrder << "], groupType[" << tilingKeyPara_.groupType
-       << "], enableSmallChannel[" << tilingKeyPara_.enableSmallChannel << "], weightUbTrans["
-       << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode << "], innerBatch["
-       << tilingKeyPara_.innerBatch << "], disContinuous[" << tilingKeyPara_.disContinuous << "], batchOne["
-       << tilingKeyPara_.batchOne << "], noPad[" << tilingKeyPara_.noPad << "], smallWeight["
-       << tilingKeyPara_.smallWeight << "], smallKernel[" << tilingKeyPara_.smallKernel << "].";
-    OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
+    ss << "AscendC: tiling key: " << tilingKey_ << ". fmpTiling[" << tilingKeyPara_.fmpTiling << "], weightTiling["
+       << tilingKeyPara_.weightTiling << "], l1PingPong[" << tilingKeyPara_.l1PingPong << "], l0PingPong["
+       << tilingKeyPara_.l0PingPong << "], outputOrder[" << tilingKeyPara_.outputOrder << "], groupType["
+       << tilingKeyPara_.groupType << "], enableSmallChannel[" << tilingKeyPara_.enableSmallChannel
+       << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode
+       << "], innerBatch[" << tilingKeyPara_.innerBatch << "], batchOne[" << tilingKeyPara_.batchOne << "], noPad["
+       << tilingKeyPara_.noPad << "], smallWeight[" << tilingKeyPara_.smallWeight << "], smallKernel["
+       << tilingKeyPara_.smallKernel << "], isAswt[" << tilingKeyPara_.isAswt << "], convToL1["
+       << tilingKeyPara_.convToL1 << "].";
+    OP_LOGD(paramInfo_.nodeType.c_str(), "%s", ss.str().c_str());
     return ge::GRAPH_SUCCESS;
 }
 } // namespace conv_ops_tiling
