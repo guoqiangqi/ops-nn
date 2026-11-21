@@ -219,7 +219,8 @@ ge::graphStatus BatchNormBlockSplitRTiling::DoOpTiling()
         RCoreSplitParam split = FindRCoreSplit(patternR, blockDim, rUbFactorMax, aAlignSize, inOutNodeNum,
                                                ubSizeCanUse);
         OP_CHECK_IF(split.coreNums == 0,
-                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling coreNums == 0", rUbFactorMax),
+                    OP_LOGI(context_->GetNodeName(), "BatchNormBlockSplitRTiling coreNums == 0, rUbFactorMax=%ld",
+                            rUbFactorMax),
                     return ge::GRAPH_PARAM_INVALID);
 
         rUbFactor = split.rUbFactor;
