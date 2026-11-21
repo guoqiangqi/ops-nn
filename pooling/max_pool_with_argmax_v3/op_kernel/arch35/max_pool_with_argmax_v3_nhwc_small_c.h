@@ -337,7 +337,7 @@ __simd_vf__ void ComputeMultiBatchForInt64_simd_vf_4(
     __ubuf__ T2* argmaxAddr, uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint16_t alignedC,
     uint32_t oneLoopElements, uint16_t padH, uint16_t padW, int32_t wInput, uint32_t tailLoopElements)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<uint32_t> gatterNStartIdx;
     Reg::RegTensor<T2> argmaxHStart;
@@ -388,7 +388,7 @@ __simd_vf__ void ComputeMultiBatchForInt64_simd_vf_3(T2 argNum3D, T2 argNum2D, T
                                                      int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
                                                      __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<T2> argmaxWStart;
     Reg::RegTensor<uint32_t> scatterStartIdx;
     Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -407,7 +407,7 @@ __simd_vf__ void ComputeMultiBatchForInt64_simd_vf_2(int32_t rate4D, int32_t num
                                                      int32_t rate2D, int32_t num1D, T2 argNum3D, uint16_t hStride,
                                                      T2 argNum2D, __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<T2> argmaxHStart;
     Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -586,7 +586,7 @@ __simd_vf__ void ComputeMultiRowForInt64_simd_vf_8(
     uint16_t kH, uint16_t kW, uint32_t rowStrideInUb, uint32_t oneLoopElements, uint16_t padH, uint16_t padW,
     int32_t wInput, uint32_t tailLoopElements)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<uint32_t> gatterNStartIdx;
     Reg::RegTensor<T2> argmaxHStart;
@@ -635,7 +635,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD>
 __simd_vf__ void ComputeMultiRowForInt64_simd_vf_7(T2 argMaxNum2D, T2 argMaxRate2D, T2 argmaxNum1D, T2 argHRate3D,
                                                    __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<T2> argmaxHStart;
     Reg::RegTensor<T2> argmaxWStart;
     Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
@@ -653,7 +653,7 @@ __simd_vf__ void ComputeMultiRowForInt64_simd_vf_6(int32_t rate3D, int32_t num2D
                                                    int32_t scatterIdxRate2D, int32_t scatterIdxNum1D,
                                                    __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr uint32_t V_REG_SIZE = platform::GetVRegSize();
     Reg::RegTensor<uint32_t> gatterStartIdx;
     Reg::RegTensor<uint32_t> scatterStartIdx;
     Reg::MaskReg maskAllU32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();

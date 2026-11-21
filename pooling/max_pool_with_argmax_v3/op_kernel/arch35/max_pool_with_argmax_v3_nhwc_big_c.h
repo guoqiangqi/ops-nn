@@ -398,7 +398,7 @@ __simd_vf__ void vec_scope_simd_vf_2(uint32_t computeLoopVL, uint32_t computeLoo
                                      int64_t hKernel, int64_t wKernel, __ubuf__ T1* maxValueLocal,
                                      __ubuf__ T2* argmaxLocal)
 {
-    constexpr auto VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
+    constexpr int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
     AscendC::Reg::RegTensor<T1> vreg0;
     AscendC::Reg::RegTensor<T1> vreg1;
     AscendC::Reg::RegTensor<T2> argmaxUpdateVreg;
