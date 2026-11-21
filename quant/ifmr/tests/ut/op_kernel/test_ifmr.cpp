@@ -81,22 +81,38 @@ TEST_F(ifmr_test, test_case_0)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/ifmr_data/inputs.bin", inputs_size, inputs, inputs_size);
-    ReadFile(path + "/ifmr_data/inputs_min.bin", min_size, min, min_size);
-    ReadFile(path + "/ifmr_data/inputs_max.bin", max_size, max, max_size);
-    ReadFile(path + "/ifmr_data/cumsum.bin", cumsum_size, cumsum, cumsum_size);
+    auto freeBuffers = [&]() {
+        AscendC::GmFree(inputs);
+        AscendC::GmFree(min);
+        AscendC::GmFree(max);
+        AscendC::GmFree(cumsum);
+        AscendC::GmFree(scale);
+        AscendC::GmFree(offset);
+        AscendC::GmFree(workspace);
+        AscendC::GmFree(tiling);
+        free(path_);
+    };
+
+    if (!ReadFile(path + "/ifmr_data/inputs.bin", inputs_size, inputs, inputs_size)) {
+        freeBuffers();
+        FAIL() << "Failed to read inputs.bin";
+    }
+    if (!ReadFile(path + "/ifmr_data/inputs_min.bin", min_size, min, min_size)) {
+        freeBuffers();
+        FAIL() << "Failed to read inputs_min.bin";
+    }
+    if (!ReadFile(path + "/ifmr_data/inputs_max.bin", max_size, max, max_size)) {
+        freeBuffers();
+        FAIL() << "Failed to read inputs_max.bin";
+    }
+    if (!ReadFile(path + "/ifmr_data/cumsum.bin", cumsum_size, cumsum, cumsum_size)) {
+        freeBuffers();
+        FAIL() << "Failed to read cumsum.bin";
+    }
     uint64_t tilingKey = 0;
     auto tilingData = FakeGetTilingData(tilingKey, tiling, blockDim);
     ICPU_SET_TILING_KEY(tilingKey);
     ICPU_RUN_KF(ifmr, blockDim, inputs, min, max, cumsum, scale, offset, workspace, (uint8_t*)(tilingData));
 
-    AscendC::GmFree(inputs);
-    AscendC::GmFree(min);
-    AscendC::GmFree(max);
-    AscendC::GmFree(cumsum);
-    AscendC::GmFree(scale);
-    AscendC::GmFree(offset);
-    AscendC::GmFree(workspace);
-    AscendC::GmFree(tiling);
-    free(path_);
+    freeBuffers();
 }
