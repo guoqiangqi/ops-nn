@@ -23,13 +23,13 @@ English | [简体中文](./README.md)
   and `axis` is the specified update dimension. Based on whether `indices` is 1-dimensional or 2-dimensional, there are the following two scenarios (when `indices` is 0-dimensional, it is equivalent to the 1-dimensional scenario with shape (1), in which case axis 0 of `updates` must be 1):
 
   **Scenario 1:** `indices` is 1-dimensional. The i-th element of `indices` corresponds to the i-th batch of `updates` (axis 0 of `updates`) and indicates the starting offset along the `axis` dimension when this batch is written into the i-th batch of `data`;
-  the size s of `updates` along the `axis` dimension is the length written each time, and `indices[i] + s` must not exceed the size of `data` along the `axis` dimension.
+  the size s of `updates` along the `axis` dimension is the length written each time. A valid index must satisfy `0 <= indices[i]`, and `indices[i] + s` must not exceed the size of `data` along the `axis` dimension.
 
   ```text
   Sample input:
   data:(a, b, c, d)
-  if axis = -2: updates:(n, b, e, d), indices[i] + e <= c
-  if axis = -1: updates:(n, b, c, e), indices[i] + e <= d
+if axis = -2: updates:(n, b, e, d), 0 <= indices[i] and indices[i] + e <= c
+if axis = -1: updates:(n, b, c, e), 0 <= indices[i] and indices[i] + e <= d
   indices:(n,), n <= a
   ```
 
@@ -37,18 +37,20 @@ English | [简体中文](./README.md)
       data[i][j][k][indices[i]+l] = updates[i][j][k][l] # if dim = -1
 
   **Scenario 2:** `indices` is 2-dimensional, and axis 1 of the shape is 2. The i-th row of `indices` corresponds to the i-th batch of `updates`: `indices[i][0]` specifies the position along axis 0 of `data` where this batch is written (different i can write into different batches of `data`),
-  and `indices[i][1]` specifies the starting offset along the `axis` dimension; the size s of `updates` along the `axis` dimension is the length written each time, and `indices[i][1] + s` must not exceed the size of `data` along the `axis` dimension.
+  and `indices[i][1]` specifies the starting offset along the `axis` dimension; the size s of `updates` along the `axis` dimension is the length written each time. A valid row must satisfy `0 <= indices[i][0] < a` and `0 <= indices[i][1]`, and `indices[i][1] + s` must not exceed the size of `data` along the `axis` dimension.
 
   ```text
   Sample input:
   data:(a, b, c, d)
-  if axis = -2: updates:(n, b, e, d), indices[i][1] + e <= c
-  if axis = -1: updates:(n, b, c, e), indices[i][1] + e <= d
-  indices:(n, 2), indices[i][0] < a
+if axis = -2: updates:(n, b, e, d), 0 <= indices[i][1] and indices[i][1] + e <= c
+if axis = -1: updates:(n, b, c, e), 0 <= indices[i][1] and indices[i][1] + e <= d
+indices:(n, 2), 0 <= indices[i][0] < a
   ```
 
       data[indices[i][0]][j][indices[i][1]+k][l] = updates[i][j][k][l] # if dim = -2
       data[indices[i][0]][j][k][indices[i][1]+l] = updates[i][j][k][l] # if dim = -1
+
+  If an index is outside these ranges, the corresponding `updates` entry is skipped, the output at that position remains unchanged from `data`, and the operator still returns success. `GetWorkspaceSize` cannot read device-side `indices` values, so it does not return an index-value-range error.
 
 ## Constraints
 
