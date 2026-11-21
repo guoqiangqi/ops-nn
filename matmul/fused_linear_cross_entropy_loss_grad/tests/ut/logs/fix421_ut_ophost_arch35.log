@@ -1,0 +1,1457 @@
+[2026-11-21 16:52:42] COMPUTE_UNIT: ascend950
+[2026-11-21 16:52:42] CMAKE_ARGS: -DBUILD_PATH=/home/w30038782/flceg/ops-nn-a5/build -DENABLE_VALGRIND=FALSE -DCMAKE_BUILD_TYPE=Release -DENABLE_MSSANITIZER=FALSE -DENABLE_OOM=FALSE -DENABLE_DUMP_CCE=FALSE -DENABLE_COVERAGE=FALSE -DENABLE_TEST=TRUE -DENABLE_UT_EXEC=TRUE -DENABLE_CUSTOM=FALSE -DENABLE_STATIC=FALSE -DMODULE_EXT= -DASCEND_OP_NAME=fused_linear_cross_entropy_loss_grad -UVENDOR_NAME -DENABLE_BINARY=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_EXPERIMENTAL=FALSE -DNO_FORCE=FALSE -DBUILD_MODE= -DOP_HOST_UT=TRUE -DOP_GRAPH_UT=FALSE -DOP_API_UT=FALSE -DOP_KERNEL_UT=FALSE -DOP_KERNEL_AICPU_UT=FALSE -DUT_TEST_ALL=FALSE -DASCEND_COMPUTE_UNIT=ascend950 -DCANN_3RD_LIB_PATH=/home/w30038782/flceg/ops-nn-a5/build/third_party
+[2026-11-21 16:52:42] -- The C compiler identification is GNU 11.4.0
+[2026-11-21 16:52:43] -- The CXX compiler identification is GNU 11.4.0
+[2026-11-21 16:52:43] -- Detecting C compiler ABI info
+[2026-11-21 16:52:43] -- Detecting C compiler ABI info - done
+[2026-11-21 16:52:43] -- Check for working C compiler: /usr/bin/cc - skipped
+[2026-11-21 16:52:43] -- Detecting C compile features
+[2026-11-21 16:52:43] -- Detecting C compile features - done
+[2026-11-21 16:52:43] -- Detecting CXX compiler ABI info
+[2026-11-21 16:52:43] -- Detecting CXX compiler ABI info - done
+[2026-11-21 16:52:43] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[2026-11-21 16:52:43] -- Detecting CXX compile features
+[2026-11-21 16:52:43] -- Detecting CXX compile features - done
+[2026-11-21 16:52:43] -- compile project with library
+[2026-11-21 16:52:43] -- Find opbase source dir: /home/w30038782/flceg/ops-nn-a5/build/third_party/opbase
+[2026-11-21 16:52:43] -- Search libs under install path /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:43] -- CMAKE_MODULE_PATH            :/home/w30038782/flceg/ops-nn-a5/cmake/modules
+[2026-11-21 16:52:43] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-11-21 16:52:43] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.1/include/ge/cmake
+[2026-11-21 16:52:43] -- Found dlog: /usr/local/Ascend/cann-9.0.1/pkg_inc/base  
+[2026-11-21 16:52:43] -- Variables in dlog module:
+[2026-11-21 16:52:43] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.1/pkg_inc/base"
+[2026-11-21 16:52:43] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+[2026-11-21 16:52:43] -- 
+[2026-11-21 16:52:43]  Properties for TARGET dlog:
+[2026-11-21 16:52:43]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-11-21 16:52:43]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+json found in /home/w30038782/flceg/ops-nn-a5/build/third_party/json, and not force rebuild cann third_party
+[2026-11-21 16:52:43]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+[2026-11-21 16:52:43] 
+[2026-11-21 16:52:43] -- 
+[2026-11-21 16:52:43]  Properties for TARGET dlog_headers:
+[2026-11-21 16:52:43]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.1/pkg_inc/base/../"
+[2026-11-21 16:52:43] 
+[2026-11-21 16:52:43] -- Found securec: /usr/local/Ascend/cann-9.0.1/include  
+[2026-11-21 16:52:43] -- Found OPBASE: /home/w30038782/flceg/ops-nn-a5/build/third_party/opbase/pkg_inc  
+[2026-11-21 16:52:43] -- Found OPABSE include:/home/w30038782/flceg/ops-nn-a5/build/third_party/opbase/pkg_inc
+[2026-11-21 16:52:43] -- Found platform: /usr/local/Ascend/cann-9.0.1/include  
+[2026-11-21 16:52:43] -- Found platform include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:43] -- Found register library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libregister.so
+[2026-11-21 16:52:43] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libopp_registry.so
+[2026-11-21 16:52:43] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libexe_graph.so
+[2026-11-21 16:52:43] -- Found error_manager library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/liberror_manager.so
+[2026-11-21 16:52:43] -- Found metadef library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmetadef.so
+[2026-11-21 16:52:43] -- Found graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph.so
+[2026-11-21 16:52:43] -- Found graph_base library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph_base.so
+[2026-11-21 16:52:43] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/librt2_registry.a
+[2026-11-21 16:52:43] -- Found metadef: /usr/local/Ascend/cann-9.0.1/include  
+[2026-11-21 16:52:43] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/exe_graph
+[2026-11-21 16:52:43] -- Found mmpa library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmmpa.so
+[2026-11-21 16:52:43] -- Found mmpa: /usr/local/Ascend/cann-9.0.1/include  
+[2026-11-21 16:52:43] -- Found mmpa include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:43] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:43] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/runtime
+[2026-11-21 16:52:43] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:43] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnn
+[2026-11-21 16:52:43] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:43] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/tiling
+[2026-11-21 16:52:43] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libtiling_api.a
+[2026-11-21 16:52:43] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu
+[2026-11-21 16:52:43] -- Found json: /home/w30038782/flceg/ops-nn-a5/build/third_party/json/include  
+[2026-11-21 16:52:43] -- Found abseil-cpp: /home/w30038782/flceg/ops-nn-a5/build/third_party/abseil-cpp  
+[2026-11-21 16:52:43] -- Found abseil-cpp in /home/w30038782/flceg/ops-nn-a5/build/third_party/abseil-cpp
+[2026-11-21 16:52:43] -- Found ascend_protobuf_build_nn: /home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf_build_nn  
+[2026-11-21 16:52:43] -- [ThirdPartyLib][ascend protobuf] ascend_protobuf_shared found, skip compile.
+[2026-11-21 16:52:43] -- Protobuf_INCLUDE="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf/src"
+[2026-11-21 16:52:43] -- Protobuf_PATH="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf_build_nn"
+[2026-11-21 16:52:43] -- System processor: x86_64
+[2026-11-21 16:52:43] -- Eigen path found in cache: /home/w30038782/flceg/ops-nn-a5/build/third_party/eigen, and not force rebuild cann third_party.
+[2026-11-21 16:52:43] -- Package dlog has been found.
+[2026-11-21 16:52:43] -- Initialization summary: Ccache not found, TARGET_ARCH: x86_64
+[2026-11-21 16:52:44] -- Found Python3: /usr/local/python3.12.13/bin/python3 (found version "3.12.13") found components: Interpreter 
+[2026-11-21 16:52:44] -- Found Python3: /usr/local/python3.12.13/bin/python3
+[2026-11-21 16:52:44] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-11-21 16:52:44] -- add_es_package: Using default output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:44] -- add_es_package: OPP_PROTO_TARGET output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:44] -- add_es_package: Derived ASCEND_OPP_PATH: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:44] --   - Created standard OPP path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:44] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-11-21 16:52:44] --     Found gen_esb in PATH (environment variables configured)
+[2026-11-21 16:52:44] --     - gen_esb path: /usr/local/Ascend/cann-9.0.1/bin/gen_esb
+[2026-11-21 16:52:44] --     - library path: /usr/local/Ascend/cann-9.0.1/lib64
+[2026-11-21 16:52:44] -- Using proto library path (derived from OPP_PROTO_TARGET): /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:45] -- add_es_package: Module name for gen_esb: math
+[2026-11-21 16:52:45] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-11-21 16:52:45] --   Found library in run package: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so
+[2026-11-21 16:52:45] -- Configuring ES package: es_math
+[2026-11-21 16:52:45] --   - Exported target: es_math (public interface)
+[2026-11-21 16:52:45] --   - Internal .obj target: es_math_obj (compile once)
+[2026-11-21 16:52:45] --   - Internal .so target: es_math_so
+[2026-11-21 16:52:45] --   - Internal .a target: es_math_a
+[2026-11-21 16:52:45] --   - Module name (for gen_esb): math
+[2026-11-21 16:52:45] --   - OPP proto target: proto_math
+[2026-11-21 16:52:45] --   - OPP proto path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:45] --   - Output path: /home/w30038782/flceg/ops-nn-a5/build/es_packages_math
+[2026-11-21 16:52:45] --   - Library files: libes_math.so, libes_math.a
+[2026-11-21 16:52:45] --   - Python package: es_math
+[2026-11-21 16:52:45] -- ES package 'es_math' using single-file compilation mode
+[2026-11-21 16:52:45] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:45] --   - Module name: math
+[2026-11-21 16:52:45] -- add_es_library: Using default compile options: -fPIC;-Wall;-fstack-protector-all;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-11-21 16:52:45] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-11-21 16:52:45] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:45] -- add_es_library: metadef_headers target not found, skipping
+[2026-11-21 16:52:45] -- add_es_library: Found c_sec target
+[2026-11-21 16:52:45] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-11-21 16:52:45] -- add_es_package: 'build_es_math' is the first ES package (will be built first)
+[2026-11-21 16:52:45] -- ES package 'es_math' configured successfully (single-file mode):
+[2026-11-21 16:52:45] --   - Exported target (for linking): es_math
+[2026-11-21 16:52:45] --   - Build target: build_es_math
+[2026-11-21 16:52:45] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:45] --   - Internal targets:
+[2026-11-21 16:52:45] --     * Code generation: generate_es_math_code
+[2026-11-21 16:52:45] --     * Object library: es_math_obj (compiled once)
+[2026-11-21 16:52:45] --     * Shared library: es_math_so
+[2026-11-21 16:52:45] --     * Static library: es_math_a
+[2026-11-21 16:52:45] --     * Wheel generation: generate_es_math_whl
+[2026-11-21 16:52:45] --     * Install: install_es_math
+[2026-11-21 16:52:45] --   - Library files: libes_math.so, libes_math.a
+[2026-11-21 16:52:45] --   - Python package: es_math
+[2026-11-21 16:52:45] --   - ES base library: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-11-21 16:52:45] -- 
+[2026-11-21 16:52:45] -- Build mode: Single-file compilation (no reconfiguration needed)
+[2026-11-21 16:52:45] -- 
+[2026-11-21 16:52:45] -- Quick start:
+[2026-11-21 16:52:45] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-11-21 16:52:45] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-11-21 16:52:45] -- 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.batch_mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.dual_level_quant_batch_matmul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.fused_mat_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.fused_quant_mat_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.gemm_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.quant_batch_matmul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.quant_batch_matmul_v4.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.quant_matmul_reduce_sum.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start rotate_quant.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.rotate_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.sparse_tensor_dense_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.transpose_batch_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.transpose_quant_batch_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.matmul.weight_quant_batch_matmul_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.common.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.conv2d_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.conv3d_backprop_filter_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.conv3d_backprop_input_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.conv3d_transpose_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.conv3d_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.deformable_offsets.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.extend_conv2d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.extend_conv_transpose.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.conv.quant_conv3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.fusedop.clipped_swiglu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:45] -- === Debug: start ops.norm.confusion_softmax_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.elu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- add_aicpu_cust_kernel_modules for elu_cust_obj
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.elu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.elu_grad_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.fatrelu_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.ge_glu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.ge_glu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.gelu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.glu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.hard_swish_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.heaviside.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.log_softmax_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.log_softmax_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.logsigmoid_grad.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.logsigmoid_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.mish.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.mish_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.p_relu_grad_update.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.relu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.relu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.relu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.relu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.sigmoid.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.softmax_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.softmax_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.squared_relu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.fusedop.swi_glu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.swi_glu_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:45] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_abs.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_abs.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_acos.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_acos.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_add_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcdiv_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_addcmul_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_asin.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_asin.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_atan.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_atan.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_copy.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_copy.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_cos.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_cos.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_cosh.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_cosh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_div_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_erf.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_erf.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_erfc.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_erfc.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_exp.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_exp.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_expm1.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_expm1.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_lerp_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_lerp_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_lerp_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_lerp_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log10.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log10.op_host.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log1p.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:45] -- === Debug: start ops.foreach.foreach_log1p.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_log2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_log2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_maximum_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_minimum_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_mul_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_neg.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_neg.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_non_finite_check_and_unscale.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_non_finite_check_and_unscale.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_norm.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar_and_tensor.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar_and_tensor.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_pow_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_reciprocal.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_reciprocal.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_round_off_number.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_round_off_number.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sigmoid.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sigmoid.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sign.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sign.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sin.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sin.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sinh.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sinh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sqrt.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sqrt.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_sub_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_tan.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_tan.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_tanh.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_tanh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_utils.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_zero_inplace.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.foreach.foreach_zero_inplace.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.apply_top_k_top_p_with_sorted.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.broadcast_gradient_args.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.bucketize_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.concat_offset.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.embedding_bag.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.gather_elements_v2.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.gather_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- add_aicpu_cust_kernel_modules for gather_v2_cust_obj
+[2026-11-21 16:52:46] -- === Debug: start ops.index.index.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.index_put_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.inplace_index_add_with_sorted.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.masked_scatter.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.masked_scatter_with_position.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.non_zero.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.repeat_interleave.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.math.is_finite.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- add_aicpu_cust_kernel_modules for reverse_sequence_cust_obj
+[2026-11-21 16:52:46] -- add_aicpu_cust_kernel_modules for scatter_elements_cust_obj
+[2026-11-21 16:52:46] -- === Debug: start ops.index.scatter_nd_add.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.scatter_update.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.segment_sum.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.sorted_sparse_segment_mean_grad.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.sparse_segment_mean.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:46] -- aicpu or host aicpu no need aclnn.
+[2026-11-21 16:52:46] -- add_aicpu_cust_kernel_modules for tensor_scatter_update_cust_obj
+[2026-11-21 16:52:46] -- === Debug: start ops.index.top_k_top_p_sample.op_graph.CMakeLists.txt
+[2026-11-21 16:52:46] -- === Debug: start ops.index.top_k_top_p_sample.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.top_k_top_p_sample_v2.op_graph.CMakeLists.txt
+[2026-11-21 16:52:46] -- === Debug: start ops.index.top_k_top_p_sample_v2.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.unsorted_segment_min.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start index.where.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.index.where.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- [where] Found aicpu sources: /home/w30038782/flceg/ops-nn-a5/index/where/op_kernel_aicpu/where_aicpu.cpp, ascend dir: /usr/local/Ascend/cann-9.0.1, ophsot name: ophost_nn
+[2026-11-21 16:52:46] -- add_aicpu_cust_kernel_modules for where_cust_obj
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.chamfer_distance_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.cross_entropy_loss.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.cross_entropy_loss.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.cross_entropy_loss_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.cross_entropy_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.logit.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.logit.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.logit_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.logit_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.mse_loss_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.nll_loss.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.nll_loss_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.sigmoid_cross_entropy_with_logits.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.sigmoid_cross_entropy_with_logits.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.soft_margin_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.soft_margin_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.loss.sparse_softmax_cross_entropy_with_logits.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.ada_layer_norm_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm_cast.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm_dynamic_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm_dynamic_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm_dynamic_quant_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.add_rms_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm_elemt.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm_grad_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm_grad_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.batch_norm_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.bn_training_reduce.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.deep_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.deep_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.deep_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.deep_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.dual_quantize_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.dua_quantize_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.gemma_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.gemma_rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_silu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_silu.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_silu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_swish.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_swish.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_swish_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.group_norm_swish_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.inplace_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.inplace_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.inplace_add_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.inplace_add_rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.instance_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.instance_norm_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm_grad_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.layer_norm_v4.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.lp_norm_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.masked_softmax_with_rel_pos_bias.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:46] -- === Debug: start ops.norm.multi_add_rms_norm_dynamic_quant.op_graph.CMakeLists.txt
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.multi_add_rms_norm_dynamic_quant.op_host.CMakeLists.txt
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.norm_common.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.quantize_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.quantize_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.renorm.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.deep_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.rms_norm_dynamic_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.rms_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.rms_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.rms_norm_quant_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.sync_batch_norm_backward_elemt.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.sync_batch_norm_backward_reduce.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.sync_batch_norm_gather_stats.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.sync_batch_norm_gather_stats_with_counts.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.norm.sync_bn_training_update.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.adam_apply_one.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.adam_apply_one_with_decay.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.adam_apply_one_with_decay_assign.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.advance_step.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.advance_step.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adagrad_d.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam_w.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam_w_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam_w_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam_w_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_adam_w_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_ftrl.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_ftrl.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_fused_ema_adam.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_fused_ema_adam.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_gradient_descent.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_momentum.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.optim.apply_momentum.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.adaptive_avg_pool2d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.adaptive_avg_pool3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.adaptive_avg_pool3d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.adaptive_max_pool2d.tests.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: CURRENT_DIRS =CMakeLists.txt;op_api;op_host 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.adaptive_max_pool3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.avg_pool3_d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.avg_pool3_d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.max_pool3d_with_argmax_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.max_pool_grad_with_argmax.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.max_pool_with_argmax.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.pooling.max_pool_with_argmax.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start quant.ascend_anti_quant_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.ascend_dequant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.ascend_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ascend.quant.v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start dequant.bias.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start dequant.bias.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.op_graph.dequant_swiglu_quant.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dequant_swiglu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_block_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_block_quant.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_block_quant.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_dual_level_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_mx_quant_with_dual_axis.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug:start ops.quant.dynamic_quant_update_scatter.graph_plugin.CMakeLists.txt
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant_update_scatter.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug:start ops.quant.dynamic_quant_update_scatter_v2.op_graph.CMakeLists.txt
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant_update_scatter_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant_v2.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.dynamic_quant_v2.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.fake_quant_affine_cachemask.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.fake_quant_affine_cachemask.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start flat.quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start flat.quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.grouped_dynamic_block_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.grouped_dynamic_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ifmr.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.ifmr.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.quant_max.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.quantize.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.swi_glu_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start quant.swi_glu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.fusedop.swiglu_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.trans_quant_param.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.trans_quant_param_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.quant.trans_quant_param_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start bidirection.lstm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start bidirection.lstmv2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.rnn.dynamic_rnn.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.rnn.dynamic_rnn_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.control.assert.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:47] -- === Debug: start ops.control.assert.op_host.CMakeLists.txt 
+[2026-11-21 16:52:47] -- [assert] Found aicpu sources: /home/w30038782/flceg/ops-nn-a5/control/assert/op_kernel_aicpu/assert_aicpu.cpp, ascend dir: /usr/local/Ascend/cann-9.0.1, ophsot name: ophost_nn
+[2026-11-21 16:52:47] -- add_aicpu_cust_kernel_modules for assert_cust_obj
+[2026-11-21 16:52:47] -- Ops for this compilation contains: addmv;batch_mat_mul_v3;batch_matmul_quant;convert_weight_to_int4_pack;dual_level_quant_batch_matmul;fused_linear_cross_entropy_loss_grad;fused_linear_online_max_sum;fused_mat_mul;fused_quant_mat_mul;gemm;gemm_v2;gemm_v3;mat_mul_v3;matmul_compress;mv;quant_batch_matmul_inplace_add;quant_batch_matmul_v3;quant_batch_matmul_v4;quant_matmul;quant_matmul_dequant;quant_matmul_reduce_sum;rotate_quant;sparse4to2quant_matmul;sparse_tensor_dense_mat_mul;transpose_batch_mat_mul;transpose_quant_batch_mat_mul;weight_quant_batch_matmul;weight_quant_batch_matmul_v2;conv2d_v2;conv3d_backprop_filter_v2;conv3d_backprop_input_v2;conv3d_transpose_v2;conv3d_v2;convolution_backward;convolution_forward;deformable_conv2d;deformable_offsets;deformable_offsets_grad;extend_conv2d;extend_conv_transpose;quant_conv3d;celu_v2;clipped_swiglu;confusion_softmax_grad;elu;elu_grad;elu_grad_v2;erfinv;fast_gelu;fast_gelu_grad;fatrelu_mul;ge_glu_grad_v2;ge_glu_v2;gelu;gelu_grad;gelu_grad_v2;gelu_mul;gelu_quant;gelu_v2;glu;hard_shrink;hard_shrink_grad;hard_sigmoid;hard_sigmoid_grad;hard_swish;hard_swish_grad;hard_swish_grad_v2;hardtanh_grad;heaviside;leaky_relu;leaky_relu_grad;log_sigmoid;log_softmax_grad;log_softmax_v2;logsigmoid_grad;mish;mish_grad;p_relu;p_relu_grad_reduce;p_relu_grad_update;relu;relu_grad;relu_grad_v2;relu_v2;selu;selu_grad;shrink;sigmoid;sigmoid_grad;silu_grad;softmax_cross_entropy_with_logits;softmax_grad;softmax_v2;softplus;softplus_v2;softplus_v2_grad;softshrink;softshrink_grad;squared_relu;swi_glu;swi_glu_grad;swish;swish_grad;threshold;threshold_grad_v2_d;foreach_abs;foreach_acos;foreach_add_list;foreach_add_scalar;foreach_add_scalar_list;foreach_addcdiv_list;foreach_addcdiv_scalar;foreach_addcdiv_scalar_list;foreach_addcmul_list;foreach_addcmul_scalar;foreach_addcmul_scalar_list;foreach_asin;foreach_atan;foreach_copy;foreach_cos;foreach_cosh;foreach_div_list;foreach_div_scalar;foreach_div_scalar_list;foreach_erf;foreach_erfc;foreach_exp;foreach_expm1;foreach_lerp_list;foreach_lerp_scalar;foreach_log;foreach_log10;foreach_log1p;foreach_log2;foreach_maximum_list;foreach_maximum_scalar;foreach_maximum_scalar_list;foreach_minimum_list;foreach_minimum_scalar;foreach_minimum_scalar_list;foreach_mul_list;foreach_mul_scalar;foreach_mul_scalar_list;foreach_neg;foreach_non_finite_check_and_unscale;foreach_norm;foreach_pow_list;foreach_pow_scalar;foreach_pow_scalar_and_tensor;foreach_pow_scalar_list;foreach_reciprocal;foreach_round_off_number;foreach_sigmoid;foreach_sign;foreach_sin;foreach_sinh;foreach_sqrt;foreach_sub_list;foreach_sub_scalar;foreach_sub_scalar_list;foreach_tan;foreach_tanh;foreach_utils;foreach_zero_inplace;embedding_hash_table_apply_adam_w;embedding_hash_table_export;embedding_hash_table_import;embedding_hash_table_lookup_or_insert;init_embedding_hash_table;modulate;modulate_grad;multi_scale_deformable_attention_grad;multi_scale_deformable_attn_function;scaled_masked_softmax_grad_v2;scaled_masked_softmax_v2;apply_top_k_top_p_with_sorted;broadcast_gradient_args;bucketize_v2;concat_offset;embedding;embedding_bag;embedding_dense_grad;embedding_dense_grad_v2;expand_into_jagged_permute;gather_elements;gather_elements_v2;gather_nd;gather_v2;gather_v3;index;index_fill;index_fill_d;index_put;index_put_v2;index_put_with_sort;index_put_with_sort_v2;inplace_index_add;inplace_index_add_with_sorted;inplace_index_fill;inplace_scatter_add;linear_index;linear_index_v2;map_index;masked_scatter;masked_scatter_with_position;matrix_inverse;median_dim;non_zero;quant_update_scatter;repeat_interleave;repeat_interleave_grad;reverse_sequence;reverse_v2;scatter;scatter_add;scatter_add_with_sorted;scatter_elements;scatter_elements_v2;scatter_list;scatter_nd;scatter_nd_add;scatter_nd_update;scatter_sub;scatter_update;segment_sum;sorted_sparse_segment_mean_grad;sparse_segment_mean;sparse_slice;sparse_to_dense;tensor_scatter_update;tf_scatter_add;top_k_top_p_sample;top_k_top_p_sample_v2;unique_consecutive;unique_with_counts_and_sorting;unique_with_counts_ext2;unsorted_segment_common;unsorted_segment_min;unsorted_segment_sum;where;binary_cross_entropy;binary_cross_entropy_grad;chamfer_distance_grad;cross_entropy_loss;cross_entropy_loss_grad;cross_v2;ctc_loss_v2;ctc_loss_v2_grad;ctc_loss_v3;ctc_loss_v3_grad;fused_cross_entropy_loss_with_max_sum;kl_div_loss_grad;l1_loss_grad;l2_loss;logit;logit_grad;lp_loss;mse_loss;mse_loss_grad;mse_loss_grad_v2;mse_loss_v2;multilabel_margin_loss;nll_loss;nll_loss_grad;sigmoid_cross_entropy_with_logits;sigmoid_cross_entropy_with_logits_grad_v2;sigmoid_cross_entropy_with_logits_v2;smooth_l1_loss_grad_v2;smooth_l1_loss_v2;soft_margin_loss;soft_margin_loss_grad;sparse_softmax_cross_entropy_with_logits;ada_layer_norm;ada_layer_norm_grad;ada_layer_norm_quant;ada_layer_norm_v2;add_layer_norm;add_layer_norm_grad;add_layer_norm_quant;add_rms_norm;add_rms_norm_cast;add_rms_norm_dynamic_mx_quant;add_rms_norm_dynamic_quant;add_rms_norm_dynamic_quant_v2;add_rms_norm_quant;add_rms_norm_quant_v2;batch_norm;batch_norm_elemt;batch_norm_grad;batch_norm_grad_v3;batch_norm_v3;bn_training_reduce;deep_norm;deep_norm_grad;dua_quantize_add_layer_norm;gemma_rms_norm;group_norm;group_norm_grad;group_norm_silu;group_norm_silu_quant;group_norm_swish;group_norm_swish_grad;group_norm_v2;inplace_add_layer_norm;inplace_add_rms_norm;instance_norm;instance_norm_v3;layer_norm;layer_norm_grad;layer_norm_grad_v3;layer_norm_quant;layer_norm_v3;layer_norm_v4;lp_norm_v2;masked_softmax_with_rel_pos_bias;multi_add_rms_norm_dynamic_quant;norm_common;quantize_add_layer_norm;quantized_batch_norm;renorm;rms_norm;rms_norm_dynamic_mx_quant;rms_norm_grad;rms_norm_quant;rms_norm_quant_v2;softmax_grad_ext;sync_batch_norm_backward_elemt;sync_batch_norm_backward_reduce;sync_batch_norm_gather_stats;sync_batch_norm_gather_stats_with_counts;sync_bn_training_update;adam_apply_one;adam_apply_one_with_decay;adam_apply_one_with_decay_assign;advance_step;apply_adagrad_d;apply_adam;apply_adam_d;apply_adam_w;apply_adam_w_quant;apply_adam_w_v2;apply_ftrl;apply_fused_ema_adam;apply_gradient_descent;apply_momentum;adaptive_avg_pool2d;adaptive_avg_pool3d;adaptive_avg_pool3d_grad;adaptive_max_pool2d;adaptive_max_pool3d;adaptive_max_pool3d_grad;adaptive_pool3d_common;avg_pool;avg_pool3_d;avg_pool3_d_grad;avg_pool_grad;avg_pool_v2;avg_pool_v2_grad;max_pool3_d;max_pool3d_grad;max_pool3d_grad_with_argmax;max_pool3d_with_argmax_v2;max_pool_grad;max_pool_grad_with_argmax;max_pool_grad_with_argmax_v3;max_pool_v2;max_pool_v3;max_pool_with_argmax;max_pool_with_argmax_v3;pool_3d_common;pool_3d_common;pool_grad_common;ascend_anti_quant_v2;ascend_dequant;ascend_quant;ascend_quant_v2;dequant_bias;dequant_swiglu_quant;dynamic_block_mx_quant;dynamic_block_quant;dynamic_dual_level_mx_quant;dynamic_mx_quant;dynamic_mx_quant_with_dual_axis;dynamic_quant;dynamic_quant_update_scatter;dynamic_quant_update_scatter_v2;dynamic_quant_v2;fake_quant_affine_cachemask;flat_quant;group_quant;grouped_dynamic_block_quant;grouped_dynamic_mx_quant;ifmr;quant_max;quantize;swi_glu_quant;swiglu_mx_quant;swiglu_mx_quant_with_dual_axis;trans_quant_param;trans_quant_param_v2;bidirection_lstm;bidirection_lstmv2;dynamic_rnn;dynamic_rnnv2;single_layer_lstm_grad;thnn_fused_lstm_cell;thnn_fused_lstm_cell_grad;assert
+[2026-11-21 16:52:47] -- No aclnn srcs, skip aclnn
+[2026-11-21 16:52:47] -- No aclnnInner srcs, skip aclnnInner
+[2026-11-21 16:52:47] -- No aclnnExc srcs, skip aclnnExc
+[2026-11-21 16:52:47] -- create aclnn master header file: /home/w30038782/flceg/ops-nn-a5/build/aclnn_ops_nn.h
+[2026-11-21 16:52:47] -- Found Python3: /usr/local/python3.12.13/bin/python3
+[2026-11-21 16:52:47] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-11-21 16:52:47] -- add_es_package: Using default output directory: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:47] -- add_es_package: OPP_PROTO_TARGET output directory: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:47] -- add_es_package: Derived ASCEND_OPP_PATH: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:47] --   - Created standard OPP path: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:47] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-11-21 16:52:47] --     Found gen_esb in PATH (environment variables configured)
+[2026-11-21 16:52:47] --     - gen_esb path: /usr/local/Ascend/cann-9.0.1/bin/gen_esb
+[2026-11-21 16:52:47] --     - library path: /usr/local/Ascend/cann-9.0.1/lib64
+[2026-11-21 16:52:47] -- Using proto library path (derived from OPP_PROTO_TARGET): /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:47] -- add_es_package: Module name for gen_esb: nn
+[2026-11-21 16:52:47] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-11-21 16:52:47] --   Found library in run package: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so
+[2026-11-21 16:52:47] -- Configuring ES package: es_nn
+[2026-11-21 16:52:47] --   - Exported target: es_nn (public interface)
+[2026-11-21 16:52:47] --   - Internal .obj target: es_nn_obj (compile once)
+[2026-11-21 16:52:47] --   - Internal .so target: es_nn_so
+[2026-11-21 16:52:47] --   - Internal .a target: es_nn_a
+[2026-11-21 16:52:47] --   - Module name (for gen_esb): nn
+[2026-11-21 16:52:47] --   - OPP proto target: proto_nn
+[2026-11-21 16:52:47] --   - OPP proto path: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:47] --   - Output path: /home/w30038782/flceg/ops-nn-a5/build/es_packages
+[2026-11-21 16:52:47] --   - Library files: libes_nn.so, libes_nn.a
+[2026-11-21 16:52:47] --   - Python package: es_nn
+[2026-11-21 16:52:47] -- ES package 'es_nn' using single-file compilation mode
+[2026-11-21 16:52:47] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/generated_code/es_nn_all_in_one.cpp
+[2026-11-21 16:52:47] --   - Module name: nn
+[2026-11-21 16:52:47] -- add_es_library: Using default compile options: -fPIC;-Wall;-fstack-protector-all;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-11-21 16:52:47] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-11-21 16:52:47] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:47] -- add_es_library: metadef_headers target not found, skipping
+[2026-11-21 16:52:47] -- add_es_library: Found c_sec target
+[2026-11-21 16:52:47] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-11-21 16:52:47] -- add_es_package: 'build_es_nn' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-11-21 16:52:47] -- ES package 'es_nn' configured successfully (single-file mode):
+[2026-11-21 16:52:47] --   - Exported target (for linking): es_nn
+[2026-11-21 16:52:47] --   - Build target: build_es_nn
+[2026-11-21 16:52:47] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/generated_code/es_nn_all_in_one.cpp
+[2026-11-21 16:52:47] --   - Internal targets:
+[2026-11-21 16:52:47] --     * Code generation: generate_es_nn_code
+[2026-11-21 16:52:47] --     * Object library: es_nn_obj (compiled once)
+[2026-11-21 16:52:47] --     * Shared library: es_nn_so
+[2026-11-21 16:52:47] --     * Static library: es_nn_a
+[2026-11-21 16:52:47] --     * Wheel generation: generate_es_nn_whl
+[2026-11-21 16:52:47] --     * Install: install_es_nn
+[2026-11-21 16:52:47] --   - Library files: libes_nn.so, libes_nn.a
+[2026-11-21 16:52:47] --   - Python package: es_nn
+[2026-11-21 16:52:47] --   - ES base library: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-11-21 16:52:47] -- 
+[2026-11-21 16:52:47] -- Build mode: Single-file compilation (no reconfiguration needed)
+[2026-11-21 16:52:47] -- 
+[2026-11-21 16:52:47] -- Quick start:
+[2026-11-21 16:52:47] --   1. Link:    target_link_libraries(your_target PRIVATE es_nn)
+[2026-11-21 16:52:47] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-11-21 16:52:47] -- 
+[2026-11-21 16:52:47] -- All host targets: 
+[2026-11-21 16:52:47] -- No builtin host aicpu targets found, skipping.
+[2026-11-21 16:52:47] -- Configuring done
+[2026-11-21 16:52:48] -- Generating done
+[2026-11-21 16:52:48] -- Build files have been written to: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:48] ----------------------------------------------------------------
+[2026-11-21 16:52:48] Start to parse op dependencies for fused_linear_cross_entropy_loss_grad
+[2026-11-21 16:52:48] INFO:root:op_dependencies:fused_linear_cross_entropy_loss_grad;mat_mul_v3;batch_mat_mul_v3;fused_mat_mul;matmul.common, reverse_op_dependencies:fused_linear_cross_entropy_loss_grad
+[2026-11-21 16:52:48] -- compile project with library
+[2026-11-21 16:52:48] -- Find opbase source dir: /home/w30038782/flceg/ops-nn-a5/build/third_party/opbase
+[2026-11-21 16:52:48] -- Search libs under install path /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:48] -- CMAKE_MODULE_PATH            :/home/w30038782/flceg/ops-nn-a5/cmake/modules
+[2026-11-21 16:52:48] -- compile option:  -O2 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-11-21 16:52:48] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.1/include/ge/cmake
+[2026-11-21 16:52:48] -- Variables in dlog module:
+[2026-11-21 16:52:48] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.1/pkg_inc/base"
+json found in /home/w30038782/flceg/ops-nn-a5/build/third_party/json, and not force rebuild cann third_party
+[2026-11-21 16:52:48] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+[2026-11-21 16:52:48] -- 
+[2026-11-21 16:52:48]  Properties for TARGET dlog:
+[2026-11-21 16:52:48]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-11-21 16:52:48]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-11-21 16:52:48]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+[2026-11-21 16:52:48] 
+[2026-11-21 16:52:48] -- 
+[2026-11-21 16:52:48]  Properties for TARGET dlog_headers:
+[2026-11-21 16:52:48]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.1/pkg_inc/base/../"
+[2026-11-21 16:52:49] 
+[2026-11-21 16:52:49] -- Found OPABSE include:/home/w30038782/flceg/ops-nn-a5/build/third_party/opbase/pkg_inc
+[2026-11-21 16:52:49] -- Found platform include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:49] -- Found register library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libregister.so
+[2026-11-21 16:52:49] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libopp_registry.so
+[2026-11-21 16:52:49] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libexe_graph.so
+[2026-11-21 16:52:49] -- Found error_manager library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/liberror_manager.so
+[2026-11-21 16:52:49] -- Found metadef library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmetadef.so
+[2026-11-21 16:52:49] -- Found graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph.so
+[2026-11-21 16:52:49] -- Found graph_base library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph_base.so
+[2026-11-21 16:52:49] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/librt2_registry.a
+[2026-11-21 16:52:49] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/exe_graph
+[2026-11-21 16:52:49] -- Found mmpa library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmmpa.so
+[2026-11-21 16:52:49] -- Found mmpa include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:49] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:49] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/runtime
+[2026-11-21 16:52:49] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:49] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnn
+[2026-11-21 16:52:49] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:49] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/tiling
+[2026-11-21 16:52:49] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libtiling_api.a
+[2026-11-21 16:52:49] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu
+[2026-11-21 16:52:49] -- Found abseil-cpp in /home/w30038782/flceg/ops-nn-a5/build/third_party/abseil-cpp
+[2026-11-21 16:52:49] -- [ThirdPartyLib][ascend protobuf] ascend_protobuf_shared found, skip compile.
+[2026-11-21 16:52:49] -- Protobuf_INCLUDE="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf/src"
+[2026-11-21 16:52:49] -- Protobuf_PATH="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf_build_nn"
+[2026-11-21 16:52:49] -- System processor: x86_64
+[2026-11-21 16:52:49] -- Eigen path found in cache: /home/w30038782/flceg/ops-nn-a5/build/third_party/eigen, and not force rebuild cann third_party.
+[2026-11-21 16:52:49] -- Package dlog has been found.
+[2026-11-21 16:52:49] -- Initialization summary: Ccache not found, TARGET_ARCH: x86_64
+[2026-11-21 16:52:49] -- Found Python3: /usr/local/python3.12.13/bin/python3
+[2026-11-21 16:52:49] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-11-21 16:52:49] -- add_es_package: Using default output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:49] -- add_es_package: OPP_PROTO_TARGET output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:49] -- add_es_package: Derived ASCEND_OPP_PATH: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:49] --   - Created standard OPP path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:49] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-11-21 16:52:49] --     Found gen_esb in PATH (environment variables configured)
+[2026-11-21 16:52:49] --     - gen_esb path: /usr/local/Ascend/cann-9.0.1/bin/gen_esb
+[2026-11-21 16:52:49] --     - library path: /usr/local/Ascend/cann-9.0.1/lib64
+[2026-11-21 16:52:49] -- Using proto library path (derived from OPP_PROTO_TARGET): /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:49] -- add_es_package: Module name for gen_esb: math
+[2026-11-21 16:52:49] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-11-21 16:52:49] --   Found library in run package: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so
+[2026-11-21 16:52:49] -- Configuring ES package: es_math
+[2026-11-21 16:52:49] --   - Exported target: es_math (public interface)
+[2026-11-21 16:52:49] --   - Internal .obj target: es_math_obj (compile once)
+[2026-11-21 16:52:49] --   - Internal .so target: es_math_so
+[2026-11-21 16:52:49] --   - Internal .a target: es_math_a
+[2026-11-21 16:52:49] --   - Module name (for gen_esb): math
+[2026-11-21 16:52:49] --   - OPP proto target: proto_math
+[2026-11-21 16:52:49] --   - OPP proto path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:49] --   - Output path: /home/w30038782/flceg/ops-nn-a5/build/es_packages_math
+[2026-11-21 16:52:49] --   - Library files: libes_math.so, libes_math.a
+[2026-11-21 16:52:49] --   - Python package: es_math
+[2026-11-21 16:52:49] -- ES package 'es_math' using single-file compilation mode
+[2026-11-21 16:52:49] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:49] --   - Module name: math
+[2026-11-21 16:52:49] -- add_es_library: Using default compile options: -fPIC;-Wall;-fstack-protector-all;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-11-21 16:52:49] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-11-21 16:52:49] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:49] -- add_es_library: metadef_headers target not found, skipping
+[2026-11-21 16:52:49] -- add_es_library: Found c_sec target
+[2026-11-21 16:52:49] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-11-21 16:52:49] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-11-21 16:52:49] -- ES package 'es_math' configured successfully (single-file mode):
+[2026-11-21 16:52:49] --   - Exported target (for linking): es_math
+[2026-11-21 16:52:49] --   - Build target: build_es_math
+[2026-11-21 16:52:49] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:49] --   - Internal targets:
+[2026-11-21 16:52:49] --     * Code generation: generate_es_math_code
+[2026-11-21 16:52:49] --     * Object library: es_math_obj (compiled once)
+[2026-11-21 16:52:49] --     * Shared library: es_math_so
+[2026-11-21 16:52:49] --     * Static library: es_math_a
+[2026-11-21 16:52:49] --     * Wheel generation: generate_es_math_whl
+[2026-11-21 16:52:49] --     * Install: install_es_math
+[2026-11-21 16:52:49] --   - Library files: libes_math.so, libes_math.a
+[2026-11-21 16:52:49] --   - Python package: es_math
+[2026-11-21 16:52:49] --   - ES base library: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-11-21 16:52:49] -- 
+[2026-11-21 16:52:49] -- Build mode: Single-file compilation (no reconfiguration needed)
+[2026-11-21 16:52:49] -- 
+[2026-11-21 16:52:49] -- Quick start:
+[2026-11-21 16:52:49] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-11-21 16:52:49] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-11-21 16:52:49] -- 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.batch_mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.dual_level_quant_batch_matmul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.fused_mat_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.fused_quant_mat_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.gemm_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.quant_batch_matmul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.quant_batch_matmul_v4.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.quant_matmul_reduce_sum.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start rotate_quant.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.rotate_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.sparse_tensor_dense_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.transpose_batch_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.transpose_quant_batch_mat_mul.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.matmul.weight_quant_batch_matmul_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.common.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.conv2d_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.conv3d_backprop_filter_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.conv3d_backprop_input_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.conv3d_transpose_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.conv3d_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.deformable_offsets.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.extend_conv2d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.extend_conv_transpose.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.conv.quant_conv3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.fusedop.clipped_swiglu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:49] -- === Debug: start ops.norm.confusion_softmax_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.elu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- add_aicpu_cust_kernel_modules for elu_cust_obj
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.elu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.elu_grad_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.fatrelu_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.ge_glu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.ge_glu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.gelu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.glu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.hard_swish_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.heaviside.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.log_softmax_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.log_softmax_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.logsigmoid_grad.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.logsigmoid_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.mish.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.mish_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.p_relu_grad_update.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.relu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.relu_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.relu_grad_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.relu_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.sigmoid.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.softmax_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.softmax_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.squared_relu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.fusedop.swi_glu.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.swi_glu_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: CURRENT_DIRS =CMakeLists.txt;README.md;docs;examples;op_graph;op_host;op_kernel 
+[2026-11-21 16:52:49] -- === Debug: start ops.activation.leaky_relu.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_abs.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_abs.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_acos.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_acos.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_add_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_add_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_add_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:49] -- === Debug: start ops.foreach.foreach_add_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_add_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_add_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcdiv_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_addcmul_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_asin.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_asin.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_atan.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_atan.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_copy.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_copy.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_cos.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_cos.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_cosh.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_cosh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_scalar_list.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_div_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_erf.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_erf.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_erfc.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_erfc.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_exp.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_exp.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_expm1.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_expm1.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_lerp_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_lerp_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_lerp_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_lerp_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log10.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log10.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log1p.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log1p.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_log2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_maximum_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_minimum_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_mul_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_neg.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_neg.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_non_finite_check_and_unscale.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_non_finite_check_and_unscale.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_norm.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar_and_tensor.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar_and_tensor.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_pow_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_reciprocal.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_reciprocal.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_round_off_number.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_round_off_number.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sigmoid.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sigmoid.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sign.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sign.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sin.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sin.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sinh.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sinh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sqrt.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sqrt.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_scalar.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_scalar.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_scalar_list.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_sub_scalar_list.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_tan.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_tan.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_tanh.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_tanh.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_utils.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_zero_inplace.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.foreach.foreach_zero_inplace.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.apply_top_k_top_p_with_sorted.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.broadcast_gradient_args.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.bucketize_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.concat_offset.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.embedding_bag.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.gather_elements_v2.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.gather_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- add_aicpu_cust_kernel_modules for gather_v2_cust_obj
+[2026-11-21 16:52:50] -- === Debug: start ops.index.index.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.index_put_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.inplace_index_add_with_sorted.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.masked_scatter.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.masked_scatter_with_position.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.non_zero.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.repeat_interleave.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.math.is_finite.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- add_aicpu_cust_kernel_modules for reverse_sequence_cust_obj
+[2026-11-21 16:52:50] -- add_aicpu_cust_kernel_modules for scatter_elements_cust_obj
+[2026-11-21 16:52:50] -- === Debug: start ops.index.scatter_nd_add.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.scatter_update.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.segment_sum.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.sorted_sparse_segment_mean_grad.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.sparse_segment_mean.op_gragh.CMakeLists.txt 
+[2026-11-21 16:52:50] -- aicpu or host aicpu no need aclnn.
+[2026-11-21 16:52:50] -- add_aicpu_cust_kernel_modules for tensor_scatter_update_cust_obj
+[2026-11-21 16:52:50] -- === Debug: start ops.index.top_k_top_p_sample.op_graph.CMakeLists.txt
+[2026-11-21 16:52:50] -- === Debug: start ops.index.top_k_top_p_sample.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.top_k_top_p_sample_v2.op_graph.CMakeLists.txt
+[2026-11-21 16:52:50] -- === Debug: start ops.index.top_k_top_p_sample_v2.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.unsorted_segment_min.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start index.where.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.index.where.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- [where] Found aicpu sources: /home/w30038782/flceg/ops-nn-a5/index/where/op_kernel_aicpu/where_aicpu.cpp, ascend dir: /usr/local/Ascend/cann-9.0.1, ophsot name: ophost_nn
+[2026-11-21 16:52:50] -- add_aicpu_cust_kernel_modules for where_cust_obj
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.chamfer_distance_grad.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.cross_entropy_loss.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.cross_entropy_loss.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.cross_entropy_loss_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.cross_entropy_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.logit.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.logit.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.logit_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.logit_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.image.upsample_bicubic2d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.mse_loss_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.nll_loss.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.nll_loss_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.sigmoid_cross_entropy_with_logits.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.sigmoid_cross_entropy_with_logits.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.soft_margin_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.soft_margin_loss_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.loss.sparse_softmax_cross_entropy_with_logits.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.ada_layer_norm_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:50] -- === Debug: start ops.norm.add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_layer_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_layer_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm_cast.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm_dynamic_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm_dynamic_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm_dynamic_quant_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.add_rms_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm_elemt.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm_grad_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm_grad_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.batch_norm_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.bn_training_reduce.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.deep_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.deep_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.deep_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.deep_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.dual_quantize_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.dua_quantize_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.gemma_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.gemma_rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_silu.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_silu.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_silu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_swish.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_swish.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_swish_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.group_norm_swish_grad.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.inplace_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.inplace_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.inplace_add_rms_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.inplace_add_rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.instance_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.instance_norm_v3.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm_grad_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm_v3.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.layer_norm_v4.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.lp_norm_v2.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.masked_softmax_with_rel_pos_bias.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.multi_add_rms_norm_dynamic_quant.op_graph.CMakeLists.txt
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.multi_add_rms_norm_dynamic_quant.op_host.CMakeLists.txt
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.norm_common.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.quantize_add_layer_norm.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.quantize_add_layer_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.renorm.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.deep_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.rms_norm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.rms_norm_dynamic_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.rms_norm_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.rms_norm_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.rms_norm_quant_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.sync_batch_norm_backward_elemt.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.sync_batch_norm_backward_reduce.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.sync_batch_norm_gather_stats.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.sync_batch_norm_gather_stats_with_counts.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.norm.sync_bn_training_update.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.adam_apply_one.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.adam_apply_one_with_decay.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.adam_apply_one_with_decay_assign.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.advance_step.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.advance_step.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adagrad_d.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam_w.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam_w_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam_w_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam_w_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_adam_w_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_ftrl.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_ftrl.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_fused_ema_adam.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_fused_ema_adam.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_gradient_descent.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_momentum.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.optim.apply_momentum.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.adaptive_avg_pool2d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.adaptive_avg_pool3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.adaptive_avg_pool3d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.adaptive_max_pool2d.tests.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: CURRENT_DIRS =CMakeLists.txt;op_api;op_host 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.adaptive_max_pool3d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.avg_pool3_d.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.avg_pool3_d_grad.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.max_pool3d_with_argmax_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.max_pool_grad_with_argmax.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.max_pool_with_argmax.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.pooling.max_pool_with_argmax.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start quant.ascend_anti_quant_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.ascend_dequant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.ascend_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ascend.quant.v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start dequant.bias.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start dequant.bias.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.op_graph.dequant_swiglu_quant.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dequant_swiglu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_block_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_block_quant.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_block_quant.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_dual_level_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_mx_quant_with_dual_axis.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug:start ops.quant.dynamic_quant_update_scatter.graph_plugin.CMakeLists.txt
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant_update_scatter.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug:start ops.quant.dynamic_quant_update_scatter_v2.op_graph.CMakeLists.txt
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant_update_scatter_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant_v2.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.dynamic_quant_v2.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.fake_quant_affine_cachemask.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.fake_quant_affine_cachemask.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start flat.quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start flat.quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ascend.quant.v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.grouped_dynamic_block_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.grouped_dynamic_mx_quant.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ifmr.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.ifmr.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.quant_max.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.quantize.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.swi_glu_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start quant.swi_glu_quant.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.fusedop.swiglu_mx_quant.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.trans_quant_param.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.trans_quant_param_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.quant.trans_quant_param_v2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start bidirection.lstm.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start bidirection.lstmv2.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.rnn.dynamic_rnn.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.rnn.dynamic_rnn_v2.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.control.assert.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:51] -- === Debug: start ops.control.assert.op_host.CMakeLists.txt 
+[2026-11-21 16:52:51] -- [assert] Found aicpu sources: /home/w30038782/flceg/ops-nn-a5/control/assert/op_kernel_aicpu/assert_aicpu.cpp, ascend dir: /usr/local/Ascend/cann-9.0.1, ophsot name: ophost_nn
+[2026-11-21 16:52:51] -- add_aicpu_cust_kernel_modules for assert_cust_obj
+[2026-11-21 16:52:51] -- Ops for this compilation contains: addmv;batch_mat_mul_v3;batch_matmul_quant;convert_weight_to_int4_pack;dual_level_quant_batch_matmul;fused_linear_cross_entropy_loss_grad;fused_linear_online_max_sum;fused_mat_mul;fused_quant_mat_mul;gemm;gemm_v2;gemm_v3;mat_mul_v3;matmul_compress;mv;quant_batch_matmul_inplace_add;quant_batch_matmul_v3;quant_batch_matmul_v4;quant_matmul;quant_matmul_dequant;quant_matmul_reduce_sum;rotate_quant;sparse4to2quant_matmul;sparse_tensor_dense_mat_mul;transpose_batch_mat_mul;transpose_quant_batch_mat_mul;weight_quant_batch_matmul;weight_quant_batch_matmul_v2;conv2d_v2;conv3d_backprop_filter_v2;conv3d_backprop_input_v2;conv3d_transpose_v2;conv3d_v2;convolution_backward;convolution_forward;deformable_conv2d;deformable_offsets;deformable_offsets_grad;extend_conv2d;extend_conv_transpose;quant_conv3d;celu_v2;clipped_swiglu;confusion_softmax_grad;elu;elu_grad;elu_grad_v2;erfinv;fast_gelu;fast_gelu_grad;fatrelu_mul;ge_glu_grad_v2;ge_glu_v2;gelu;gelu_grad;gelu_grad_v2;gelu_mul;gelu_quant;gelu_v2;glu;hard_shrink;hard_shrink_grad;hard_sigmoid;hard_sigmoid_grad;hard_swish;hard_swish_grad;hard_swish_grad_v2;hardtanh_grad;heaviside;leaky_relu;leaky_relu_grad;log_sigmoid;log_softmax_grad;log_softmax_v2;logsigmoid_grad;mish;mish_grad;p_relu;p_relu_grad_reduce;p_relu_grad_update;relu;relu_grad;relu_grad_v2;relu_v2;selu;selu_grad;shrink;sigmoid;sigmoid_grad;silu_grad;softmax_cross_entropy_with_logits;softmax_grad;softmax_v2;softplus;softplus_v2;softplus_v2_grad;softshrink;softshrink_grad;squared_relu;swi_glu;swi_glu_grad;swish;swish_grad;threshold;threshold_grad_v2_d;foreach_abs;foreach_acos;foreach_add_list;foreach_add_scalar;foreach_add_scalar_list;foreach_addcdiv_list;foreach_addcdiv_scalar;foreach_addcdiv_scalar_list;foreach_addcmul_list;foreach_addcmul_scalar;foreach_addcmul_scalar_list;foreach_asin;foreach_atan;foreach_copy;foreach_cos;foreach_cosh;foreach_div_list;foreach_div_scalar;foreach_div_scalar_list;foreach_erf;foreach_erfc;foreach_exp;foreach_expm1;foreach_lerp_list;foreach_lerp_scalar;foreach_log;foreach_log10;foreach_log1p;foreach_log2;foreach_maximum_list;foreach_maximum_scalar;foreach_maximum_scalar_list;foreach_minimum_list;foreach_minimum_scalar;foreach_minimum_scalar_list;foreach_mul_list;foreach_mul_scalar;foreach_mul_scalar_list;foreach_neg;foreach_non_finite_check_and_unscale;foreach_norm;foreach_pow_list;foreach_pow_scalar;foreach_pow_scalar_and_tensor;foreach_pow_scalar_list;foreach_reciprocal;foreach_round_off_number;foreach_sigmoid;foreach_sign;foreach_sin;foreach_sinh;foreach_sqrt;foreach_sub_list;foreach_sub_scalar;foreach_sub_scalar_list;foreach_tan;foreach_tanh;foreach_utils;foreach_zero_inplace;embedding_hash_table_apply_adam_w;embedding_hash_table_export;embedding_hash_table_import;embedding_hash_table_lookup_or_insert;init_embedding_hash_table;modulate;modulate_grad;multi_scale_deformable_attention_grad;multi_scale_deformable_attn_function;scaled_masked_softmax_grad_v2;scaled_masked_softmax_v2;apply_top_k_top_p_with_sorted;broadcast_gradient_args;bucketize_v2;concat_offset;embedding;embedding_bag;embedding_dense_grad;embedding_dense_grad_v2;expand_into_jagged_permute;gather_elements;gather_elements_v2;gather_nd;gather_v2;gather_v3;index;index_fill;index_fill_d;index_put;index_put_v2;index_put_with_sort;index_put_with_sort_v2;inplace_index_add;inplace_index_add_with_sorted;inplace_index_fill;inplace_scatter_add;linear_index;linear_index_v2;map_index;masked_scatter;masked_scatter_with_position;matrix_inverse;median_dim;non_zero;quant_update_scatter;repeat_interleave;repeat_interleave_grad;reverse_sequence;reverse_v2;scatter;scatter_add;scatter_add_with_sorted;scatter_elements;scatter_elements_v2;scatter_list;scatter_nd;scatter_nd_add;scatter_nd_update;scatter_sub;scatter_update;segment_sum;sorted_sparse_segment_mean_grad;sparse_segment_mean;sparse_slice;sparse_to_dense;tensor_scatter_update;tf_scatter_add;top_k_top_p_sample;top_k_top_p_sample_v2;unique_consecutive;unique_with_counts_and_sorting;unique_with_counts_ext2;unsorted_segment_common;unsorted_segment_min;unsorted_segment_sum;where;binary_cross_entropy;binary_cross_entropy_grad;chamfer_distance_grad;cross_entropy_loss;cross_entropy_loss_grad;cross_v2;ctc_loss_v2;ctc_loss_v2_grad;ctc_loss_v3;ctc_loss_v3_grad;fused_cross_entropy_loss_with_max_sum;kl_div_loss_grad;l1_loss_grad;l2_loss;logit;logit_grad;lp_loss;mse_loss;mse_loss_grad;mse_loss_grad_v2;mse_loss_v2;multilabel_margin_loss;nll_loss;nll_loss_grad;sigmoid_cross_entropy_with_logits;sigmoid_cross_entropy_with_logits_grad_v2;sigmoid_cross_entropy_with_logits_v2;smooth_l1_loss_grad_v2;smooth_l1_loss_v2;soft_margin_loss;soft_margin_loss_grad;sparse_softmax_cross_entropy_with_logits;ada_layer_norm;ada_layer_norm_grad;ada_layer_norm_quant;ada_layer_norm_v2;add_layer_norm;add_layer_norm_grad;add_layer_norm_quant;add_rms_norm;add_rms_norm_cast;add_rms_norm_dynamic_mx_quant;add_rms_norm_dynamic_quant;add_rms_norm_dynamic_quant_v2;add_rms_norm_quant;add_rms_norm_quant_v2;batch_norm;batch_norm_elemt;batch_norm_grad;batch_norm_grad_v3;batch_norm_v3;bn_training_reduce;deep_norm;deep_norm_grad;dua_quantize_add_layer_norm;gemma_rms_norm;group_norm;group_norm_grad;group_norm_silu;group_norm_silu_quant;group_norm_swish;group_norm_swish_grad;group_norm_v2;inplace_add_layer_norm;inplace_add_rms_norm;instance_norm;instance_norm_v3;layer_norm;layer_norm_grad;layer_norm_grad_v3;layer_norm_quant;layer_norm_v3;layer_norm_v4;lp_norm_v2;masked_softmax_with_rel_pos_bias;multi_add_rms_norm_dynamic_quant;norm_common;quantize_add_layer_norm;quantized_batch_norm;renorm;rms_norm;rms_norm_dynamic_mx_quant;rms_norm_grad;rms_norm_quant;rms_norm_quant_v2;softmax_grad_ext;sync_batch_norm_backward_elemt;sync_batch_norm_backward_reduce;sync_batch_norm_gather_stats;sync_batch_norm_gather_stats_with_counts;sync_bn_training_update;adam_apply_one;adam_apply_one_with_decay;adam_apply_one_with_decay_assign;advance_step;apply_adagrad_d;apply_adam;apply_adam_d;apply_adam_w;apply_adam_w_quant;apply_adam_w_v2;apply_ftrl;apply_fused_ema_adam;apply_gradient_descent;apply_momentum;adaptive_avg_pool2d;adaptive_avg_pool3d;adaptive_avg_pool3d_grad;adaptive_max_pool2d;adaptive_max_pool3d;adaptive_max_pool3d_grad;adaptive_pool3d_common;avg_pool;avg_pool3_d;avg_pool3_d_grad;avg_pool_grad;avg_pool_v2;avg_pool_v2_grad;max_pool3_d;max_pool3d_grad;max_pool3d_grad_with_argmax;max_pool3d_with_argmax_v2;max_pool_grad;max_pool_grad_with_argmax;max_pool_grad_with_argmax_v3;max_pool_v2;max_pool_v3;max_pool_with_argmax;max_pool_with_argmax_v3;pool_3d_common;pool_3d_common;pool_grad_common;ascend_anti_quant_v2;ascend_dequant;ascend_quant;ascend_quant_v2;dequant_bias;dequant_swiglu_quant;dynamic_block_mx_quant;dynamic_block_quant;dynamic_dual_level_mx_quant;dynamic_mx_quant;dynamic_mx_quant_with_dual_axis;dynamic_quant;dynamic_quant_update_scatter;dynamic_quant_update_scatter_v2;dynamic_quant_v2;fake_quant_affine_cachemask;flat_quant;group_quant;grouped_dynamic_block_quant;grouped_dynamic_mx_quant;ifmr;quant_max;quantize;swi_glu_quant;swiglu_mx_quant;swiglu_mx_quant_with_dual_axis;trans_quant_param;trans_quant_param_v2;bidirection_lstm;bidirection_lstmv2;dynamic_rnn;dynamic_rnnv2;single_layer_lstm_grad;thnn_fused_lstm_cell;thnn_fused_lstm_cell_grad;assert
+[2026-11-21 16:52:51] -- No aclnn srcs, skip aclnn
+[2026-11-21 16:52:51] -- No aclnnInner srcs, skip aclnnInner
+[2026-11-21 16:52:51] -- No aclnnExc srcs, skip aclnnExc
+[2026-11-21 16:52:51] -- create aclnn master header file: /home/w30038782/flceg/ops-nn-a5/build/aclnn_ops_nn.h
+[2026-11-21 16:52:51] -- Found Python3: /usr/local/python3.12.13/bin/python3
+[2026-11-21 16:52:51] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-11-21 16:52:51] -- add_es_package: Using default output directory: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:51] -- add_es_package: OPP_PROTO_TARGET output directory: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:51] -- add_es_package: Derived ASCEND_OPP_PATH: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:51] --   - Created standard OPP path: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:51] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-11-21 16:52:51] --     Found gen_esb in PATH (environment variables configured)
+[2026-11-21 16:52:51] --     - gen_esb path: /usr/local/Ascend/cann-9.0.1/bin/gen_esb
+[2026-11-21 16:52:51] --     - library path: /usr/local/Ascend/cann-9.0.1/lib64
+[2026-11-21 16:52:51] -- Using proto library path (derived from OPP_PROTO_TARGET): /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:51] -- add_es_package: Module name for gen_esb: nn
+[2026-11-21 16:52:51] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-11-21 16:52:51] --   Found library in run package: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so
+[2026-11-21 16:52:51] -- Configuring ES package: es_nn
+[2026-11-21 16:52:51] --   - Exported target: es_nn (public interface)
+[2026-11-21 16:52:51] --   - Internal .obj target: es_nn_obj (compile once)
+[2026-11-21 16:52:51] --   - Internal .so target: es_nn_so
+[2026-11-21 16:52:51] --   - Internal .a target: es_nn_a
+[2026-11-21 16:52:51] --   - Module name (for gen_esb): nn
+[2026-11-21 16:52:51] --   - OPP proto target: proto_nn
+[2026-11-21 16:52:52] --   - OPP proto path: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/opp_standard_path_proto_nn
+[2026-11-21 16:52:52] --   - Output path: /home/w30038782/flceg/ops-nn-a5/build/es_packages
+[2026-11-21 16:52:52] --   - Library files: libes_nn.so, libes_nn.a
+[2026-11-21 16:52:52] --   - Python package: es_nn
+[2026-11-21 16:52:52] -- ES package 'es_nn' using single-file compilation mode
+[2026-11-21 16:52:52] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/generated_code/es_nn_all_in_one.cpp
+[2026-11-21 16:52:52] --   - Module name: nn
+[2026-11-21 16:52:52] -- add_es_library: Using default compile options: -fPIC;-Wall;-fstack-protector-all;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-11-21 16:52:52] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-11-21 16:52:52] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:52] -- add_es_library: metadef_headers target not found, skipping
+[2026-11-21 16:52:52] -- add_es_library: Found c_sec target
+[2026-11-21 16:52:52] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-11-21 16:52:52] -- add_es_package: 'build_es_nn' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-11-21 16:52:52] -- ES package 'es_nn' configured successfully (single-file mode):
+[2026-11-21 16:52:52] --   - Exported target (for linking): es_nn
+[2026-11-21 16:52:52] --   - Build target: build_es_nn
+[2026-11-21 16:52:52] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/es_nn_build/generated_code/es_nn_all_in_one.cpp
+[2026-11-21 16:52:52] --   - Internal targets:
+[2026-11-21 16:52:52] --     * Code generation: generate_es_nn_code
+[2026-11-21 16:52:52] --     * Object library: es_nn_obj (compiled once)
+[2026-11-21 16:52:52] --     * Shared library: es_nn_so
+[2026-11-21 16:52:52] --     * Static library: es_nn_a
+[2026-11-21 16:52:52] --     * Wheel generation: generate_es_nn_whl
+[2026-11-21 16:52:52] --     * Install: install_es_nn
+[2026-11-21 16:52:52] --   - Library files: libes_nn.so, libes_nn.a
+[2026-11-21 16:52:52] --   - Python package: es_nn
+[2026-11-21 16:52:52] --   - ES base library: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-11-21 16:52:52] -- 
+[2026-11-21 16:52:52] -- Build mode: Single-file compilation (no reconfiguration needed)
+[2026-11-21 16:52:52] -- 
+[2026-11-21 16:52:52] -- Quick start:
+[2026-11-21 16:52:52] --   1. Link:    target_link_libraries(your_target PRIVATE es_nn)
+[2026-11-21 16:52:52] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-11-21 16:52:52] -- 
+[2026-11-21 16:52:52] -- All host targets: 
+[2026-11-21 16:52:52] -- No builtin host aicpu targets found, skipping.
+[2026-11-21 16:52:52] -- Configuring done
+[2026-11-21 16:52:52] -- Generating done
+[2026-11-21 16:52:52] -- Build files have been written to: /home/w30038782/flceg/ops-nn-a5/build
+[2026-11-21 16:52:52] End to parse op dependencies
+[2026-11-21 16:52:52] ----------------------------------------------------------------
+[2026-11-21 16:52:52] -- compile project with library
+[2026-11-21 16:52:52] -- Find opbase source dir: /home/w30038782/flceg/ops-nn-a5/build/third_party/opbase
+[2026-11-21 16:52:52] -- Search libs under install path /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:52] -- CMAKE_MODULE_PATH            :/home/w30038782/flceg/ops-nn-a5/cmake/modules
+[2026-11-21 16:52:52] -- compile option:  -O0 -Wall -Wextra -Wshadow -Wformat=2 -fno-common -fPIC -Wformat-signedness
+[2026-11-21 16:52:52] -- [add_es_library] Module loaded from: /usr/local/Ascend/cann-9.0.1/include/ge/cmake
+[2026-11-21 16:52:52] -- Variables in dlog module:
+[2026-11-21 16:52:52] -- dlog_INCLUDE_DIR="/usr/local/Ascend/cann-9.0.1/pkg_inc/base"
+[2026-11-21 16:52:52] -- dlog_SHARED_LIBRARY="/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+json found in /home/w30038782/flceg/ops-nn-a5/build/third_party/json, and not force rebuild cann third_party
+[2026-11-21 16:52:52] -- 
+[2026-11-21 16:52:52]  Properties for TARGET dlog:
+[2026-11-21 16:52:52]    dlog.INTERFACE_COMPILE_DEFINITIONS = "LOG_CPP;PROCESS_LOG"
+[2026-11-21 16:52:52]    dlog.INTERFACE_LINK_LIBRARIES = "dlog_headers"
+[2026-11-21 16:52:52]    dlog.IMPORTED_LOCATION = "/usr/local/Ascend/cann-9.0.1/lib64/libascendalog.so"
+[2026-11-21 16:52:52] 
+[2026-11-21 16:52:52] -- 
+[2026-11-21 16:52:52]  Properties for TARGET dlog_headers:
+[2026-11-21 16:52:52]    dlog_headers.INTERFACE_INCLUDE_DIRECTORIES = "/usr/local/Ascend/cann-9.0.1/pkg_inc/base;/usr/local/Ascend/cann-9.0.1/pkg_inc/base/../"
+[2026-11-21 16:52:52] 
+[2026-11-21 16:52:52] -- Found OPABSE include:/home/w30038782/flceg/ops-nn-a5/build/third_party/opbase/pkg_inc
+[2026-11-21 16:52:52] -- Found platform include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:52] -- Found register library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libregister.so
+[2026-11-21 16:52:52] -- Found opp_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libopp_registry.so
+[2026-11-21 16:52:52] -- Found exe_graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libexe_graph.so
+[2026-11-21 16:52:52] -- Found error_manager library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/liberror_manager.so
+[2026-11-21 16:52:52] -- Found metadef library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmetadef.so
+[2026-11-21 16:52:53] -- Found graph library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph.so
+[2026-11-21 16:52:53] -- Found graph_base library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libgraph_base.so
+[2026-11-21 16:52:53] -- Found rt2_registry library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/librt2_registry.a
+[2026-11-21 16:52:53] -- Found source metadef include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/exe_graph
+[2026-11-21 16:52:53] -- Found mmpa library:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libmmpa.so
+[2026-11-21 16:52:53] -- Found mmpa include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- Found source acl include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- [nn]Found source npuruntime include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/runtime
+[2026-11-21 16:52:53] -- Found aclnn include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- Found opdev include dir:  /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnn
+GTEST_INSTALL_PATH=/home/w30038782/flceg/ops-nn-a5/build/third_party/gtest
+[2026-11-21 16:52:53] -- Found tilingapi include:/usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- TILINGAPI_INC_DIRS: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/lib;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/impl;/usr/local/Ascend/cann-9.0.1/x86_64-linux/ascendc/include/highlevel_api/tiling
+gtest found:TRUE
+gtest found in /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest, and not force rebuild cann third_party
+[2026-11-21 16:52:53] -- Found tilingapi lib:/usr/local/Ascend/cann-9.0.1/x86_64-linux/lib64/libtiling_api.a
+[2026-11-21 16:52:53] -- Using AICPU include dirs: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/msprof;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/cpu_proto;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aicpu_common/context/utils;/usr/local/Ascend/cann-9.0.1/x86_64-linux/include/experiment/datagw/aicpu/common;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc;/usr/local/Ascend/cann-9.0.1/x86_64-linux/pkg_inc/aicpu
+[2026-11-21 16:52:53] -- Found abseil-cpp in /home/w30038782/flceg/ops-nn-a5/build/third_party/abseil-cpp
+[2026-11-21 16:52:53] -- [ThirdPartyLib][ascend protobuf] ascend_protobuf_shared found, skip compile.
+[2026-11-21 16:52:53] -- Protobuf_INCLUDE="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf/src"
+[2026-11-21 16:52:53] -- Protobuf_PATH="/home/w30038782/flceg/ops-nn-a5/build/third_party/ascend_protobuf_build_nn"
+[2026-11-21 16:52:53] -- System processor: x86_64
+[2026-11-21 16:52:53] -- Eigen path found in cache: /home/w30038782/flceg/ops-nn-a5/build/third_party/eigen, and not force rebuild cann third_party.
+[2026-11-21 16:52:53] -- Package dlog has been found.
+[2026-11-21 16:52:53] -- Initialization summary: Ccache not found, TARGET_ARCH: x86_64
+[2026-11-21 16:52:53] -- Found gtest: /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest/include  
+[2026-11-21 16:52:53] -- Found Python3: /usr/local/python3.12.13/bin/python3
+[2026-11-21 16:52:53] -- _add_es_library_impl: EXCLUDE_OPS is not provided
+[2026-11-21 16:52:53] -- add_es_package: Using default output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:53] -- add_es_package: OPP_PROTO_TARGET output directory: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:53] -- add_es_package: Derived ASCEND_OPP_PATH: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph
+[2026-11-21 16:52:53] --   - Created standard OPP path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:53] -- _add_es_library_impl: gen_esb target not found, searching in environment...
+[2026-11-21 16:52:53] --     Found gen_esb in PATH (environment variables configured)
+[2026-11-21 16:52:53] --     - gen_esb path: /usr/local/Ascend/cann-9.0.1/bin/gen_esb
+[2026-11-21 16:52:53] --     - library path: /usr/local/Ascend/cann-9.0.1/lib64
+[2026-11-21 16:52:53] -- Using proto library path (derived from OPP_PROTO_TARGET): /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:53] -- add_es_package: Module name for gen_esb: math
+[2026-11-21 16:52:53] -- Trying to locate eager_style_graph_builder_base library from run package...
+[2026-11-21 16:52:53] --   Found library in run package: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so
+[2026-11-21 16:52:53] -- Configuring ES package: es_math
+[2026-11-21 16:52:53] --   - Exported target: es_math (public interface)
+[2026-11-21 16:52:53] --   - Internal .obj target: es_math_obj (compile once)
+[2026-11-21 16:52:53] --   - Internal .so target: es_math_so
+[2026-11-21 16:52:53] --   - Internal .a target: es_math_a
+[2026-11-21 16:52:53] --   - Module name (for gen_esb): math
+[2026-11-21 16:52:53] --   - OPP proto target: proto_math
+[2026-11-21 16:52:53] --   - OPP proto path: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/opp_standard_path_proto_math
+[2026-11-21 16:52:53] --   - Output path: /home/w30038782/flceg/ops-nn-a5/build/es_packages_math
+[2026-11-21 16:52:53] --   - Library files: libes_math.so, libes_math.a
+[2026-11-21 16:52:53] --   - Python package: es_math
+[2026-11-21 16:52:53] -- ES package 'es_math' using single-file compilation mode
+[2026-11-21 16:52:53] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:53] --   - Module name: math
+[2026-11-21 16:52:53] -- add_es_library: Using default compile options: -fPIC;-Wall;-fstack-protector-all;-std=c++17;-D_GLIBCXX_USE_CXX11_ABI=0;-O2;-Wno-free-nonheap-object
+[2026-11-21 16:52:53] -- add_es_library: Set _GLIBCXX_USE_CXX11_ABI=0 for ABI compatibility
+[2026-11-21 16:52:53] -- add_es_library: Deduced header base path from cmake file: /usr/local/Ascend/cann-9.0.1
+[2026-11-21 16:52:53] -- add_es_library: metadef_headers target not found, skipping
+[2026-11-21 16:52:53] -- add_es_library: Found c_sec target
+[2026-11-21 16:52:53] -- add_es_library: Linking with CANN libraries: c_sec
+[2026-11-21 16:52:53] -- add_es_package: 'build_es_math' depends on 'build_es_math' to avoid concurrent builds of shared dependencies
+[2026-11-21 16:52:53] -- ES package 'es_math' configured successfully (single-file mode):
+[2026-11-21 16:52:53] --   - Exported target (for linking): es_math
+[2026-11-21 16:52:53] --   - Build target: build_es_math
+[2026-11-21 16:52:53] --   - Wrapper file: /home/w30038782/flceg/ops-nn-a5/build/common/stub/op_graph/es_math_build/generated_code/es_math_all_in_one.cpp
+[2026-11-21 16:52:53] --   - Internal targets:
+[2026-11-21 16:52:53] --     * Code generation: generate_es_math_code
+[2026-11-21 16:52:53] --     * Object library: es_math_obj (compiled once)
+[2026-11-21 16:52:53] --     * Shared library: es_math_so
+[2026-11-21 16:52:53] --     * Static library: es_math_a
+[2026-11-21 16:52:53] --     * Wheel generation: generate_es_math_whl
+[2026-11-21 16:52:53] --     * Install: install_es_math
+[2026-11-21 16:52:53] --   - Library files: libes_math.so, libes_math.a
+CMake Warning:
+  Manually-specified variables were not used by the project:
+
+    BUILD_PATH
+    NO_FORCE
+
+
+[2026-11-21 16:52:53] --   - Python package: es_math
+[2026-11-21 16:52:53] --   - ES base library: /usr/local/Ascend/cann-9.0.1/lib64/libeager_style_graph_builder_base.so (from library)
+[2026-11-21 16:52:53] -- 
+[2026-11-21 16:52:53] -- Build mode: Single-file compilation (no reconfiguration needed)
+[2026-11-21 16:52:53] -- 
+[2026-11-21 16:52:53] -- Quick start:
+[2026-11-21 16:52:53] --   1. Link:    target_link_libraries(your_target PRIVATE es_math)
+[2026-11-21 16:52:53] --   2. Build:   make your_target  (recommended, triggers automatically)
+[2026-11-21 16:52:53] -- 
+[2026-11-21 16:52:53] -- === Debug: start ops.matmul.batch_mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/include
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnnop
+[2026-11-21 16:52:53] -- Custom operator library: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/lib/libcust_opapi.so
+[2026-11-21 16:52:53] -- Building with REAL aclnn - NPU execution vs CPU golden comparison
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/include
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+[2026-11-21 16:52:53] -- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnnop
+json found in /home/w30038782/flceg/ops-nn-a5/build/third_party/json, and not force rebuild cann third_party
+[2026-11-21 16:52:53] -- Custom operator library: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/lib/libcust_opapi.so
+[2026-11-21 16:52:53] -- === Debug<add_modules_ut_sources>: nn_op_tiling_ut PRIVATE /home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/ut/op_host
+[2026-11-21 16:52:53] -- === Debug<add_modules_ut_sources>: nn_op_tiling_ut_cases_obj /home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/ut/op_host/arch35/test_fused_linear_cross_entropy_loss_grad_arch35_tiling.cpp;/home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/ut/op_host/test_fused_linear_cross_entropy_loss_grad_tiling.cpp
+[2026-11-21 16:52:53] -- === Debug: start ops.matmul.fused_mat_mul.graph_plugin.CMakeLists.txt 
+[2026-11-21 16:52:53] -- === Debug: start ops.matmul.mat_mul_v3.op_graph.CMakeLists.txt 
+[2026-11-21 16:52:53] -- Found infershape file.
+[2026-11-21 16:52:53] -- Ops for this compilation contains: batch_mat_mul_v3;fused_linear_cross_entropy_loss_grad;fused_mat_mul;mat_mul_v3
+[2026-11-21 16:52:53] -- Configuring done
+[2026-11-21 16:52:53] -- Generating done
+[2026-11-21 16:52:53] -- Build files have been written to: /home/w30038782/flceg/ops-nn-a5/build
+GTEST_INSTALL_PATH=/home/w30038782/flceg/ops-nn-a5/build/third_party/gtest
+gtest found:TRUE
+gtest found in /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest, and not force rebuild cann third_party
+[2026-11-21 16:52:54] ----------------------------------------------------------------
+[2026-11-21 16:52:54] Start to build ut
+fatal: not a git repository (or any parent up to mount point /home)
+Stopping at filesystem boundary (GIT_DISCOVERY_ACROSS_FILESYSTEM not set).
+json found in /home/w30038782/flceg/ops-nn-a5/build/third_party/json, and not force rebuild cann third_party
+GTEST_INSTALL_PATH=/home/w30038782/flceg/ops-nn-a5/build/third_party/gtest
+gtest found:TRUE
+gtest found in /home/w30038782/flceg/ops-nn-a5/build/third_party/gtest, and not force rebuild cann third_party
+[2026-11-21 16:52:55] Consolidate compiler generated dependencies of target opbase_util_objs
+[2026-11-21 16:52:55] Consolidate compiler generated dependencies of target opbase_infer_objs
+[2026-11-21 16:52:55] Consolidate compiler generated dependencies of target opbase_tiling_objs
+[2026-11-21 16:52:55] [  0%] Built target nlohmann_json
+[2026-11-21 16:52:55] [  2%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/util/shape_util.cpp.o
+[2026-11-21 16:52:55] [  2%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/infershape_elewise_util.cpp.o
+[2026-11-21 16:52:55] [  4%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/util/math_util.cpp.o
+[2026-11-21 16:52:55] [  4%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/util/fp16.cpp.o
+[2026-11-21 16:52:55] [  7%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/infershape_broadcast_util.cpp.o
+[2026-11-21 16:52:55] [  7%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_util_objs.dir/__/__/__/third_party/opbase/src/op_common/log/log.cpp.o
+[2026-11-21 16:52:55] [  9%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_infer_objs.dir/__/__/__/third_party/opbase/src/op_common/op_host/infershape_reduce_util.cpp.o
+[2026-11-21 16:52:55] [ 11%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling.cpp.o
+[2026-11-21 16:52:55] [ 11%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling_base.cpp.o
+[2026-11-21 16:52:55] [ 14%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/third_party/opbase/src/op_common/atvoss/broadcast/broadcast_tiling_noncontiguous.cpp.o
+[2026-11-21 16:52:55] [ 14%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/third_party/opbase/src/op_common/atvoss/elewise/elewise_tiling.cpp.o
+[2026-11-21 16:52:56] [ 14%] Built target opbase_util_objs
+[2026-11-21 16:52:56] [ 16%] Building CXX object matmul/fused_linear_cross_entropy_loss_grad/tests/ut/op_host/CMakeFiles/nn_op_tiling_ut_cases_obj.dir/arch35/test_fused_linear_cross_entropy_loss_grad_arch35_tiling.cpp.o
+[2026-11-21 16:52:56] [ 16%] Building CXX object matmul/fused_linear_cross_entropy_loss_grad/tests/ut/op_host/CMakeFiles/nn_op_tiling_ut_cases_obj.dir/test_fused_linear_cross_entropy_loss_grad_tiling.cpp.o
+[2026-11-21 16:52:56] [ 19%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/opbase_tiling_objs.dir/__/__/__/third_party/opbase/src/op_common/atvoss/reduce/reduce_tiling.cpp.o
+[2026-11-21 16:52:56] [ 19%] Built target opbase_infer_objs
+[2026-11-21 16:52:56] [ 21%] Building CXX object tests/ut/common/CMakeFiles/nn_op_tiling_ut_common_obj.dir/legacy_common_manager_stub.cpp.o
+[2026-11-21 16:52:57] [ 23%] Building CXX object tests/ut/common/CMakeFiles/nn_op_tiling_ut_common_obj.dir/test_cube_util.cpp.o
+[2026-11-21 16:52:57] [ 23%] Building CXX object tests/ut/common/CMakeFiles/nn_op_tiling_ut_common_obj.dir/tiling_context_faker.cpp.o
+[2026-11-21 16:52:57] [ 26%] Building CXX object tests/ut/common/CMakeFiles/nn_op_tiling_ut_common_obj.dir/tiling_parse_context_faker.cpp.o
+[2026-11-21 16:53:00] [ 26%] Built target opbase_tiling_objs
+[2026-11-21 16:53:00] [ 28%] Linking CXX static library libopbase_ut_common.a
+[2026-11-21 16:53:00] Consolidate compiler generated dependencies of target ophost_nn_tiling_obj
+[2026-11-21 16:53:00] [ 30%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/lock.cpp.o
+[2026-11-21 16:53:00] [ 30%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/cache_runinfo.cpp.o
+[2026-11-21 16:53:00] [ 33%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/hash.cpp.o
+[2026-11-21 16:53:00] [ 33%] Built target opbase_ut_common
+[2026-11-21 16:53:00] [ 35%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/op_cache_tiling.cpp.o
+[2026-11-21 16:53:00] [ 35%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/runtime_kb_api.cpp.o
+[2026-11-21 16:53:00] [ 38%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/__/common/src/op_host/tbe_tiling_api.cpp.o
+[2026-11-21 16:53:00] [ 40%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_asw_al1_full_load_basic_tiling.cpp.o
+[2026-11-21 16:53:00] [ 40%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_asw_basic_tiling.cpp.o
+[2026-11-21 16:53:01] [ 40%] Built target nn_op_tiling_ut_cases_obj
+[2026-11-21 16:53:01] [ 42%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_asw_bl1_full_load_basic_tiling.cpp.o
+[2026-11-21 16:53:02] [ 42%] Built target nn_op_tiling_ut_common_obj
+[2026-11-21 16:53:02] [ 42%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_asw_tiling.cpp.o
+[2026-11-21 16:53:02] [ 45%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_basic_streamk_tiling.cpp.o
+[2026-11-21 16:53:02] [ 47%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_iterbatch_basicapi_tiling.cpp.o
+[2026-11-21 16:53:03] [ 47%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_iterbatch_tiling.cpp.o
+[2026-11-21 16:53:03] [ 50%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_k_equal_zero_tiling.cpp.o
+[2026-11-21 16:53:08] [ 50%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_matmul2mul_tiling.cpp.o
+[2026-11-21 16:53:10] [ 52%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_mergebatch_basicapi_tiling.cpp.o
+[2026-11-21 16:53:10] [ 54%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_tiling_advanced.cpp.o
+[2026-11-21 16:53:10] [ 54%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/arch35/batch_matmul_v3_tiling_key.cpp.o
+[2026-11-21 16:53:11] [ 57%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/batch_mat_mul_v3_base_tiling.cpp.o
+[2026-11-21 16:53:11] [ 59%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/op_tiling/batch_mat_mul_v3_tiling.cpp.o
+[2026-11-21 16:53:12] [ 59%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/common/op_host/op_tiling/debug_tiling.cpp.o
+[2026-11-21 16:53:12] [ 61%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/common/op_host/op_tiling/hash.cpp.o
+[2026-11-21 16:53:12] [ 61%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_linear_cross_entropy_loss_grad/op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp.o
+[2026-11-21 16:53:12] [ 64%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_linear_cross_entropy_loss_grad/op_host/fused_linear_cross_entropy_loss_grad_tiling.cpp.o
+[2026-11-21 16:53:14] [ 66%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_asw_basic_tiling.cpp.o
+[2026-11-21 16:53:14] [ 66%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_basic_streamk_tiling.cpp.o
+[2026-11-21 16:53:16] [ 69%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_batch_asw_al1_full_load_basic_tiling.cpp.o
+[2026-11-21 16:53:17] [ 69%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_batch_asw_basic_tiling.cpp.o
+[2026-11-21 16:53:18] [ 71%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_batch_asw_bl1_full_load_basic_tiling.cpp.o
+[2026-11-21 16:53:21] [ 73%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_batch_asw_tiling.cpp.o
+[2026-11-21 16:53:21] [ 73%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_builtin_tiling.cpp.o
+[2026-11-21 16:53:21] [ 76%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_iterbatch_basic_tiling.cpp.o
+[2026-11-21 16:53:23] [ 76%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_tiling.cpp.o
+[2026-11-21 16:53:24] [ 78%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/fused_mat_mul/op_host/op_tiling/arch35/fused_matmul_tiling_key.cpp.o
+[2026-11-21 16:53:25] [ 80%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_asw_tiling.cpp.o
+[2026-11-21 16:53:25] [ 80%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.cpp.o
+[2026-11-21 16:53:26] [ 83%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_streamk_tiling.cpp.o
+[2026-11-21 16:53:28] [ 83%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_k_equal_zero_tiling.cpp.o
+[2026-11-21 16:53:28] [ 85%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_advanced.cpp.o
+[2026-11-21 16:53:30] [ 88%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.cpp.o
+[2026-11-21 16:53:31] [ 88%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_key.cpp.o
+[2026-11-21 16:53:32] [ 90%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_to_mul_tiling.cpp.o
+[2026-11-21 16:53:33] [ 90%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/matmul_v3_base_tiling.cpp.o
+[2026-11-21 16:53:33] [ 92%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/matmul_v3_l2_cache.cpp.o
+[2026-11-21 16:53:34] [ 95%] Building CXX object matmul/batch_mat_mul_v3/op_host/CMakeFiles/ophost_nn_tiling_obj.dir/__/__/mat_mul_v3/op_host/op_tiling/matmul_v3_tiling.cpp.o
+[2026-11-21 16:53:50] [ 95%] Built target ophost_nn_tiling_obj
+[2026-11-21 16:53:50] [ 95%] Linking CXX static library libnn_op_tiling_ut_static_lib.a
+[2026-11-21 16:53:52] [ 95%] Built target nn_op_tiling_ut_static_lib
+[2026-11-21 16:53:52] [ 97%] Building CXX object tests/ut/op_host/CMakeFiles/nn_op_host_ut.dir/test_op_host_main.cpp.o
+[2026-11-21 16:53:54] [100%] Linking CXX executable nn_op_host_ut
+[2026-11-21 16:53:57] Run ops op_host utest
+[2026-11-21 16:53:57] [==========] Running 24 tests from 2 test suites.
+[2026-11-21 16:53:57] [----------] Global test environment set-up.
+[2026-11-21 16:53:57] Global Environment SetpUp.
+[2026-11-21 16:53:57] [----------] 13 tests from FusedLinearCrossEntropyLossGradTilingArch35
+[2026-11-21 16:53:57] FusedLinearCrossEntropyLossGradTilingArch35 SetUp (sizeof(FusedLinearCrossEntropyLossGradTilingData)=736B, budget 2048B)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.tpl_key_encoding_all_8_combos
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.tpl_key_encoding_all_8_combos (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_mainline_typical_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_mainline_typical_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_small_shape_shrink_grid
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_small_shape_shrink_grid (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_cb_adaptive_alignup_and_clamp
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_cb_adaptive_alignup_and_clamp (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.bt0_short_circuit
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.bt0_short_circuit (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.h0_short_circuit
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.h0_short_circuit (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_mainline_typical_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_mainline_typical_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_bt13_bitmap_tail
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_bt13_bitmap_tail (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dtype_matrix_all_combos_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dtype_matrix_all_combos_success (3 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510 (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510 (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.upper_bound_rejects_oversized_dims
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.upper_bound_rejects_oversized_dims (21 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.bool_target_mask_sets_per_element_flag
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.bool_target_mask_sets_per_element_flag (1 ms)
+[2026-11-21 16:53:57] FusedLinearCrossEntropyLossGradTilingArch35 TearDown
+[2026-11-21 16:53:57] [----------] 13 tests from FusedLinearCrossEntropyLossGradTilingArch35 (32 ms total)
+[2026-11-21 16:53:57] 
+[2026-11-21 16:53:57] [----------] 11 tests from FusedLinearCrossEntropyLossGradTiling
+[2026-11-21 16:53:57] FusedLinearCrossEntropyLossGradTiling SetUp
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success (0 ms)
+[2026-11-21 16:53:57] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success
+[2026-11-21 16:53:57] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success (0 ms)
+[2026-11-21 16:53:57] FusedLinearCrossEntropyLossGradTiling TearDown
+[2026-11-21 16:53:57] [----------] 11 tests from FusedLinearCrossEntropyLossGradTiling (5 ms total)
+[2026-11-21 16:53:57] 
+[2026-11-21 16:53:57] [----------] Global test environment tear-down
+[2026-11-21 16:53:57] Global Environment TearDown
+[2026-11-21 16:53:57] [==========] 24 tests from 2 test suites ran. (37 ms total)
+[2026-11-21 16:53:57] [  PASSED  ] 24 tests.
+[2026-11-21 16:53:57] [100%] Built target nn_op_host_ut

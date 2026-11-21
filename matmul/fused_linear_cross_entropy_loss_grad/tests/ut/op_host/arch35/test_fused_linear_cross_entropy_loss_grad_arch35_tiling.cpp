@@ -77,7 +77,8 @@ constexpr uint64_t FLCEG_T_IDX_INT64_V = 0;
 constexpr uint64_t FLCEG_T_IDX_INT32_V = 1;
 
 // 共享注册 max_tiling_data_size=2048B 预算（DESIGN.md §3.3 / D-2）——编译期硬约束
-static_assert(sizeof(FlcegTilingData) <= 2048, "FlcegTilingData exceeds shared max_tiling_data_size budget");
+static_assert(sizeof(FusedLinearCrossEntropyLossGradTilingData) <= 2048,
+    "FusedLinearCrossEntropyLossGradTilingData exceeds shared max_tiling_data_size budget");
 
 inline uint32_t CeilDiv(uint64_t a, uint64_t b)
 {
@@ -243,8 +244,8 @@ class FusedLinearCrossEntropyLossGradTilingArch35 : public testing::Test {
   protected:
     static void SetUpTestCase()
     {
-        std::cout << "FusedLinearCrossEntropyLossGradTilingArch35 SetUp (sizeof(FlcegTilingData)="
-                  << sizeof(FlcegTilingData) << "B, budget 2048B)" << std::endl;
+        std::cout << "FusedLinearCrossEntropyLossGradTilingArch35 SetUp (sizeof(FusedLinearCrossEntropyLossGradTilingData)="
+                  << sizeof(FusedLinearCrossEntropyLossGradTilingData) << "B, budget 2048B)" << std::endl;
     }
 
     static void TearDownTestCase()
@@ -298,15 +299,18 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     // 模板分发：主线 KEY=0（highPerf × fp16 × int64）
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->bt, bt);
     EXPECT_EQ(td->v, v);
     EXPECT_EQ(td->h, h);
-    EXPECT_EQ(td->tilingKey, 0U);
+    // TOPK-6：uint8 targetMask → 位图语义标志
+    EXPECT_EQ(td->maskIsBitmap, 1U);
     // blockDim = min(aic, aiv) = 32（运行期动态获取，禁硬编码——以 mock 平台值为准）
     EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
     EXPECT_EQ(env.ctx->GetBlockDim(), td->blockDim);
+    // TOPK-11：成功路径须置 BATCH_MODE_SCHEDULE=1（kernel 使用 SyncAll 的多 stream 死锁防护）
+    EXPECT_EQ(env.ctx->GetScheduleMode(), 1U);
 
     // dgrad：SetShape(M=BT, N=H, K=V)，A=U transA=false
     AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
@@ -344,7 +348,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     EXPECT_EQ(td->waveCnt, 0U);
     EXPECT_EQ(td->fwdMIdxCnt, 0U);
     EXPECT_EQ(td->fwdNIdxCnt, 0U);
-    EXPECT_EQ(td->wsLogitsSize, 0);
 
     // workspace = 16MB 系统空间 + U 全量（BT×V×2B，32B 对齐）
     const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
@@ -354,7 +357,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_mainline_typical_s
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
 
     // tiling 数据序列化大小（共享注册 2048B 预算内的实际值；P1-8 实测 736B）
-    EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FlcegTilingData));
+    EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FusedLinearCrossEntropyLossGradTilingData));
     EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
 }
 
@@ -373,7 +376,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_small_shape_shrink
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
         bt, h, v, "dgrad");
@@ -416,7 +419,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_cb_adaptive_alignu
         ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
             << "V=" << c.v;
         EXPECT_EQ(env.ctx->GetTilingKey(), 0UL) << "V=" << c.v;
-        auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
         ASSERT_NE(td, nullptr);
         // cb 自适应公式锚点（VEC_V_TILE_MAX=1024 迭代三定稿）
         EXPECT_EQ(td->vecVTile, c.expectCb) << "V=" << c.v << ": cb must follow alignUp(min(V,1024),16)";
@@ -434,7 +437,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_cb_adaptive_alignu
         // workspace = sys + U（32B 对齐），高性能模式无 logits 槽
         const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * c.v * 2, 32);
         EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU)) << "V=" << c.v;
-        EXPECT_EQ(td->wsLogitsSize, 0) << "V=" << c.v;
         auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
         ASSERT_NE(wsSizes, nullptr);
         EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU) << "V=" << c.v;
@@ -455,7 +457,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bt0_short_circuit)
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->bt, 0);
     EXPECT_EQ(td->v, v);
@@ -463,7 +465,6 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bt0_short_circuit)
     EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
     // 短路标志：U workspace 为 0，GEMM 网格/计数全零（整结构清零后未进入 GEMM tiling）
     EXPECT_EQ(td->wsUSize, 0);
-    EXPECT_EQ(td->wsLogitsSize, 0);
     EXPECT_EQ(td->dgradBlockCnt, 0U);
     EXPECT_EQ(td->wgradBlockCnt, 0U);
     EXPECT_EQ(td->vecTileCnt, 0U);
@@ -488,7 +489,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, h0_short_circuit)
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 0UL);
 
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->bt, bt);
     EXPECT_EQ(td->h, 0);
@@ -517,13 +518,15 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     // 模板分发：memSave × fp16 × int64 → KEY = 1×4 + 0×2 + 0 = 4（DESIGN §3.2）
     EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
 
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
-    EXPECT_EQ(td->tilingKey, 4U);
     EXPECT_EQ(td->bt, bt);
     EXPECT_EQ(td->v, v);
     EXPECT_EQ(td->h, h);
+    EXPECT_EQ(td->maskIsBitmap, 1U);  // TOPK-6：uint8 位图语义
     EXPECT_EQ(td->blockDim, std::min<uint32_t>(FLCEG_EXPECTED_AIC, FLCEG_EXPECTED_AIV));
+    // TOPK-11：memSave 主线（wave 循环 SyncAll）同样须置 BATCH_MODE_SCHEDULE
+    EXPECT_EQ(env.ctx->GetScheduleMode(), 1U);
 
     // dgrad/wgrad 网格不变量（与高性能模式同款）
     AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
@@ -557,13 +560,12 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_mainline_typical_su
     const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * v * 2, 32);
     const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
     EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU));
-    EXPECT_EQ(td->wsLogitsSize, static_cast<int64_t>(expectLogits));
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
 
     // tiling 数据总大小：3×TCubeTiling + vector 全字段序列化后 ≤ 共享注册 2048B 预算
-    EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FlcegTilingData));
+    EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FusedLinearCrossEntropyLossGradTilingData));
     EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
 }
 
@@ -581,7 +583,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
     ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
     ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS);
     EXPECT_EQ(env.ctx->GetTilingKey(), 4UL);
-    auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+    auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
     ASSERT_NE(td, nullptr);
     EXPECT_EQ(td->stripeCnt, 1U);
     EXPECT_EQ(td->stripeTailRows, 13U);
@@ -589,10 +591,10 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, mem_save_bt13_bitmap_tail)
 }
 
 // ── 7. 迭代二 dtype 矩阵：bf16 / int32 组合全成功（KEY = mode×4 + inDtype×2 + idxDtype）──
-//    逐格（8/8）核算而非抽查：每组合同时断言 KEY 编码、tilingKey 镜像、dgrad/wgrad（及 memSave
-//    组合的 fwd）GEMM 网格不变量、vector 编排参数与 workspace——dtype 维度只允许影响 KEY 编码
-//    与 MatmulApiTiling 的 dtype 面，网格/编排/workspace 语义必须逐格一致（穿透3 int32 零开销
-//    扩展、穿刺2 bf16 模板实例化的 host 侧锚点）。
+//    逐格（8/8）核算而非抽查：每组合同时断言 KEY 编码（TilingKey 镜像字段已随 GEN-1.3 清理）、
+//    dgrad/wgrad（及 memSave 组合的 fwd）GEMM 网格不变量、vector 编排参数与 workspace——
+//    dtype 维度只允许影响 KEY 编码与 MatmulApiTiling 的 dtype 面，网格/编排/workspace 语义
+//    必须逐格一致（穿透3 int32 零开销扩展、穿刺2 bf16 模板实例化的 host 侧锚点）。
 TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_success)
 {
     constexpr int64_t bt = 8;
@@ -625,9 +627,8 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
         EXPECT_EQ(env.ctx->GetTilingKey(), c.expectKey)
             << "KEY = mode*4 + inDtype*2 + idxDtype (mode=" << c.memSave
             << " in=" << c.inDtype << " idx=" << c.idxDtype << ")";
-        auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
         ASSERT_NE(td, nullptr);
-        EXPECT_EQ(td->tilingKey, static_cast<uint32_t>(c.expectKey));
 
         // 逐格：GEMM 网格不变量（bt=8/H=4 为 tiny 维度 → 单块自适应；K 维不切）
         AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
@@ -654,8 +655,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
             EXPECT_EQ(td->waveCnt, 0U);
             EXPECT_EQ(td->fwdMIdxCnt, 0U);
             EXPECT_EQ(td->fwdNIdxCnt, 0U);
-            EXPECT_EQ(td->wsLogitsSize, 0);
-        }
+                }
 
         // 逐格：vector 编排参数与 workspace（dtype 不改变任何编排字段）
         EXPECT_EQ(td->vecBtTile, 16U);
@@ -671,14 +671,13 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dtype_matrix_all_combos_succ
         ASSERT_NE(wsSizes, nullptr);
         if (c.memSave) {
             const uint64_t expectLogits = AlignUp(2ULL * 128 * v * 4, 32);
-            EXPECT_EQ(td->wsLogitsSize, static_cast<int64_t>(expectLogits));
-            EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
+                    EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU + expectLogits);
         } else {
             EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
         }
 
         // 逐格：tiling 数据总大小（3×TCubeTiling + vector 全字段）≤ 共享注册 2048B 预算
-        EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FlcegTilingData));
+        EXPECT_EQ(env.ctx->GetRawTilingData()->GetDataSize(), sizeof(FusedLinearCrossEntropyLossGradTilingData));
         EXPECT_LE(env.ctx->GetRawTilingData()->GetDataSize(), 2048U);
     }
 }
@@ -723,4 +722,68 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, dispatch_stub_falls_back_to_
     EXPECT_EQ(tilingFunc(env.ctx), ge::GRAPH_SUCCESS);  // A2/3 HighPerf 既有路径
     // A2/3 HighPerfTilingFunc 的既有 tiling key（HIGH_PERF_KEY=100）——回退路径零改动锚点
     EXPECT_EQ(env.ctx->GetTilingKey(), FLCEG_A23_HIGH_PERF_KEY);
+}
+
+// ── 10. MC2-7.7：bt/v/h 上界校验（uint64 读入后、uint32 窄化前）——超界 GRAPH_FAILED，
+//        防止网格按截断值计算而 workspace 按全值分配的静默错果（spec 上界 2^63-1，实现上界 INT32_MAX）──
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, upper_bound_rejects_oversized_dims)
+{
+    constexpr int64_t overDim = static_cast<int64_t>(0x7FFFFFFFULL) + 1;  // INT32_MAX + 1
+    struct OverCase {
+        int64_t bt;
+        int64_t h;
+        int64_t v;
+        const char *tag;
+    };
+    const std::vector<OverCase> overCases = {
+        {overDim, 128, 128, "bt"},        // BT 超界（U ≥ BT×256B 实际不可达，防护性拒绝）
+        {8, 128, overDim, "v"},        // V 超界（spec 合法大 V，窄化后静默错果——本条主防）
+        {8, overDim, 128, "h"},        // H 超界
+        {overDim, overDim, overDim, "all"},  // 全部超界
+    };
+    for (const auto &oc : overCases) {
+        FlcegTilingCase c{false,
+            {oc.bt}, {oc.bt, oc.h}, {oc.v, oc.h}, {oc.bt}, {oc.bt}, {oc.bt}, {oc.bt}, {oc.bt, oc.v},
+            {oc.bt, oc.h}, {oc.v, oc.h},
+            ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_FAILED};
+        FlcegTilingEnv env;
+        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
+        EXPECT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_FAILED)
+            << "oversized dim (" << oc.tag << ") must be rejected before uint32 narrowing";
+    }
+}
+
+// ── 11. TOPK-6：targetMask DT_BOOL → per-element 语义标志（maskIsBitmap=0），TilingKey 编码不变──
+//        950 注册继承 A2/3 的 8 签名同集含 bool bin（4/8），arch35 tiling 读取实际 dtype 下发语义开关
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, bool_target_mask_sets_per_element_flag)
+{
+    constexpr int64_t bt = 8;
+    constexpr int64_t h = 4;
+    constexpr int64_t v = 128;
+    struct BoolCase {
+        bool memSave;
+        ge::DataType maskDtype;
+        uint64_t expectKey;
+        const char *tag;
+    };
+    const std::vector<BoolCase> boolCases = {
+        {false, ge::DT_BOOL, 0UL, "highPerf"},   // bool × highPerf → KEY=0（编码不受 mask dtype 影响）
+        {true, ge::DT_BOOL, 4UL, "memSave"},     // bool × memSave → KEY=4
+        {false, ge::DT_UINT8, 0UL, "uint8-highPerf"},  // 对照组：位图语义标志=1
+        {true, ge::DT_UINT8, 4UL, "uint8-memSave"},
+    };
+    for (const auto &bc : boolCases) {
+        FlcegTilingCase c{bc.memSave,
+            {bt}, {bt, h}, {v, h}, {bt}, {bt}, {bt}, {bt}, {bt, v}, {bt, h}, {v, h},
+            ge::DT_FLOAT16, ge::DT_INT64, bc.maskDtype, ge::GRAPH_SUCCESS};
+        FlcegTilingEnv env;
+        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(c, env));
+        ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
+            << bc.tag;
+        EXPECT_EQ(env.ctx->GetTilingKey(), bc.expectKey) << bc.tag;  // TilingKey 编码不变（maskIsBitmap 不进 KEY）
+        auto *td = env.ctx->GetTilingData<FusedLinearCrossEntropyLossGradTilingData>();
+        ASSERT_NE(td, nullptr);
+        EXPECT_EQ(td->maskIsBitmap, (bc.maskDtype == ge::DT_UINT8) ? 1U : 0U)
+            << bc.tag << ": maskIsBitmap must follow targetMask dtype semantics";
+    }
 }

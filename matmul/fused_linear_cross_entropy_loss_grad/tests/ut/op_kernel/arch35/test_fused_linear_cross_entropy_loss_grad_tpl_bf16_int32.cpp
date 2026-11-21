@@ -28,7 +28,7 @@
 
 #include "tikicpulib.h"
 #include "gtest/gtest.h"
-#include "flceg_tiling_def.h"       // GET_TILING_DATA + FlcegTilingData（本 UT 目录）
+#include "flceg_tiling_def.h"       // GET_TILING_DATA + FusedLinearCrossEntropyLossGradTilingData（本 UT 目录）
 #include "flceg_stage_vector.h"
 // 主线 kernel 入口（本 TU per-bin 宏：DTYPE_INPUT=bfloat16_t / DTYPE_MASKED_TARGET=int32_t）
 #include "fused_linear_cross_entropy_loss_grad.cpp"

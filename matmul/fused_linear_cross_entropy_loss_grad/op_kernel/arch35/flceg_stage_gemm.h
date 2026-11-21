@@ -46,15 +46,16 @@
 
 using namespace AscendC;
 
-namespace flceg {
+// STYLE-1.7：命名空间对齐仓内 Kernel 固定约定 Ns{OpName}
+namespace NsFusedLinearCrossEntropyLossGrad {
 
 template <typename TIn>
 class FlcegGemmStage {
 public:
     __aicore__ inline FlcegGemmStage() {}
     // 绑定 GM 张量（Matmul 对象由 REGIST_MATMUL_OBJ 统一 Init，此处不调用 mm.Init）
-    __aicore__ inline void Init(const FlcegTilingData *__restrict tilingData, GM_ADDR userWorkspace,
-        GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut);
+    __aicore__ inline void Init(const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData,
+        GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut);
     // 段1（memSave）：AIV client 驱动 wave 内两 stripe 的 fwdGemm 块（logits FP32 直写槽 s%2）
     __aicore__ inline void ProcessFwdWave(uint32_t wave);
     // 段1 收尾：fwd Matmul 对象 End（全部 wave 完成后一次；per-object 消息，不终止 KfcServer）
@@ -81,7 +82,7 @@ public:
     Matmul<inputType, fwdWeightType, logitsType, biasType> fwdMm_;
 
 private:
-    const FlcegTilingData *__restrict tilingData_ = nullptr;
+    const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData_ = nullptr;
     GlobalTensor<TIn> uGm_;          // GM workspace U [BT, V]
     GlobalTensor<TIn> inputGm_;      // [BT, H]
     GlobalTensor<TIn> weightGm_;     // [V, H]
@@ -104,8 +105,8 @@ private:
 };
 
 template <typename TIn>
-__aicore__ inline void FlcegGemmStage<TIn>::Init(const FlcegTilingData *__restrict tilingData, GM_ADDR userWorkspace,
-    GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut)
+__aicore__ inline void FlcegGemmStage<TIn>::Init(const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData,
+    GM_ADDR userWorkspace, GM_ADDR input, GM_ADDR weight, GM_ADDR inputGradOut, GM_ADDR weightGradOut)
 {
     tilingData_ = tilingData;
     bt_ = static_cast<uint32_t>(tilingData->bt);
@@ -122,7 +123,11 @@ __aicore__ inline void FlcegGemmStage<TIn>::Init(const FlcegTilingData *__restri
     // 任务轮转 stride：AIV 全局核号 [0, blockDim×ration)；stride 取 AIV 总数消除 t≥blockDim 的
     // 重复执行（P-1 轮转映射对任意核号范围安全的定稿语义）
     const int64_t taskRation = GetTaskRation();
+    // RED-1：乘积为 0 时短路取 1，消除 t += 0 死循环隐患（host 侧 HOST-3 已拦零值，此处为纵深防御）
     aivStride_ = blockDim_ * static_cast<uint32_t>(taskRation > 0 ? taskRation : 1);
+    if (aivStride_ == 0) {
+        aivStride_ = 1;
+    }
 
     uGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(userWorkspace));
     inputGm_.SetGlobalBuffer(reinterpret_cast<__gm__ TIn *>(input));
@@ -140,7 +145,7 @@ template <typename TIn>
 __aicore__ inline void FlcegGemmStage<TIn>::ProcessFwdWave(uint32_t wave)
 {
     SetAtomicNone();
-    const uint32_t s0 = wave * 2;
+    const uint32_t s0 = wave * FLCEG_STRIPES_PER_WAVE;  // GEN-4.2：每 wave stripe 数
     const uint32_t s1 = s0 + 1;
     const bool hasS1 = s1 < stripeCnt_;
     // stripe 行数：尾 stripe 取 stripeTailRows（< R，SetSingleShape 尾块路径）
@@ -166,10 +171,11 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessFwdWave(uint32_t wave)
             mIdx = t / fwdNIdxCnt_;
             nIdx = t % fwdNIdxCnt_;
         } else {
-            const uint32_t u = t - blocks0;
+            // STYLE-1.6：s1 任务块内的线性偏移下标（曾用单字母 u，与中间矩阵 U 语义冲突）
+            const uint32_t taskIdxInS1 = t - blocks0;
             stripe = s1;
-            mIdx = u / fwdNIdxCnt_;
-            nIdx = u % fwdNIdxCnt_;
+            mIdx = taskIdxInS1 / fwdNIdxCnt_;
+            nIdx = taskIdxInS1 % fwdNIdxCnt_;
         }
         const uint32_t rows = (stripe == s0) ? rows0 : rows1;
         const uint32_t rowInStripe = mIdx * scM;
@@ -248,9 +254,12 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessDualGemm()
     }
     dgradMm_.End();
     wgradMm_.End();
-    PipeBarrier<PIPE_ALL>();
+    // KERNEL-11：实际依赖仅为双反向 GEMM 写回（fixpipe/MTE3）完成的串行化，
+    // 改用细粒度 PIPE_MTE3 屏障（禁 PIPE_ALL 全流水阻塞；P-1 client 同步语义已保证
+    // IterateAll 返回即本核块完成，此处为写回排空的收尾屏障）
+    PipeBarrier<PIPE_MTE3>();
 }
 
-}  // namespace flceg
+}  // namespace NsFusedLinearCrossEntropyLossGrad
 
 #endif  // FLCEG_STAGE_GEMM_H

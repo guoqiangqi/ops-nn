@@ -31,13 +31,20 @@
 
 using FlcegTCubeTiling = AscendC::tiling::TCubeTiling;
 
+// GEN-4.2：每 wave stripe 数（= logits 双缓冲槽数，slot = stripe%2；host/kernel 两侧共用语义）
+constexpr uint32_t FLCEG_STRIPES_PER_WAVE = 2;
+
 #pragma pack(push, 8)
-struct alignas(8) FlcegTilingData {
+// STYLE-1.7：结构体命名对齐仓内 arch35 约定 {OpName}TilingData（全名，非算子缩写）
+struct alignas(8) FusedLinearCrossEntropyLossGradTilingData {
     // ── 全局维度与模式 ──
-    int64_t bt;               // 样本 token 数（spec BT ∈ [0, 2^63-1]，支持 BT=0 空 tensor）
-    int64_t v;                // 本卡词表分片（spec V ≥ 128）
-    int64_t h;                // 隐藏维（spec H ∈ [0, 2^63-1]，支持 H=0 空输出）
-    uint32_t tilingKey;       // mode×inDtype×idxDtype 运行期镜像（ASCENDC_TPL_SEL 编码）
+    int64_t bt;               // 样本 token 数（spec BT ∈ [0, 2^63-1]，支持 BT=0 空 tensor；host 侧上界校验 ≤ INT32_MAX）
+    int64_t v;                // 本卡词表分片（spec V ≥ 128；host 侧上界校验 ≤ INT32_MAX）
+    int64_t h;                // 隐藏维（spec H ∈ [0, 2^63-1]，支持 H=0 空输出；host 侧上界校验 ≤ INT32_MAX）
+    // TOPK-6：targetMask 语义标志（tiling 数据运行时字段，不进 TilingKey 编码）：
+    // 1 = uint8 位图（LSB-first 解包，spec dtype_set=[uint8] 契约）；0 = bool per-element
+    //（每元素 1 字节，950 注册面继承 A2/3 的 8 签名同集含 bool——能力保持）
+    uint32_t maskIsBitmap;
     uint32_t blockDim;        // 参与核组数（1 AIC + 1 AIV/组；运行期动态获取，禁硬编码）
     // ── 段2：Vector（U = P·grad[:,None] − onehot·(1−maskBit)[:,None]）──
     uint32_t vecBtTile;       // rb：行方向 tile（16，≤32：DAV_3510 2D strided 搬运 blockCount 上限）
@@ -70,7 +77,8 @@ struct alignas(8) FlcegTilingData {
     uint32_t fwdNIdxCnt;      // ceil(V / fwdT.singleCoreN)：N 块数（transB 列切分，穿刺简化项闭合）
     // ── workspace 布局（GM，host 计算，32B 对齐）──
     int64_t wsUSize;          // U：BT×V×sizeof(inDtype)；BT=0 时为 0
-    int64_t wsLogitsSize;     // memSave：2×R×V×4B（stripe 双缓冲槽）；高性能模式为 0
+    // GEN-1.3：删除只写不读字段 tilingKey（TPL 分发由 ASCENDC_TPL_SEL 宏机制完成、不读该字段）
+    // 与 wsLogitsSize（kernel 侧仅消费 wsUSize 定位 logits 槽基址；总大小经 host workspace 求和下发）
 };
 #pragma pack(pop)
 

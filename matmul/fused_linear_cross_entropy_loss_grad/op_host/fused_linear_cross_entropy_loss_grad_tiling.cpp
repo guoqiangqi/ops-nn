@@ -587,6 +587,12 @@ static ge::graphStatus FusedLinearCrossEntropyLossGradTilingFunc(gert::TilingCon
     OP_LOGD(context->GetNodeName(), "Entering FusedLinearCrossEntropyLossGradTilingFunc.");
     // A5 运行期 soc 分发（P-2 诊断日志：弱符号解析状态 + 平台 NpuArch 实测值）
     const bool arch35EntryResolved = FusedLinearCrossEntropyLossGradTilingArch35 != nullptr;
+    // HOST-3：GetPlatformInfo 存在返回 nullptr 的路径（compute_node_info/anchor 为空），分发桩先于
+    // 全部 tiling 分支执行，判空后再经指针取架构值，否则空指针即在此首先崩溃
+    if (context->GetPlatformInfo() == nullptr) {
+        OP_LOGE(context->GetNodeName(), "platformInfo is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
     const auto curNpuArch = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetCurNpuArch();
     OP_LOGI(context->GetNodeName(), "[flceg-a5-dispatch] weakResolved=%d, npuArch=%u.",
         static_cast<int32_t>(arch35EntryResolved), static_cast<uint32_t>(curNpuArch));

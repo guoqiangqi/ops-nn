@@ -138,13 +138,13 @@ struct FlcegBits<bfloat16_t> {
 // ── tiling 填充（与 arch35 host tiling 公式逐字段一致；CPU 仿真小 shape 单核网格）──
 
 // 高性能模式基础字段（vector 编排 + 维度 + blockDim=1 单核仿真）
-inline void FillVectorTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32_t h)
+inline void FillVectorTiling(FusedLinearCrossEntropyLossGradTilingData &t, uint32_t bt, uint32_t v, uint32_t h)
 {
-    t = FlcegTilingData{};
+    t = FusedLinearCrossEntropyLossGradTilingData{};
     t.bt = bt;
     t.v = v;
     t.h = h;
-    t.tilingKey = 0;
+    t.maskIsBitmap = 1;  // TOPK-6：既有全链用例均为 uint8 位图语义
     t.blockDim = 1;
     t.vecBtTile = 16;
     uint32_t cb = v < 1024 ? ((v + 15) / 16 * 16) : 1024;  // 镜像 host VEC_V_TILE_MAX=1024（迭代三定稿）
@@ -158,7 +158,6 @@ inline void FillVectorTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32
     t.vecColTail = v - (t.vecColCnt - 1) * cb;
     t.vecTileCnt = t.vecRowCnt * t.vecColCnt;
     t.wsUSize = (bt == 0) ? 0 : (((int64_t)bt * v * 2 + 31) / 32 * 32);
-    t.wsLogitsSize = 0;
 }
 
 // 单核 GEMM tiling（CPU 仿真全链用例；多核网格由 host 侧 MatmulApiTiling UT 覆盖，
@@ -188,7 +187,7 @@ inline void FillSingleCoreCubeTiling(FlcegTCubeTiling &ct, int32_t m, int32_t n,
 }
 
 // 双反向 GEMM 单核网格 + 尾块（dgrad M=BT/N=H/K=V；wgrad M=V/N=H/K=BT）
-inline void FillDualGemmTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32_t h)
+inline void FillDualGemmTiling(FusedLinearCrossEntropyLossGradTilingData &t, uint32_t bt, uint32_t v, uint32_t h)
 {
     FillSingleCoreCubeTiling(t.dgradT, (int32_t)bt, (int32_t)h, (int32_t)v);
     FillSingleCoreCubeTiling(t.wgradT, (int32_t)v, (int32_t)h, (int32_t)bt);
@@ -205,14 +204,12 @@ inline void FillDualGemmTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint
 }
 
 // 省显存编排字段（host tiling 公式：R/stripe/wave + fwd 单核网格 + logits 双缓冲）
-inline void FillMemSaveTiling(FlcegTilingData &t, uint32_t bt, uint32_t v, uint32_t h, uint32_t r)
+inline void FillMemSaveTiling(FusedLinearCrossEntropyLossGradTilingData &t, uint32_t bt, uint32_t v, uint32_t h, uint32_t r)
 {
-    t.tilingKey = 4;
     t.stripeRows = r;
     t.stripeCnt = (bt + r - 1) / r;
     t.stripeTailRows = bt - (t.stripeCnt - 1) * r;
     t.waveCnt = (t.stripeCnt + 1) / 2;
-    t.wsLogitsSize = ((int64_t)2 * r * v * 4 + 31) / 32 * 32;
     FillSingleCoreCubeTiling(t.fwdT, (int32_t)r, (int32_t)v, (int32_t)h);
     t.fwdMIdxCnt = 1;
     t.fwdNIdxCnt = 1;
@@ -226,7 +223,7 @@ void RunHighPerfFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, 
     using TIn = FlcegBinInT;
     using TIdx = FlcegBinIdxT;
     using Bits = FlcegBits<TIn>;
-    FlcegTilingData tiling;
+    FusedLinearCrossEntropyLossGradTilingData tiling;
     FillVectorTiling(tiling, bt, v, h);
     FillDualGemmTiling(tiling, bt, v, h);
 
@@ -268,7 +265,7 @@ void RunHighPerfFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, 
     uint8_t *inputGradOut = (uint8_t *)AscendC::GmAlloc(igradBytes);
     uint8_t *weightGradOut = (uint8_t *)AscendC::GmAlloc(wgradBytes);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(16 * 1024 * 1024 + (size_t)tiling.wsUSize + 4096);
-    uint8_t *tilingGm = (uint8_t *)AscendC::GmAlloc(sizeof(FlcegTilingData));
+    uint8_t *tilingGm = (uint8_t *)AscendC::GmAlloc(sizeof(FusedLinearCrossEntropyLossGradTilingData));
     ASSERT_NE(inputGradOut, nullptr);
     ASSERT_NE(weightGradOut, nullptr);
     ASSERT_NE(workspace, nullptr);
@@ -280,7 +277,7 @@ void RunHighPerfFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, 
     memcpy(softGm, soft.data(), softBytes);
     memset(inputGradOut, 0x11, igradBytes);
     memset(weightGradOut, 0x22, wgradBytes);
-    memcpy(tilingGm, &tiling, sizeof(FlcegTilingData));
+    memcpy(tilingGm, &tiling, sizeof(FusedLinearCrossEntropyLossGradTilingData));
 
     {
         AscendC::SetKernelMode(KernelMode::MIX_MODE);
@@ -358,7 +355,7 @@ void RunMemSaveFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, u
     using TIn = FlcegBinInT;
     using TIdx = FlcegBinIdxT;
     using Bits = FlcegBits<TIn>;
-    FlcegTilingData tiling;
+    FusedLinearCrossEntropyLossGradTilingData tiling;
     FillVectorTiling(tiling, bt, v, h);
     FillMemSaveTiling(tiling, bt, v, h, r);
     FillDualGemmTiling(tiling, bt, v, h);
@@ -416,7 +413,9 @@ void RunMemSaveFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, u
     const size_t wBytes = wF.size() * 2;
     const size_t igradBytes = (size_t)bt * h * 2;
     const size_t wgradBytes = (size_t)v * h * 2;
-    const size_t wsBytes = 16 * 1024 * 1024 + (size_t)tiling.wsUSize + (size_t)tiling.wsLogitsSize + 4096;
+    // logits 双缓冲槽尺寸（镜像 host 公式：2×R×V×4B 对齐 32B；tiling 数据字段已随 GEN-1.3 清理）
+    const size_t wsLogitsBytes = (size_t)(((int64_t)2 * r * v * 4 + 31) / 32 * 32);
+    const size_t wsBytes = 16 * 1024 * 1024 + (size_t)tiling.wsUSize + wsLogitsBytes + 4096;
 
     uint8_t *grad = (uint8_t *)AscendC::GmAlloc(bt * 4);
     uint8_t *in = (uint8_t *)AscendC::GmAlloc(inBytes);
@@ -428,7 +427,7 @@ void RunMemSaveFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, u
     uint8_t *inputGradOut = (uint8_t *)AscendC::GmAlloc(igradBytes);
     uint8_t *weightGradOut = (uint8_t *)AscendC::GmAlloc(wgradBytes);
     uint8_t *workspace = (uint8_t *)AscendC::GmAlloc(wsBytes);
-    uint8_t *tilingGm = (uint8_t *)AscendC::GmAlloc(sizeof(FlcegTilingData));
+    uint8_t *tilingGm = (uint8_t *)AscendC::GmAlloc(sizeof(FusedLinearCrossEntropyLossGradTilingData));
     ASSERT_NE(workspace, nullptr);
     memcpy(grad, gradF.data(), bt * 4);
     memcpy(in, inF.data(), inBytes);
@@ -439,7 +438,7 @@ void RunMemSaveFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, u
     memcpy(lsumGm, lsumF.data(), bt * 4);
     memset(inputGradOut, 0x11, igradBytes);
     memset(weightGradOut, 0x22, wgradBytes);
-    memcpy(tilingGm, &tiling, sizeof(FlcegTilingData));
+    memcpy(tilingGm, &tiling, sizeof(FusedLinearCrossEntropyLossGradTilingData));
 
     {
         // memSave 入口：softmax=nullptr、lmax/lsum 非空（op_api 组合契约）

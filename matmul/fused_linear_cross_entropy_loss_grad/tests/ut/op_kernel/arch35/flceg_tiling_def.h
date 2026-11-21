@@ -15,7 +15,7 @@
  * 仿 confusion_softmax_grad_tiling_def.h 先例（950 plain struct tiling 的 op_kernel UT 接入方式）：
  * 仅在 CPU 仿真 UT 编译中强制包含（-include），等价于 device 构建链路（asc_opc）为 kernel 编译
  * 生成的 tiling 头，提供：
- *   - GET_TILING_DATA 宏：GM tiling 指针 -> stack-resident FlcegTilingData（plain struct 内存拷贝）；
+ *   - GET_TILING_DATA 宏：GM tiling 指针 -> stack-resident FusedLinearCrossEntropyLossGradTilingData（plain struct 内存拷贝）；
  *   - kernel_log.h（ASCENDC_CPU_DEBUG 下的错误码字面量依赖）。
  * device 侧编译不受影响（asc_opc 自有生成链路，本文件不参与）。
  */
@@ -33,13 +33,13 @@
 
 #ifndef GET_TILING_DATA
 #define GET_TILING_DATA(tiling_data, tiling_arg)                        \
-    FlcegTilingData tiling_data;                                        \
+    FusedLinearCrossEntropyLossGradTilingData tiling_data;                                        \
     do {                                                               \
         const uint8_t *__flceg_tiling_src =                            \
             reinterpret_cast<const uint8_t *>(tiling_arg);              \
         (void)memcpy(reinterpret_cast<void *>(&tiling_data),           \
             reinterpret_cast<const void *>(__flceg_tiling_src),        \
-            sizeof(FlcegTilingData));                                   \
+            sizeof(FusedLinearCrossEntropyLossGradTilingData));                                   \
     } while (0)
 #endif
 

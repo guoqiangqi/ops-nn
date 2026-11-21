@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms of conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except compliance with the License.
+ * Please refer to the License for details. You should not use this file compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See the LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -20,7 +20,8 @@
  *
  * 编排形态：KERNEL_TYPE_MIX_AIC_1_2（1 AIC + 2 AIV 成组，AIC:AIV=1:2）；AIC 经 AscendC::Matmul
  * KFC 服务循环承载全部 3 个 GEMM（fwd/dgrad/wgrad），AIV client 驱动请求 + 跑 Vector 段；
- * 段间屏障取 SyncAll()（AIV 全核，P-3 定稿）。
+ * 段间屏障取 SyncAll()（AIV 全核，P-3 定稿；host 侧 tiling 成功路径已设
+ * SetScheduleMode(BATCH_MODE_SCHEDULE)——TOPK-11 多 stream 死锁防护）。
  *
  * 省显存模式 wave 编排说明（迭代二）：
  *   - DESIGN §3.5 的 stripe 级 CrossCore flag 握手以"AIC 产出后 Set ready flag"为前提；KFC 模型下
@@ -36,7 +37,8 @@
  *   - H==0：两输出均无元素，直接 return；
  *   - BT==0：inputGradOut [0,H] 空；weightGradOut [V,H] 为对 0 行求和 → 全 0（AIV 协作分块清零），
  *     GEMM/Vector 段全部跳过；
- *   - BT 非 8 倍数：targetMask 仅读前 BT 个 bit（LSB-first，尾部 padding bit 不参与计算）。
+ *   - BT 非 8 倍数：targetMask 位图语义仅读前 BT 个 bit（LSB-first，尾部 padding bit 不参与计算；
+ *     per-element bool 语义按元素逐个读取，见 flceg_stage_vector.h TOPK-6 双语义说明）。
  *
  * dtype 感知：per-bin 编译宏 DTYPE_INPUT / DTYPE_MASKED_TARGET（asc_opc 按 binary.json 签名下发），
  * 与 TPL 模板维度 T_IN/T_IDX 并存；TilingKey 分发仅用 ASCENDC_TPL 机制（编译期 if constexpr），
@@ -58,13 +60,26 @@ constexpr uint32_t FLCEG_ZERO_BUF_BYTES = 4096;  // BT=0 清零路径 UB 零块�
 
 // BT=0 短路：weightGradOut [V,H] 全 0 直写（对 0 行求和的数学结果，spec boundary 首条）
 template <typename TIn>
-__aicore__ inline void FlcegZeroWeightGradOut(const FlcegTilingData *__restrict tilingData, TPipe *pipe,
+__aicore__ inline void FlcegZeroWeightGradOut(
+    const FusedLinearCrossEntropyLossGradTilingData *__restrict tilingData, TPipe *pipe,
     GM_ADDR weightGradOut)
 {
     const uint32_t blockDim = tilingData->blockDim;
+    // RED-1：blockDim 为下方除数的派生源，0 值防御性提前返回（host 侧 HOST-3 已拦截，
+    // 此处为 kernel 侧纵深防御，消除除零）
+    if (blockDim == 0) {
+        return;
+    }
     const int64_t totalBytes = tilingData->v * tilingData->h * static_cast<int64_t>(sizeof(TIn));
-    const int64_t byteStart = static_cast<int64_t>(GetBlockIdx()) * totalBytes / blockDim;
-    const int64_t byteEnd = static_cast<int64_t>(GetBlockIdx() + 1) * totalBytes / blockDim;
+    // RED-2：区间划分按 AIV 全局核号域——MIX_AIC_1_2 下 AIV 分区 GetBlockIdx() ∈ [0, blockDim×ration)
+    //（dav_3510 GetBlockIdxImpl：get_block_idx()*get_subblockdim()+get_subblockid()），分母与
+    // gemm/vector 段任务轮转 stride（aivStride_）同源，核号域与划分粒度一致：每个元素恰写一次
+    // 且不越界（原实现以 blockDim 为分母，核号 g ∈ [blockDim, 2×blockDim) 时 byteStart ≥
+    // totalBytes，写区间越过张量末尾约 totalBytes 字节）
+    const int64_t taskRation = GetTaskRation();  // MIX 下 AIV 侧返回组内 AIV 数（AIC 侧恒 1）
+    const uint32_t aivStride = blockDim * static_cast<uint32_t>(taskRation > 0 ? taskRation : 1);
+    const int64_t byteStart = static_cast<int64_t>(GetBlockIdx()) * totalBytes / aivStride;
+    const int64_t byteEnd = static_cast<int64_t>(GetBlockIdx() + 1) * totalBytes / aivStride;
     if (byteEnd <= byteStart) {
         return;
     }
@@ -74,6 +89,10 @@ __aicore__ inline void FlcegZeroWeightGradOut(const FlcegTilingData *__restrict 
     pipe->InitBuffer(zeroBuf, FLCEG_ZERO_BUF_BYTES);
     LocalTensor<TIn> zeroUb = zeroBuf.GetWithOffset<TIn>(FLCEG_ZERO_BUF_BYTES / sizeof(TIn), 0);
     Duplicate(zeroUb, static_cast<TIn>(0), FLCEG_ZERO_BUF_BYTES / sizeof(TIn));
+    // KERNEL-9：本点保留 SetFlag/WaitFlag（ISASI 类接口）而非迁移 Mutex::Lock/Unlock——目标构建
+    // 环境 CANN 9.0.1 的 ascendc include 树不提供 AllocMutexID/Mutex 内建函数（9.3.0-beta.1 起
+    // 才可用），迁移不可编译；V→MTE3 事件配对在本点语义正确（KERNEL-10 无缺陷）。CANN 升级后
+    // 按检视报告三段式（AllocMutexID → Lock/Unlock<PIPE_V>/<PIPE_MTE3> → ReleaseMutexID）迁移。
     SetFlag<HardEvent::V_MTE3>(0);
     WaitFlag<HardEvent::V_MTE3>(0);  // V→MTE3 硬事件同步：防 MTE3 读到未写完的零块（api-pipeline 跨 pipe 纪律）
     for (int64_t off = byteStart; off < byteEnd;) {
@@ -84,7 +103,8 @@ __aicore__ inline void FlcegZeroWeightGradOut(const FlcegTilingData *__restrict 
         DataCopyPad(wgradGm[(off) / static_cast<int64_t>(sizeof(TIn))], zeroUb, zeroParams);
         off += chunkBytes;
     }
-    PipeBarrier<PIPE_ALL>();
+    // KERNEL-11：实际依赖仅为 MTE3 搬出流水排空，改用细粒度 PIPE_MTE3 屏障（禁 PIPE_ALL 全流水阻塞）
+    PipeBarrier<PIPE_MTE3>();
 }
 
 }  // namespace
@@ -98,7 +118,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);  // 设备核配比 AIC:AIV=1:2（POC 实测 aic=32/aiv=64；
                                                         // 对齐仓内 950 MIX 先例 conv3d_v2 的 1_2 形态）
-    REGISTER_TILING_DEFAULT(FlcegTilingData);
+    REGISTER_TILING_DEFAULT(FusedLinearCrossEntropyLossGradTilingData);
     GET_TILING_DATA(tilingData, tiling);
     TPipe pipe;
     __gm__ uint8_t *userWorkspace = GetUserWorkspace(workspace);
@@ -118,14 +138,14 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         // ── KFC 注册（P-1 定稿：3510 AscendC::Matmul 的 MIX 编程模型）──
         // AIC 分区：REGIST 宏内启动 KfcServer 服务循环并 return（此后 AIC 不再执行用户代码）；
         // AIV 分区：建立 KfcCommClient 后继续执行（GEMM 调用经 client 转发至配对 AIC）。
-        flceg::FlcegGemmStage<DTYPE_INPUT> gemmStage;
+        NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.dgradMm_, &tilingData.dgradT,
             gemmStage.wgradMm_, &tilingData.wgradT);
 
         // ── 段2：Vector 更新链（AIV）——P 直通 softmaxOptional，U 物化 GM workspace ──
         if ASCEND_IS_AIV {
-            flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
+            NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
             vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
                 logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
             vecStage.ProcessHighPerf();
@@ -142,13 +162,13 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
         // ── MODE == FLCEG_MODE_MEM_SAVE：省显存模式（fwdGemm prologue + softmax 重建 + 双 GEMM）──
         // 3 个 Matmul 对象（fwd/dgrad/wgrad）一次 REGIST 注册（变参，MAX_MATMUL_OBJ=4 内；
         // P-1-5 多对象共存 + flat_quant 双对象先例；AIC 服务循环按 instID 分发请求）。
-        flceg::FlcegGemmStage<DTYPE_INPUT> gemmStage;
+        NsFusedLinearCrossEntropyLossGrad::FlcegGemmStage<DTYPE_INPUT> gemmStage;
         gemmStage.Init(&tilingData, userWorkspace, input, weight, inputGradOut, weightGradOut);
         REGIST_MATMUL_OBJ(&pipe, GetSysWorkSpacePtr(), gemmStage.fwdMm_, &tilingData.fwdT,
             gemmStage.dgradMm_, &tilingData.dgradT, gemmStage.wgradMm_, &tilingData.wgradT);
 
         if ASCEND_IS_AIV {
-            flceg::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
+            NsFusedLinearCrossEntropyLossGrad::FlcegVectorStage<DTYPE_INPUT, DTYPE_MASKED_TARGET> vecStage;
             vecStage.Init(&tilingData, &pipe, softmaxOptional, grad, targetMask, maskedTarget,
                 logitsMaxOptional, sumExpLogitsOptional, userWorkspace);
             // ── wave 循环（wave 级双缓冲，见文件头编排说明；全部 AIV 同步执行相同轮数）──

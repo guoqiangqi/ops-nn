@@ -354,6 +354,9 @@ struct CaseSpec {
     int64_t mtLen = 0;     // maskedTarget 长度覆盖（0=BT；SPC-ERR-004 BT 维对齐破坏）
     uint32_t nullMask = 0; // 附加空指针注入位掩码（bit<<slot；SPC-ADD-002 基线运行不传 max/sum）
     bool dualRun = false;  // 确定性双跑绑定（SPC-BND-005 大 BT 变体，Real 阶段双跑 bitwise 断言）
+    bool maskIsBool = false;  // TOPK-6（置于末尾保持既有聚合初始化位序）：targetMask dtype 语义——
+                              // false=uint8 位图（maskBytes 字节）；true=bool per-element（BT 字节，
+                              // 每元素 1 字节非 0 即越界）
 };
 
 static std::string ModeTag(OpMode m)
@@ -933,6 +936,33 @@ static std::vector<CaseSpec> GetIteration3Cases()
                      0.3, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300304U,
                      DataPattern::GIVEN_MAX_BIAS, 0, 0, 0, 0, false});
 
+    // ==== FIX-TOPK6：bool targetMask per-element 语义（4.2 检视 TOPK-6 修复专项验证）====
+    // 950 注册继承 A2/3 的 8 签名同集含 4 个 bool bin（本算子注册面能力保持）；
+    // arch35 kernel 此前固定按 uint8 位图解包，bool [BT] 输入被静默误读（样本 0 取
+    // bool[0]、样本 1~7 恒取 0）。修复后 tiling 读实际 dtype 下发 maskIsBitmap 运行时
+    // 标志（不进 TilingKey），kernel Vector 段按标志分支：位图解包 vs per-element 逐元素
+    // 读取（bool 张量 1 字节/元素，非 0 即越界）。本组用例以 bool 掩码 + per-element 语义
+    // golden 全链对拍（位图用例的掩码数据镜像对照），HP/MS 各 1 条。
+    cases.push_back({"FIX-TOPK6-HP",
+                     "op_host/config/ascend950/fused_linear_cross_entropy_loss_grad_binary.json#bool-bin",
+                     "bool targetMask per-element 语义（高性能模式）：maskIsBitmap=0 逐元素读取，"
+                     "BT=13 尾块跨行块逐元素寻址",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     13, 128, 4, 2,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.5, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300401U,
+                     DataPattern::NORMAL_RANDOM, 0, 0, 0, 0, false, true /* maskIsBool */});
+
+    cases.push_back({"FIX-TOPK6-MS",
+                     "op_host/config/ascend950/fused_linear_cross_entropy_loss_grad_binary.json#bool-bin",
+                     "bool targetMask per-element 语义（省显存模式）：重建链同样按 maskIsBitmap=0 "
+                     "逐元素掩码分支",
+                     OpMode::MEM_SAVE, InDtype::FP16, IdxDtype::INT64,
+                     13, 128, 4, 2,
+                     CheckKind::MATCHES_ORACLE, 0, SLOT_NONE, 0.0f,
+                     0.5, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300402U,
+                     DataPattern::NORMAL_RANDOM, 0, 0, 0, 0, false, true /* maskIsBool */});
+
     return cases;
 }
 
@@ -959,6 +989,7 @@ struct HostData {
     int64_t wH = 0;    // weight 第 2 维有效值（0 = 与 H 相同；SPC-ERR-002 覆盖）
     int64_t smV = 0;   // softmaxOptional 第 2 维有效值（0 = V；SPC-ERR-003 覆盖）
     int64_t mtLen = 0; // maskedTarget 长度有效值（0 = BT；SPC-ERR-004 覆盖）
+    bool maskIsBool = false;           // TOPK-6：镜像 spec.maskIsBool（golden 语义开关）
     std::vector<float> grad;           // [BT] FP32
     std::vector<uint16_t> input;       // [BT*H] 位模式（FP32_ERR 用例为 2x 元素承载 float 位）
     std::vector<uint16_t> weight;      // [V*wH] 位模式
@@ -982,6 +1013,7 @@ static HostData GenHostData(const CaseSpec &spec)
     d.wH = spec.wH > 0 ? spec.wH : spec.H;
     d.smV = spec.smV > 0 ? spec.smV : spec.V;
     d.mtLen = spec.mtLen > 0 ? spec.mtLen : spec.BT;
+    d.maskIsBool = spec.maskIsBool;  // TOPK-6
 
     const int64_t BT = spec.BT, V = spec.V, H = spec.H;
     const int64_t wH = d.wH;
@@ -1059,9 +1091,11 @@ static HostData GenHostData(const CaseSpec &spec)
     // 注：随机数消费次序与迭代一/二完全一致（先越界判定、再 mt 抽样），
     // 保证既有 21 条用例数据逐位可复现；SPC-ERR-005（位图覆盖不足）时仅前
     // min(BT, maskBytes*8) 个 bit 可写、SPC-ERR-004（mt 长度破坏）时仅写前 mtLen 个
-    d.targetMask.assign(static_cast<size_t>(spec.maskBytes), 0U);
+    // TOPK-6：位图语义 [maskBytes] LSB-first 打包；bool per-element 语义 [BT] 逐元素 1 字节。
+    // 随机数消费次序与既有位图用例完全一致（先越界判定、再 mt 抽样），保证既有数据逐位可复现
+    d.targetMask.assign(static_cast<size_t>(d.maskIsBool ? BT : spec.maskBytes), 0U);
     d.maskedTarget.assign(static_cast<size_t>(d.mtLen), 0);
-    const int64_t writableBits = std::min(BT, spec.maskBytes * 8);
+    const int64_t writableBits = d.maskIsBool ? BT : std::min(BT, spec.maskBytes * 8);
     for (int64_t i = 0; i < BT; ++i) {
         const bool outOfRange = (uniform(0.0, 1.0) < spec.outOfRangeProb);
         int64_t mt = 0;
@@ -1071,8 +1105,13 @@ static HostData GenHostData(const CaseSpec &spec)
             mt = std::min(std::max<int64_t>(m, 0), V - 1);
         }
         if (outOfRange && i < writableBits) {
-            // bit=1（越出本卡分片范围）-> update=0 不减；maskedTarget 填 0（上游契约，减 0 无副作用）
-            d.targetMask[static_cast<size_t>(i >> 3)] |= static_cast<uint8_t>(1U << (i & 7));
+            if (d.maskIsBool) {
+                // per-element：bool 张量每元素 1 字节，非 0 ⟺ 越出本卡分片范围
+                d.targetMask[static_cast<size_t>(i)] = 1U;
+            } else {
+                // 位图：bit=1（越出本卡分片范围）-> update=0 不减
+                d.targetMask[static_cast<size_t>(i >> 3)] |= static_cast<uint8_t>(1U << (i & 7));
+            }
         }
         if (i < d.mtLen) {
             d.maskedTarget[static_cast<size_t>(i)] = outOfRange ? 0 : mt;
@@ -1242,7 +1281,10 @@ static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
     // ---- 统一核心：U 更新 + 双 GEMM（FP64 累加）----
     for (int64_t i = 0; i < BT; ++i) {
         const double gradI = static_cast<double>(d.grad[static_cast<size_t>(i)]);
-        const bool outOfRange = GetMaskBit(d.targetMask.data(), i);  // bit=1 -> 不减 1（D-5）
+        // TOPK-6：位图语义 LSB-first 解包取 bit i；bool per-element 语义按元素字节非零判真
+        const bool outOfRange = d.maskIsBool
+            ? (d.targetMask[static_cast<size_t>(i)] != 0U)
+            : GetMaskBit(d.targetMask.data(), i);  // bit=1 -> 不减 1（D-5）
         int64_t jHit = -1;
         if (!outOfRange) {
             const int64_t mt = d.maskedTarget[static_cast<size_t>(i)];
@@ -2089,8 +2131,14 @@ static RealRunResult InvokeAclnn(const CaseSpec &spec, const HostData &d, aclrtS
                                       inAclDt, &bWeight);
         }
         if (created && ifNot(SLOT_TARGET_MASK)) {
-            created = CreateDevTensor(d.targetMask.data(), maskBytes, {spec.maskBytes}, ACL_UINT8,
-                                      &bMask);
+            if (spec.maskIsBool) {
+                // TOPK-6：bool per-element（每元素 1 字节，shape=[BT]；op_api CheckShapeValid
+                // 对 DT_BOOL 要求 numel==BT）
+                created = CreateDevTensor(d.targetMask.data(), maskBytes, {d.BT}, ACL_BOOL, &bMask);
+            } else {
+                created = CreateDevTensor(d.targetMask.data(), maskBytes, {spec.maskBytes}, ACL_UINT8,
+                                          &bMask);
+            }
         }
         if (created && ifNot(SLOT_MASKED_TARGET)) {
             created = CreateDevTensor(mtHost, mtBytes, {spec.mtLen > 0 ? spec.mtLen : d.BT},

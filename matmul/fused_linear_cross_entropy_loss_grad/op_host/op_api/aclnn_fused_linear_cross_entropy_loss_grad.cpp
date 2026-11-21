@@ -293,7 +293,9 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
 
     // 空tensor处理（issue_20261121 修正：空输入短路时须对非空输出 Fill 清零——BT==0 时
     // input [0,H] 空但 weightGradOut [V,H] 非空、数学结果为全 0（对 0 行求和，spec boundary）。
-    // 原"直接短路返回"使 kernel 不发射、weightGradOut 保留宿主垃圾。host 侧 Fill 方案平台无关
+    // MC2-2.3：weight 为空（V=0）时 inputGradOut [BT,H] 非空同样须覆盖——数学语义
+    // inputGradOut = U·weight 的 K=V=0 → 全零矩阵，对称补齐 Fill 清零（能力保持）；
+    // input 为空（BT=0）时 inputGradOut [0,H] Size()==0 自然跳过。host 侧 Fill 方案平台无关
     // （950 经 arch35 tiling/kernel 与 910B 经共享 tiling 的 BT=0 下溢路径均被规避），
     // 先例：convolution_backward CalculateConvolutionTbcBackwardWithEmpty 同款模式）
     if (input->IsEmpty() || weight->IsEmpty()) {
@@ -312,6 +314,23 @@ aclnnStatus aclnnFusedLinearCrossEntropyLossGradGetWorkspaceSize(
             CHECK_RET(weightGradZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto viewCopyResult = l0op::ViewCopy(weightGradZeros, weightGradOut, uniqueExecutor.get());
             CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        // MC2-2.3：weight 为空（V=0）→ inputGradOut [BT,H] = 全 0（K=V=0 数学结果）
+        if (weight->IsEmpty() && inputGradOut->Size() != 0) {
+            auto igValueScalar = uniqueExecutor->AllocScalar(0);
+            CHECK_RET(igValueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto igValueTensor = uniqueExecutor->ConvertToTensor(igValueScalar, inputGradOut->GetDataType());
+            CHECK_RET(igValueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto igFillShape = op::ToShapeVector(inputGradOut->GetViewShape());
+            aclIntArray *igShapeArray = uniqueExecutor->AllocIntArray(igFillShape.data(), igFillShape.size());
+            CHECK_RET(igShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            const aclTensor *igFillDims = uniqueExecutor->ConvertToTensor(igFillShape.data(), igFillShape.size(),
+                op::DataType::DT_INT64);
+            CHECK_RET(igFillDims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto inputGradZeros = l0op::Fill(igFillDims, igValueTensor, igShapeArray, uniqueExecutor.get());
+            CHECK_RET(inputGradZeros != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto igViewCopyResult = l0op::ViewCopy(inputGradZeros, inputGradOut, uniqueExecutor.get());
+            CHECK_RET(igViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
         uniqueExecutor.ReleaseTo(executor);

@@ -280,3 +280,10 @@
 - **CP3 门禁**: ✅ PASSED（blackbox 514/514 + whitebox 621/621）
 - **CP3 决策**: 跳过 3.2 性能验收（REQUIREMENTS §7 可选无量化指标；iter3-perf-compare.md 已存档 cb1024 优化数据 −2.3~−13.8%）
 - **4.1**: ✅ README 增量更新 A5 支持；examples aclnn 双模式示例 NPU 真跑 4 输出 ratio=1.0 全 PASS；golden 语义按 spec 统一语义锁定（U = P·grad − onehot）
+
+### 2026-11-21 4.2 代码检视（首轮）+ 修复
+- **检视**: ascendc-code-review file-review 工作流（14 组/181 条款，含 2 次拼组补派）；发现问题 19 项（高 10/中 8/低 1），报告 tmp/checks/fused_linear_cross_entropy_loss_grad_review_summary.md
+- **修复**: ✅ 19/19 全部修复（MC2-7.7 上界校验、MC2-2.3 V=0 inputGradOut 清零、TOPK-6 bool 掩码双语义（maskIsBitmap 运行时字段）、TOPK-11 SetScheduleMode(1)、TOPK-1 二次 GetTiling 失败路径、TOPK-2 GetInputDesc、HOST-3 platform 判空校验、LOG-4 EZ1008 正式错误码、RED-2 清零区间 AIV 核号域、KERNEL-5 具名常量 + 中低 9 项）
+- **验证**: ✅ 重编部署 md5 417/417、UT 38/38（+4 新增）、ST Real 54/54（52 零回归+bool 专项 2 条）、PyTorch 560/560 零回归；次生缺陷 RED-5 清零方案 V=129 对齐违例已闭环（改逐行 Cast 方案，issue 归档）
+- **问题**: issue_20261121_red5_padinit_alignment_fault_1（已闭合）、issue_20261121_kernel9_mutex_cann901_unavailable_1（CANN 升级后迁移，跟踪中）
+- **下一步**: 重跑 4.2 确认修复无遗留 → CP5 → 4.3
