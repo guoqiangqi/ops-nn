@@ -86,6 +86,18 @@ struct FullLoadProcessor {
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
         uint32_t l0pp = 0;
 
+        // Group-axis preload (full DB: fmap halves + weight halves): groups > 1
+        // (any batch count), both halved regions must fit L1; otherwise serial.
+        if (scheme_.GroupIters(blockCtx) > 1) {
+            L1Layout l1Full = l1Layout_(tiling, 2, al1ElemPerBuf, bl1ElemCount * 2);
+            if (l1Full.endBytes <= TOTAL_L1_SIZE) {
+                ProcessGroupPreload(blockCtx, tiling, blockWindow, l1Full, x, filter, bias, y,
+                                    (tiling.dualOutput != 0) ? ep->y1 : y, ep, 0, l0pp);
+                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+                return;
+            }
+        }
         Process(blockCtx, tiling, blockWindow, l1Layout, x, filter, bias, y, ep, enableBatchDoubleBuffer, al1, bl1,
                 l0pp);
 
@@ -234,7 +246,8 @@ protected:
                                               LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curM, uint32_t curMAlign, uint32_t mmadN,
                                               uint32_t kTotalCur, const Load3DCtx& ctx, const L1Layout& l1Layout,
-                                              bool& needLoadBias, uint32_t nOff, uint32_t curN, uint32_t& l0pp) const
+                                              bool& needLoadBias, uint32_t nOff, uint32_t curN, uint32_t& l0pp,
+                                              bool tailFixWait = false) const
     {
         const uint32_t kL0Chunk = (isKernel1x1Ib && tiling.kL0 > 64u) ? 64u : tiling.kL0;
         uint32_t kL0MaxIter = static_cast<uint32_t>(CeilDiv(kTotalCur, kL0Chunk));
@@ -249,6 +262,7 @@ protected:
                 mmadParams.m = curMAlign; // MULTI: per-map m, Mmad loops per map
             }
         }
+        const bool fixParamPending = needLoadBias;
         const bool isNSplit = tiling.nL0 < tiling.nBL1;
         for (uint32_t kl0 = 0; kl0 < kL0MaxIter; kl0++) {
             uint32_t kOff = kl0 * kL0Chunk;
@@ -312,9 +326,432 @@ protected:
             SetFlag<HardEvent::M_MTE1>(ev);
             l0pp++;
         }
+        // Group-preload mode issues this group's scale copy one group ahead and
+        // drains its readiness here, right before the caller's first Fixpipe.
+        if (fixParamPending && tailFixWait) {
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
     }
 
     // Scheme-driven chunk loop over the resident block window x N-tile loop.
+    // ================= Group-axis preload (full DB) =================
+    // Events: MTE2_MTE1 ids 6/7 for fmap halves (free: 0-5 are used by
+    // cin_split's WBS/FMAP_BUF, the batch path's BATCH_BUF, and BIAS_DONE);
+    // ids 0/1 on M->MTE1 belong to the L0 ping-pong. The weight-half reuse is
+    // protected by the MTE1 drain gate alone (no separate ready event).
+    static constexpr event_t EVT_GP_FMAP0 = static_cast<event_t>(6);
+    static constexpr event_t EVT_GP_FMAP1 = static_cast<event_t>(7);
+    static constexpr event_t EVT_GP_GATE = static_cast<event_t>(2); // MTE1_MTE2, free
+
+    // Per-unit prefetch plan, computed at cold loop positions.
+    struct GroupPfPlan {
+        uint32_t batchIdx;
+        bool waitFmap;       // wait the fmap-half ready event
+        bool hasFmapNext;    // tail copies the next unit's fmap behind the gate
+        uint32_t fmapNextGroup;
+        uint32_t fmapNextBatch;
+        uint32_t fmapNextHalf;
+        bool crossWeight;    // tail also copies weight(g+2) behind the gate
+        bool crossBiasScale; // bias(+1) before / scale(+1) after the copyout
+    };
+
+    __aicore__ inline void GpSetupFmapGm(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR x,
+                                         uint32_t groupIter, uint32_t batchIdx, GlobalTensor<FmapT>& fmapGm) const
+    {
+        uint64_t groupChanOff =
+            (static_cast<uint64_t>(blockCtx.groupIdx) * blockCtx.groupBlockStride + groupIter) * blockCtx.groupCinStep;
+        uint64_t hwIn = static_cast<uint64_t>(tiling.hin) * tiling.win;
+        uint64_t batchFmapOff = static_cast<uint64_t>(blockCtx.batchStart + batchIdx) * tiling.cin * hwIn;
+        if constexpr (BlockCtx::isNHWCin) {
+            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupChanOff,
+                                   tiling.cin * hwIn);
+        } else {
+            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
+                                       groupChanOff * static_cast<uint64_t>(tiling.hin) * tiling.win,
+                                   tiling.cin * hwIn);
+        }
+    }
+
+    __aicore__ inline void GpSetupWeightGm(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR filter,
+                                           uint32_t groupIter, GlobalTensor<WeightT>& filterGm) const
+    {
+        if constexpr (BlockCtx::weightFmt == ConvFormat::NCHW) {
+            uint32_t groupCoutOff =
+                (blockCtx.groupIdx * blockCtx.groupBlockStride + groupIter) * blockCtx.groupCoutStep;
+            uint32_t khkw = tiling.kh * tiling.kw;
+            uint64_t wtOff = static_cast<uint64_t>(groupCoutOff + blockCtx.nIdxStart) * tiling.singleCoreCi * khkw;
+            filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + wtOff,
+                                     static_cast<uint64_t>(tiling.singleCoreCo) * tiling.singleCoreCi * khkw);
+        } else {
+            uint32_t n1PerGroup = static_cast<uint32_t>(AlignB(blockCtx.groupCoutStep, GN0)) / GN0;
+            uint64_t weightOneIterNz = static_cast<uint64_t>(blockCtx.k1Total) * n1PerGroup * GN0 * GK0;
+            uint64_t weightOffset =
+                (static_cast<uint64_t>(blockCtx.groupIdx) * blockCtx.groupBlockStride + groupIter) * weightOneIterNz;
+            filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + weightOffset, weightOneIterNz);
+        }
+    }
+
+    __aicore__ inline void GpLoadBias(const BlockCtx& blockCtx, const TilingData& tiling, GM_ADDR bias,
+                                      uint32_t groupIter, const L1Layout& l1Layout) const
+    {
+        uint64_t groupCoutOff =
+            (static_cast<uint64_t>(blockCtx.groupIdx) * blockCtx.groupBlockStride + groupIter) *
+            blockCtx.groupCoutStep;
+        uint32_t bsOff = static_cast<uint32_t>(groupCoutOff) + blockCtx.nIdx * tiling.singleCoreCo;
+        GlobalTensor<BiasT> biasGm;
+        biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias) + bsOff);
+        if (tiling.hasBias && blockCtx.actualCo > 0) {
+            WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+            LocalTensor<BiasT> biasL1(TPosition::A1, l1Layout.biasL1OffBytes, tiling.singleCoreCo);
+            LoadChannelWiseL1FullLoad<BiasT>(biasL1, biasGm[0], blockCtx.actualCo);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
+        }
+    }
+
+    __aicore__ inline void GpLoadScale(const BlockCtx& blockCtx, const TilingData& tiling, const ExtendParams* ep,
+                                       uint32_t groupIter, const L1Layout& l1Layout, GlobalTensor<uint64_t>& scale0Gm,
+                                       GlobalTensor<uint64_t>& scale1Gm, GlobalTensor<float>& reluWeight0Gm,
+                                       GlobalTensor<float>& reluWeight1Gm) const
+    {
+        uint64_t groupCoutOff =
+            (static_cast<uint64_t>(blockCtx.groupIdx) * blockCtx.groupBlockStride + groupIter) *
+            blockCtx.groupCoutStep;
+        uint32_t bsOff = static_cast<uint32_t>(groupCoutOff) + blockCtx.nIdx * tiling.singleCoreCo;
+        if (tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+            scale0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0) + bsOff);
+            LocalTensor<uint64_t> scale0L1(TPosition::A1, l1Layout.scale0L1OffBytes, tiling.singleCoreCo);
+            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            LoadChannelWiseL1FullLoad<uint64_t>(scale0L1, scale0Gm[0], blockCtx.actualCo);
+        } else if (tiling.quantMode0 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+            scale0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale0));
+        }
+        if (tiling.reluMode0 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+            reluWeight0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0) + bsOff);
+            LocalTensor<float> reluWeight0L1(TPosition::A1, l1Layout.reluWeight0L1OffBytes, tiling.singleCoreCo);
+            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            LoadChannelWiseL1FullLoad<float>(reluWeight0L1, reluWeight0Gm[0], blockCtx.actualCo);
+        } else if (tiling.reluMode0 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+            reluWeight0Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight0));
+        }
+        if (tiling.dualOutput) {
+            if (tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::VECTOR_QUANT)) {
+                scale1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale1) + bsOff);
+                LocalTensor<uint64_t> scale1L1(TPosition::A1, l1Layout.scale1L1OffBytes, tiling.singleCoreCo);
+                SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+                LoadChannelWiseL1FullLoad<uint64_t>(scale1L1, scale1Gm[0], blockCtx.actualCo);
+            } else if (tiling.quantMode1 == static_cast<uint8_t>(QuantModeType::SCALAR_QUANT)) {
+                scale1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(ep->scale1));
+            }
+            if (tiling.reluMode1 == static_cast<uint8_t>(ReluMode::VECTOR_RELU)) {
+                reluWeight1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight1) + bsOff);
+                LocalTensor<float> reluWeight1L1(TPosition::A1, l1Layout.reluWeight1L1OffBytes, tiling.singleCoreCo);
+                SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+                LoadChannelWiseL1FullLoad<float>(reluWeight1L1, reluWeight1Gm[0], blockCtx.actualCo);
+            } else if (tiling.reluMode1 == static_cast<uint8_t>(ReluMode::SCALAR_RELU)) {
+                reluWeight1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ep->reluWeight1));
+            }
+        }
+    }
+
+    // One chunk of the group-preload path: same as ProcessChunks but with
+    // tailFixWait=true (deferred scale drain) and the tail transfer block
+    // injected between the last K loop and the Fixpipe of the last N tile.
+    __aicore__ inline void GpChunks(const BlockCtx& blockCtx, const TilingData& tiling, const L1Layout& l1Layout,
+                                    GlobalTensor<uint64_t>& scale0Gm, GlobalTensor<uint64_t>& scale1Gm,
+                                    GlobalTensor<float>& reluWeight0Gm, GlobalTensor<float>& reluWeight1Gm,
+                                    uint32_t kL0MaxIter, GM_ADDR y, GM_ADDR y1, GM_ADDR x, GM_ADDR filter,
+                                    GM_ADDR bias, const ExtendParams* ep, uint32_t groupCoutOff, bool& needLoadBias,
+                                    LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, Load3DCtx& ctx,
+                                    uint32_t& l0pp, const FmapRange& blockWindow, uint32_t groupIter,
+                                    const GroupPfPlan& plan, uint32_t dbPingpong) const
+    {
+        const uint32_t al1ElemPerBuf = l1Layout.al1ElemCount / 2;
+        const uint32_t bl1HalfElems = l1Layout.bl1ElemCount / 2;
+        const uint32_t bl1HalfBytes = bl1HalfElems * sizeof(WeightT);
+        typename Scheme::ChunkIter chunkIter;
+        SpatialChunk chunk;
+        for (bool more = scheme_.ChunkFirst(blockCtx, tiling, chunkIter, chunk); more;
+             more = scheme_.ChunkNext(blockCtx, tiling, chunkIter, chunk)) {
+            ctx.xmTmp = ((static_cast<uint64_t>(chunk.curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                        ((static_cast<uint64_t>(chunk.blockWinPosM) & MASK_16) << POSM_OFFSET);
+            SetLoadDataRepeatWithStride(
+                LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(chunk.curMAlign / GM0)));
+
+            // Last chunk: the tail transfer block rides between the last K
+            // loop and the Fixpipe of the last N tile.
+            bool lastChunk = (chunkIter.mOff + blockCtx.hoL0 >= blockCtx.actualM);
+            for (uint32_t nOff = 0; nOff < blockCtx.actualCo; nOff += tiling.nL0) {
+                uint32_t curN = tiling.nL0;
+                if (nOff + curN > blockCtx.actualCo)
+                    curN = blockCtx.actualCo - nOff;
+                uint32_t curMmadN = static_cast<uint32_t>(AlignB(curN, GN0));
+                LocalTensor<L0cT> cl0(TPosition::CO1, 0, BlockCtx::L0C_ELEMS);
+                bool injectTail = lastChunk && (nOff + tiling.nL0 >= blockCtx.actualCo);
+                MmadAccumulateTile(blockCtx, tiling, al1, bl1, cl0, chunk.curM, chunk.curMAlign, curMmadN, kL0MaxIter,
+                                   ctx, l1Layout, needLoadBias, nOff, curN, l0pp, true);
+                if (injectTail) {
+                    if (plan.crossBiasScale) {
+                        GpLoadBias(blockCtx, tiling, bias, groupIter + 1, l1Layout);
+                    }
+                    if (plan.hasFmapNext) {
+                        SetFlag<HardEvent::MTE1_MTE2>(EVT_GP_GATE);
+                        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GP_GATE);
+                        GlobalTensor<FmapT> fmapGmNext;
+                        GpSetupFmapGm(blockCtx, tiling, x, plan.fmapNextGroup, plan.fmapNextBatch, fmapGmNext);
+                        LocalTensor<FmapT> al1Next(TPosition::A1, plan.fmapNextHalf * l1Layout.al1BufBytes,
+                                                   al1ElemPerBuf);
+                        scheme_.LoadFmapWindow(tiling, fmapGmNext, al1Next, blockWindow.curHi, blockWindow.hiStart,
+                                               blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                        SetFlag<HardEvent::MTE2_MTE1>(
+                            static_cast<event_t>(plan.fmapNextHalf == 0 ? EVT_GP_FMAP0 : EVT_GP_FMAP1));
+                        if (plan.crossWeight) {
+                            GlobalTensor<WeightT> filterGmNext;
+                            GpSetupWeightGm(blockCtx, tiling, filter, groupIter + 2, filterGmNext);
+                            LocalTensor<WeightT> bl1Next(TPosition::B1,
+                                                         l1Layout.bl1OffBytes + (groupIter & 1) * bl1HalfBytes,
+                                                         bl1HalfElems);
+                            loadWeight_(blockCtx, tiling, filterGmNext, bl1Next);
+                        }
+                    }
+                }
+                copyOut_.template DoCopyOut<OutputT, 0>(blockCtx, tiling, y, cl0, l1Layout, chunk.outOff, chunk.fpMSize,
+                                                        chunk.curMAlign, curN, chunk.fpDnNum, chunk.fpDstDnStride,
+                                                        nOff, groupCoutOff, scale0Gm, scale1Gm, reluWeight0Gm,
+                                                        reluWeight1Gm);
+                if (tiling.dualOutput) {
+                    copyOut_.template DoCopyOut<Output1T, 1>(blockCtx, tiling, y1, cl0, l1Layout, chunk.outOff,
+                                                             chunk.fpMSize, chunk.curMAlign, curN, chunk.fpDnNum,
+                                                             chunk.fpDstDnStride, nOff, groupCoutOff, scale0Gm,
+                                                             scale1Gm, reluWeight0Gm, reluWeight1Gm);
+                }
+                if (injectTail && plan.crossBiasScale) {
+                    GpLoadScale(blockCtx, tiling, ep, groupIter + 1, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm,
+                                reluWeight1Gm);
+                    SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+                }
+            }
+        }
+    }
+
+    // Group-axis preload entry: prologue + segmented (group x batch) unit loop.
+    __aicore__ inline void ProcessGroupPreload(const BlockCtx& blockCtx, const TilingData& tiling,
+                                               const FmapRange& blockWindow, const L1Layout& l1Layout, GM_ADDR x,
+                                               GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR y1,
+                                               const ExtendParams* ep, uint32_t kL0MaxIter, uint32_t& l0pp) const
+    {
+        bool needLoadBias = true;
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE); // initial bias-region free
+        GlobalTensor<uint64_t> scale0Gm;
+        GlobalTensor<uint64_t> scale1Gm;
+        GlobalTensor<float> reluWeight0Gm;
+        GlobalTensor<float> reluWeight1Gm;
+
+        const uint32_t groupCount = scheme_.GroupIters(blockCtx);
+        uint32_t validGroups = 0;
+        if (groupCount > 0) {
+            GroupPlan lastPlan = scheme_.GroupAt(blockCtx, tiling, groupCount - 1);
+            validGroups = lastPlan.valid ? groupCount : groupCount - 1;
+        }
+        const uint32_t totalUnits = validGroups * blockCtx.singleCoreBatch;
+        const uint32_t al1ElemPerBuf = l1Layout.al1ElemCount / 2;
+        const uint32_t bl1HalfElems = l1Layout.bl1ElemCount / 2;
+        const uint32_t bl1HalfBytes = bl1HalfElems * sizeof(WeightT);
+        const bool nsplitBiasRelease = tiling.hasBias && tiling.nL0 < tiling.nBL1;
+        Load3DCtx ctx = setupLoad3d_(blockCtx, tiling, blockWindow, scheme_.BlockBasePosM(blockCtx, tiling));
+
+        // Prologue: fmap(u0)/weight(g0) -> bias(g0)/scale(g0) -> fmap(u1)/weight(g1).
+        if (validGroups > 0) {
+            GlobalTensor<FmapT> fmapGm0;
+            GpSetupFmapGm(blockCtx, tiling, x, 0, 0, fmapGm0);
+            LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf);
+            scheme_.LoadFmapWindow(tiling, fmapGm0, al1Buf0, blockWindow.curHi, blockWindow.hiStart,
+                                   blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_GP_FMAP0);
+            GlobalTensor<WeightT> filterGm0;
+            GpSetupWeightGm(blockCtx, tiling, filter, 0, filterGm0);
+            LocalTensor<WeightT> bl1Half0(TPosition::B1, l1Layout.bl1OffBytes, bl1HalfElems);
+            loadWeight_(blockCtx, tiling, filterGm0, bl1Half0);
+            GpLoadBias(blockCtx, tiling, bias, 0, l1Layout);
+            GpLoadScale(blockCtx, tiling, ep, 0, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            if (totalUnits > 1) {
+                const uint32_t u1Group = blockCtx.singleCoreBatch > 1 ? 0 : 1;
+                const uint32_t u1Batch = blockCtx.singleCoreBatch > 1 ? 1 : 0;
+                GlobalTensor<FmapT> fmapGm1;
+                GpSetupFmapGm(blockCtx, tiling, x, u1Group, u1Batch, fmapGm1);
+                LocalTensor<FmapT> al1Buf1(TPosition::A1, l1Layout.al1BufBytes, al1ElemPerBuf);
+                scheme_.LoadFmapWindow(tiling, fmapGm1, al1Buf1, blockWindow.curHi, blockWindow.hiStart,
+                                       blockWindow.curWi, blockWindow.wiStart, 0, blockCtx.groupCinStep);
+                SetFlag<HardEvent::MTE2_MTE1>(EVT_GP_FMAP1);
+                // Weight chain is per-GROUP 2-deep regardless of the batch count.
+                GlobalTensor<WeightT> filterGm1;
+                GpSetupWeightGm(blockCtx, tiling, filter, 1, filterGm1);
+                LocalTensor<WeightT> bl1Half1(TPosition::B1, l1Layout.bl1OffBytes + bl1HalfBytes, bl1HalfElems);
+                loadWeight_(blockCtx, tiling, filterGm1, bl1Half1);
+            }
+        }
+
+        uint32_t dbPingpong = 0;
+        if (blockCtx.singleCoreBatch == 1) {
+            // ---- Single batch: 4 segments, 2-deep group scheme ----
+            if (validGroups > 0) {
+                GroupPfPlan plan;
+                plan.batchIdx = 0;
+                plan.waitFmap = false; // group 0's fmap already waited by the first unit's entry
+                plan.hasFmapNext = validGroups > 2;
+                plan.fmapNextGroup = 2;
+                plan.fmapNextBatch = 0;
+                plan.fmapNextHalf = 0;
+                plan.crossWeight = validGroups > 2;
+                plan.crossBiasScale = validGroups > 1;
+                GroupPlan gp = scheme_.GroupAt(blockCtx, tiling, 0);
+                blockCtx.actualCo = gp.actualCo;
+                RunGpUnit(blockCtx, tiling, l1Layout, blockWindow, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
+                          ctx, kL0MaxIter, x, filter, bias, y, y1, ep, l0pp, needLoadBias, dbPingpong, 0, gp, plan);
+                dbPingpong++;
+                if (nsplitBiasRelease) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                }
+                needLoadBias = true;
+            }
+            if (validGroups > 2) {
+                blockCtx.actualCo = scheme_.GroupAt(blockCtx, tiling, 1).actualCo;
+                for (uint32_t groupIter = 1; groupIter + 2 < validGroups; groupIter++) {
+                    GroupPfPlan plan;
+                    plan.batchIdx = 0;
+                    plan.waitFmap = true;
+                    plan.hasFmapNext = true;
+                    plan.fmapNextGroup = groupIter + 2;
+                    plan.fmapNextBatch = 0;
+                    plan.fmapNextHalf = dbPingpong & 1;
+                    plan.crossWeight = true;
+                    plan.crossBiasScale = true;
+                    GroupPlan gp = scheme_.GroupAt(blockCtx, tiling, groupIter);
+                    RunGpUnit(blockCtx, tiling, l1Layout, blockWindow, scale0Gm, scale1Gm, reluWeight0Gm,
+                              reluWeight1Gm, ctx, kL0MaxIter, x, filter, bias, y, y1, ep, l0pp, needLoadBias,
+                              dbPingpong, groupIter, gp, plan);
+                    dbPingpong++;
+                    if (nsplitBiasRelease) {
+                        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                    }
+                    needLoadBias = true;
+                }
+            }
+            if (validGroups >= 3) {
+                GroupPfPlan plan;
+                plan.batchIdx = 0;
+                plan.waitFmap = true;
+                plan.hasFmapNext = false;
+                plan.fmapNextGroup = 0;
+                plan.fmapNextBatch = 0;
+                plan.fmapNextHalf = 0;
+                plan.crossWeight = false;
+                plan.crossBiasScale = true;
+                GroupPlan gp = scheme_.GroupAt(blockCtx, tiling, validGroups - 2);
+                blockCtx.actualCo = gp.actualCo;
+                RunGpUnit(blockCtx, tiling, l1Layout, blockWindow, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
+                          ctx, kL0MaxIter, x, filter, bias, y, y1, ep, l0pp, needLoadBias, dbPingpong, validGroups - 2,
+                          gp, plan);
+                dbPingpong++;
+                if (nsplitBiasRelease) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                }
+                needLoadBias = true;
+            }
+            if (validGroups >= 2) {
+                GroupPfPlan plan;
+                plan.batchIdx = 0;
+                plan.waitFmap = true;
+                plan.hasFmapNext = false;
+                plan.fmapNextGroup = 0;
+                plan.fmapNextBatch = 0;
+                plan.fmapNextHalf = 0;
+                plan.crossWeight = false;
+                plan.crossBiasScale = false;
+                GroupPlan gp = scheme_.GroupAt(blockCtx, tiling, validGroups - 1);
+                blockCtx.actualCo = gp.actualCo;
+                RunGpUnit(blockCtx, tiling, l1Layout, blockWindow, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm,
+                          ctx, kL0MaxIter, x, filter, bias, y, y1, ep, l0pp, needLoadBias, dbPingpong, validGroups - 1,
+                          gp, plan);
+                dbPingpong++;
+                if (nsplitBiasRelease) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                }
+                needLoadBias = true;
+            }
+        } else {
+            // ---- Multi batch: flat (group x batch) unit stream, fmap 1-deep ----
+            const uint32_t batchCount = blockCtx.singleCoreBatch;
+            for (uint32_t groupIter = 0; groupIter < validGroups; groupIter++) {
+                GroupPlan gp = scheme_.GroupAt(blockCtx, tiling, groupIter);
+                blockCtx.actualCo = gp.actualCo;
+                for (uint32_t b = 0; b < batchCount; b++) {
+                    GroupPfPlan plan;
+                    plan.batchIdx = b;
+                    plan.waitFmap = (b > 0) || (groupIter > 0);
+                    const uint32_t u = groupIter * batchCount + b;
+                    plan.hasFmapNext = (u >= 1) && (u + 1 < totalUnits);
+                    if (plan.hasFmapNext) {
+                        if (b + 1 < batchCount) {
+                            plan.fmapNextGroup = groupIter;
+                            plan.fmapNextBatch = b + 1;
+                        } else {
+                            plan.fmapNextGroup = groupIter + 1;
+                            plan.fmapNextBatch = 0;
+                        }
+                        plan.fmapNextHalf = (dbPingpong + 1) & 1;
+                    } else {
+                        plan.fmapNextGroup = 0;
+                        plan.fmapNextBatch = 0;
+                        plan.fmapNextHalf = 0;
+                    }
+                    const bool groupTail = (b + 1 == batchCount);
+                    plan.crossWeight = groupTail && (groupIter + 2 < validGroups);
+                    plan.crossBiasScale = groupTail && (groupIter + 1 < validGroups);
+                    RunGpUnit(blockCtx, tiling, l1Layout, blockWindow, scale0Gm, scale1Gm, reluWeight0Gm,
+                              reluWeight1Gm, ctx, kL0MaxIter, x, filter, bias, y, y1, ep, l0pp, needLoadBias,
+                              dbPingpong, groupIter, gp, plan);
+                    dbPingpong++;
+                    if (groupTail) {
+                        if (nsplitBiasRelease) {
+                            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+                        }
+                        needLoadBias = true;
+                    }
+                }
+            }
+        }
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    }
+
+    // One (group, batch) unit: entry waits + tiles.
+    __aicore__ inline void RunGpUnit(const BlockCtx& blockCtx, const TilingData& tiling, const L1Layout& l1Layout,
+                                     const FmapRange& blockWindow, GlobalTensor<uint64_t>& scale0Gm,
+                                     GlobalTensor<uint64_t>& scale1Gm, GlobalTensor<float>& reluWeight0Gm,
+                                     GlobalTensor<float>& reluWeight1Gm, Load3DCtx& ctx, uint32_t kL0MaxIter,
+                                     GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, GM_ADDR y1,
+                                     const ExtendParams* ep, uint32_t& l0pp, bool& needLoadBias, uint32_t dbPingpong,
+                                     uint32_t groupIter, const GroupPlan& gp, const GroupPfPlan& plan) const
+    {
+        uint32_t curBuf = dbPingpong & 1;
+        uint32_t wHalf = groupIter & 1;
+        blockCtx.curBatchIdx = blockCtx.batchStart + plan.batchIdx;
+        if (plan.waitFmap) {
+            WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(curBuf == 0 ? EVT_GP_FMAP0 : EVT_GP_FMAP1));
+        }
+        LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * l1Layout.al1BufBytes, l1Layout.al1ElemCount / 2);
+        LocalTensor<WeightT> bl1Cur(TPosition::B1, l1Layout.bl1OffBytes + wHalf * (l1Layout.bl1ElemCount / 2) *
+                                                                sizeof(WeightT),
+                                    l1Layout.bl1ElemCount / 2);
+        GpChunks(blockCtx, tiling, l1Layout, scale0Gm, scale1Gm, reluWeight0Gm, reluWeight1Gm, kL0MaxIter, y, y1, x,
+                 filter, bias, ep, gp.groupCoutOff, needLoadBias, al1Cur, bl1Cur, ctx, l0pp, blockWindow, groupIter,
+                 plan, dbPingpong);
+    }
+
     __aicore__ inline void ProcessChunks(const BlockCtx& blockCtx, const TilingData& tiling, const L1Layout& l1Layout,
                                          GlobalTensor<uint64_t>& scale0Gm, GlobalTensor<uint64_t>& scale1Gm,
                                          GlobalTensor<float>& reluWeight0Gm, GlobalTensor<float>& reluWeight1Gm,
