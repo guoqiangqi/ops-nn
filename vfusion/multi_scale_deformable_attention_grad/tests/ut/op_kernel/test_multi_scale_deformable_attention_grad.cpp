@@ -82,8 +82,9 @@ TEST_F(multi_scale_deformable_attention_grad_test, test_case_fp32)
     kernel_ut::SetupTestEnvironment(
         "vfusion/multi_scale_deformable_attention_grad/tests/ut/op_kernel/multi_scale_deformable_attention_grad_data",
         "multi_scale_deformable_attention_grad_data");
-    kernel_ut::RunGenData("./multi_scale_deformable_attention_grad_data", {"1", "8", "8", "1", "2", "100"});
-    kernel_ut::RunGenTiling("./multi_scale_deformable_attention_grad_data", "1 8 8 1 2 100");
+    ASSERT_TRUE(
+        kernel_ut::RunGenData("./multi_scale_deformable_attention_grad_data", {"1", "8", "8", "1", "2", "100"}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./multi_scale_deformable_attention_grad_data", "1 8 8 1 2 100"));
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(path + "/multi_scale_deformable_attention_grad_data/value.bin", value_size, value, value_size);
