@@ -601,7 +601,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_4(
     int64_t wOutputAligned, uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart, int32_t dkEnd,
     uint16_t wRemainTail, uint32_t wFullBatchCount, uint32_t blockOne)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -677,7 +677,7 @@ template <const MicroAPI::RegTrait& Trait, typename T1, typename T3, const uint3
 __simd_vf__ void MultipleLineProcessVF1_simd_vf_3(uint32_t wFullBatchCount, uint16_t wProBatchSize,
                                                   uint16_t hProBatchSize, __ubuf__ T3* helpAddrT3)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
     AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdx;
     AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdxOne;
@@ -695,7 +695,7 @@ __simd_vf__ void MultipleLineProcessVF1_simd_vf_3(uint32_t wFullBatchCount, uint
 __simd_vf__ void MultipleLineProcessVF1_simd_vf_2(uint16_t wProBatchSize, uint16_t hProBatchSize, int64_t wGradAligned,
                                                   uint32_t wFullBatchCount, __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
     AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
     GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
@@ -922,7 +922,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_13(
     float divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
     uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart, int32_t dkEnd)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -1044,7 +1044,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_11(
     float divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, int64_t wOutputAligned,
     uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart, int32_t dkEnd)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -1105,7 +1105,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_10(
     __ubuf__ T1* gradAddr, int64_t wOutputAligned, uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart,
     int32_t dkEnd)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -1168,7 +1168,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_9(
     __ubuf__ T1* gradAddr, int64_t wOutputAligned, uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart,
     int32_t dkEnd)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -1228,7 +1228,7 @@ __simd_vf__ void avg_pool3_d_grad_ncdhw_kernel_vec_scope_simd_vf_8(
     uint16_t kD, uint16_t kH, uint16_t kW, float divisorOverride, __ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr,
     int64_t wOutputAligned, uint32_t highOutputOffset, int32_t dIndex, int32_t dkStart, int32_t dkEnd)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
     AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -1283,7 +1283,7 @@ template <const MicroAPI::RegTrait& Trait, typename T1, typename T3, const uint3
 __simd_vf__ void MultipleLineProcessVF1Int64_simd_vf_7(uint32_t wFullBatchCount, uint16_t wProBatchSize,
                                                        uint16_t hProBatchSize, __ubuf__ T3* helpAddrT3)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
     AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdx;
     AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdxOne;
@@ -1302,7 +1302,7 @@ __simd_vf__ void MultipleLineProcessVF1Int64_simd_vf_6(uint16_t wProBatchSize, u
                                                        int64_t wGradAligned, uint32_t wFullBatchCount,
                                                        __ubuf__ uint32_t* helpAddr)
 {
-    constexpr auto V_REG_SIZE = platform::GetVRegSize();
+    constexpr int64_t V_REG_SIZE = platform::GetVRegSize();
     AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
     AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
     GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
