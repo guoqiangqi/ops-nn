@@ -1055,4 +1055,41 @@ TEST_F(convolution_backward_cov_test, cov_checker_output_padding_spatial_dim_inv
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+// cover convolution_backward_checker.cpp CheckOutputPadding 4维分支越界防护:
+// 2D transposed, outputPadding为4维而stride/dilation仅为1维(非法入参, CheckParamsDim
+// 在本函数之后且仅950/910B2路径执行)时, spatialIdx钳位到[0, spatialDim)防止越界读;
+// 非法入参最终由后续CheckParamsDim报size错(GetWorkspaceSize返回PARAM_INVALID), 本用例
+// 断言不崩溃且被拦截
+TEST_F(convolution_backward_cov_test, cov_checker_output_padding_4d_short_stride_950)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_3510);
+    auto input_tensor_desc = TensorDesc({0, 16, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto weight_tensor_desc = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto grad_output_tensor_desc = TensorDesc({0, 16, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+
+    auto bias_sizes_desc = IntArrayDesc(vector<int64_t>{16});
+    auto stride_desc = IntArrayDesc(vector<int64_t>{1});
+    auto padding_desc = IntArrayDesc(vector<int64_t>{1, 1});
+    auto dilation_desc = IntArrayDesc(vector<int64_t>{1});
+    bool transposed = true;
+    auto output_padding_desc = IntArrayDesc(vector<int64_t>{0, 0, 2, 0});
+    int groups = 1;
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+    auto gradInput = TensorDesc({0, 16, 8, 8}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradWeight = TensorDesc({16, 16, 3, 3}, ACL_FLOAT16, ACL_FORMAT_NCHW);
+    auto gradBias = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    int8_t cubeMathType = 0;
+
+    auto ut = OP_API_UT(
+        aclnnConvolutionBackward,
+        INPUT(grad_output_tensor_desc, input_tensor_desc, weight_tensor_desc, bias_sizes_desc, stride_desc,
+              padding_desc, dilation_desc, transposed, output_padding_desc, groups, output_mask, cubeMathType),
+        OUTPUT(gradInput, gradWeight, gradBias));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
 } // namespace
