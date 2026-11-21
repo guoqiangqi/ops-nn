@@ -1,0 +1,96 @@
+# fused_linear_cross_entropy_loss_grad 迭代二验收抽查复跑（测试工程师独立验收，op_host UT 一组）
+# 命令：bash build.sh -u --ophost --ops=fused_linear_cross_entropy_loss_grad --soc=ascend950 -j8（构建后自动运行）+ 直跑 build/tests/ut/op_host/nn_op_host_ut 全量复核
+# 时间：2026-11-21 00:43 UTC（容器时钟）；结果：21/21 PASSED（两通道一致），用例名与 iter2_wave2_ut_ophost_arch35_container.log 完全一致
+
+=== 验收抽查复跑: op_host arch35 UT 2026-11-21 00:42:30 UTC ===
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dtype_matrix_all_combos_success (3 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510 (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510 (0 ms)
+[2026-11-21 00:43:49] FusedLinearCrossEntropyLossGradTilingArch35 TearDown
+[2026-11-21 00:43:49] [----------] 10 tests from FusedLinearCrossEntropyLossGradTilingArch35 (8 ms total)
+[2026-11-21 00:43:49] 
+[2026-11-21 00:43:49] [----------] 11 tests from FusedLinearCrossEntropyLossGradTiling
+[2026-11-21 00:43:49] FusedLinearCrossEntropyLossGradTiling SetUp
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed (20 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success (0 ms)
+[2026-11-21 00:43:49] [ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success
+[2026-11-21 00:43:49] [       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success (0 ms)
+[2026-11-21 00:43:49] FusedLinearCrossEntropyLossGradTiling TearDown
+[2026-11-21 00:43:49] [----------] 11 tests from FusedLinearCrossEntropyLossGradTiling (24 ms total)
+[2026-11-21 00:43:49] 
+[2026-11-21 00:43:49] [----------] Global test environment tear-down
+[2026-11-21 00:43:49] Global Environment TearDown
+[2026-11-21 00:43:49] [==========] 21 tests from 2 test suites ran. (33 ms total)
+[2026-11-21 00:43:49] [  PASSED  ] 21 tests.
+[2026-11-21 00:43:49] [100%] Built target nn_op_host_ut
+=== UT_BUILD_EXIT=0 ===
+[==========] Running 21 tests from 2 test suites.
+[----------] 10 tests from FusedLinearCrossEntropyLossGradTilingArch35
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.tpl_key_encoding_all_8_combos
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.tpl_key_encoding_all_8_combos (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_mainline_typical_success
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_mainline_typical_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_small_shape_shrink_grid
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.high_perf_small_shape_shrink_grid (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.bt0_short_circuit
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.bt0_short_circuit (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.h0_short_circuit
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.h0_short_circuit (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_mainline_typical_success
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_mainline_typical_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_bt13_bitmap_tail
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.mem_save_bt13_bitmap_tail (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dtype_matrix_all_combos_success
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dtype_matrix_all_combos_success (3 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_arch35_takes_over_on_3510 (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510
+[       OK ] FusedLinearCrossEntropyLossGradTilingArch35.dispatch_stub_falls_back_to_a23_on_non_3510 (0 ms)
+[----------] 10 tests from FusedLinearCrossEntropyLossGradTilingArch35 (8 ms total)
+[----------] 11 tests from FusedLinearCrossEntropyLossGradTiling
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_fp16_int32_bool_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bf16_int32_bool_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_boundary_succcess (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_bt_gt_65536_failed (20 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_lt_512B_failed (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_v_gt_65280_failed (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_h_gt_65535_failed (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_tiling_partial_branch_not_implement_failed (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_fp16_int32_bool_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_bf16_int32_bool_success (0 ms)
+[ RUN      ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success
+[       OK ] FusedLinearCrossEntropyLossGradTiling.fused_linear_cross_entropy_loss_grad_mem_friendly_tiling_big_H_success (0 ms)
+[----------] 11 tests from FusedLinearCrossEntropyLossGradTiling (24 ms total)
+[==========] 21 tests from 2 test suites ran. (33 ms total)
+[  PASSED  ] 21 tests.
+=== DIRECT_UT_EXIT=0 ===

@@ -27,27 +27,27 @@
 | V=128 下界 | SPC-BND-003-HP |
 | BT=13 位图尾块（padding bit 不参与计算） | SPC-BND-004-HP |
 
-## 2. 迭代 2 已实现用例（本迭代交付；Mock 全量通过，NPU Real 留待汇合验证）
+## 2. 迭代 2 已实现用例（本迭代交付；已汇合验证：Mock 21/21 + NPU Real 21/21 全 PASS，3 轮复验 + 验收复跑共 4 轮逐位一致）
 
 | # | case_id | 用例来源（CSV#行） | mode | dtype | BT | V | H | maskBytes | check_kind | Mock 管线自检 | NPU 执行 |
 |---|---------|-------------------|------|-------|----|----|----|-----------|------------|:---:|:---:|
-| 7 | `ITER2-MS-NORMAL-001` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001(-MS 变体)` | memSave | fp16+int64 | 8 | 512 | 512 | 2 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 8 | `ITER2-MS-BT1-004` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004` | memSave | fp16+int64 | 1 | 512 | 4096 | 1 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 9 | `SPC-BND-001-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001` | memSave | fp16+int64 | 0 | 128 | 4 | 0 | returns_empty_with_zero_wgrad | ✅ PASS（断言① 空 + 断言② 全 0） | 待汇合验证 |
-| 10 | `SPC-BND-002-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002` | memSave | fp16+int64 | 1 | 128 | 4 | 1 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 11 | `SPC-BND-003-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003` | memSave | **bf16+int64（CSV 锚定）** | 8 | 128 | 4 | 1 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 12 | `SPC-BND-004-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004` | memSave | fp16+int64 | 13 | 128 | 4 | 2 | matches_oracle（bitmap_mixed_padding） | ✅ PASS | 待汇合验证 |
-| 13 | `SPC-DTYPE-001` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-001` | highPerf | fp16+int64 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 14 | `SPC-DTYPE-002` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-002` | memSave | fp16+int64 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | 待汇合验证 |
-| 15 | `SPC-DTYPE-003` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-003` | highPerf | fp16+int32 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 16 | `SPC-DTYPE-004` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-004` | memSave | fp16+int32 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | 待汇合验证 |
-| 17 | `SPC-DTYPE-005` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-005` | highPerf | bf16+int64 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 18 | `SPC-DTYPE-006` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-006` | memSave | bf16+int64 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | 待汇合验证 |
-| 19 | `SPC-DTYPE-007` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-007` | highPerf | bf16+int32 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | 待汇合验证 |
-| 20 | `SPC-DTYPE-008` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-008` | memSave | bf16+int32 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | 待汇合验证 |
-| 21 | `SPC-ADD-003` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-003` | both（等价检查内分派） | fp16+int64 | 256 | 512 | 128 | 32 | mode_equivalence | ✅ PASS（HP golden vs MS golden：IG 32768/32768 max_abs=0；WG 65536/65536 max_abs=7.63e-6） | 待汇合验证 |
+| 7 | `ITER2-MS-NORMAL-001` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001(-MS 变体)` | memSave | fp16+int64 | 8 | 512 | 512 | 2 | matches_oracle | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=9.77e-4） |
+| 8 | `ITER2-MS-BT1-004` | `aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004` | memSave | fp16+int64 | 1 | 512 | 4096 | 1 | matches_oracle | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
+| 9 | `SPC-BND-001-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001` | memSave | fp16+int64 | 0 | 128 | 4 | 0 | returns_empty_with_zero_wgrad | ✅ PASS（断言① 空 + 断言② 全 0） | ✅ PASS（断言① + 断言②） |
+| 10 | `SPC-BND-002-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002` | memSave | fp16+int64 | 1 | 128 | 4 | 1 | matches_oracle | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=1.53e-5） |
+| 11 | `SPC-BND-003-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003` | memSave | **bf16+int64（CSV 锚定）** | 8 | 128 | 4 | 1 | matches_oracle | ✅ PASS | ✅ PASS（bf16 ratio=1.0，max_abs=9.77e-4） |
+| 12 | `SPC-BND-004-MS` | `fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004` | memSave | fp16+int64 | 13 | 128 | 4 | 2 | matches_oracle（bitmap_mixed_padding） | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=2.44e-4） |
+| 13 | `SPC-DTYPE-001` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-001` | highPerf | fp16+int64 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=4.88e-4） |
+| 14 | `SPC-DTYPE-002` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-002` | memSave | fp16+int64 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=4.88e-4） |
+| 15 | `SPC-DTYPE-003` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-003` | highPerf | fp16+int32 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=4.88e-4） |
+| 16 | `SPC-DTYPE-004` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-004` | memSave | fp16+int32 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | ✅ PASS（ratio=1.0，max_abs=4.88e-4） |
+| 17 | `SPC-DTYPE-005` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-005` | highPerf | bf16+int64 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | ✅ PASS（bf16 ratio=1.0，max_abs=3.91e-3） |
+| 18 | `SPC-DTYPE-006` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-006` | memSave | bf16+int64 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | ✅ PASS（bf16 ratio=1.0，max_abs=3.91e-3） |
+| 19 | `SPC-DTYPE-007` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-007` | highPerf | bf16+int32 | 64 | 256 | 64 | 8 | matches_oracle | ✅ PASS | ✅ PASS（bf16 ratio=1.0，max_abs=3.91e-3） |
+| 20 | `SPC-DTYPE-008` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-008` | memSave | bf16+int32 | 64 | 256 | 64 | 8 | matches_oracle（softmax=nullptr） | ✅ PASS | ✅ PASS（bf16 ratio=1.0，max_abs=3.91e-3） |
+| 21 | `SPC-ADD-003` | `fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-003` | both（等价检查内分派） | fp16+int64 | 256 | 512 | 128 | 32 | mode_equivalence | ✅ PASS（HP golden vs MS golden：IG 32768/32768 max_abs=0；WG 65536/65536 max_abs=7.63e-6） | ✅ PASS（6/6 项：HP/MS vs golden + HP↔MS 交叉互拍，IG/WG max_abs=4.88e-4/9.77e-4） |
 
-**迭代 2 验收覆盖对账**（PLAN.md `iterations[2].acceptance.st`：省显存与高性能模式多 shape 用例 + 4 组 dtype 组合全部通过 —— Mock 侧已全量通过，NPU 侧待汇合验证）：
+**迭代 2 验收覆盖对账**（PLAN.md `iterations[2].acceptance.st`：省显存与高性能模式多 shape 用例 + 4 组 dtype 组合全部通过 —— Mock 侧与 NPU Real 侧均全量通过）：
 
 | 验收项 | 承接 case_id |
 |--------|-------------|
@@ -123,3 +123,4 @@
 | **迭代 2：容器 Mock 复验（w30038782，CANN 9.0.1，g++ 11.4，2026-11-21）** | `logs/iter2_container_mock.log` | **✅ 同上全通过（EXIT=0，73 PASS / 0 FAIL）**；源码 md5 与本地一致（3bade0b9a4771ea754618cb99a1a848e） |
 | **迭代 2：Real 模式编译链接验证（仓内 aclnn 头 + 本地 CANN 9.1.0，2026-11-21）** | 开发期记录（响应日志） | 编译链接通过（libascendcl + libopapi + libnnopbase，`-Wl,-rpath-link` 解间接依赖；两段式符号 U 引用即运行时解析 libcust_opapi.so，符合符号劫持防护设计） |
 | **迭代 2：NPU Real 执行（aclnn 两段式 + golden 对拍，汇合验证 2026-11-21）** | `logs/iter2_st_real_npu.log`（+ `_r2/_r3` 复验轮）+ `../reports/iter2-integration-report.md` | **✅ 21/21 全 PASS（迭代 1 回归 6 + 迭代 2 新增 15），3 轮全量复验逐位一致**（容器 w30038782；部署纪律：重编 .run → 官方安装器 → vendors md5 417/417 MATCH + taskRation=1:2 + 8 kernel 二进制；全部 ratio=1.0000，fp16 max_abs≤9.77e-04、bf16 max_abs≤3.91e-03，均远优于门限；验收对账：省显存/高性能多 shape ✅ + 4 组 dtype 组合 ✅ + 两模式等价 ✅） |
+| **迭代 2：验收抽查复跑（测试工程师独立验收，2026-11-21）** | `logs/iter2_st_real_npu_acceptance_rerun.log` + `../reports/iter2-acceptance-report.md` | **✅ 21/21 全 PASS（第 4 轮，判定行指纹 be426241 与归档 3 轮逐位一致）**；UT 抽查 op_host 组 21/21（`../ut/logs/iter2_wave2_ut_ophost_arch35_acceptance_rerun.log`） |

@@ -1,0 +1,243 @@
+# fused_linear_cross_entropy_loss_grad 迭代二验收抽查复跑（测试工程师独立验收，ST Real 全量 21 用例）
+# 命令：docker exec w30038782 内 bash run.sh（NPU aclnn 两段式 + CPU golden 对拍，复用汇合验证部署产物）
+# 时间：2026-11-21 00:41–00:43 UTC（容器时钟）；结果：21/21 PASS，判定行指纹 be426241 与归档 3 轮（iter2_st_real_npu{,_r2,_r3}.log）逐位一致（第 4 轮确定性）
+# 环境核查：ST cpp 与 5 个关键源文件本地(flceg-a5-redev)↔容器 md5 一致；vendors custom_nn 部署 8 组 kernel 二进制（tilingKey 0~7 全注册）且全部 taskRation=1:2
+# 备注：容器内 npu-smi 为空挂载目录不可用（环境怪癖，非阻塞）；NPU 可用性由本日志 21/21 Real 真实执行证明（/dev/davinci0）
+
+========================================
+fused_linear_cross_entropy_loss_grad ST 测试 (C++)
+========================================
+模式: Real (NPU aclnn 两段式 + CPU golden 对拍)
+工作目录: /home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/st
+========================================
+
+检查依赖...
+ASCEND_HOME_PATH: /usr/local/Ascend/cann-9.0.1
+source vendor env: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/bin/set_env.bash
+依赖检查完成
+
+创建构建目录: /home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/st/build-real
+CMake 配置...
+-- Building with REAL aclnn - NPU execution vs CPU golden comparison
+-- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/include
+-- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include
+-- Custom operator include dir: /usr/local/Ascend/cann-9.0.1/x86_64-linux/include/aclnnop
+-- Custom operator library: /usr/local/Ascend/cann-9.0.1/vendors/custom_nn/op_api/lib/libcust_opapi.so
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/w30038782/flceg/ops-nn-a5/matmul/fused_linear_cross_entropy_loss_grad/tests/st/build-real
+
+编译测试程序...
+Consolidate compiler generated dependencies of target test_aclnn_fused_linear_cross_entropy_loss_grad
+[100%] Built target test_aclnn_fused_linear_cross_entropy_loss_grad
+编译成功
+
+========================================
+执行测试
+========================================
+
+========================================
+fused_linear_cross_entropy_loss_grad ST 测试（C++ aclnn 黑盒）
+========================================
+模式: Real（NPU aclnn 两段式执行 + CPU golden 对拍）
+迭代 1 范围: L0 基础用例 —— 高性能模式 fp16×int64 正常 shape + 边界
+          （BT=0 空 tensor / BT=1 / V=128 下界 / BT=13 位图尾块）
+迭代 2 范围: 省显存模式全链（SPC-BND -MS 变体 + 正常 shape MS + L0_004 原生 MS 形态）
+          + 4 组 dtype 组合（fp16/bf16 × int64/int32，两模式）+ 两模式数学等价
+
+========================================
+CPU Golden 正确性自测（T1~T7）
+========================================
+T1 手工小算例（高性能模式，FP64 公式核对）
+  [PASS] inputGrad 与手算一致
+  [PASS] weightGrad 与手算一致
+T2 一致链下 HP/MS 两模式 golden 交叉等价（D-1）
+  [PASS] HP 直通 golden 与 MS 重算 golden inputGrad 一致
+  [PASS] HP 直通 golden 与 MS 重算 golden weightGrad 一致
+T3 BT=0 空 tensor golden
+  [PASS] BT=0 数据生成为全空输入
+  [PASS] BT=0 inputGrad 为空 [0,H]
+  [PASS] BT=0 weightGradOut [V,H] 逐元素全 0
+T4 省显存模式解析解（给定 max/sum 重算链，AP-004）
+  [PASS] MS 解析 inputGradOut 恒 1.0
+  [PASS] MS 解析 weightGradOut 恒 3750 (=BT*60000/128)
+T5 掩码全 0（全部范围内）one-hot 减 1 解析解
+  [PASS] 极性全 0 inputGrad 全 0（ΣP-1=0）
+  [PASS] 极性全 0 weightGrad：列 3 = 8*(1/128-1)，其余 = 8/128
+T6 fp16/bf16 软件转换正确性
+  [PASS] Fp16ToFloat(0x3C00) == 1.0
+  [PASS] Fp16ToFloat(0xC000) == -2.0
+  [PASS] Fp16ToFloat(0x7BFF) ~= 65504
+  [PASS] FloatToFp16(1.0) == 0x3C00
+  [PASS] FloatToFp16(-2.0) == 0xC000
+  [PASS] FloatToFp16(65504) == 0x7BFF
+  [PASS] FloatToFp16(65520) == +Inf(0x7C00)
+  [PASS] FloatToFp16(0.0/-0.0) 位模式保持
+  [PASS] Fp16ToFloat(0x0001) ~= 5.96e-8(2^-24)
+  [PASS] FloatToFp16(2^-25) == 0（RNE tie->even）
+  [PASS] FloatToFp16(1.5*2^-25) == 0x0001
+  [PASS] FloatToFp16(Inf) == 0x7C00
+  [PASS] FloatToFp16(NaN) 为 NaN 位模式
+  [PASS] fp16 往返幂等（9 个代表位模式）
+  [PASS] Bf16ToFloat(0x3F80) == 1.0
+  [PASS] Bf16ToFloat(0x4000) == 2.0
+  [PASS] Bf16ToFloat(0xBF80) == -1.0
+  [PASS] FloatToBf16(1.0) == 0x3F80
+  [PASS] FloatToBf16(2.0) == 0x4000
+  [PASS] FloatToBf16(NaN) 为 NaN 位模式
+  [PASS] bf16 往返幂等（7 个代表位模式）
+T7 位图 LSB-first 解码与 padding bit
+  [PASS] LSB-first 位序（0xA5 -> 1,0,1,0,0,1,0,1）
+  [PASS] BT=13 尾块 padding bit（13~15）置 1
+  [PASS] 掩码/目标配对遵循 D-3（越界->0，范围内->[0,V)）
+----------------------------------------
+Golden 自测汇总: 全部通过（失败 0 项）
+
+========================================
+执行测试用例（迭代 1+2 累计：21 条注册）
+========================================
+
+[Real] ITER1-HP-NORMAL-001 | 来源=aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001
+  desc: 高性能模式 fp16×int64 正常 shape BT=8 H=512 V=512（L0 自动用例）
+  mode=highPerf, dtype=fp16+int64, BT=8, V=512, H=512, maskBytes=2, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=9.765625e-04
+  [PASS] weightGradOut: matched=262144/262144 (ratio=1.0000), max_abs_err=6.103516e-05
+
+[Real] ITER1-HP-BT1-002 | 来源=aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004
+  desc: 高性能模式 fp16×int64 BT=1 单 token H=4096 V=512（L0 自动用例，全越界掩码）
+  mode=highPerf, dtype=fp16+int64, BT=1, V=512, H=4096, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=2.441406e-04
+  [PASS] weightGradOut: matched=2097152/2097152 (ratio=1.0000), max_abs_err=1.525879e-05
+
+[Real] SPC-BND-001-HP | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001
+  desc: 空 tensor BT=0：inputGradOut 空 [0,H]、weightGradOut [V,H] 全 0（-HP 变体）
+  mode=highPerf, dtype=fp16+int64, BT=0, V=128, H=4, maskBytes=0, check=returns_empty_with_zero_wgrad
+  断言① inputGradOut numel==0: PASS
+  断言② weightGradOut [128,4] 逐元素全 0: PASS
+
+[Real] SPC-BND-002-HP | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002
+  desc: BT=1 单 token（batch 维 size-1，列广播退化）（-HP 变体）
+  mode=highPerf, dtype=fp16+int64, BT=1, V=128, H=4, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=4/4 (ratio=1.0000), max_abs_err=7.629395e-06
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=2.441406e-04
+
+[Real] SPC-BND-003-HP | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003
+  desc: V=128 最小词汇表分片（V >= 128 下界）（-HP 变体，迭代 1 fp16 子集）
+  mode=highPerf, dtype=fp16+int64, BT=8, V=128, H=4, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=32/32 (ratio=1.0000), max_abs_err=2.441406e-04
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=2.441406e-04
+
+[Real] SPC-BND-004-HP | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004
+  desc: BT 非 8 的倍数（BT=13）位图尾块：仅读前 13 个 bit（-HP 变体）
+  mode=highPerf, dtype=fp16+int64, BT=13, V=128, H=4, maskBytes=2, check=matches_oracle
+  [PASS] inputGradOut: matched=52/52 (ratio=1.0000), max_abs_err=2.441406e-04
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=2.441406e-04
+
+[Real] ITER2-MS-NORMAL-001 | 来源=aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_001(-MS 变体)
+  desc: 省显存模式 fp16×int64 正常 shape BT=8 H=512 V=512（L0 自动用例 -MS 变体）
+  mode=memSave, dtype=fp16+int64, BT=8, V=512, H=512, maskBytes=2, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=9.765625e-04
+  [PASS] weightGradOut: matched=262144/262144 (ratio=1.0000), max_abs_err=6.103516e-05
+
+[Real] ITER2-MS-BT1-004 | 来源=aclnnFusedLinearCrossEntropyLossGrad_l0_test_cases.csv#L0_004
+  desc: 省显存模式 fp16×int64 BT=1 单 token H=4096 V=512（L0 原生 MS 形态，全越界掩码）
+  mode=memSave, dtype=fp16+int64, BT=1, V=512, H=4096, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=2.441406e-04
+  [PASS] weightGradOut: matched=2097152/2097152 (ratio=1.0000), max_abs_err=7.629395e-06
+
+[Real] SPC-BND-001-MS | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-001
+  desc: 空 tensor BT=0：inputGradOut 空 [0,H]、weightGradOut [V,H] 全 0（-MS 变体）
+  mode=memSave, dtype=fp16+int64, BT=0, V=128, H=4, maskBytes=0, check=returns_empty_with_zero_wgrad
+  断言① inputGradOut numel==0: PASS
+  断言② weightGradOut [128,4] 逐元素全 0: PASS
+
+[Real] SPC-BND-002-MS | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-002
+  desc: BT=1 单 token（batch 维 size-1，列广播退化）（-MS 变体）
+  mode=memSave, dtype=fp16+int64, BT=1, V=128, H=4, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=4/4 (ratio=1.0000), max_abs_err=1.525879e-05
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=1.907349e-06
+
+[Real] SPC-BND-003-MS | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-003
+  desc: V=128 最小词汇表分片（V >= 128 下界）（-MS 变体，CSV 锚定 bf16+int64）
+  mode=memSave, dtype=bf16+int64, BT=8, V=128, H=4, maskBytes=1, check=matches_oracle
+  [PASS] inputGradOut: matched=32/32 (ratio=1.0000), max_abs_err=1.220703e-04
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=9.765625e-04
+
+[Real] SPC-BND-004-MS | 来源=fused_linear_cross_entropy_loss_grad_spec_boundary_cases.csv#SPC-BND-004
+  desc: BT 非 8 的倍数（BT=13）位图尾块：仅读前 13 个 bit（-MS 变体）
+  mode=memSave, dtype=fp16+int64, BT=13, V=128, H=4, maskBytes=2, check=matches_oracle
+  [PASS] inputGradOut: matched=52/52 (ratio=1.0000), max_abs_err=2.441406e-04
+  [PASS] weightGradOut: matched=512/512 (ratio=1.0000), max_abs_err=2.441406e-04
+
+[Real] SPC-DTYPE-001 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-001
+  desc: dtype 组合直通：fp16+int64 × 高性能模式（BT=64 V=256 H=64）
+  mode=highPerf, dtype=fp16+int64, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=4.882812e-04
+
+[Real] SPC-DTYPE-002 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-002
+  desc: dtype 组合直通：fp16+int64 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）
+  mode=memSave, dtype=fp16+int64, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=4.882812e-04
+
+[Real] SPC-DTYPE-003 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-003
+  desc: dtype 组合直通：fp16+int32 × 高性能模式（BT=64 V=256 H=64）
+  mode=highPerf, dtype=fp16+int32, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=4.882812e-04
+
+[Real] SPC-DTYPE-004 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-004
+  desc: dtype 组合直通：fp16+int32 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）
+  mode=memSave, dtype=fp16+int32, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=4.882812e-04
+
+[Real] SPC-DTYPE-005 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-005
+  desc: dtype 组合直通：bf16+int64 × 高性能模式（BT=64 V=256 H=64）
+  mode=highPerf, dtype=bf16+int64, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=3.906250e-03
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=3.906250e-03
+
+[Real] SPC-DTYPE-006 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-006
+  desc: dtype 组合直通：bf16+int64 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）
+  mode=memSave, dtype=bf16+int64, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=3.906250e-03
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=3.906250e-03
+
+[Real] SPC-DTYPE-007 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-007
+  desc: dtype 组合直通：bf16+int32 × 高性能模式（BT=64 V=256 H=64）
+  mode=highPerf, dtype=bf16+int32, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=3.906250e-03
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=3.906250e-03
+
+[Real] SPC-DTYPE-008 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-DTYPE-008
+  desc: dtype 组合直通：bf16+int32 × 省显存模式（BT=64 V=256 H=64，softmax=nullptr）
+  mode=memSave, dtype=bf16+int32, BT=64, V=256, H=64, maskBytes=8, check=matches_oracle
+  [PASS] inputGradOut: matched=4096/4096 (ratio=1.0000), max_abs_err=3.906250e-03
+  [PASS] weightGradOut: matched=16384/16384 (ratio=1.0000), max_abs_err=3.906250e-03
+
+[Real] SPC-ADD-003 | 来源=fused_linear_cross_entropy_loss_grad_spec_supplement_cases.csv#SPC-ADD-003
+  desc: 两模式数学等价：一致链 D-1 同批数据下 HP 与 MS 输出容差内等价（BT=256 V=512 H=128）
+  mode=highPerf, dtype=fp16+int64, BT=256, V=512, H=128, maskBytes=32, check=mode_equivalence
+  [PASS] HP inputGradOut vs golden: matched=32768/32768 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] HP weightGradOut vs golden: matched=65536/65536 (ratio=1.0000), max_abs_err=9.765625e-04
+  [PASS] MS inputGradOut vs golden: matched=32768/32768 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] MS weightGradOut vs golden: matched=65536/65536 (ratio=1.0000), max_abs_err=9.765625e-04
+  [PASS] MS 输出 vs HP golden（模式等价交叉）: matched=32768/32768 (ratio=1.0000), max_abs_err=4.882812e-04
+  [PASS] MS 输出 vs HP golden（模式等价交叉）: matched=65536/65536 (ratio=1.0000), max_abs_err=9.765625e-04
+
+========================================
+测试报告
+========================================
+Golden 自测: PASS（失败 0 项）
+用例执行:   总计 21, 通过 21, 失败 0
+========================================
+测试结果: PASS
+========================================
+
+
+========================================
+测试结果: PASS
+========================================
+
