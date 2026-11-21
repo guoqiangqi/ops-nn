@@ -83,4 +83,6 @@ TEST_F(leaky_relu_grad_test, test_case_fp32_1)
     AscendC::GmFree(backprops);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    ASSERT_TRUE(kernel_ut::RunCompareData("./leaky_relu_grad_data", {"float32"}));
 }
