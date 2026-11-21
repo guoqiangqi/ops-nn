@@ -301,6 +301,23 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     const uint64_t cinAlign = static_cast<uint64_t>(AlignUp16(cinG));
 
     // ---- B1 直连状态(块级) ----
+    // 事件惰性分配: 首个 V2 活跃块分配一次(域标记 INVALID), 共享本 Init 的
+    // 其他算子(TransposeV2)不消耗事件池; 分配失败保持 INVALID -> 队列路径
+    if ASCEND_IS_AIC_SCALAR {
+        if (self->ctx.fastB1ReadyEv0_ == AscendC::INVALID_TEVENTID) {
+            if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                          (Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW ||
+                           Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NDHWC) &&
+                          !std::is_same<typename Intf::SrcBT, int8_t>::value) {
+                self->ctx.fastB1ReadyEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
+                self->ctx.fastB1ReadyEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
+                self->ctx.fastB1WarEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
+                self->ctx.fastB1WarEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
+            } else {
+                self->ctx.fastB1ReadyEv0_ = AscendC::INVALID_TEVENTID;
+            }
+        }
+    }
     // 自第 3 个 B 窗口起绕过 TPipe 簿记直写乒乓槽。同步对: RAW 用
     // MTE2_MTE1 就绪事件, WAR 用 MTE1_MTE2 复用事件(等价队列路径
     // Alloc/Free 的跨管线同步), 窗口 w 的槽仅被窗口 w+2 复写

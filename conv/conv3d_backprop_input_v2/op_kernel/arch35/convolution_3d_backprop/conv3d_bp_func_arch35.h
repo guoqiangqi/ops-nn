@@ -371,6 +371,11 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.a1HeadPreloaded_ = 0;
     self->ctx.b1HeadPreloaded_ = 0;
     self->ctx.xblkPreloadValid_ = 0;
+    // V2 B1 直连事件惰性分配的哨兵: ComputeForKIterV2 首个 V2 活跃块据此分配
+    self->ctx.fastB1ReadyEv0_ = AscendC::INVALID_TEVENTID;
+    self->ctx.fastB1ReadyEv1_ = AscendC::INVALID_TEVENTID;
+    self->ctx.fastB1WarEv0_ = AscendC::INVALID_TEVENTID;
+    self->ctx.fastB1WarEv1_ = AscendC::INVALID_TEVENTID;
     self->ctx.b1KeepNext_ = 0;
     self->ctx.b1KeepActive_ = 0;
     self->ctx.b1KeepHeadValid_ = 0;
@@ -629,15 +634,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         InitTqueForUbToL1B<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
     } else {
         InitTqueBankSeparated<Intf>(self, hasBias, aMatrixByteSize, bMatrixByteSize);
-        // V2 B1 直连窗口事件(每 kernel 一次; 失败时 V2 侧自动回退队列路径):
-        // 仅普通直载路由需要(ENLARGE/C4 走 UB 路径, V2 准入已排除);
-        // 直连槽地址从前两窗 AllocTensor 动态学习, 与 bank 分离布局天然兼容
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.fastB1ReadyEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-            self->ctx.fastB1ReadyEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>();
-            self->ctx.fastB1WarEv0_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-            self->ctx.fastB1WarEv1_ = GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>();
-        }
+        // V2 B1 直连窗口事件改为 V2 路径内惰性分配(见 ComputeForKIterV2): 本 Init 被
+        // conv3d_transpose_v2 等共享, 事件池按方向深度有限, 共享分配挤占其他算子的
+        // 事件配额(TransposeV2 fp32 精度回归根因)
     }
 
     InitUbByteSize(self);
