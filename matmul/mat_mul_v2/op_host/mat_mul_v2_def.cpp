@@ -64,9 +64,7 @@ public:
             .ExtendCfgInfo("jitCompile.flag", "false")
             .ExtendCfgInfo("compute.cost", "10")
             .ExtendCfgInfo("partial.flag", "true")
-            .ExtendCfgInfo("async.flag", "false")
-            .ExtendCfgInfo("opFile.value", "mat_mul")
-            .ExtendCfgInfo("opInterface.value", "mat_mul");
+            .ExtendCfgInfo("async.flag", "false");
         // 950段配置逐项对齐canndev aic-ascend950-ops-info.ini的[MatMulV2]段:
         // flag未列出者取默认false(dynamicCompileStatic/dynamicFormat),列出者显式设置
         aicore_config.DynamicRankSupportFlag(true)
