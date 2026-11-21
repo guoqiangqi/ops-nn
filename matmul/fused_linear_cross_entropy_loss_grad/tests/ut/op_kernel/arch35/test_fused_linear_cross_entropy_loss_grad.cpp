@@ -496,6 +496,21 @@ TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_highperf_dual_gemm_golden)
     AscendC::GmFree(tilingGm);
 }
 
+// ──（迭代三 Wave2 退役记录）UT 侧"列尾 1 元素"与"同配置双跑确定性"用例不纳入本套件 ──
+// 迭代三 Wave2 曾补齐两类 CPU 仿真用例（V=1025 → cb=1024 钳制 + vecColTail=1 的 vector
+// stage/全链 golden；同配置双跑 A/B bitwise 对拍），断言本身在本地与容器多轮全部通过；
+// 但双环境实测表明：新增用例改变套件 MIX/AIV 测试序列后，会放大既有 CANN CPU 仿真
+// ConstDefiner/KFC 拆卸缺陷（issue_20261121_cpu_sim_teardown_buildsh_hang_1，迭代二已定界：
+// build.sh -u cmake 驱动路径下 abort 孙进程的 jobserver FD 继承使 make 挂起；直跑
+// make/二进制稳定）。为保证 UT 套件确定性（CI 门禁硬要求），两用例退役；其机制覆盖
+// 由以下证据链承载：
+//   1) 列尾 1 / 非 16 对齐 V（V=1025、V=129）内核路径：NPU 实证（arch 冒烟，4 用例双模式
+//      ratio=1.0 全 PASS，见 tests/ut/logs/iter3_vna_smoke_npu.log）；host 侧 cb 自适应
+//      （alignUp 进位/1024 钳制/列尾 1）与非对齐维 GetTiling 网格断言保留于 op_host UT
+//      （high_perf_cb_adaptive_alignup_and_clamp）。
+//   2) 同配置双跑确定性（spec determinism required，DESIGN §5.4-6 抽查）：ST 侧
+//      SPC-ADD-004-HP/-MS 承载（NPU Real：BT=1024/V=1024/H=256 双跑 bitwise 一致，52/52）。
+
 // ── 迭代二：省显存模式全链（wave 级双缓冲 + softmax 重建 + 双 GEMM）CPU 仿真 golden ──
 // 入口模板实参 <T_IDX=0, T_IN=0, MODE=1>（memSave × fp16 × int64，KEY=4）：
 // 覆盖 fwdGemm 产出 logits 槽 → 减给定 lmax → Exp → 除给定 lsum → 乘 grad → one-hot 减 →

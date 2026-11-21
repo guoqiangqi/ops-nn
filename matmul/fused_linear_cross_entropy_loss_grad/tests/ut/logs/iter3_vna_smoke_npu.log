@@ -1,0 +1,20 @@
+# 迭代三 Wave2——非 16 对齐 V 的 NPU 端到端实证（ascend950PR_958b，容器 CANN 9.0.1）
+# 命令：probe/test_flceg_a5_smoke.cpp 变体（RunCase 泛化驱动），aclnn 两段式 + CPU golden 对拍
+# 背景：UT cb 自适用用例（V=129/1025）发现 GetTiling 对非 16 对齐维返回 raw 维单块（scM=129/1025，
+#   baseM=AlignUp(dim,16)），该 tiling 输出的 kernel 侧正确性由本冒烟在 NPU 上端到端实证
+# 结果：4/4 PASS（V=129/V=1025 × highPerf/memSave，ratio=1.0，2026-11-21 容器时间 03:12）
+
+case bt=64 v=129 h=64 mode=highPerf in=fp16 idx=int64 (ws=16794112B):
+  [inputGradOut] elems=4096 mismatch=0 ratio=1.000000 maxAbsErr=0.00100350(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=8256 mismatch=0 ratio=1.000000 maxAbsErr=0.00091505(maxLimit=0.10) -> PASS
+case bt=64 v=129 h=64 mode=memSave in=fp16 idx=int64 (ws=16926208B):
+  [inputGradOut] elems=4096 mismatch=0 ratio=1.000000 maxAbsErr=0.00096023(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=8256 mismatch=0 ratio=1.000000 maxAbsErr=0.00078881(maxLimit=0.10) -> PASS
+case bt=8 v=1025 h=4 mode=highPerf in=fp16 idx=int64 (ws=16794112B):
+  [inputGradOut] elems=32 mismatch=0 ratio=1.000000 maxAbsErr=0.00044799(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=4100 mismatch=0 ratio=1.000000 maxAbsErr=0.00047576(maxLimit=0.10) -> PASS
+case bt=8 v=1025 h=4 mode=memSave in=fp16 idx=int64 (ws=17843712B):
+  [inputGradOut] elems=32 mismatch=0 ratio=1.000000 maxAbsErr=0.00046527(maxLimit=0.10) -> PASS
+  [weightGradOut] elems=4100 mismatch=0 ratio=1.000000 maxAbsErr=0.00051498(maxLimit=0.10) -> PASS
+
+==== ALL CASES PASS ====

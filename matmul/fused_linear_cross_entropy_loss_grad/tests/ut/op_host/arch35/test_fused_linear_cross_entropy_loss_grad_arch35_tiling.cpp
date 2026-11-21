@@ -199,8 +199,10 @@ static void BuildTilingEnv(const FlcegTilingCase &c, FlcegTilingEnv &env, const 
 
 // 断言双 GEMM 网格不变量（多核收缩 ShrinkSingleCoreTile 的输出契约）：
 //   Ka/Kb == K（K 维不切分）；(cnt-1)*sc < M <= cnt*sc；0 < tail <= sc；
-//   维度 ≥ 16：sc 16 对齐且 >= base（收缩循环约束）；维度 < 16：API 自适应单块 sc == 维度
-//   （P1-6 实测：tiny shape GetTiling 自适应非对齐尾块，如 N=8 → scN=8，NPU 冒烟验证正确）
+//   维度 16 整除：sc 16 对齐且 >= base（收缩循环约束）；
+//   维度非 16 整除（含 tiny <16）：API 自适应单块 sc == 维度（P1-6 实测语义推广——
+//   非 16 对齐 dim 下 GetTiling 返回 raw 维单块、baseM=AlignUp(dim,16)>sc 使收缩循环不触发；
+//   V=129/1025 双模式 NPU 实证通过（tests/ut/logs/iter3_vna_smoke_npu.log，ratio=1.0））
 static void AssertGemmGrid(const FlcegTCubeTiling &t, uint32_t mCnt, uint32_t nCnt, int32_t tailM, int32_t tailN,
     uint64_t m, uint64_t n, uint64_t k, const char *tag)
 {
@@ -212,19 +214,20 @@ static void AssertGemmGrid(const FlcegTCubeTiling &t, uint32_t mCnt, uint32_t nC
     EXPECT_EQ(nCnt, CeilDiv(n, scN)) << tag << ": N grid count";
     EXPECT_GT(scM, 0U) << tag;
     EXPECT_GT(scN, 0U) << tag;
-    if (m >= 16) {
+    if (m % 16 == 0) {
         EXPECT_EQ(scM % 16, 0U) << tag << ": singleCoreM must keep 16 alignment after shrink";
         EXPECT_GE(scM, static_cast<uint32_t>(t.baseM)) << tag << ": singleCoreM must not shrink below baseM";
     } else {
-        EXPECT_EQ(scM, static_cast<uint32_t>(m)) << tag << ": tiny M adapts to single non-aligned block";
-        EXPECT_EQ(mCnt, 1U) << tag << ": tiny M is a single block";
+        // 非 16 对齐维（含 tiny）：API 自适应单块 sc == 维度（raw），mCnt 恒 1
+        EXPECT_EQ(scM, static_cast<uint32_t>(m)) << tag << ": non-16-aligned M adapts to single raw block";
+        EXPECT_EQ(mCnt, 1U) << tag << ": non-16-aligned M is a single block";
     }
-    if (n >= 16) {
+    if (n % 16 == 0) {
         EXPECT_EQ(scN % 16, 0U) << tag << ": singleCoreN must keep 16 alignment after shrink";
         EXPECT_GE(scN, static_cast<uint32_t>(t.baseN)) << tag << ": singleCoreN must not shrink below baseN";
     } else {
-        EXPECT_EQ(scN, static_cast<uint32_t>(n)) << tag << ": tiny N adapts to single non-aligned block";
-        EXPECT_EQ(nCnt, 1U) << tag << ": tiny N is a single block";
+        EXPECT_EQ(scN, static_cast<uint32_t>(n)) << tag << ": non-16-aligned N adapts to single raw block";
+        EXPECT_EQ(nCnt, 1U) << tag << ": non-16-aligned N is a single block";
     }
     EXPECT_GT(tailM, 0) << tag;
     EXPECT_GT(tailN, 0) << tag;
@@ -384,6 +387,58 @@ TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_small_shape_shrink
     auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
     ASSERT_NE(wsSizes, nullptr);
     EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU);
+}
+
+// ── 3b. cb 自适应 16 对齐/上限钳制分支（DESIGN §3.4 步骤 6：cb = alignUp(min(V,1024),16)）──
+//    V=129（非 16 整数倍）→ alignUp 进位分支 cb=144（ST NPU 已实证 V=129 用例的 host 侧锚点）；
+//    V=1025 → 上限钳制 cb=1024 + 极小列尾 vecColTail=1（列尾 1 元素的 32B/字节粒度边界）。
+//    两例同时断言 dgrad K=V 非 16 对齐下的 GEMM 网格不变量（K 维不切分 + GetTiling 自适应）。
+TEST_F(FusedLinearCrossEntropyLossGradTilingArch35, high_perf_cb_adaptive_alignup_and_clamp)
+{
+    struct VsCase {
+        int64_t v;
+        uint32_t expectCb;
+        uint32_t expectColCnt;
+        uint32_t expectColTail;
+    };
+    const std::vector<VsCase> cases = {
+        {129, 144U, 1U, 129U},     // alignUp(129,16)=144：进位分支
+        {1025, 1024U, 2U, 1U},     // min(1025,1024)=1024：上限钳制 + 列尾 1
+    };
+    constexpr int64_t bt = 8;
+    constexpr int64_t h = 4;
+    for (const auto &c : cases) {
+        FlcegTilingCase tc{false,
+            {bt}, {bt, h}, {c.v, h}, {bt}, {bt}, {bt}, {bt}, {bt, c.v}, {bt, h}, {c.v, h},
+            ge::DT_FLOAT16, ge::DT_INT64, ge::DT_UINT8, ge::GRAPH_SUCCESS};
+        FlcegTilingEnv env;
+        ASSERT_NO_FATAL_FAILURE(BuildTilingEnv(tc, env));
+        ASSERT_EQ(optiling::FusedLinearCrossEntropyLossGradTilingArch35(env.ctx), ge::GRAPH_SUCCESS)
+            << "V=" << c.v;
+        EXPECT_EQ(env.ctx->GetTilingKey(), 0UL) << "V=" << c.v;
+        auto *td = env.ctx->GetTilingData<FlcegTilingData>();
+        ASSERT_NE(td, nullptr);
+        // cb 自适应公式锚点（VEC_V_TILE_MAX=1024 迭代三定稿）
+        EXPECT_EQ(td->vecVTile, c.expectCb) << "V=" << c.v << ": cb must follow alignUp(min(V,1024),16)";
+        EXPECT_EQ(td->vecBtTile, 16U) << "V=" << c.v;
+        EXPECT_EQ(td->vecRowCnt, 1U) << "V=" << c.v;
+        EXPECT_EQ(td->vecRowTail, static_cast<uint32_t>(bt)) << "V=" << c.v;
+        EXPECT_EQ(td->vecColCnt, c.expectColCnt) << "V=" << c.v;
+        EXPECT_EQ(td->vecColTail, c.expectColTail) << "V=" << c.v;
+        EXPECT_EQ(td->vecTileCnt, td->vecRowCnt * td->vecColCnt) << "V=" << c.v;
+        // K=V 非 16 对齐（129/1025 均非 16 整数倍）的 GEMM 网格不变量：Ka/Kb==K 不切 + tiny 维自适应
+        AssertGemmGrid(td->dgradT, td->dgradMIdxCnt, td->dgradNIdxCnt, td->dgradTailM, td->dgradTailN,
+            bt, h, static_cast<uint64_t>(c.v), "dgrad");
+        AssertGemmGrid(td->wgradT, td->wgradMIdxCnt, td->wgradNIdxCnt, td->wgradTailM, td->wgradTailN,
+            static_cast<uint64_t>(c.v), h, bt, "wgrad");
+        // workspace = sys + U（32B 对齐），高性能模式无 logits 槽
+        const uint64_t expectU = AlignUp(static_cast<uint64_t>(bt) * c.v * 2, 32);
+        EXPECT_EQ(td->wsUSize, static_cast<int64_t>(expectU)) << "V=" << c.v;
+        EXPECT_EQ(td->wsLogitsSize, 0) << "V=" << c.v;
+        auto *wsSizes = env.ctx->GetWorkspaceSizes(1);
+        ASSERT_NE(wsSizes, nullptr);
+        EXPECT_EQ(wsSizes[0], FLCEG_SYS_WORKSPACE + expectU) << "V=" << c.v;
+    }
 }
 
 // ── 4. BT=0 空 tensor 短路：tiling 提前返回，GEMM/Vector tiling 不参与（全零）、wsU=0 ──
