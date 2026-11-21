@@ -849,8 +849,8 @@ __aicore__ inline void Pool3DWithOneLoop(__ubuf__ Z* dstAddr, __ubuf__ T* srcAdd
 }
 
 template <typename T, bool INCLUDE_PAD, typename RegT>
-__aicore__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T kD, T sD, T negFrontPad, T dIn,
-                                      T dInAndBackendPad, Reg::MaskReg& mask)
+__simd_callee__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T kD, T sD, T negFrontPad, T dIn,
+                                           T dInAndBackendPad, Reg::MaskReg& mask)
 {
     RegT tmp1, tmp2;
     Reg::Muls(tmp1, src, sD, mask);           // (didx * sd)
@@ -867,6 +867,73 @@ __aicore__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T k
         Reg::Cast<float, T, CAST_INT32_TO_FP32>(res, tmp1, mask);
     } else {
         Reg::Cast<float, T, CAST_INT64_TO_FP32>(res, tmp1, mask);
+    }
+}
+template <bool countIncludePad, bool PAD_MULTI_BATCH>
+__simd_vf__ void ReviewedScalar_ComputeDivisorImplB32_simd_vf_3(
+    int32_t outPlane, int32_t outW, int32_t outH, uint32_t m0, int32_t totalNum, uint16_t loopNum, int32_t oneRegLength,
+    int32_t start, int32_t oneBatchOut, uint32_t shift0, int32_t kD, int32_t sD, int32_t negFrontPad, int32_t dIn,
+    int32_t dInAndBackendPad, int32_t kH, int32_t sH, int32_t negTopPad, int32_t hIn, int32_t hInAndBottomPad,
+    int32_t kW, int32_t sW, int32_t negLeftPad, int32_t wIn, int32_t wInAndRightPad, __ubuf__ float* dstAddr,
+    uint32_t m1, uint32_t m2, uint32_t shift1, uint32_t shift2)
+{
+    Reg::RegTensor<int32_t> v0;
+    Reg::RegTensor<int32_t> v1;
+    Reg::RegTensor<int32_t> v2;
+    Reg::RegTensor<int32_t> v3;
+    Reg::RegTensor<int32_t> v4;
+    Reg::RegTensor<uint32_t> magic0;
+    Reg::RegTensor<uint32_t> magic1;
+    Reg::RegTensor<uint32_t> magic2;
+    Reg::RegTensor<int32_t> vd0;
+    Reg::RegTensor<int32_t> vd1;
+    Reg::RegTensor<int32_t> vd2;
+    Reg::RegTensor<int32_t> vd3;
+    Reg::RegTensor<int32_t> vd4;
+    Reg::RegTensor<int32_t> vd5;
+    Reg::RegTensor<int32_t> vd6;
+
+    Reg::RegTensor<float32_t> res;
+    Reg::RegTensor<float32_t> dWindow;
+    Reg::RegTensor<float32_t> hWindow;
+    Reg::RegTensor<float32_t> wWindow;
+    Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
+
+    Reg::Duplicate(v1, outPlane, p0);
+    Reg::Duplicate(v2, outW, p0);
+    Reg::Duplicate(v3, outH, p0);
+
+    Reg::Duplicate(magic0, m0, p0);
+    Reg::Duplicate(magic1, m1, p0);
+    Reg::Duplicate(magic2, m2, p0);
+
+    uint32_t sreg = totalNum;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange(v0, i * oneRegLength + start);
+        Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
+        Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
+        if constexpr (PAD_MULTI_BATCH) {
+            Reg::Duplicate(v4, oneBatchOut, p0);
+            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2,
+                                            shift2, p0);
+            Reg::Mul(vd2, vd1, v4, p0);
+            Reg::Sub(v0, v0, vd2, p0);
+        }
+        PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0, shift0,
+                                        p0); // (i / outhw) -> didx
+        Reg::Mul(vd2, vd1, v1, p0);          //
+        Reg::Sub(vd3, v0, vd2, p0);          // (i % outhw)
+        PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1, shift1,
+                                        p0); // (i % outhw / outw) ->hidx
+
+        Reg::Mul(vd6, vd4, v2, p0);  //
+        Reg::Sub(vd5, vd3, vd6, p0); // i % outw  ->widx(vd5)
+        CalcWindowSize<int32_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
+        CalcWindowSize<int32_t, countIncludePad>(hWindow, vd4, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
+        CalcWindowSize<int32_t, countIncludePad>(wWindow, vd5, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
+        Reg::Mul(res, dWindow, hWindow, p0);
+        Reg::Mul(res, res, wWindow, p0);
+        Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
     }
 }
 
@@ -904,67 +971,10 @@ __aicore__ inline void ComputeDivisorImplB32(__ubuf__ float* divAddr, const Calc
     GetUintDivMagicAndShift<uint32_t>(m2, shift2, oneBatchOut);
     int32_t outW = param.outW;
     int32_t outH = param.outH;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<int32_t> v0;
-        Reg::RegTensor<int32_t> v1;
-        Reg::RegTensor<int32_t> v2;
-        Reg::RegTensor<int32_t> v3;
-        Reg::RegTensor<int32_t> v4;
-        Reg::RegTensor<uint32_t> magic0;
-        Reg::RegTensor<uint32_t> magic1;
-        Reg::RegTensor<uint32_t> magic2;
-        Reg::RegTensor<int32_t> vd0;
-        Reg::RegTensor<int32_t> vd1;
-        Reg::RegTensor<int32_t> vd2;
-        Reg::RegTensor<int32_t> vd3;
-        Reg::RegTensor<int32_t> vd4;
-        Reg::RegTensor<int32_t> vd5;
-        Reg::RegTensor<int32_t> vd6;
-
-        Reg::RegTensor<float32_t> res;
-        Reg::RegTensor<float32_t> dWindow;
-        Reg::RegTensor<float32_t> hWindow;
-        Reg::RegTensor<float32_t> wWindow;
-        Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
-
-        Reg::Duplicate(v1, outPlane, p0);
-        Reg::Duplicate(v2, outW, p0);
-        Reg::Duplicate(v3, outH, p0);
-
-        Reg::Duplicate(magic0, m0, p0);
-        Reg::Duplicate(magic1, m1, p0);
-        Reg::Duplicate(magic2, m2, p0);
-
-        uint32_t sreg = totalNum;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange(v0, i * oneRegLength + start);
-            Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
-            Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
-            if constexpr (PAD_MULTI_BATCH) {
-                Reg::Duplicate(v4, oneBatchOut, p0);
-                PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2,
-                                                shift2, p0);
-                Reg::Mul(vd2, vd1, v4, p0);
-                Reg::Sub(v0, v0, vd2, p0);
-            }
-            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0,
-                                            shift0, p0); // (i / outhw) -> didx
-            Reg::Mul(vd2, vd1, v1, p0);                  //
-            Reg::Sub(vd3, v0, vd2, p0);                  // (i % outhw)
-            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1,
-                                            shift1, p0); // (i % outhw / outw) ->hidx
-
-            Reg::Mul(vd6, vd4, v2, p0);  //
-            Reg::Sub(vd5, vd3, vd6, p0); // i % outw  ->widx(vd5)
-            CalcWindowSize<int32_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
-            CalcWindowSize<int32_t, countIncludePad>(hWindow, vd4, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
-            CalcWindowSize<int32_t, countIncludePad>(wWindow, vd5, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
-            Reg::Mul(res, dWindow, hWindow, p0);
-            Reg::Mul(res, res, wWindow, p0);
-            Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
-        }
-    }
+    ReviewedScalar_ComputeDivisorImplB32_simd_vf_3<countIncludePad, PAD_MULTI_BATCH>(
+        outPlane, outW, outH, m0, totalNum, loopNum, oneRegLength, start, oneBatchOut, shift0, kD, sD, negFrontPad, dIn,
+        dInAndBackendPad, kH, sH, negTopPad, hIn, hInAndBottomPad, kW, sW, negLeftPad, wIn, wInAndRightPad, dstAddr, m1,
+        m2, shift1, shift2);
 }
 
 template <bool countIncludePad, bool PAD_MULTI_BATCH>
