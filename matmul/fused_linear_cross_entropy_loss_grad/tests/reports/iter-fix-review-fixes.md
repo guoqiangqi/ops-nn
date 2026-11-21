@@ -93,3 +93,65 @@
 - 910b/910_93 构建隔离性：arch35 目录仍仅 ascend950 编入（TILING_DIR 配对不变），共享层两处
   修改均为平台无关防御/短路补齐，A2/3 UT（11 用例）随 op_host UT 全 PASS 佐证零回归
 
+---
+---
+
+# 4.2 复检遗留问题修复报告（第二轮修复，4 项：高 3 / 中 1）
+
+- **日期**：2026-11-22
+- **输入**：复检 yaml（4 项遗留：RED-7 / LOG-4 / SEC-4.1 / STYLE-1.6）
+- **修复范围**：`op_kernel/arch35/`（2 文件）+ `op_host/arch35/`（1 文件）+ ST 用例表（新增 2 条）
+- **环境**：容器 w30038782（Ascend950PR_958b，CANN 9.0.1）
+
+## 修复清单（逐项）
+
+| # | 条目 | 级别 | 修复方式 | 位置 |
+|---|------|-----|---------|------|
+| 1 | RED-7 | 高 | FlcegZeroWeightGradOut 划分域由字节域改为元素域：totalElems=v×h，elemStart/elemEnd=floor(g×totalElems/aivStride)、GM 落点直接元素下标 wgradGm[elemStart]，chunkBytes=chunkElems×sizeof(TIn) 恒整数倍。原实现 floor(g×totalBytes/aivStride) 字节边界 + off/sizeof(TIn) 整除截断回退，在 totalBytes 非 aivStride 倍数的奇字节边界（v=130,h=1,fp16：totalBytes=260 边界 65 等）产生 1 字节重叠（MTE3 并发写）+ 1 字节空洞（BT=0 全 0 契约破坏） | op_kernel/arch35/fused_linear_cross_entropy_loss_grad.cpp:73-113 |
+| 2 | LOG-4 | 高 | 形状上界拒绝路径裸 OP_LOGE（EZ9999 内部码兜底）→ 正式错误码路由 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON（EZ0015「单参数 shape size + reason」，development-standard §4「单Tensor shape/rank/size」行）。宏核验四层：① build/third_party/opbase pkg_inc log.h L480 宏定义（do-while + OP_LOGE_WITHOUT_REPORT + REPORT_PREDEFINED_ERR_MSG("EZ0015")）；② log.cpp 注册串 Arglist=param_name,op_name,incorrect_size,reason 逐字匹配；③ compile_commands 实证 include 链 third_party/pkg_inc 优先解析；④ 同仓先例 group_norm_silu/group_norm_grad/rms_norm_quant_v2。逐参数独立上报（bt/h 属 input、v 属 weight，incorrect_size 精确指向首个超界维度），reason 携带上界+纠正建议；保留 GRAPH_FAILED | op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:213-244 |
+| 3 | SEC-4.1 | 高 | ReportGemmTilingFailed 的 snprintf（(void) 丢弃返回值，安全函数库违规）→ snprintf_s + 返回值检查（同仓先例 conv_base_numblocks_decision.h FormatString 的 vsnprintf_s 模式；securec 签名返回 int，错误/截断返回 -1，含截断时 reasonBuf 内容不完整不采用）；ret<0 回退静态 FALLBACK_REASON 文案，保证 EZ1008 上报不中断；同时移除不再使用的 `<cstdio>` include | op_host/arch35/fused_linear_cross_entropy_loss_grad_tiling_arch35.cpp:110-136 |
+| 4 | STYLE-1.6 | 中 | ProcessDualGemm 内单字母 w（wgrad 任务块内线性偏移下标）→ taskIdxInWgrad（同步更新 w/wgradNCnt 与 w%wgradNCnt 两处引用，附注释与 :174 taskIdxInS1 同款） | op_kernel/arch35/flceg_stage_gemm.h:242-246 |
+
+## 验证结果（容器 w30038782 NPU 实测）
+
+**状态**: ✅ 全部通过（4 项修复 + 全量回归零失败）
+
+| 验证项 | 结果 | 详情 |
+|-------|------|------|
+| 1. 重编部署 | 通过 | build.sh --pkg --soc=ascend950 → BUILD SUCCESS；官方安装器 --quiet 安装 SUCCESS；vendors md5 校验 417/417 OK（无 MD5_DIFF/MISSING） |
+| 2. UT 全量回归 | 通过 | op_host 24/24（含上界校验用例 upper_bound_rejects_oversized_dims——仅断言 GRAPH_FAILED 无需适配）；op_kernel 14/14；合计 38/38 |
+| 3. ST Real 全量 | 通过 | 56/56（54 既有 + 2 新增 FIX-RED7）；161001/161002 错误码断言全 PASS；既有 BT=0 用例 SPC-BND-001-HP/MS 零回归 |
+| 4. RED-7 专项 | 通过 | FIX-RED7-V130（v=130,h=1，totalBytes=260 与 aivStride=64 不整除，边界 65 等奇字节形态）：断言① inputGradOut numel==0 PASS + 断言② weightGradOut [130,1] 逐元素全 0 PASS；FIX-RED7-V316（v=316,h=1，totalBytes=632，边界 9 等）：两断言均 PASS。输出缓冲为 aclrtMalloc 未初始化内存（CreateDevTensor host=nullptr），空洞缺陷可被真实暴露，全 0 断言通过即缺陷闭合 |
+| 5. PyTorch ST 560 | 通过 | 560/560 全 PASS 零回归（CSV L0/L1 508 + 锚定 52） |
+
+**关键指标**:
+- ST Real 总用例数: 56（54 既有 + 2 RED-7 专项新增）, 通过: 56, 失败: 0
+- PyTorch ST 总用例数: 560, 通过: 560, 失败: 0
+- UT 总用例数: 38（op_host 24 + op_kernel 14）, 通过: 38, 失败: 0
+
+**验证过程记录（如实）**:
+1. LOG-4 修复首轮编译失败：纯字符串字面量上误加 `.c_str()`（const char[] 无成员函数），改字面量直传后通过
+   （对比：同仓先例 group_norm_grad 的 reason 是拼接表达式才需要 .c_str()）。
+2. op_kernel UT 全套首跑在既有偶发挂起点 kernel_entry_full_memsave_wave_golden 连续 3 轮挂起（bt=40，
+   不经过本次修复的 BT=0 路径与变量重命名点）。单用例隔离验证通过（8790ms PASSED，
+   `tmp/fix422_ut_single_memwave.log`）后全套 RUN1 即 14/14 全 PASS——与第一轮记录的"全套偶发挂起、
+   重试通过"行为一致，判定为 TmSim 仿真器既有问题（"double free or corruption"/SIGABRT 退出段噪音
+   在第一轮通过日志中同样存在，见 fix421 日志 grep 计数 2）。
+3. EZ0015 正式码上报的 NPU 运行时日志实证未单独执行：触发需 shape > INT32_MAX 的输入 tensor
+   （v=2^31 时 weight 至少 4.3GB），不在本轮验证清单；宏路径以编译通过 + UT GRAPH_FAILED 断言 +
+   四层静态核验（宏定义/注册串/include 链/同仓先例）覆盖，与第一轮 EZ1008 同口径。
+
+**证据文件**:
+- 构建/部署: `tmp/fix422_build_incremental.log`（BUILD SUCCESS）
+- op_host UT: `tests/ut/logs/fix422_ut_ophost_arch35.log`（24/24）
+- op_kernel UT: `tests/ut/logs/fix422_ut_opkernel_arch35.log`（14/14）；
+  挂起定位证据 `tmp/fix422_ut_single_memwave.log`（单用例隔离运行 PASSED）
+- ST Real: `tests/st/logs/fix422_st_real_56.log`（56/56，含 FIX-RED7-V130/V316 断言明细）
+- PyTorch ST: `tests/st/logs/fix422_torch_st_full_560.log`（560/560）
+- 结果 JSON: `tests/st/results/st_torch_result.json`（560/560，summary.total=560 passed=560）
+
+**新增测试资产**:
+- ST 用例表新增 2 条（`tests/st/test_aclnn_fused_linear_cross_entropy_loss_grad.cpp`）：
+  FIX-RED7-V130 / FIX-RED7-V316（BT=0 奇字节边界形态全 0 断言，CheckKind::EMPTY_WITH_ZERO_WGRAD）
+- 后续 ST Real 基线由 54 条更新为 56 条
+

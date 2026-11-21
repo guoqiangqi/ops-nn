@@ -450,3 +450,21 @@ Cast 若为复用 2D 搬运布局保留 rows*pitch 全宽，建议拷入后对�
   - MC2-8.1 调用失败时必须返回错误，并准确记录原因
   - MC2-8.2 替换错误处理宏不能改变判断逻辑，release 中的校验必须有效
   - MC2-8.7 部分提交失败后，必须保留任务状态并正确处理重试和 fallback
+
+
+---
+
+## 复检与修复结论（第二轮闭环）
+
+**复检**（修复后 181 条款全量复审）：发现 5 项遗留——LOG-4（上界拒绝路径 EZ9999 残留）、RED-7（清零路径字节域奇边界重叠/空洞）、SEC-4.1（修复新增 snprintf 违规）、STYLE-1.6（重命名残留）、KERNEL-9（SetFlag/WaitFlag 950 代际迁移建议）。
+
+**二轮修复**（已完成并全链验证）：
+- RED-7 → 元素域划分（[elemStart,elemEnd) 严格不重叠完整覆盖）；v=130/v=316 奇字节边界 BT=0 全 0 断言 NPU PASS
+- LOG-4 → OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON（EZ0015 正式码，四层核验+逐参数独立上报）
+- SEC-4.1 → snprintf_s + 返回值检查 + 截断回退
+- STYLE-1.6 → w → taskIdxInWgrad（引用同步）
+- KERNEL-9 → 豁免跟踪：CANN 9.0.1 无 AllocMutexID 内建（实测不可编译），保留 SetFlag/WaitFlag + 注释依据，issue_20261121_kernel9_mutex_cann901_unavailable_1 跟踪 CANN 升级后迁移
+
+**二轮修复后验证**：重编部署 md5 417/417；UT 38/38；ST Real 56/56（含 2 条 RED-7 专项新增）；PyTorch ST 560/560 零回归（容器 NPU 实测）。
+
+**最终判定**：HIGH 级别发现问题 0 项（10+3 项全部修复闭环）；遗留 1 项中级别 KERNEL-9 为环境受限豁免（issue 跟踪），不阻塞合入。

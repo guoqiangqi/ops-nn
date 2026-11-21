@@ -1,0 +1,38 @@
+Note: Google Test filter = *memsave_wave_golden*
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+Global Environment SetpUp.
+getenv BUILD_PATH failed.
+[----------] 1 test from FlcegArch35KernelCpuSim
+FlcegArch35KernelCpuSim SetUp (ascend950pr_9599 cpu sim)
+[ RUN      ] FlcegArch35KernelCpuSim.kernel_entry_full_memsave_wave_golden
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[TmSim]: Run in serial mode.
+[INFO] Config file [config.json] from model dynamic library path. Path: /usr/local/Ascend/cann-9.0.1/x86_64-linux/simulator/dav_3510/lib/config.json
+[SUCCESS][CORE_0][pid 3744168] exit success!
+[SUCCESS][CORE_1][pid 3744169] exit success!
+[SUCCESS][CORE_2][pid 3744170] exit success!
+[       OK ] FlcegArch35KernelCpuSim.kernel_entry_full_memsave_wave_golden (8790 ms)
+FlcegArch35KernelCpuSim TearDown
+[----------] 1 test from FlcegArch35KernelCpuSim (8791 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 1 test from 1 test suite ran. (8791 ms total)
+[  PASSED  ] 1 test.
+free(): invalid pointer
+[ERROR][CORE_0][pid 3744167] error happened! ========= 
+SIGABRT Signal (Abort Signal from abort) catched, backtrace info:
+[#0] 0x00000000000ed918: AscendC::StackTrace() at ??:?
+[#1] 0x00000000000edd01: AscendC::BacktracePrint(int) at ??:?
+[#2] 0x0000000000089406: Handler(int) at ??:?
+[#3] 0x0000000000088af2: AscendC::ConstDefiner::Free() at ??:?
+[#4] 0x00000000000884df: AscendC::ConstDefiner::~ConstDefiner() at ??:?
+[#5] 0x000000000003f824: _start at ??:?
+
+[pid 844382517] exit status:0
+[pid 22478] exit status:0
+[pid 834183889] exit status:0

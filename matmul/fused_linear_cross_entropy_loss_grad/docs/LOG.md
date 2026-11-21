@@ -287,3 +287,9 @@
 - **验证**: ✅ 重编部署 md5 417/417、UT 38/38（+4 新增）、ST Real 54/54（52 零回归+bool 专项 2 条）、PyTorch 560/560 零回归；次生缺陷 RED-5 清零方案 V=129 对齐违例已闭环（改逐行 Cast 方案，issue 归档）
 - **问题**: issue_20261121_red5_padinit_alignment_fault_1（已闭合）、issue_20261121_kernel9_mutex_cann901_unavailable_1（CANN 升级后迁移，跟踪中）
 - **下一步**: 重跑 4.2 确认修复无遗留 → CP5 → 4.3
+
+### 2026-11-21 4.2 复检 + 二轮修复
+- **复检**: 181 条款全量复审，发现 5 项遗留（LOG-4 EZ9999 残留路径、RED-7 清零字节域奇边界、SEC-4.1 修复引入 snprintf、STYLE-1.6 重命名残留、KERNEL-9）
+- **二轮修复**: ✅ 4 项全修（RED-7 元素域划分+2 条全 0 断言 NPU PASS、LOG-4 EZ0015 正式码、SEC-4.1 snprintf_s+回退、STYLE-1.6 taskIdxInWgrad）；KERNEL-9 豁免跟踪（CANN 9.0.1 无 Mutex 内建，issue 跟踪）
+- **验证**: UT 38/38、ST Real 56/56、PyTorch 560/560 零回归
+- **最终判定**: HIGH 0 项，无 ❌，4.2 通过 → CP5

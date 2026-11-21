@@ -70,17 +70,22 @@ __aicore__ inline void FlcegZeroWeightGradOut(
     if (blockDim == 0) {
         return;
     }
-    const int64_t totalBytes = tilingData->v * tilingData->h * static_cast<int64_t>(sizeof(TIn));
+    const int64_t totalElems = tilingData->v * tilingData->h;
     // RED-2：区间划分按 AIV 全局核号域——MIX_AIC_1_2 下 AIV 分区 GetBlockIdx() ∈ [0, blockDim×ration)
     //（dav_3510 GetBlockIdxImpl：get_block_idx()*get_subblockdim()+get_subblockid()），分母与
-    // gemm/vector 段任务轮转 stride（aivStride_）同源，核号域与划分粒度一致：每个元素恰写一次
-    // 且不越界（原实现以 blockDim 为分母，核号 g ∈ [blockDim, 2×blockDim) 时 byteStart ≥
-    // totalBytes，写区间越过张量末尾约 totalBytes 字节）
+    // gemm/vector 段任务轮转 stride（aivStride_）同源，核号域与划分粒度一致（原实现以 blockDim
+    // 为分母，核号 g ∈ [blockDim, 2×blockDim) 时起点 ≥ 张量末尾，写区间越界）
+    // RED-7（二轮复检）：划分域由字节域改为元素域，GM 落点直接用元素下标 wgradGm[elemStart]——
+    // 原实现 floor(g×totalBytes/aivStride) 字节边界 + off/sizeof(TIn) 元素下标（整除截断回退）在
+    // totalBytes 非 aivStride 倍数的奇字节边界（如 v=130,h=1,fp16：totalBytes=260，边界 65 等）时
+    // 相邻核经截断回退后产生 1 字节重叠（MTE3 并发写同一字节）与 1 字节空洞（BT=0 全 0 契约
+    // 破坏，输出为 at::empty 未初始化值）；元素域划分下 [elemStart,elemEnd) 严格不重叠且
+    // 并集完整覆盖 [0,totalElems)，chunkBytes 恒为 sizeof(TIn) 整数倍。
     const int64_t taskRation = GetTaskRation();  // MIX 下 AIV 侧返回组内 AIV 数（AIC 侧恒 1）
     const uint32_t aivStride = blockDim * static_cast<uint32_t>(taskRation > 0 ? taskRation : 1);
-    const int64_t byteStart = static_cast<int64_t>(GetBlockIdx()) * totalBytes / aivStride;
-    const int64_t byteEnd = static_cast<int64_t>(GetBlockIdx() + 1) * totalBytes / aivStride;
-    if (byteEnd <= byteStart) {
+    const int64_t elemStart = static_cast<int64_t>(GetBlockIdx()) * totalElems / aivStride;
+    const int64_t elemEnd = static_cast<int64_t>(GetBlockIdx() + 1) * totalElems / aivStride;
+    if (elemEnd <= elemStart) {
         return;
     }
     GlobalTensor<TIn> wgradGm;
@@ -95,13 +100,13 @@ __aicore__ inline void FlcegZeroWeightGradOut(
     // 按检视报告三段式（AllocMutexID → Lock/Unlock<PIPE_V>/<PIPE_MTE3> → ReleaseMutexID）迁移。
     SetFlag<HardEvent::V_MTE3>(0);
     WaitFlag<HardEvent::V_MTE3>(0);  // V→MTE3 硬事件同步：防 MTE3 读到未写完的零块（api-pipeline 跨 pipe 纪律）
-    for (int64_t off = byteStart; off < byteEnd;) {
-        const uint32_t chunkBytes =
-            static_cast<uint32_t>(byteEnd - off) >= FLCEG_ZERO_BUF_BYTES ? FLCEG_ZERO_BUF_BYTES
-                                                                          : static_cast<uint32_t>(byteEnd - off);
+    const int64_t chunkElemsMax = static_cast<int64_t>(FLCEG_ZERO_BUF_BYTES / sizeof(TIn));
+    for (int64_t off = elemStart; off < elemEnd;) {
+        const int64_t chunkElems = (elemEnd - off) >= chunkElemsMax ? chunkElemsMax : (elemEnd - off);
+        const uint32_t chunkBytes = static_cast<uint32_t>(chunkElems * static_cast<int64_t>(sizeof(TIn)));
         DataCopyExtParams zeroParams{1, chunkBytes, 0, 0, 0};
-        DataCopyPad(wgradGm[(off) / static_cast<int64_t>(sizeof(TIn))], zeroUb, zeroParams);
-        off += chunkBytes;
+        DataCopyPad(wgradGm[off], zeroUb, zeroParams);
+        off += chunkElems;
     }
     // KERNEL-11：实际依赖仅为 MTE3 搬出流水排空，改用细粒度 PIPE_MTE3 屏障（禁 PIPE_ALL 全流水阻塞）
     PipeBarrier<PIPE_MTE3>();

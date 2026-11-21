@@ -239,9 +239,11 @@ __aicore__ inline void FlcegGemmStage<TIn>::ProcessDualGemm()
                 dgradGm_[static_cast<int64_t>(mIdx) * dgradScM * h_ + static_cast<int64_t>(nIdx) * dgradScN], 0);
         } else {
             // ── wgrad：weightGrad[M=V,N] = U^T[M,K=BT]·input[K=BT,N]（isTransposeA 直表转置，免物化）──
-            const uint32_t w = t - dgradBlockCnt_;
-            const uint32_t mIdx = w / wgradNCnt;
-            const uint32_t nIdx = w % wgradNCnt;
+            // STYLE-1.6（二轮复检）：wgrad 任务块内的线性偏移下标（曾用单字母 w，与
+            // 权重矩阵 weight/wgrad 前缀语义冲突；:174 taskIdxInS1 同款）
+            const uint32_t taskIdxInWgrad = t - dgradBlockCnt_;
+            const uint32_t mIdx = taskIdxInWgrad / wgradNCnt;
+            const uint32_t nIdx = taskIdxInWgrad % wgradNCnt;
             const uint32_t curM = (mIdx == wgradMCnt - 1) ? static_cast<uint32_t>(tilingData_->wgradTailM) : wgradScM;
             const uint32_t curN = (nIdx == wgradNCnt - 1) ? static_cast<uint32_t>(tilingData_->wgradTailN) : wgradScN;
             wgradMm_.SetOrgShape(static_cast<int32_t>(v_), static_cast<int32_t>(h_), wgradK);

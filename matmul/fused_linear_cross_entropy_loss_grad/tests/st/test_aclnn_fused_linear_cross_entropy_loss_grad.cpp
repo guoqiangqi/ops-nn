@@ -963,6 +963,33 @@ static std::vector<CaseSpec> GetIteration3Cases()
                      0.5, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300402U,
                      DataPattern::NORMAL_RANDOM, 0, 0, 0, 0, false, true /* maskIsBool */});
 
+    // ==== FIX-RED7：BT=0 清零路径字节域奇边界形态（4.2 二轮复检 RED-7 修复专项验证）====
+    // 原实现按 floor(g×totalBytes/aivStride) 字节域划分 + off/sizeof(TIn) 元素下标（整除
+    // 截断回退），totalBytes 非 aivStride 倍数时奇字节边界产生 1 字节重叠（MTE3 并发写）与
+    // 1 字节空洞（全 0 契约破坏，输出缓冲为未初始化内存时暴露垃圾值）。本组用例选取
+    // totalBytes 与 aivStride（=blockDim×ration，950 设备 blockDim=32、ration=2 → 64）不
+    // 整除且商序列含奇数边界的形态：v=130,h=1,fp16 → totalBytes=260（边界 65 等）、
+    // v=316,h=1,fp16 → totalBytes=632（边界 9 等）。修复后元素域划分 [elemStart,elemEnd)
+    // 严格不重叠且完整覆盖，全 0 断言通过即缺陷闭合证据。输出缓冲走 aclrtMalloc 未初始化
+    // 内存（CreateDevTensor host=nullptr），空洞缺陷可被真实暴露。
+    cases.push_back({"FIX-RED7-V130",
+                     "op_host/config/ascend950/fused_linear_cross_entropy_loss_grad_binary.json#bt0-odd-boundary",
+                     "BT=0 清零路径奇字节边界（v=130,h=1：totalBytes=260 与 aivStride=64 不整除，"
+                     "边界 65 等）：weightGradOut [130,1] 全 0 断言（元素域划分修复验证）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     0, 130, 1, 0,
+                     CheckKind::EMPTY_WITH_ZERO_WGRAD, 0, SLOT_NONE, 0.0f,
+                     0.0, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300403U});
+
+    cases.push_back({"FIX-RED7-V316",
+                     "op_host/config/ascend950/fused_linear_cross_entropy_loss_grad_binary.json#bt0-odd-boundary",
+                     "BT=0 清零路径奇字节边界（v=316,h=1：totalBytes=632 与 aivStride=64 不整除，"
+                     "边界 9 等）：weightGradOut [316,1] 全 0 断言（元素域划分修复验证）",
+                     OpMode::HIGH_PERF, InDtype::FP16, IdxDtype::INT64,
+                     0, 316, 1, 0,
+                     CheckKind::EMPTY_WITH_ZERO_WGRAD, 0, SLOT_NONE, 0.0f,
+                     0.0, -1.0, 1.0, -0.5, 0.5, -0.5, 0.5, 300404U});
+
     return cases;
 }
 

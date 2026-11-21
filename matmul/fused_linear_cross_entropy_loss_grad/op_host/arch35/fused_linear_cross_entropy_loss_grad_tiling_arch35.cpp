@@ -36,11 +36,12 @@
  */
 
 #include "fused_linear_cross_entropy_loss_grad_tiling_arch35.h"
-#include <cstdio>
 #include <map>
+#include <string>
 #include <vector>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "securec.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/matrix/matmul_tiling.h"
 
@@ -113,14 +114,21 @@ inline int64_t AlignUp64(int64_t a, int64_t align)
 //（LOG-6 诊断字段；下层 GetTiling 仅返回 -1 静默，无 reason 可透传，rc 如实携带）。
 // 注意：本函数为唯一正式首报点，外层 PLOG 上下文须用 OP_LOGE_WITHOUT_REPORT（避免 EZ9999
 // 二次上报破坏首错唯一性）。
+// SEC-4.1（二轮复检）：snprintf（返回值被 (void) 丢弃，安全函数库违规）→ snprintf_s 并检查
+// 返回值（同仓先例 conv_base_numblocks_decision.h FormatString 的 vsnprintf_s 模式；
+// securec 签名返回 int，错误/截断返回 -1）；失败（ret<0，含截断）回退静态 reason 文案，
+// 保证 EZ1008 上报不中断。
 inline void ReportGemmTilingFailed(const char *gemmTag, uint64_t m, uint64_t n, uint64_t k)
 {
+    static constexpr char FALLBACK_REASON[] = "MatmulApiTiling failed (reason formatting unavailable), rc=-1";
     char reasonBuf[256];
-    (void)snprintf(reasonBuf, sizeof(reasonBuf), "%s MatmulApiTiling failed, m=%llu, n=%llu, k=%llu, rc=-1",
+    const int sret = snprintf_s(reasonBuf, sizeof(reasonBuf), sizeof(reasonBuf) - 1,
+        "%s MatmulApiTiling failed, m=%llu, n=%llu, k=%llu, rc=-1",
         gemmTag, static_cast<unsigned long long>(m), static_cast<unsigned long long>(n),
         static_cast<unsigned long long>(k));
+    const char *reason = (sret < 0) ? FALLBACK_REASON : reasonBuf;
     const std::vector<const char *> keys = {"opName", "reason"};
-    const std::vector<const char *> vals = {"FusedLinearCrossEntropyLossGrad", reasonBuf};
+    const std::vector<const char *> vals = {"FusedLinearCrossEntropyLossGrad", reason};
     REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, vals);
 }
 
@@ -204,11 +212,34 @@ ge::graphStatus FusedLinearCrossEntropyLossGradTilingArch35(gert::TilingContext 
 
     // ── MC2-7.7：上界校验（uint64 读入后、任何 uint32 窄化前）──
     // 超界时网格/尾块按截断值计算而 workspace 按全值分配（静默错果），显式拒绝
-    if (bt > SHAPE_DIM_MAX || v > SHAPE_DIM_MAX || h > SHAPE_DIM_MAX) {
-        OP_LOGE(context->GetNodeName(),
-            "[flceg-arch35] shape dimension exceeds supported upper bound %llu: bt=%llu, v=%llu, h=%llu.",
-            static_cast<unsigned long long>(SHAPE_DIM_MAX), static_cast<unsigned long long>(bt),
-            static_cast<unsigned long long>(v), static_cast<unsigned long long>(h));
+    // LOG-4（二轮复检）：用户可纠正的 shape 超界拒绝属参数错误，须正式错误码路由——
+    // OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON（EZ0015「单参数 shape size + reason」，
+    // development-standard §4「单Tensor shape/rank/size」行；宏与注册串已经目标构建链
+    // 核验：build/third_party/opbase pkg_inc/op_common/log/log.h 宏定义、log.cpp 注册串
+    // Arglist=param_name,op_name,incorrect_size,reason 逐字匹配，compile_commands 实证
+    // include 链 third_party/pkg_inc 优先解析；同仓先例 group_norm_silu/group_norm_grad）。
+    // 原裸 OP_LOGE 为 EZ9999 内部码兜底，违反 development-standard 规则 4（内部码不得
+    // 兜底）。逐参数独立上报：incorrect_size 精确指向首个超界维度（bt/h 属 input，v 属
+    // weight），reason 携带上界与纠正建议；保留 GRAPH_FAILED 返回。
+    if (bt > SHAPE_DIM_MAX) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "input",
+            std::to_string(bt).c_str(),
+            "dim 0 of input (bt) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce bt to within INT32_MAX");
+        return ge::GRAPH_FAILED;
+    }
+    if (v > SHAPE_DIM_MAX) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "weight",
+            std::to_string(v).c_str(),
+            "dim 0 of weight (v) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce v to within INT32_MAX");
+        return ge::GRAPH_FAILED;
+    }
+    if (h > SHAPE_DIM_MAX) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "input",
+            std::to_string(h).c_str(),
+            "dim 1 of input (h) exceeds supported upper bound 2147483647 (INT32_MAX); "
+            "reduce h to within INT32_MAX");
         return ge::GRAPH_FAILED;
     }
 
