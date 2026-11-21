@@ -418,15 +418,15 @@ protected:
         uint8_t nextSameWeightB = (nextOffsetB == savedOffsetB) ? 1 : 0;
         // 武装推迟: 块头仅打包参数(廉价), 昂贵的 ctx 换入换出 + UpdateL1ComputeInfo +
         // Calc 由当前块 K 循环首迭代 MMAD 发射后的触发点执行(标量重叠进管线执行窗)
-        this->dedx_.ctx.xblkArmNextMStart_ = nextMStart;
-        this->dedx_.ctx.xblkArmNextDin_ = nextDin;
-        this->dedx_.ctx.xblkArmNextHoStart_ = nextHoStart;
-        this->dedx_.ctx.xblkArmNextMIter_ = static_cast<uint32_t>(nextMIter);
-        this->dedx_.ctx.xblkArmNextTailM_ = static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM);
-        this->dedx_.ctx.xblkArmNextSingleCin_ = static_cast<uint32_t>(nextNCoreUse);
-        this->dedx_.ctx.xblkArmNextSameWeightB_ = nextSameWeightB;
-        this->dedx_.ctx.xblkArmNextBatchCoreIdx_ = nextBatchCoreIdx;
-        this->dedx_.ctx.xblkArmPending_ = 1;
+        this->dedx_.ctx.xblkArmNextBlkMStart_ = nextMStart;
+        this->dedx_.ctx.xblkArmNextBlkDinIdx_ = nextDin;
+        this->dedx_.ctx.xblkArmNextBlkHoStartIdx_ = nextHoStart;
+        this->dedx_.ctx.xblkArmNextBlkMIter_ = static_cast<uint32_t>(nextMIter);
+        this->dedx_.ctx.xblkArmNextBlkTailM_ = static_cast<uint32_t>(mCoreUse - (nextMIter - 1) * this->tiling_->baseM);
+        this->dedx_.ctx.xblkArmNextBlkCinUse_ = static_cast<uint32_t>(nextNCoreUse);
+        this->dedx_.ctx.xblkArmNextBlkSameWeight_ = nextSameWeightB;
+        this->dedx_.ctx.xblkArmNextBlkBatchCoreIdx_ = nextBatchCoreIdx;
+        this->dedx_.ctx.xblkArmDeferred_ = 1;
     }
 
     __aicore__ inline void CalBasicBlockCore(uint64_t blockIdx, uint64_t blockNum)
@@ -499,7 +499,7 @@ protected:
                     this->PrefetchNextRoundA1Head(basicIdx, singleCoreM, singleCoreCin);
                 } else {
                     this->dedx_.ctx.xblkPreloadValid_ = 0;
-                    this->dedx_.ctx.xblkArmPending_ = 0;
+                    this->dedx_.ctx.xblkArmDeferred_ = 0;
                 }
             }
 

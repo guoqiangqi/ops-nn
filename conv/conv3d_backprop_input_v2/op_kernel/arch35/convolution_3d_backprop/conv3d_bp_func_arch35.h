@@ -391,7 +391,7 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.b1KeepG2Valid_ = 0;
     // 跨块武装推迟的 pending 初值清零: featuresActive_==0 的块头部不写此字段,
     // 裸字段垃圾值会使 K 循环触发点误发武装(垃圾参数 -> 疯狂循环边界 -> 挂死)
-    self->ctx.xblkArmPending_ = 0;
+    self->ctx.xblkArmDeferred_ = 0;
     self->ctx.isLastIter_ = 0;
     // 跨块预取/b1Keep 资格一次判定(准入条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
     // 块循环与触发点以一次位测试替代每块的完整准入检查, 不满足时整段落入冷路径
@@ -1370,10 +1370,10 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 template <class Intf>
 static __aicore__ inline void ArmCrossBlockPreloadFromCtx(Intf* self)
 {
-    ArmCrossBlockPreloadImpl<Intf>(self, self->ctx.xblkArmNextMStart_, self->ctx.xblkArmNextDin_,
-                                   self->ctx.xblkArmNextHoStart_, self->ctx.xblkArmNextMIter_,
-                                   self->ctx.xblkArmNextTailM_, self->ctx.xblkArmNextSingleCin_,
-                                   self->ctx.xblkArmNextSameWeightB_, self->ctx.xblkArmNextBatchCoreIdx_);
+    ArmCrossBlockPreloadImpl<Intf>(self, self->ctx.xblkArmNextBlkMStart_, self->ctx.xblkArmNextBlkDinIdx_,
+                                   self->ctx.xblkArmNextBlkHoStartIdx_, self->ctx.xblkArmNextBlkMIter_,
+                                   self->ctx.xblkArmNextBlkTailM_, self->ctx.xblkArmNextBlkCinUse_,
+                                   self->ctx.xblkArmNextBlkSameWeight_, self->ctx.xblkArmNextBlkBatchCoreIdx_);
 }
 
 template <class Intf>

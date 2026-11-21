@@ -658,10 +658,10 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
         }
         // 跨块武装触发: 首迭代 MMAD 已发射, 三管线排满当前块工作, 标量空闲窗内
         // 执行昂贵的换入换出 + UpdateL1ComputeInfo + Calc(块头仅打包参数,
-        // 见 xblkArmPending_); 需在本块最后窗口的触发点(读 shadow)前完成,
+        // 见 xblkArmDeferred_); 需在本块最后窗口的触发点(读 shadow)前完成,
         // 整个 K 循环都是裕度
-        if (unlikely(kIdx == 0 && self->ctx.xblkArmPending_ != 0)) {
-            self->ctx.xblkArmPending_ = 0;
+        if (unlikely(kIdx == 0 && self->ctx.xblkArmDeferred_ != 0)) {
+            self->ctx.xblkArmDeferred_ = 0;
             Convolution3DBackpropFunc::ArmCrossBlockPreloadFromCtx<Intf>(self);
         }
         isFirstDk = false;
