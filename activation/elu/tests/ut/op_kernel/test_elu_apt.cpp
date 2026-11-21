@@ -63,7 +63,7 @@ TEST_F(elu_test, test_case_fp32_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(10)'", "1.0", "1.0", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(10)'", "1.0", "1.0", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -109,7 +109,7 @@ TEST_F(elu_test, test_case_fp32_2)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(12, 4)'", "1.0", "1.0", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(12, 4)'", "1.0", "1.0", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -155,7 +155,7 @@ TEST_F(elu_test, test_case_fp16_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/elu/tests/ut/op_kernel/elu_data", "elu_data");
-    kernel_ut::RunGenData("./elu_data", {"'(2, 32)'", "1.0", "1.0", "float16"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./elu_data", {"'(2, 32)'", "1.0", "1.0", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
