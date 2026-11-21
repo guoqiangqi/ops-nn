@@ -62,9 +62,9 @@ TEST_F(fast_gelu_v2_test, test_case_fp32)
     ASSERT_NE(workspace, nullptr);
     ASSERT_NE(tiling, nullptr);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/fast_gelu_v2/tests/ut/op_kernel/fast_gelu_v2_data",
-                                    "fast_gelu_v2_data");
-    kernel_ut::RunGenData("./fast_gelu_v2_data", {"'(256)'", "float32"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/fast_gelu_v2/tests/ut/op_kernel/fast_gelu_v2_data",
+                                                "fast_gelu_v2_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./fast_gelu_v2_data", {"'(256)'", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
@@ -115,9 +115,9 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     ASSERT_NE(workspace, nullptr);
     ASSERT_NE(tiling, nullptr);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/fast_gelu_v2/tests/ut/op_kernel/fast_gelu_v2_data",
-                                    "fast_gelu_v2_data");
-    kernel_ut::RunGenData("./fast_gelu_v2_data", {"'(256)'", "float16"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("activation/fast_gelu_v2/tests/ut/op_kernel/fast_gelu_v2_data",
+                                                "fast_gelu_v2_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./fast_gelu_v2_data", {"'(256)'", "float16"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
