@@ -380,3 +380,16 @@ TEST_F(ReverseSequenceTiling, test_tiling_dav9201_sba_dma_reject_min_rows)
 
     ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
 }
+
+// 官方包 acpw_000155(实机 PASS 例): A1SBA 形态且 A1SBATiling 守卫通过, 应继续走 SBA_DMA 正确路径,
+// 验证形态精确分发修复不误伤既有 DMA 收益形状(实机 UB 下 rows=30 全载, UT UB 下 rows=21)
+TEST_F(ReverseSequenceTiling, test_tiling_dav9201_a1sba_dma_keep_correct_path)
+{
+    gert::StorageShape shape1 = {{23, 25, 30, 29, 24}, {23, 25, 30, 29, 24}};
+    gert::StorageShape shape2 = {{29}, {29}};
+    // [A1=575,S=30,B=29,A=24]: rows=(245760-512)/(2*29*200)=21, sLoop=2, totalLoop=1150, 17+62 分布
+    string expectTilingData = "575 30 29 24 17 62 64 575 2 21 116928 168 192 192 8 ";
+    uint64_t tilingKeyValue = 118; // SBA_DMA(6) | B64(3<<4) | INT64(1<<6)
+
+    ExecuteTestCase(ge::DT_COMPLEX64, ge::DT_INT64, shape1, shape2, 3, 2, tilingKeyValue, expectTilingData, 0, true);
+}
