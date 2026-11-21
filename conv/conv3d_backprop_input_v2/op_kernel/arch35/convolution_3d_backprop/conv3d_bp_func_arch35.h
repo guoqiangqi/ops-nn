@@ -1393,6 +1393,14 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
             self->ctx.tailM_ = nextTailM;
             self->ctx.singleShapeCin_ = nextSingleCin;
             self->ctx.curBatchCoreIdx_ = nextBatchCoreIdx;
+            // 切入下一块窗0的 W-left 状态: Calc 的 load3d padList/woOffset 读
+            // curWoLeftIdx_(跨窗字段, 块头不重置), 块头武装时该字段是上一块
+            // 尾窗残留, 不切入则预取拷贝分形错误 -> 消费块首两个 m-block 损坏
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+                self->ctx.curWkIdx_ = 0;
+                self->ctx.curWoLeftIdx_ = self->ctx.kwDilation_ - 1 - self->ctx.tiling_->backpropPadLeft +
+                                          (nextMStart % self->ctx.tiling_->wi);
+            }
             UpdateL1ComputeInfo<Intf>(self);
             if (likely(self->ctx.needComputeFlag_)) {
                 int64_t nextDoutIdx = 0;

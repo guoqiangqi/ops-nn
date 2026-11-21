@@ -542,7 +542,7 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
                 }
             }
             if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             }
         }
 
