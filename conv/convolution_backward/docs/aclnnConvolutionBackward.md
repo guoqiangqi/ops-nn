@@ -29,6 +29,8 @@
 
   输入input($N,C_{in},D_{in},H_{in},W_{in}$)、输出out($N,C_{out},D_{out},H_{out},W_{out}$)和卷积步长($stride$)、卷积核大小($kernelSize，kD,kH,kW$)、膨胀参数($dilation$)的关系是：
 
+  在下方 3D 公式中，$k_D$、$k_H$ 和 $k_W$ 分别表示深度、高度和宽度方向的卷积核大小；$s_D$、$s_H$ 和 $s_W$ 分别表示对应方向的步长。公式中数组下标 0、1、2 分别对应 D、H、W 维度。
+
   $$
     D_{out}=\lfloor \frac{D_{in}+2*padding[0]-dilation[0] * (kernelSize[0] - 1) - 1}{stride[0]}+1 \rfloor
   $$

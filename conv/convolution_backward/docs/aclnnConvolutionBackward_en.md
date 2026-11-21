@@ -31,6 +31,8 @@
 
   The relationship between the input ($N,C_{in},D_{in},H_{in},W_{in}$), output ($N,C_{out},D_{out},H_{out},W_{out}$), convolution stride ($stride$), convolution kernel size ($kernelSize$, $kD$, $kH$, $kW$), and dilation parameter ($dilation$) is:
 
+  In the 3D formulas below, $k_D$, $k_H$, and $k_W$ denote the kernel sizes along the depth, height, and width axes; $s_D$, $s_H$, and $s_W$ denote the corresponding stride values. Array indices 0, 1, and 2 correspond to the D, H, and W dimensions, respectively.
+
   $$
     D_{out}=\lfloor \frac{D_{in}+2*padding[0]-dilation[0] * (kernelSize[0] - 1) - 1}{stride[0]}+1 \rfloor
   $$
