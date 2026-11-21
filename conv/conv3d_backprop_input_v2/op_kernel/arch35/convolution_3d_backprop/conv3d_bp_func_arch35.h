@@ -392,7 +392,11 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.isLastIter_ = 0;
     // 跨块预取/b1Keep 资格一次判定(准入条件均为 Init 期不变量, 见IsCrossBlockPreloadEligible):
     // 块循环与触发点以一次位测试替代每块的完整准入检查, 不满足时整段落入冷路径
-    self->ctx.featuresActive_ = IsCrossBlockPreloadEligible<Intf>(self) ? 1 : 0;
+    // 跨块预取已禁用: 武装(ctx 切换/恢复)与预取拷贝的跨管线同步存在
+    // 未定位的精度回归(64核 16.97%, 首两个 m-block 损坏), 待专项重设计。
+    // featuresActive_=0 使 PrefetchNextRoundA1Head/CrossBlockPreloadA1/b1Keep
+    // 全部不触发, 块间 A1/B1 由各块自行装载(原路径行为)。
+    self->ctx.featuresActive_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
