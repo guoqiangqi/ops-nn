@@ -5,7 +5,7 @@
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -30,7 +30,9 @@ def compare_data():
         print(f"Output size {output.size} does not match golden size {golden.size}.")
         return False
 
-    diff_indices = np.flatnonzero(~np.isclose(output, golden, rtol=1e-4, atol=0, equal_nan=True))
+    diff_indices = np.flatnonzero(
+        ~np.isclose(output, golden, rtol=1e-4, atol=0, equal_nan=True)
+    )
     if diff_indices.size:
         print("Output does not match golden.")
         for index in diff_indices[:5]:
