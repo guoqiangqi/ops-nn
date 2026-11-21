@@ -38,6 +38,23 @@ protected:
     static void TearDownTestCase() { cout << "grouped_dynamic_block_quant_test TearDown\n" << endl; }
 };
 
+static bool ReadInputFileOrFreeTestBuffers(const std::string& filePath, size_t& fileSize, void* buffer,
+                                           size_t bufferSize, uint8_t* x, uint8_t* groupList, uint8_t* y,
+                                           uint8_t* scale, uint8_t* workspace, uint8_t* tiling)
+{
+    if (ReadFile(filePath, fileSize, buffer, bufferSize)) {
+        return true;
+    }
+
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)groupList);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)scale);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    return false;
+}
+
 TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
 {
     size_t xByteSize = 128 * 128 * sizeof(half);
@@ -85,7 +102,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_001)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1111);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -146,7 +165,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_002)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -207,7 +228,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_003)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1134);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -268,7 +291,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_004)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(1137);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -326,7 +351,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_005)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2111);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -384,7 +411,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_006)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2121);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -442,7 +471,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_007)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2134);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -500,7 +531,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_half_008)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2137);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -560,7 +593,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_001)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -621,7 +656,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_002)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -682,7 +719,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_003)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1234);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -743,7 +782,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_004)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
 
     ICPU_SET_TILING_KEY(1237);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -802,7 +843,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_005)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2211);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -860,7 +903,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_006)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2221);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -918,7 +963,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_007)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2234);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
@@ -976,7 +1023,9 @@ TEST_F(grouped_dynamic_block_quant_test, test_case_bfloat16_008)
     system("chmod -R 755 ./grouped_dynamic_block_quant_data/");
     system("cd ./grouped_dynamic_block_quant_data/ && python3 gen_data.py '(128, 128)' '1' 'float16'");
 
-    ReadFile("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadInputFileOrFreeTestBuffers("./grouped_dynamic_block_quant_data/input_size.bin", xByteSize, x,
+                                               xByteSize, x, groupList, y, scale, workspace, tiling))
+        << "Failed to read grouped_dynamic_block_quant_data/input_size.bin";
     ICPU_SET_TILING_KEY(2237);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(grouped_dynamic_block_quant, blockDim, x, groupList, y, scale, workspace, tiling);
