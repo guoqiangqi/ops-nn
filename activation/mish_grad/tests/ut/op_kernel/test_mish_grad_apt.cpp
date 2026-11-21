@@ -75,4 +75,6 @@ TEST_F(mish_grad_test, test_case_fp32_1)
     AscendC::GmFree(x_grad);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    EXPECT_TRUE(kernel_ut::RunCompareData("./mish_grad_data", {}));
 }
