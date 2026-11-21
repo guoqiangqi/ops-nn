@@ -26,10 +26,6 @@ static constexpr uint32_t OUTPUT_X_CLAMPED_LOSS_IDX = 3;
 
 static ge::graphStatus InferDataTypeForActsUlq(gert::InferDataTypeContext* context)
 {
-    // 纯推导（2026-11-20 用户裁决，inferdtype 按惯例做薄）：本层不做业务校验——
-    // x/clamp_min/clamp_max 三 dtype 一致性由 tiling 层 CheckClampDtypeMatch 拦截
-    // （双层重复，AU-P18 已覆盖）；两 mask dtype 一致性由派发层 binList 匹配拒绝
-    // （混合预声明组合无注册 binary 自然拒）
     const ge::DataType dataDtype = context->GetInputDataType(INPUT_DATA_IDX);
     OP_CHECK_IF(context->SetOutputDataType(OUTPUT_IDX, dataDtype) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "ActsULQ: set output dtype of y failed"), return ge::GRAPH_FAILED);
