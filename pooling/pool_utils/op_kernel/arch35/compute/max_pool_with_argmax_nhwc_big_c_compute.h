@@ -24,6 +24,54 @@
 
 namespace PoolUtils {
 namespace Compute {
+template <typename T1>
+__simd_vf__ void FillPadNegVF_simd_vf_1(uint16_t nOutputActual, int32_t nStartOffset, uint32_t topCount,
+                                        uint16_t topRepeatTimes, __ubuf__ T1* xLocalAddr, uint32_t computeSize,
+                                        int64_t hInputActual, int32_t wInputActualAmend, int32_t cOutputActualAlign,
+                                        int32_t leftStartOffset, int32_t leftSingleRowCount,
+                                        uint16_t leftSingleRowRepeatTimes, int32_t rightStartOffset,
+                                        int32_t rightSingleRowCount, uint16_t rightSingleRowRepeatTimes,
+                                        uint32_t downCount, uint16_t downRepeatTimes, int32_t downStartOffset)
+{
+    AscendC::Reg::RegTensor<T1> negInfReg;
+    PoolUtils::Compute::DuplicateNegInfRegVF<T1>(negInfReg);
+    for (uint16_t n = 0; n < nOutputActual; n++) {
+        int32_t nOffset = n * nStartOffset;
+        // top
+        uint32_t topCountTmp = topCount;
+        for (uint16_t i = 0; i < topRepeatTimes; i++) {
+            AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(topCountTmp);
+            AscendC::Reg::StoreAlign(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
+        }
+
+        // left
+        for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
+            int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
+            uint32_t leftCount = leftSingleRowCount;
+            for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
+                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(leftCount);
+                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
+            }
+        }
+
+        // right
+        for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
+            int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
+            uint32_t rightCount = rightSingleRowCount;
+            for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
+                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(rightCount);
+                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
+            }
+        }
+
+        // down
+        uint32_t downCountTmp = downCount;
+        for (uint16_t i = 0; i < downRepeatTimes; i++) {
+            AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(downCountTmp);
+            AscendC::Reg::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
+        }
+    }
+}
 
 template <typename T1>
 __aicore__ inline void FillPadNegVF(__ubuf__ T1* xLocalAddr, int64_t baseBlockTopOffsetInOcean_,
@@ -60,48 +108,10 @@ __aicore__ inline void FillPadNegVF(__ubuf__ T1* xLocalAddr, int64_t baseBlockTo
     int32_t downStartOffset = (hInputActual + top) * wInputActualAmend * cOutputActualAlign;
     uint16_t nOutputActual = nOutputActual_;
     int32_t nStartOffset = hInputActualAmend * wInputActualAmend * cOutputActualAlign;
-    __VEC_SCOPE__
-
-    {
-        AscendC::Reg::RegTensor<T1> negInfReg;
-        PoolUtils::Compute::DuplicateNegInfReg<T1>(negInfReg);
-        for (uint16_t n = 0; n < nOutputActual; n++) {
-            int32_t nOffset = n * nStartOffset;
-            // top
-            uint32_t topCountTmp = topCount;
-            for (uint16_t i = 0; i < topRepeatTimes; i++) {
-                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(topCountTmp);
-                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
-            }
-
-            // left
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
-                uint32_t leftCount = leftSingleRowCount;
-                for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
-                    AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(leftCount);
-                    AscendC::Reg::StoreAlign(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // right
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
-                uint32_t rightCount = rightSingleRowCount;
-                for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
-                    AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(rightCount);
-                    AscendC::Reg::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-
-            // down
-            uint32_t downCountTmp = downCount;
-            for (uint16_t i = 0; i < downRepeatTimes; i++) {
-                AscendC::Reg::MaskReg preg = AscendC::Reg::UpdateMask<T1>(downCountTmp);
-                AscendC::Reg::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg, preg);
-            }
-        }
-    }
+    FillPadNegVF_simd_vf_1<T1>(nOutputActual, nStartOffset, topCount, topRepeatTimes, xLocalAddr, computeSize,
+                               hInputActual, wInputActualAmend, cOutputActualAlign, leftStartOffset, leftSingleRowCount,
+                               leftSingleRowRepeatTimes, rightStartOffset, rightSingleRowCount,
+                               rightSingleRowRepeatTimes, downCount, downRepeatTimes, downStartOffset);
 }
 
 } // namespace Compute
