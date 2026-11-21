@@ -14,14 +14,29 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "platform/platform_info.h"
+#include <string>
 
 using namespace ge;
 namespace ops {
 static constexpr size_t GROUPNORMGRAD_IDX_IN_DY = 0;
+static constexpr size_t GROUPNORMGRAD_IDX_IN_MEAN = 1;
 static constexpr size_t GROUPNORMGRAD_IDX_IN_GAMMA = 4;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DX = 0;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DGAMMA = 1;
 static constexpr size_t GROUPNORMGRAD_IDX_OUT_DBETA = 2;
+
+static bool IsRegbaseSoc()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    return (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) ==
+            ge::GRAPH_SUCCESS) &&
+           (platformInfo.str_info.short_soc_version == "Ascend950" ||
+            platformInfo.str_info.short_soc_version == "Ascend350" ||
+            platformInfo.str_info.short_soc_version == "Ascend960DT" ||
+            platformInfo.str_info.short_soc_version == "Ascend960PR");
+}
 
 static ge::graphStatus GroupNormGradInferShape(gert::InferShapeContext* context)
 {
@@ -55,9 +70,18 @@ static graphStatus GroupNormGradInferDtype(gert::InferDataTypeContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto inputDtype = context->GetInputDataType(GROUPNORMGRAD_IDX_IN_DY);
+    auto meanDtype = context->GetInputDataType(GROUPNORMGRAD_IDX_IN_MEAN);
+    // dx 与 dy/x 保持同 dtype
     context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DX, inputDtype);
-    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DGAMMA, inputDtype);
-    context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DBETA, inputDtype);
+
+    bool meanDtypeValid = (meanDtype != ge::DT_UNDEFINED) && (meanDtype != ge::DT_MAX);
+    if (IsRegbaseSoc() && meanDtypeValid) {
+        context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DGAMMA, meanDtype);
+        context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DBETA, meanDtype);
+    } else {
+        context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DGAMMA, inputDtype);
+        context->SetOutputDataType(GROUPNORMGRAD_IDX_OUT_DBETA, inputDtype);
+    }
 
     OP_LOGD(context->GetNodeName(), "GroupNormGradInferDtype end");
 

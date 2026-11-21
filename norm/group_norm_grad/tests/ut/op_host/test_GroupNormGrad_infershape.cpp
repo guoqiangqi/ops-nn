@@ -10,9 +10,57 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <vector>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+#include "platform/platform_info.h"
 #include "../../../op_graph/group_norm_grad_proto.h"
+
+namespace {
+void SetShortSocVersionForInferDtype(const char* shortSocVersion, const char* socVersion)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = shortSocVersion;
+    optionalInfo.soc_version = socVersion;
+    fe::PlatformInfoManager::Instance().platform_info_map_[socVersion] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
+ge::graphStatus RunInferDtype(std::vector<ge::DataType> inDtypes, std::vector<ge::DataType>& outDtypes)
+{
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad")->infer_datatype;
+    if (data_type_func == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    std::vector<void*> inputRefs;
+    std::vector<void*> outputRefs;
+    for (auto& dtype : inDtypes) {
+        inputRefs.push_back(&dtype);
+    }
+    for (auto& dtype : outDtypes) {
+        outputRefs.push_back(&dtype);
+    }
+    auto faker = gert::InferDataTypeContextFaker();
+    faker.NodeIoNum(inDtypes.size(), outDtypes.size()).InputDataTypes(inputRefs).OutputDataTypes(outputRefs);
+    for (size_t i = 0; i < inDtypes.size(); ++i) {
+        faker.NodeInputTd(static_cast<int32_t>(i), inDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto contextHolder = faker.Build();
+    auto context = contextHolder.GetContext<gert::InferDataTypeContext>();
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto ret = data_type_func(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    for (size_t i = 0; i < outDtypes.size(); ++i) {
+        outDtypes[i] = context->GetOutputDataType(i);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
 
 class GroupNormGradProto : public testing::Test {
 protected:
@@ -46,28 +94,90 @@ TEST_F(GroupNormGradProto, group_norm_grad_infershape_test)
     EXPECT_EQ(output_desc3.GetShape().GetDims(), expected_output_shape3);
 }
 
-TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_test)
+// 910b/910_93 等非 regbase 架构：只支持全同 dtype，dgamma/dbeta 维持跟随 dy 推导
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_910b_test)
 {
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad"), nullptr);
-    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormGrad")->infer_datatype;
+    SetShortSocVersionForInferDtype("Ascend910B", "Ascend910B1");
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16,
+                                          ge::DT_FLOAT16};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT16);
+}
 
-    if (data_type_func != nullptr) {
-        ge::DataType input_ref = ge::DT_FLOAT16;
-        ge::DataType output_ref = ge::DT_FLOAT16;
-        auto context_holder = gert::InferDataTypeContextFaker()
-                                  .NodeIoNum(5, 3)
-                                  .IrInstanceNum({1, 1, 1, 1, 1})
-                                  .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .InputDataTypes({&input_ref, &input_ref, &input_ref, &input_ref, &input_ref})
-                                  .OutputDataTypes({&output_ref, &output_ref, &output_ref})
-                                  .Build();
-        auto context = context_holder.GetContext<gert::InferDataTypeContext>();
-        EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
-        ASSERT_NE(context, nullptr);
-        EXPECT_EQ(context->GetOutputDataType(0), output_ref);
-    }
+// 非 regbase 架构即使混用 mean=fp32，dgamma/dbeta 也不能推成 fp32（tiling 不承接，会踩内存）
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_910b_mixed_test)
+{
+    SetShortSocVersionForInferDtype("Ascend910B", "Ascend910B1");
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT16);
+}
+
+// arch35 (Ascend950/Ascend350, DAV_3510)：混合精度，dgamma/dbeta 跟随 mean
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_arch35_mixed_test)
+{
+    SetShortSocVersionForInferDtype("Ascend950", "Ascend950PR_9589");
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// arch35 (Ascend950/Ascend350, DAV_3510)：bf16 混合精度
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_arch35_bf16_mixed_test)
+{
+    SetShortSocVersionForInferDtype("Ascend950", "Ascend950PR_9589");
+    std::vector<ge::DataType> inDtypes = {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_BF16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// regbase (Ascend960DT, DAV_9201)：混合精度，dgamma/dbeta 跟随 mean
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_9201_mixed_test)
+{
+    SetShortSocVersionForInferDtype("Ascend960DT", "Ascend960DT_9599");
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// regbase (Ascend960PR, DAV_9202)：混合精度，dgamma/dbeta 跟随 mean
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_9202_mixed_test)
+{
+    SetShortSocVersionForInferDtype("Ascend960PR", "Ascend960PR_9599");
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+// 平台信息查询失败：inferdtype 硬失败
+// 平台信息查询失败：静默按非 regbase 处理，dgamma/dbeta 跟随 dy（与 mse_loss_grad_v2 等先例口径一致）
+TEST_F(GroupNormGradProto, group_norm_grad_inferdtype_platform_fail_test)
+{
+    fe::OptionalInfo optionalInfo;
+    optionalInfo.soc_version = "AscendNonExistSoc";
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+    std::vector<ge::DataType> inDtypes = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT};
+    std::vector<ge::DataType> outDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    ASSERT_EQ(RunInferDtype(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT16);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT16);
 }
