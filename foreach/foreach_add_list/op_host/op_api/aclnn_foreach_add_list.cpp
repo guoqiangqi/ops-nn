@@ -96,7 +96,7 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
     const auto& dtypeList = GetDtypeSupportList();
     if (dtypeList.size() == 0) {
         const std::string reason = (("support for " +
-                                     std::string(op::ToString(GetCurrentPlatformInfo().GetCurNpuArch()).GetString()) +
+                                     std::string(op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString()) +
                                      " is not implemented"));
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
         REPORT_PREDEFINED_ERR_MSG("EZ3002", (std::vector<const char*>{"optype", "opskernel", "reason"}),
