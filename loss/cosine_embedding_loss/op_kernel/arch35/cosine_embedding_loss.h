@@ -295,10 +295,13 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
     bool negative, bool reduce, float margin, float eps, const X2ColumnGather gather)
 {
     AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::RegTensor<float> zero, one, total;
+    AscendC::Reg::RegTensor<float> zero, one, total, totalCorrection;
     AscendC::Reg::Duplicate(zero, 0.0f);
     AscendC::Reg::Duplicate(one, 1.0f);
     AscendC::Reg::Duplicate(total, 0.0f);
+    if constexpr (IsSameType<T, int32_t>::value && DenseTarget) {
+        AscendC::Reg::Duplicate(totalCorrection, 0.0f);
+    }
     uint32_t remaining = columns;
     uint32_t phase = gather.phase;
     uint32_t groupBase = 0;
@@ -396,7 +399,12 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
         }
         if (reduce) {
             AscendC::Reg::Select<float>(loss, loss, zero, valid);
-            AscendC::Reg::Add<float>(total, total, loss, all);
+            if constexpr (IsSameType<T, int32_t>::value && DenseTarget) {
+                // Preserve the low bits before the horizontal sum rounds the tile total.
+                AddColumnTerm(total, totalCorrection, loss, all);
+            } else {
+                AscendC::Reg::Add<float>(total, total, loss, all);
+            }
         } else {
             AscendC::Reg::StoreAlign(output + laneBase, loss, valid);
         }
