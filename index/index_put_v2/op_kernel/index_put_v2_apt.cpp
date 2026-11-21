@@ -72,10 +72,7 @@ __global__ __aicore__ void index_put_v2(GM_ADDR inputX, GM_ADDR value, GM_ADDR i
         }
         REGISTER_TILING_FOR_TILINGKEY("IS_GLOBAL_SORT == true", IndexPutV2GlobalSortTilingData);
         GET_TILING_DATA_WITH_STRUCT(IndexPutV2GlobalSortTilingData, td, tiling);
-        if constexpr (!IS_ACCUMULATE || std::is_same<DTYPE_X, float>::value || std::is_same<DTYPE_X, half>::value ||
-                      std::is_same<DTYPE_X, bfloat16_t>::value) {
-            GlobalSortDispatch<DTYPE_X, DTYPE_INDICES, IS_ACCUMULATE>(value, indices, output, workspace, td);
-        }
+        GlobalSortDispatch<DTYPE_X, DTYPE_INDICES, IS_ACCUMULATE>(value, indices, output, workspace, td);
     } else if constexpr (!IS_NOCON && !IS_SIMD && !IS_ACCUMULATE) {
         REGISTER_TILING_FOR_TILINGKEY("IS_GLOBAL_SORT == false && FULL_LOAD_TYPE == 0 && IS_NOCON == false && IS_SIMD "
                                       "== false && IS_ACCUMULATE == false",

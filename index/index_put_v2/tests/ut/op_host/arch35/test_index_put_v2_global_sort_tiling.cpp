@@ -205,7 +205,7 @@ class IndexPutV2GlobalSortRoute : public testing::TestWithParam<Route> {};
 TEST_P(IndexPutV2GlobalSortRoute, ActualHostEntry)
 {
     const auto [det, acc, dtype, indexType] = GetParam();
-    const bool expected = det && (!acc || dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16);
+    const bool expected = det;
     const auto result = RunGlobalSortHost(det, acc, dtype, indexType);
     ASSERT_EQ(result.routed, expected);
     if (expected) {
@@ -230,8 +230,9 @@ INSTANTIATE_TEST_SUITE_P(FinalDesign64, IndexPutV2GlobalSortRoute,
 TEST(IndexPutV2GlobalSortHost, Phase3ModeKeepsGlobalSortKey)
 {
     for (bool accumulate : {false, true}) {
-        for (ge::DataType type : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-            const int64_t boundary = type == ge::DT_FLOAT ? 64 : 128;
+        for (ge::DataType type : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT8, ge::DT_UINT8, ge::DT_INT32,
+                                  ge::DT_INT64, ge::DT_BOOL}) {
+            const int64_t boundary = 256 / IndexPutV2::GlobalSortPlan::ValueBytes(type);
             const auto simt = RunGlobalSortHost(true, accumulate, type, ge::DT_INT64, 0, 262144, boundary);
             const auto simd = RunGlobalSortHost(true, accumulate, type, ge::DT_INT64, 0, 262144, boundary + 1);
             const auto single = RunGlobalSortHost(true, accumulate, type, ge::DT_INT64, 0, 262144, boundary + 1, 1);
@@ -600,6 +601,49 @@ TEST(IndexPutV2GlobalSortPlan, SimdBudgetMatchesBuffersAndUsesColumnTiles)
             EXPECT_LE(td.indicesFactor, td.rowBlockFactor);
             EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, keyBytes, permBytes, 2), 192 * 1024);
         }
+    }
+}
+TEST(IndexPutV2GlobalSortHost, AccumulatePartialWidthMatchesDtype)
+{
+    const std::vector<std::pair<ge::DataType, uint32_t>> types{
+        {ge::DT_FLOAT16, 4}, {ge::DT_BF16, 4},  {ge::DT_FLOAT, 4}, {ge::DT_INT8, 1},
+        {ge::DT_UINT8, 1},   {ge::DT_INT32, 4}, {ge::DT_INT64, 8}, {ge::DT_BOOL, 1}};
+    for (const auto& [dtype, partialBytes] : types) {
+        for (const int64_t columns : {int64_t(3), int64_t(4097)}) {
+            SCOPED_TRACE(testing::Message() << "dtype=" << dtype << " columns=" << columns);
+            const auto result = RunGlobalSortHost(true, true, dtype, ge::DT_INT64, 0, 262144, columns, 97);
+            ASSERT_TRUE(result.routed);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.data.phase3Mode, columns == 3 ? 1 : 0);
+            ASSERT_GT(result.data.rows, 1);
+            const uint64_t expectedPitch = (columns * partialBytes + 127) / 128 * 128;
+            EXPECT_EQ(result.data.edgeSlotPitch, expectedPitch);
+            EXPECT_EQ(result.data.userWorkspaceBytes - result.data.wsEdgeSum, 2ULL * result.data.rows * expectedPitch);
+            const auto single = RunGlobalSortHost(true, true, dtype, ge::DT_INT64, 0, 262144, columns, 1);
+            ASSERT_EQ(single.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(single.data.phase3Mode, 1);
+            EXPECT_EQ(single.data.edgeSlotPitch, 0);
+            EXPECT_EQ(single.data.userWorkspaceBytes, 128);
+        }
+    }
+}
+TEST(IndexPutV2GlobalSortPlan, AccumulateUbBudgetUsesNativeIntegerWidth)
+{
+    // Two input/output slots plus one sum: 1B integers/bool, 2B floats, 4B values, 8B integers.
+    for (const auto& [valueBytes, sumBytes] :
+         std::vector<std::pair<uint32_t, uint32_t>>{{1, 1}, {2, 4}, {4, 4}, {8, 8}}) {
+        for (uint32_t columns : {1U, 31U, 32U, 33U, 4097U}) {
+            const auto align = [](uint64_t bytes) { return (bytes + 31) / 32 * 32; };
+            EXPECT_EQ(Phase3UbBytes(7, columns, 4, 8, valueBytes),
+                      align(7 * 4) + align(7 * 8) + 2 * align(columns * valueBytes) + align(columns * sumBytes));
+        }
+        IndexPutV2GlobalSortTilingData td{};
+        ASSERT_EQ(Metadata({13, 1000003}, {257, 1000003}, {1, 0}, {{257}}, valueBytes, td), Status::SUPPORTED);
+        ASSERT_EQ(SelectPlan(td, 56, 192 * 1024, 0, true, valueBytes, SIZE_MAX), Status::SUPPORTED);
+        EXPECT_EQ(td.phase3Mode, 0);
+        EXPECT_GT(td.ubFactor, 0);
+        EXPECT_LE(Phase3UbBytes(td.indicesFactor, td.ubFactor, td.keyBytes, td.permBytes, valueBytes), 192 * 1024);
+        EXPECT_EQ(td.edgeSlotPitch, (uint64_t(td.a) * sumBytes + 127) / 128 * 128);
     }
 }
 TEST(IndexPutV2GlobalSortPlan, WorkspaceBudgetHasNoEightGiBLimit)
