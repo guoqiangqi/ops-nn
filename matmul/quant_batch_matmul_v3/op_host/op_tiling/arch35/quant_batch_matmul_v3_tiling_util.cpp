@@ -26,15 +26,12 @@ namespace optiling {
 namespace {
 // Minimum HBM bandwidth of DAV_3510 series, in TB/s.
 constexpr double HBM_BW = 1.4;
-// Minimum L2 bandwidth of DAV_3510 series, in TB/s.
-constexpr double L2_BW = 5.2;
 // MXFP4 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
 constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
 // MXFP8 Cube throughput of 32-core DAV_3510 series, in TFLOPS.
 constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
-constexpr uint64_t MX_SCALE_GROUP_SIZE = 32UL;
 constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
@@ -74,8 +71,8 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     const double cubeThroughput = isMxfp4Input ? MXFP4_CUBE_THROUGHPUT : MXFP8_CUBE_THROUGHPUT;
     const uint64_t aInputCost = m * k;
     const uint64_t bInputCost = n * k;
-    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, MX_SCALE_GROUP_SIZE);
-    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, MX_SCALE_GROUP_SIZE);
+    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, qmmv3_tiling_const::MX_GROUP_SIZE);
+    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, qmmv3_tiling_const::MX_GROUP_SIZE);
     const uint64_t copyOutBytes = GetSizeWithDataType(m * n, inputParams.cDtype);
     const uint64_t hbmBytes = GetSizeWithDataType(aInputCost, inputParams.aDtype) +
                               GetSizeWithDataType(aScaleCost, inputParams.perTokenScaleDtype) +
@@ -84,25 +81,22 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, MMAD_BLOCK_SIZE) - 1UL);
     const uint64_t l2Bytes = GetSizeWithDataType(aL2Cost, inputParams.aDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(aL2Cost, MX_SCALE_GROUP_SIZE),
+                             GetSizeWithDataType(ops::CeilDiv(aL2Cost, qmmv3_tiling_const::MX_GROUP_SIZE),
                                                  inputParams.perTokenScaleDtype) +
                              GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(bL2Cost, MX_SCALE_GROUP_SIZE), inputParams.scaleDtype);
+                             GetSizeWithDataType(ops::CeilDiv(bL2Cost, qmmv3_tiling_const::MX_GROUP_SIZE),
+                                                 inputParams.scaleDtype);
     const uint64_t l2Footprint = hbmBytes + copyOutBytes;
-    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? L2_BW : HBM_BW;
-    const double transferCost = static_cast<double>(hbmBytes) / HBM_BW + static_cast<double>(l2Bytes) / L2_BW +
+    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ?
+                                        qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS :
+                                        HBM_BW;
+    const double transferCost = static_cast<double>(hbmBytes) / HBM_BW +
+                                static_cast<double>(l2Bytes) / qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS +
                                 static_cast<double>(copyOutBytes) / copyOutBandwidth;
     const double computeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) *
                                static_cast<double>(k) / cubeThroughput;
     return computeCost > transferCost;
 }
-
-// 平台规格默认值（平台信息缺失时回退）：v120/950 相近量级。
-constexpr uint64_t LB_DEFAULT_FREQ_MHZ = 1650UL;
-constexpr uint64_t LB_DEFAULT_DDR_RATE = 31UL;
-constexpr uint64_t LB_DEFAULT_L2_RATE = 100UL;
-constexpr uint64_t LB_DEFAULT_CORE_CNT = 32UL;
-constexpr uint64_t LB_KB_SIZE = 1024UL;
 
 // 平台规格字符串转数值，非法/负值/未完全解析时回退默认值。
 int64_t LbStrToIntWithDefault(const std::string& str, int64_t defaultValue)
@@ -130,31 +124,91 @@ int64_t LbStrToPositiveIntWithDefault(const std::string& str, int64_t defaultVal
     return parsed > 0 ? parsed : defaultValue;
 }
 
+struct SocSpecDefaults {
+    uint64_t freqMhz;
+    uint64_t coreCnt;
+    uint64_t ddrRate;
+    uint64_t l2Rate;
+};
+// DAV_3510 defaults: 1650MHz, 32 AIC, ddr_rate=31, l2_rate=100.
+constexpr SocSpecDefaults DAV_3510_SPEC_DEFAULTS{1650UL, 32UL, 31UL, 100UL};
+// DAV_9201 defaults: 1800MHz, 64 AIC, ddr_rate=66, l2_rate=113.
+// DAV_9202 currently reuses the DAV_9201 defaults until its own spec is available.
+constexpr SocSpecDefaults DAV_9201_SPEC_DEFAULTS{1800UL, 64UL, 66UL, 113UL};
+constexpr uint64_t SOC_SPEC_BYTES_PER_KB = 1024UL;
+
+constexpr const SocSpecDefaults& GetSocSpecDefaults(NpuArch npuArch)
+{
+    switch (npuArch) {
+        case Ops::Base::DAV_9201:
+        case Ops::Base::DAV_9202:
+            return DAV_9201_SPEC_DEFAULTS;
+        default:
+            return DAV_3510_SPEC_DEFAULTS;
+    }
+}
+
 } // namespace
 
-void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo)
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo, NpuArch npuArch)
 {
+    const SocSpecDefaults& defaults = GetSocSpecDefaults(npuArch);
     if (platformInfo == nullptr) {
+        outInfo.freq = static_cast<double>(defaults.freqMhz) / static_cast<double>(GHZ_TO_MHZ);
+        outInfo.hbmBw = outInfo.freq * static_cast<double>(defaults.coreCnt) *
+                        static_cast<double>(defaults.ddrRate) / SOC_SPEC_BYTES_PER_KB;
+        outInfo.l2Bw = outInfo.freq * static_cast<double>(defaults.coreCnt) *
+                       static_cast<double>(defaults.l2Rate) / SOC_SPEC_BYTES_PER_KB;
         return;
     }
-    std::string coreCntStr = std::to_string(LB_DEFAULT_CORE_CNT);
-    std::string ddrRateStr = std::to_string(LB_DEFAULT_DDR_RATE);
-    std::string l2RateStr = std::to_string(LB_DEFAULT_L2_RATE);
-    std::string freqStr = std::to_string(LB_DEFAULT_FREQ_MHZ);
+    std::string coreCntStr;
+    std::string ddrRateStr;
+    std::string l2RateStr;
+    std::string freqStr;
 
     (void)platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
     (void)platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
     (void)platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
     (void)platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
 
-    outInfo.freq = static_cast<double>(LbStrToPositiveIntWithDefault(freqStr, LB_DEFAULT_FREQ_MHZ)) /
-                   static_cast<double>(GHZ_TO_MHZ);
-    // 解析结果（含字符串 "0"）为 0 时统一回退默认规格，保证 hbmBw/l2Bw 恒大于 0。
-    int64_t coreCnt = LbStrToPositiveIntWithDefault(coreCntStr, LB_DEFAULT_CORE_CNT);
-    int64_t ddrRate = LbStrToPositiveIntWithDefault(ddrRateStr, LB_DEFAULT_DDR_RATE);
-    int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, LB_DEFAULT_L2_RATE);
-    outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) / LB_KB_SIZE;
-    outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
+    // A negative sentinel distinguishes missing/invalid fields from valid positive values.
+    int64_t freqMhz = LbStrToPositiveIntWithDefault(freqStr, -1);
+    int64_t coreCnt = LbStrToPositiveIntWithDefault(coreCntStr, -1);
+    int64_t ddrRate = LbStrToPositiveIntWithDefault(ddrRateStr, -1);
+    int64_t l2Rate = LbStrToPositiveIntWithDefault(l2RateStr, -1);
+    if (freqMhz <= 0) {
+        freqMhz = static_cast<int64_t>(defaults.freqMhz);
+    }
+    if (coreCnt <= 0) {
+        coreCnt = static_cast<int64_t>(defaults.coreCnt);
+    }
+    if (ddrRate <= 0) {
+        ddrRate = static_cast<int64_t>(defaults.ddrRate);
+    }
+    if (l2Rate <= 0) {
+        l2Rate = static_cast<int64_t>(defaults.l2Rate);
+    }
+    outInfo.freq = static_cast<double>(freqMhz) / static_cast<double>(GHZ_TO_MHZ);
+    outInfo.hbmBw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(ddrRate) /
+                    SOC_SPEC_BYTES_PER_KB;
+    outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) /
+                   SOC_SPEC_BYTES_PER_KB;
+}
+
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
+        return socSpec.hbmBw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS;
+}
+
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec)
+{
+    if (npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202) {
+        return socSpec.l2Bw;
+    }
+    return qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS;
 }
 
 MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch,

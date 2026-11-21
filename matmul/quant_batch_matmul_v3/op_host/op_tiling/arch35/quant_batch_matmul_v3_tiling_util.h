@@ -72,10 +72,12 @@ constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 // Fixed Ascend 950 theoretical parameters used by the DAV_3510 performance models.
 constexpr double DAV_3510_MAX_HBM_BW_TBPS = 4.0;
 constexpr double DAV_3510_MAX_L2_BW_TBPS = 5.2;
+constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
 constexpr double MTE2_BW_UTILIZATION = 0.9;
+// Non-128B-aligned inner axes lose ~15% of the MTE2 bandwidth.
+constexpr double MTE2_UNALIGNED_PENALTY = 0.85;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
-constexpr double DAV_3510_CUBE_FREQ_MHZ = 1650.0;
 constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
@@ -285,7 +287,10 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
 // 从平台信息解析 SoC 规格（带宽/频率/核数）并写入 outInfo；platformInfo 为空或字段缺失时
 // 由 outInfo 保持零值，调用方按需校验。TilingParse 与 InitCompileInfo 用它填充 compileInfo.socSpec，
 // 使 SoC 规格随 compileInfo 缓存传递，消费方无需再透传 platformInfo。
-void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo);
+void FillSocSpecifyParamsFromPlatform(fe::PlatFormInfos* platformInfo, SocSpecifyParams& outInfo,
+                                      NpuArch npuArch = Ops::Base::DAV_RESV);
+double GetPerfHbmBwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
+double GetPerfL2BwTbps(NpuArch npuArch, const SocSpecifyParams& socSpec);
 
 inline bool IsPerblockBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {

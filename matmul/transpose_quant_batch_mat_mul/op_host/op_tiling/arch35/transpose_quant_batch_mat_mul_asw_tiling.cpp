@@ -215,7 +215,7 @@ bool TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3
     qbmmCompileInfo.npuArch = compileInfo_.npuArch;
     qbmmCompileInfo.socVersion = compileInfo_.socVersion;
     // 手工构造的 compileInfo 不经过 TilingParse，需在此填充 SoC 规格缓存，供负载均衡基块搜索使用。
-    FillSocSpecifyParamsFromPlatform(platformInfo, qbmmCompileInfo.socSpec);
+    FillSocSpecifyParamsFromPlatform(platformInfo, qbmmCompileInfo.socSpec, qbmmCompileInfo.npuArch);
     return true;
 }
 

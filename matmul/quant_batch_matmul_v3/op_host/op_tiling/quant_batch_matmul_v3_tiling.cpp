@@ -1603,7 +1603,7 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
     compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
-    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec);
+    FillSocSpecifyParamsFromPlatform(platformInfoPtr, compileInfoPtr->socSpec, compileInfoPtr->npuArch);
     TilingPrepareForOpCache(context);
 
     return ge::GRAPH_SUCCESS;
