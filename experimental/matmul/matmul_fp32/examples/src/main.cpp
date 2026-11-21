@@ -49,9 +49,18 @@ OperatorDesc CreateOpDesc()
 bool SetInputData(OpRunner& runner)
 {
     size_t fileSize = 0;
-    ReadFile("../input/input_a.bin", fileSize, runner.GetInputBuffer<void>(0), runner.GetInputSize(0));
-    ReadFile("../input/input_b.bin", fileSize, runner.GetInputBuffer<void>(1), runner.GetInputSize(1));
-    ReadFile("../input/input_bias.bin", fileSize, runner.GetInputBuffer<void>(2), runner.GetInputSize(2));
+    if (!ReadFile("../input/input_a.bin", fileSize, runner.GetInputBuffer<void>(0), runner.GetInputSize(0))) {
+        ERROR_LOG("Read input_a.bin failed");
+        return false;
+    }
+    if (!ReadFile("../input/input_b.bin", fileSize, runner.GetInputBuffer<void>(1), runner.GetInputSize(1))) {
+        ERROR_LOG("Read input_b.bin failed");
+        return false;
+    }
+    if (!ReadFile("../input/input_bias.bin", fileSize, runner.GetInputBuffer<void>(2), runner.GetInputSize(2))) {
+        ERROR_LOG("Read input_bias.bin failed");
+        return false;
+    }
     INFO_LOG("Set input success");
     return true;
 }
