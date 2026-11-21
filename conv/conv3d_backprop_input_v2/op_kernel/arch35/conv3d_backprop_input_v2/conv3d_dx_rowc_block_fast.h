@@ -323,8 +323,11 @@ static __aicore__ inline void ComputeForKIterV2(Intf* self, LocalTensor<typename
     // Alloc/Free 的跨管线同步), 窗口 w 的槽仅被窗口 w+2 复写
     const bool b1EvValid = (self->ctx.fastB1ReadyEv0_ != AscendC::INVALID_TEVENTID) &&
                            (self->ctx.fastB1WarEv0_ != AscendC::INVALID_TEVENTID);
-    const bool b1Fast = b1EvValid && (self->ctx.b1KeepActive_ == 0) && (self->ctx.b1HeadPreloaded_ == 0) &&
-                        (self->ctx.b1KeepNext_ == 0);
+    // B1 直连已禁用: 6 个级联同步 bug(槽位 WAR/事件计数/旗子方向/W-left 残留/
+    // 事件池挤占/跨块槽竞争), 设备级挂死代价过高, 队列路径为唯一活跃路径。
+    // 直连代码保留供后续有完整测试覆盖时再启用。
+    constexpr bool b1Fast = false;
+    static_cast<void>(b1EvValid);
     uint32_t b1WinIdx = 0; // 当前 B 窗口序号(窗口头递增, 首窗为 0)
     // 直连消费解锁标志: 窗口 2 头翻转一次后单调为真, 编码
     // (b1Fast && b1WinIdx >= 2) — 热循环的 L0B 消费选择从 3 次比较压成 1 次
