@@ -52,7 +52,7 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_false)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     kernel_ut::SetupTestEnvironment("index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data", "bucketize_v2_data");
-    kernel_ut::RunGenData("./bucketize_v2_data", {"case0"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./bucketize_v2_data", {"case0"}));
 
     string path = kernel_ut::GetTestWorkDir();
 
@@ -109,7 +109,7 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_true)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     kernel_ut::SetupTestEnvironment("index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data", "bucketize_v2_data");
-    kernel_ut::RunGenData("./bucketize_v2_data", {"case1"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./bucketize_v2_data", {"case1"}));
 
     string path = kernel_ut::GetTestWorkDir();
 
