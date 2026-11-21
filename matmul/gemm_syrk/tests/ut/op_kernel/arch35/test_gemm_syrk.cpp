@@ -107,6 +107,15 @@ static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
     const size_t sysWorkspaceSize = 20 * 1024 * 1024;
     const size_t tilingSize = sizeof(GemmSyrkTilingData);
 
+    ASSERT_EQ(system("cp -r ../../../../matmul/gemm_syrk/tests/ut/op_kernel/gemm_syrk_data ./"), 0)
+        << "failed to copy test data";
+    ASSERT_EQ(system("chmod -R 755 ./gemm_syrk_data/"), 0) << "failed to set test data permissions";
+    ASSERT_EQ(system("cd ./gemm_syrk_data/ && rm -rf ./*bin"), 0) << "failed to clean test data";
+    std::string genCmd = "cd ./gemm_syrk_data/ && python3 gen_data.py --m " + to_string(m) + " --k " + to_string(k) +
+                         " --batch " + to_string(batch) + " --dtype float16 --alpha " + to_string(alpha) + " --beta " +
+                         to_string(beta) + (testCase.trans ? " --trans" : "");
+    ASSERT_EQ(system(genCmd.c_str()), 0) << "gen_data.py failed";
+
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
     uint8_t* aGM = (uint8_t*)AscendC::GmAlloc(aSize);
@@ -119,20 +128,18 @@ static void RunGemmSyrkCase(const GemmSyrkKernelCase& testCase)
     memset(aGM, 0, aSize);
     memset(cGM, 0, cSize);
 
-    system("cp -r ../../../../matmul/gemm_syrk/tests/ut/op_kernel/gemm_syrk_data ./");
-    system("chmod -R 755 ./gemm_syrk_data/");
-    system("cd ./gemm_syrk_data/ && rm -rf ./*bin");
-    {
-        std::string genCmd = "cd ./gemm_syrk_data/ && python3 gen_data.py --m " + to_string(m) + " --k " +
-                             to_string(k) + " --batch " + to_string(batch) + " --dtype float16 --alpha " +
-                             to_string(alpha) + " --beta " + to_string(beta) + (testCase.trans ? " --trans" : "");
-        ASSERT_EQ(system(genCmd.c_str()), 0) << "gen_data.py failed";
-    }
-
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/gemm_syrk_data/input_a.bin", aSize, aGM, aSize);
-    ReadFile(path + "/gemm_syrk_data/input_c.bin", cSize, cGM, cSize);
+    bool inputARead = ReadFile(path + "/gemm_syrk_data/input_a.bin", aSize, aGM, aSize);
+    bool inputCRead = ReadFile(path + "/gemm_syrk_data/input_c.bin", cSize, cGM, cSize);
+    if (!inputARead || !inputCRead) {
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        AscendC::GmFree((void*)aGM);
+        AscendC::GmFree((void*)cGM);
+        free(path_);
+        FAIL() << "failed to read input_a.bin or input_c.bin";
+    }
     const size_t cCount = static_cast<size_t>(batch) * m * m;
     std::vector<uint16_t> golden(cCount);
     {
