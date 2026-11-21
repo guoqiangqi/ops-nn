@@ -47,7 +47,7 @@ TEST_F(log_sigmoid_test, test_case_fp32_1)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/log_sigmoid/tests/ut/op_kernel/log_sigmoid_data", "log_sigmoid_data");
-    kernel_ut::RunGenData("./log_sigmoid_data", {"'(256)'", "float32"});
+    ASSERT_TRUE(kernel_ut::RunGenData("./log_sigmoid_data", {"'(256)'", "float32"}));
 
     std::string path = kernel_ut::GetTestWorkDir();
 
