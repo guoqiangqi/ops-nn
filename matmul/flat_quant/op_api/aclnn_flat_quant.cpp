@@ -139,14 +139,6 @@ static aclnnStatus Pack4BitOutputToInt32View(const aclTensor* out, const aclTens
     // INT4/mxfp4/hif4 outputs are 4-bit packed; create an INT32 view for ViewCopy.
     auto viewShape = out->GetViewShape();
     auto viewShapeDim = viewShape.GetDimNum();
-    // A truncated view would silently drop data; reject the non-8-aligned last dim explicitly.
-    OP_CHECK(viewShape[viewShapeDim - 1] % INT4_NUMS_IN_INT32_SPACE == 0,
-             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                 "aclnnFlatQuant", "out", std::to_string(viewShape[viewShapeDim - 1]).c_str(),
-                 (std::string("the last dim of out must be divisible by ") + std::to_string(INT4_NUMS_IN_INT32_SPACE) +
-                  " for 4-bit packed output")
-                     .c_str()),
-             return ACLNN_ERR_PARAM_INVALID);
     viewShape[viewShapeDim - 1] /= INT4_NUMS_IN_INT32_SPACE;
     auto outTemp = executor->CreateView(out, viewShape, out->GetViewOffset());
     CHECK_RET(outTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);

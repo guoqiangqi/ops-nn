@@ -24,6 +24,16 @@ if(UT_TEST_ALL OR OP_API_UT)
   endforeach()
   gen_aclnn_with_opdef()
 
+  # batch_matmul_util.cpp needs TBMM L0 even when the TBMM operator is outside the UT selection.
+  if(TARGET ${OPHOST_NAME}_opapi_obj)
+    get_target_property(_opapi_sources ${OPHOST_NAME}_opapi_obj SOURCES)
+    set(_tbmm_l0_src "${CMAKE_SOURCE_DIR}/matmul/transpose_batch_mat_mul/op_api/transpose_batch_mat_mul.cpp")
+    if("${CMAKE_SOURCE_DIR}/matmul/common/op_host/op_api/batch_matmul_util.cpp" IN_LIST _opapi_sources
+       AND NOT _tbmm_l0_src IN_LIST _opapi_sources)
+      target_sources(${OPHOST_NAME}_opapi_obj PRIVATE "${_tbmm_l0_src}")
+    endif()
+  endif()
+
   ## add opapi so
   add_library(${OPHOST_NAME}_opapi SHARED
           $<$<TARGET_EXISTS:${OPHOST_NAME}_opapi_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>>
