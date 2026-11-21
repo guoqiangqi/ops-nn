@@ -94,9 +94,9 @@ protected:
         tilingObject.RunKernelTiling();
         int32_t tilingKey = tilingObject.GetTilingKey();
 
-        kernel_ut::SetupTestEnvironment(
+        ASSERT_TRUE(kernel_ut::SetupTestEnvironment(
             "index/inplace_index_add_with_sorted/tests/ut/op_kernel/inplace_index_add_with_sorted_data",
-            "inplace_index_add_with_sorted_data");
+            "inplace_index_add_with_sorted_data"));
         kernel_ut::RunGenData("./inplace_index_add_with_sorted_data",
                               {"'" + GetShapesString(shapeInfos) + "'", "'" + GetShapesString(attrInfos) + "'",
                                std::to_string(tilingKey)});
