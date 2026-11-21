@@ -16,6 +16,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <mutex>
 #include <vector>
 #include "op_common/op_host/util/op_const_def.h"
 
@@ -144,11 +145,23 @@ inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
 
 inline bool IsTensorapiCapable()
 {
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
     // asc-devkit 9.1.0版本引入tensor api
     constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+    static std::mutex versionMutex;
+    static bool isVersionCached = false;
+    static int32_t cachedVersion = 0;
+
+    std::lock_guard<std::mutex> lock(versionMutex);
+    if (!isVersionCached) {
+        char pkgName[] = "asc-devkit";
+        int32_t versionNum = 0;
+        if (aclsysGetVersionNum(pkgName, &versionNum) != ACL_SUCCESS) {
+            return false;
+        }
+        cachedVersion = versionNum;
+        isVersionCached = true;
+    }
+    return cachedVersion >= MinTensorApiRuntimeVersion;
 }
 
 inline uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
