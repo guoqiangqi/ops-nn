@@ -39,7 +39,14 @@ public:
         if (tiling_.withValid != 0) {
             AscendC::GlobalTensor<int> validNumTensor;
             validNumTensor.SetGlobalBuffer((__gm__ int*)(validTokenNum));
-            total_rows_ = validNumTensor.GetValue(0);
+            const int validTokenCount = validNumTensor.GetValue(0);
+            // valid_token_num is device data, so host-side shape checks cannot bound its value.
+            // Clamp it before deriving row ranges because ProcessTask indexes sort_idx/indices by row.
+            if (validTokenCount <= 0) {
+                total_rows_ = 0;
+            } else if (static_cast<uint32_t>(validTokenCount) < total_rows_) {
+                total_rows_ = static_cast<uint32_t>(validTokenCount);
+            }
         }
         rows_per_core_ = (total_rows_ + use_core_num_ - 1) / use_core_num_;
 

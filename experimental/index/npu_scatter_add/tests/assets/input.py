@@ -37,10 +37,10 @@ def npu_scatter_add_input(
     # 2. sort_idx必须是argsort(indices)的结果（稳定排序）
     sort_idx = np.argsort(indices, kind="stable").astype(sort_idx.dtype)
 
-    # 3. valid_token_num不超过源行数
+    # 3. Keep the device value unchanged so the kernel's [0, S] boundary handling is exercised.
     if valid_token_num is not None:
         valid_token_num = np.array(
-            [min(max(int(valid_token_num.flat[0]), 0), x.shape[0])],
+            [int(valid_token_num.flat[0])],
             dtype=valid_token_num.dtype,
         )
 
