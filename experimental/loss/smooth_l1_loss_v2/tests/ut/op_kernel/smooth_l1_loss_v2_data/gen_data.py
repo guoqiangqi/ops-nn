@@ -26,7 +26,10 @@ def parse_shape(text):
     if (
         not isinstance(shape, tuple)
         or not shape
-        or any(not isinstance(dim, int) or isinstance(dim, bool) or dim <= 0 for dim in shape)
+        or any(
+            not isinstance(dim, int) or isinstance(dim, bool) or dim <= 0
+            for dim in shape
+        )
     ):
         raise ValueError("shape must contain positive integers")
     return shape

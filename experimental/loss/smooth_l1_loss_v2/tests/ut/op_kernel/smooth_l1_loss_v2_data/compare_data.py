@@ -46,7 +46,9 @@ def compare_data(dtype):
     relative_tolerance = 1e-2 if dtype == "float16" else 1e-5
     absolute_tolerance = 2e-3 if dtype == "float16" else 1e-6
     for index, (expected, actual) in enumerate(zip(golden, output)):
-        if not math.isclose(actual, expected, rel_tol=relative_tolerance, abs_tol=absolute_tolerance):
+        if not math.isclose(
+            actual, expected, rel_tol=relative_tolerance, abs_tol=absolute_tolerance
+        ):
             print(f"mismatch at {index}: expected {expected}, got {actual}")
             return 1
     return 0
