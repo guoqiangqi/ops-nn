@@ -24,6 +24,7 @@
 using namespace ge;
 
 namespace {
+constexpr size_t GRAD_IN_GRAD_Y = 0;  // grad_y is the first input
 constexpr size_t GRAD_IN_X = 1;       // x is the second input (index 1)
 constexpr size_t GRAD_OUT_GRAD_X = 0; // grad_x is the first output (index 0)
 constexpr size_t GRAD_ATTR_DIM = 0;
@@ -76,6 +77,8 @@ namespace ops {
 static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForClippedSwigluGrad");
+    auto gradYShape = context->GetInputShape(GRAD_IN_GRAD_Y);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, gradYShape);
     const gert::Shape* xShape = nullptr;
     gert::Shape* gradXOutShape = nullptr;
     const int64_t* splitDimPtr = nullptr;
@@ -92,7 +95,7 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
     }
     if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            "ClippedSwigluGrad", "dim", std::to_string(*splitDimPtr),
+            context->GetNodeName(), "dim", std::to_string(*splitDimPtr),
             ("The value of attr [dim] must be in the range [-" + std::to_string(xShape->GetDimNum()) + ", " +
              std::to_string(xShape->GetDimNum() - 1) + "], but got [" + std::to_string(splitDim) + "]."));
         return GRAPH_FAILED;
@@ -100,10 +103,37 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
     int64_t splitDimSize = xShape->GetDim(splitDim);
     if (splitDimSize >= 0 && splitDimSize % static_cast<int64_t>(SPLIT_NUM) != 0) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            "ClippedSwigluGrad", "x", std::to_string(splitDimSize),
+            context->GetNodeName(), "x", std::to_string(splitDimSize),
             ("The size of x[dim] must be divisible by " + std::to_string(SPLIT_NUM) + ", but got [" +
              std::to_string(splitDimSize) + "]."));
         return GRAPH_FAILED;
+    }
+    if (Ops::Base::IsUnknownRank(*gradYShape)) {
+        *gradXOutShape = *xShape;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
+        OP_LOGE(context->GetNodeName(), "grad_y rank %zu (shape %s) must match x rank %zu (shape %s).",
+                gradYShape->GetDimNum(), Ops::Base::ToString(*gradYShape).c_str(), xShape->GetDimNum(),
+                Ops::Base::ToString(*xShape).c_str());
+        return GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
+        const int64_t xDim = xShape->GetDim(i);
+        const int64_t gradYDim = gradYShape->GetDim(i);
+        // Unknown dimensions are compatible and will be checked when they become concrete.
+        if (xDim < 0 || gradYDim < 0) {
+            continue;
+        }
+        const bool isSplitDim = static_cast<int64_t>(i) == splitDim;
+        const int64_t expectedGradYDim = isSplitDim ? xDim / static_cast<int64_t>(SPLIT_NUM) : xDim;
+        if (expectedGradYDim != gradYDim) {
+            OP_LOGE(context->GetNodeName(),
+                    "grad_y shape %s does not match x shape %s at dim %zu: expected %ld, got %ld.",
+                    Ops::Base::ToString(*gradYShape).c_str(), Ops::Base::ToString(*xShape).c_str(), i, expectedGradYDim,
+                    gradYDim);
+            return GRAPH_FAILED;
+        }
     }
     OP_LOGD(context->GetNodeName(), "Begin to generate gradXOutShape");
     // grad_x has the same shape as x
