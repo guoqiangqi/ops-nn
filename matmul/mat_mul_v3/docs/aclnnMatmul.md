@@ -122,7 +122,7 @@ aclnnStatus aclnnMatmul(
         <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
         <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
         <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
-        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
+        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul><p>注：-1 为内部保留值 FP16FP32_KEEP_DTYPE，不属于对外支持的枚举值，调用方不应传入。</p>
       </td>
       <td>INT8</td>
       <td>-</td>

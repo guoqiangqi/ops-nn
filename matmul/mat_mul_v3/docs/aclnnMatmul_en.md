@@ -124,7 +124,7 @@ aclnnStatus aclnnMatmul(
         <li>1: ALLOW_FP32_DOWN_PRECISION, supports down-precision computation of input data.</li>
         <li>2: USE_FP16, supports down-precision computation of input to FLOAT16.</li>
         <li>3: USE_HF32, supports down-precision computation of input to data type HFLOAT32.</li>
-        <li>4: USE_FP32_ADD, supports computation with the high-precision method.</li></ul>
+        <li>4: USE_FP32_ADD, supports computation with the high-precision method.</li></ul><p>Note: -1 is reserved internally for FP16FP32_KEEP_DTYPE. It is not supported as a caller-provided enum value and should not be passed by callers.</p>
       </td>
       <td>INT8</td>
       <td>-</td>
