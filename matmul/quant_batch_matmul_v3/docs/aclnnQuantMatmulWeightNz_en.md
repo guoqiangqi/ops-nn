@@ -480,7 +480,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | x1 | x2 | x1Scale | x2Scale | x2Offset | yOffset | bias | out |
     | ---- | ----- | ------------ | ---------------- | ------------- | ------- | --------------------------- | ----------------- |
     | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | FLOAT16 |
-    | INT8 | INT8 | null | UINT64/INT64 | null/FLOAT32 | null | null/INT32 | INT8 |
+    | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | INT8 |
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
     | INT8 | INT8 | FLOAT32 | FLOAT32 | null | null | null/INT32/FLOAT16/FLOAT32 | FLOAT16 |
     | INT8 | INT8 | null | FLOAT32/BFLOAT16 | null | null | null/INT32 | INT32 |
@@ -490,6 +490,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null/FLOAT32 | null | null/INT32 | FLOAT16 |
     | INT8 | INT32 | FLOAT32 | UINT64 | null | FLOAT32 | null | FLOAT16/BFLOAT16 |
 
+- With INT8 inputs and INT8 output, pass nullptr for the standalone `x2Offset`; otherwise, the first-stage API returns 161002. Pack the output offset in the formula into `x2Scale` with [aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md).
 - Constraint on x1: When the data type is INT8 and the data type of x2 is INT32, transposeX1 must be false. Dimensions: (m, k), where k must be an even number and less than 29576.
 - Constraint on yOffset: The shape supports 1 dimension (n). It is an auxiliary result computed offline during the computation process, with the value required to be 8\*x2\*x2Scale, and accumulated along the first dimension.
 

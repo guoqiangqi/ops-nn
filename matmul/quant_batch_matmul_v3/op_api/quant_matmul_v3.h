@@ -14,6 +14,10 @@
 #include "opdev/make_op_executor.h"
 
 namespace l0op {
+bool CheckQuantBatchMatmulV3PackedOffset(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+                                        const aclTensor* offset, const aclTensor* pertokenScale, const aclTensor* out,
+                                        const char* apiName);
+
 const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
                                     const aclTensor* offset, const aclTensor* bias, const aclTensor* pertokenScale,
                                     int64_t dtype, bool transposeX1, bool transposeX2, int64_t groupSize,

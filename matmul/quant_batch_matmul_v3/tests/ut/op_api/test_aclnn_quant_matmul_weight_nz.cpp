@@ -388,6 +388,26 @@ TEST(QuantBatchMatmulWeightNzError, RejectsInt8UnsupportedScaleShapesBeforeTilin
     }
 }
 
+TEST(QuantBatchMatmulWeightNzCompatibility, RejectsStandaloneOffsetForInt8OutputOnA2)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
+    TensorDesc x1Desc({4, 32}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({32, 64}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 32});
+    TensorDesc scaleDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
+    TensorDesc offsetDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc outDesc({4, 64}, ACL_INT8, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+
+    auto withOffset = OP_API_UT(aclnnQuantMatmulWeightNz,
+                                INPUT(x1Desc, x2Desc, nullptr, scaleDesc, nullptr, nullptr, offsetDesc, nullptr, nullptr,
+                                      false, false, 0), OUTPUT(outDesc));
+    EXPECT_EQ(withOffset.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    auto packed = OP_API_UT(aclnnQuantMatmulWeightNz,
+                            INPUT(x1Desc, x2Desc, nullptr, scaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr,
+                                  false, false, 0), OUTPUT(outDesc));
+    EXPECT_EQ(packed.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
 TEST(QuantBatchMatmulWeightNzCompatibility, KeepsLegacyTwoDimensionalX2ScaleOutsideDAV3510)
 {
     op::NpuArchManager archManager(NpuArch::DAV_2201);

@@ -90,16 +90,18 @@
 
     <summary><strong>T-C && T-T量化模式</strong></summary>
 
+    INT8输出场景中的`offset`为`x2Scale`中打包的输出偏移，不是独立的`x2Offset`输入。
+
     - 无x1Scale、无bias：
 
         $$
-        out = x1@x2 * x2Scale + x2Offset
+        out = x1@x2 * x2Scale + offset
         $$
 
     - bias INT32：
 
         $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
+        out = (x1@x2 + bias) * x2Scale + offset
         $$
 
     - bias BFLOAT16/FLOAT32（此场景无offset）：
@@ -675,7 +677,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | ----------- | ----------- | ----------- | ------- | ------------ | ----------- | -------------------------------------- |
     | INT8 | INT32 | FLOAT32 | UINT64/INT64 | null | null | null | FLOAT32 | FLOAT16/BFLOAT16 |
     | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | null | FLOAT16 |
-    | INT8 | INT8 | null | UINT64/INT64 | null/FLOAT32 | null | null/INT32 | null | INT8 |
+    | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | null | INT8 |
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null | null | null/INT32/BFLOAT16/FLOAT32 | null | BFLOAT16 |
     | INT8 | INT8 | FLOAT32 | FLOAT32 | null | null | null/INT32/FLOAT16/FLOAT32 | null | FLOAT16 |
     | INT4/INT32 | INT4/INT32 | null | UINT64/INT64 | null | null | null/INT32 | null | FLOAT16 |
@@ -700,7 +702,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - 可使用aclnnConvertWeightToINT4Pack接口完成x2从INT32（1个INT32在0~3bit位存储1个INT4）到INT32（1个INT32存储8个INT4）或INT4（1个INT4表示1个INT4）的数据格式转换，具体参见[aclnnConvertWeightToINT4Pack接口](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)。
   - x1Scale的约束：数据格式支持ND，shape是1维(t,)，t = m，其中m与x1的m一致。
   - x2Scale的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致，当x1数据类型为INT8，x2数据类型为INT32时，t只支持为n。
-  - x2Offset的约束：数据格式支持ND，shape是1维(t,)，t = 1或n，其中n与x2的n一致。
+  - x2Offset的约束：INT8输入和INT8输出时，必须传入nullptr，否则第一段接口返回161002（ACLNN_ERR_PARAM_INVALID）。若需要输出偏移，请先用[aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)将原始scale和offset打包，再将结果传给`x2Scale`。无输出偏移时，打包时也应将offset传为nullptr。
   - bias的约束：
     - 数据格式支持ND。shape支持1维(n,)或3维(batch, 1, n)，n与x2的n一致。
     - 当x1和x2为INT32、INT4时，bias的shape只支持1维(n,)。

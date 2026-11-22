@@ -480,7 +480,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | x1 | x2 | x1Scale | x2Scale | x2Offset | yOffset | bias | out |
     | ---- | ----- | ------------ | ---------------- | ------------- | ------- | --------------------------- | ----------------- |
     | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | FLOAT16 |
-    | INT8 | INT8 | null | UINT64/INT64 | null/FLOAT32 | null | null/INT32 | INT8 |
+    | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | INT8 |
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
     | INT8 | INT8 | FLOAT32 | FLOAT32 | null | null | null/INT32/FLOAT16/FLOAT32 | FLOAT16 |
     | INT8 | INT8 | null | FLOAT32/BFLOAT16 | null | null | null/INT32 | INT32 |
@@ -490,6 +490,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
     | INT4 | INT4 | null/FLOAT32 | FLOAT32 | null/FLOAT32 | null | null/INT32 | FLOAT16 |
     | INT8 | INT32 | FLOAT32 | UINT64 | null | FLOAT32 | null | FLOAT16/BFLOAT16 |
 
+- INT8输入和INT8输出时，独立`x2Offset`必须为nullptr，否则第一段接口返回161002。公式中的输出偏移由[aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)打包进`x2Scale`。
 - x1的约束：当数据类型为INT8时，且x2的数据类型为INT32时，transposeX1为false。维度为：（m，k），要求k为偶数，并小于29576。
 - yOffset的约束：shape支持1维（n）。为计算过程中离线计算的辅助结果，值要求为8\*x2\*x2Scale，并在第1维累加。
 

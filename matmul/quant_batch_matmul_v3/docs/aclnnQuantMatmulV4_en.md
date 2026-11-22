@@ -191,7 +191,7 @@ aclnnStatus aclnnQuantMatmulV4(
         <td>offset (const aclTensor*)</td>
         <td>Optional input</td>
         <td>The input offset in the formula.</td>
-        <td><ul><li>The shape is one-dimensional (t,), where t = 1 or n and n matches the N dimension of x2.</li><li>offset may be provided when out is INT8. For other output types, pass nullptr.</li><li>Pass nullptr when no output offset is used.</li></ul></td>
+        <td><ul><li>The shape is one-dimensional (t,), where t = 1 or n and n matches the N dimension of x2.</li><li>See <a href="#constraints">Constraints</a> for support for a standalone offset. Pass nullptr when it is unsupported or unused.</li></ul></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
@@ -434,10 +434,12 @@ The input and output support the following data type combinations:
 <!-- npu="A3,910b" id17 -->
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
 
+  With INT8 inputs and INT8 output, pass nullptr for the standalone `offset`; otherwise, the first-stage API returns 161002. Pack the output offset in the formula into `scale` with [aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md).
+
   | x1 | x2 | scale | offset | bias | pertokenScaleOptional | out |
   | ------- | ------- | ------ | ------ | ------- | ------- | ------- |
   | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | null | FLOAT16 |
-  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | null | INT8 |
+  | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | null | INT8 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32 | null/FLOAT32 | BFLOAT16 |
   | INT8 | INT8 | FLOAT32 | null | null/INT32/FLOAT16/FLOAT32 | FLOAT32 | FLOAT16 |
   | INT4/INT32 | INT4/INT32 | UINT64/INT64 | null | null/INT32 | null | FLOAT16 |

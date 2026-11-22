@@ -523,6 +523,32 @@ static aclnnStatus Run310PPertokenBiasCase(aclDataType biasType)
     return ut.TestGetWorkspaceSize(&workspaceSize);
 }
 
+TEST(QuantBatchMatmulPackedOffset, RejectsStandaloneOffsetInV3AndV4)
+{
+    op::NpuArchManager archManager(NpuArch::DAV_2201);
+    TensorDesc x1Desc({4, 16}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc x2Desc({16, 4}, ACL_INT8, ACL_FORMAT_ND);
+    TensorDesc scaleDesc({4}, ACL_INT64, ACL_FORMAT_ND);
+    TensorDesc offsetDesc({4}, ACL_FLOAT, ACL_FORMAT_ND);
+    TensorDesc outDesc({4, 4}, ACL_INT8, ACL_FORMAT_ND);
+    uint64_t workspaceSize = 0;
+
+    auto v3Offset = OP_API_UT(aclnnQuantMatmulV3,
+                              INPUT(x1Desc, x2Desc, scaleDesc, offsetDesc, nullptr, false, false), OUTPUT(outDesc));
+    EXPECT_EQ(v3Offset.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    auto v4Offset = OP_API_UT(aclnnQuantMatmulV4,
+                              INPUT(x1Desc, x2Desc, scaleDesc, offsetDesc, nullptr, nullptr, false, false),
+                              OUTPUT(outDesc));
+    EXPECT_EQ(v4Offset.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+
+    auto v3Packed = OP_API_UT(aclnnQuantMatmulV3,
+                              INPUT(x1Desc, x2Desc, scaleDesc, nullptr, nullptr, false, false), OUTPUT(outDesc));
+    EXPECT_EQ(v3Packed.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    auto v4Packed = OP_API_UT(aclnnQuantMatmulV4,
+                              INPUT(x1Desc, x2Desc, scaleDesc, nullptr, nullptr, nullptr, false, false), OUTPUT(outDesc));
+    EXPECT_EQ(v4Packed.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
 TEST(QuantBatchMatmulV4EmptyTensor, NzZeroNReturnsEmptyOutputWithoutWorkspace)
 {
     op::NpuArchManager archManager(Ops::Base::DAV_3510);

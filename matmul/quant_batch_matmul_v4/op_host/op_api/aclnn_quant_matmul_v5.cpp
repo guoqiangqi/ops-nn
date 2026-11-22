@@ -1128,6 +1128,8 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     bool isA8W4 = false;
     auto existenceRet = CheckInputExistence(inputTensors, quantTensors, out, isA8W4);
     CHECK_RET(existenceRet == ACLNN_SUCCESS, existenceRet);
+    CHECK_RET(l0op::CheckQuantBatchMatmulV3PackedOffset(x1, x2, x2Scale, x2Offset, x1Scale, out, kOpName),
+              ACLNN_ERR_PARAM_INVALID);
     const bool isFp8HiF4 = CheckType(x1->GetDataType(), EIGHT_BIT_FLOAT_INPUT_LIST) &&
                            x2->GetDataType() == Ops::NN::DT_HIFLOAT4;
     if (IsNpuArch92() && (isA8W4 || isFp8HiF4)) {

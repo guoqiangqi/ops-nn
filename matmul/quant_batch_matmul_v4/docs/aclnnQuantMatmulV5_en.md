@@ -90,16 +90,18 @@
 
     <summary><strong>T-C && T-T quantization mode</strong></summary>
 
+    For INT8 output, `offset` is the output offset packed into `x2Scale`, not a separate `x2Offset` input.
+
     - No x1Scale or bias:
 
         $$
-        out = x1@x2 * x2Scale + x2Offset
+        out = x1@x2 * x2Scale + offset
         $$
 
     - bias INT32:
 
         $$
-        out = (x1@x2 + bias) * x2Scale + x2Offset
+        out = (x1@x2 + bias) * x2Scale + offset
         $$
 
     - bias BFLOAT16/FLOAT32 (no offset in this scenario):
@@ -675,7 +677,7 @@ aclnnStatus aclnnQuantMatmulV5(
     | ------------------------- | ------------------------- | ----------- | ----------- | ----------- | ------- | ------------ | ----------- | -------------------------------------- |
     | INT8 | INT32 | FLOAT32 | UINT64/INT64 | null | null | null | FLOAT32 | FLOAT16/BFLOAT16 |
     | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | null | FLOAT16 |
-    | INT8 | INT8 | null | UINT64/INT64 | null/FLOAT32 | null | null/INT32 | null | INT8 |
+    | INT8 | INT8 | null | UINT64/INT64 | null | null | null/INT32 | null | INT8 |
     | INT8 | INT8 | null/FLOAT32 | FLOAT32/BFLOAT16 | null | null | null/INT32/BFLOAT16/FLOAT32 | null | BFLOAT16 |
     | INT8 | INT8 | FLOAT32 | FLOAT32 | null | null | null/INT32/FLOAT16/FLOAT32 | null | FLOAT16 |
     | INT4/INT32 | INT4/INT32 | null | UINT64/INT64 | null | null | null/INT32 | null | FLOAT16 |
@@ -700,7 +702,7 @@ aclnnStatus aclnnQuantMatmulV5(
       - Use the aclnnConvertWeightToINT4Pack API to complete the data format conversion of x2 from INT32 (1 int32 stores 1 int4 in bits 0-3) to INT32 (1 int32 stores 8 int4 values) or INT4 (1 int4 represents 1 int4). See specifically [aclnnConvertWeightToINT4Pack API](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
   - Constraints on x1Scale: The data format supports ND, and the shape is 1D (t,), where t = m, and m is the same as m of x1.
   - Constraints of x2Scale: The data format supports ND, and the shape is 1D (t,). t = 1 or n, where n is the same as the n of x2. When the x1 data type is INT8 and the x2 data type is int32, only t = n is supported.
-  - x2Offset constraint: The data format supports ND. The shape is 1D (t,), where t = 1 or n, and n is consistent with n of x2.
+  - x2Offset constraint: For INT8 inputs and INT8 output, pass nullptr; otherwise, the first-stage API returns 161002 (ACLNN_ERR_PARAM_INVALID). To apply an output offset, pack the original scale and offset with [aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md) and pass the result as `x2Scale`. If no output offset is needed, pass nullptr for the offset when packing as well.
   - bias constraint:
     - The data format supports ND. The shape supports 1D (n,) or 3D (batch, 1, n), where n is consistent with n of x2.
     - When x1 and x2 are INT32 or INT4, the shape of bias supports only 1D (n,).

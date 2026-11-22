@@ -139,7 +139,7 @@ aclnnStatus aclnnQuantMatmulV3(
         <td>offset（const aclTensor*）</td>
         <td>可选输入</td>
         <td>公式中的输入offset。</td>
-        <td>（t，），t = 1或n，其中n与x2的n一致<br/>当out数据类型为INT8时，offset可以存在，其他输入类型需要传入nullptr。<br/>不使用输出偏移时传入nullptr。</td>
+        <td>（t，），t = 1或n，其中n与x2的n一致。<br/>是否支持独立offset请参见<a href="#约束说明">约束说明</a>；不支持或不使用时传入nullptr。</td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
@@ -379,10 +379,12 @@ aclnnStatus aclnnQuantMatmulV3(
 <!-- npu="A3,910b" id17 -->
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
 
+  INT8输入和INT8输出时，独立`offset`必须为nullptr，否则第一段接口返回161002。公式中的输出偏移由[aclnnTransQuantParamV2](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)打包进`scale`。
+
   | x1 | x2 | scale | offset | bias | out |
   | ------- | ------- | ------ | ------ | ------- | ------- |
   | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
-  | INT8 | INT8 | UINT64/INT64 | null/FLOAT32 | null/INT32 | INT8 |
+  | INT8 | INT8 | UINT64/INT64 | null | null/INT32 | INT8 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32/BFLOAT16/FLOAT32 | BFLOAT16 |
   | INT4/INT32 | INT4/INT32 | UINT64/INT64 | null | null/INT32 | FLOAT16 |
   | INT8 | INT8 | FLOAT32/BFLOAT16 | null | null/INT32 | INT32 |

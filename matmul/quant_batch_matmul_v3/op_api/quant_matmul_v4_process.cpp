@@ -563,6 +563,8 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     bool& transposeX1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(boolsTrans);
     bool& transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
     CHECK_RET(CheckNotNull(mandatoryTensors, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(l0op::CheckQuantBatchMatmulV3PackedOffset(x1, x2, scale, offset, pertokenScaleOptional, out, apiName),
+              ACLNN_ERR_PARAM_INVALID);
     const bool isScaleNz = IsScaleNzFormat(scale);
     if (isScaleNz) {
         CHECK_RET(ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ,

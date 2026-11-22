@@ -15,6 +15,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 
 using namespace op;
@@ -31,6 +32,28 @@ constexpr int64_t TYPE_FP8_E4M3FN = 36;
 constexpr int64_t TYPE_FP32 = 0;
 constexpr int64_t PPMATMUL_PRIORITY_M = 1024;
 constexpr int64_t NO_BATCH_DIM_SUM = 2;
+
+bool CheckQuantBatchMatmulV3PackedOffset(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+                                        const aclTensor* offset, const aclTensor* pertokenScale, const aclTensor* out,
+                                        const char* apiName)
+{
+    if (offset == nullptr || pertokenScale != nullptr || GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 ||
+        out->GetDataType() != DataType::DT_INT8 || x1->GetDataType() != DataType::DT_INT8 ||
+        x2->GetDataType() != DataType::DT_INT8) {
+        return true;
+    }
+
+    // The A2/A3 INT8 requantization kernel reads the output offset only from the packed scale.
+    const auto scaleType = scale->GetDataType();
+    if (scaleType == DataType::DT_INT64 || scaleType == DataType::DT_UINT64) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "%s: For INT8 T-C/T-T quantization on Atlas A2/A3, pass nullptr for offset/x2Offset and pack the "
+                "offset into scale/x2Scale with aclnnTransQuantParamV2.",
+                apiName);
+        return false;
+    }
+    return true;
+}
 
 const aclTensor* QuantBatchMatmulV3(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
                                     const aclTensor* offset, const aclTensor* bias, const aclTensor* pertokenScale,
