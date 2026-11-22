@@ -62,17 +62,32 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     std::string x3_fileName = "./index_fill_d_data/float32_input3_t_index_fill_d.bin";
 
     uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x1_fileName, inputByteSize, x1, inputByteSize);
     uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x2_fileName, inputByteSize, x2, inputByteSize);
     uint8_t* x3 = (uint8_t*)AscendC::GmAlloc(CeilAlign(inputByteSize, 256));
-    ReadFile(x3_fileName, inputByteSize, x3, inputByteSize);
     size_t outputByteSize = dataCount * sizeof(float);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(CeilAlign(outputByteSize, 256));
 
     size_t workspaceSize = 16 * 1024 * 1024;
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(IndexFillDTilingData));
+
+    auto freeTestData = [&]() {
+        AscendC::GmFree((void*)(x1));
+        AscendC::GmFree((void*)(x2));
+        AscendC::GmFree((void*)(x3));
+        AscendC::GmFree((void*)(y));
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+    };
+
+    bool readSuccess = ReadFile(x1_fileName, inputByteSize, x1, inputByteSize);
+    readSuccess = ReadFile(x2_fileName, inputByteSize, x2, inputByteSize) && readSuccess;
+    readSuccess = ReadFile(x3_fileName, inputByteSize, x3, inputByteSize) && readSuccess;
+    if (!readSuccess) {
+        freeTestData();
+        ADD_FAILURE() << "Failed to read IndexFillD test input files";
+        return;
+    }
 
     IndexFillDTilingData* tilingData = reinterpret_cast<IndexFillDTilingData*>(tiling);
 
@@ -92,12 +107,7 @@ TEST_F(IndexFillDTest, test_case_float32_1)
     std::string fileName = "./index_fill_d_data/float32_output_t_index_fill_d.bin";
     WriteFile(fileName, y, outputByteSize);
 
-    AscendC::GmFree((void*)(x1));
-    AscendC::GmFree((void*)(x2));
-    AscendC::GmFree((void*)(x3));
-    AscendC::GmFree((void*)(y));
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
+    freeTestData();
 
     system("cd ./index_fill_d_data/ && python3 compare_data.py 'float32'");
 }
