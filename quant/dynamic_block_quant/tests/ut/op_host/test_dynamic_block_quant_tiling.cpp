@@ -26,6 +26,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "test_cube_util.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -137,7 +138,10 @@ static void ExecuteTestCase(ge::DataType inDtype, ge::DataType outDtype, gert::S
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto raw_tiling_data = tiling_context->GetRawTilingData();
-    auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize() - 608);
+    // 比对窗口为标量字段 + tailRowList 前 74 项（与 golden 基线一致），截断量随 MAX_CORE_COUNT 缩放
+    auto tiling_data_result = to_string<int64_t>(
+        raw_tiling_data->GetData(),
+        raw_tiling_data->GetDataSize() - (optiling::MAX_CORE_COUNT * 3 - 74) * sizeof(int64_t));
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
 
@@ -238,8 +242,54 @@ static void ExecuteTestCaseA2(ge::DataType inDtype, ge::DataType outDtype, gert:
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto raw_tiling_data = tiling_context->GetRawTilingData();
-    auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize() - 600);
+    // 比对窗口为标量字段 + 完整 tailRowList + tailColBlockStartList 前 25 项（与 golden 字段对齐），截断量随
+    // MAX_CORE_COUNT 缩放，数组扩容时窗口随字段边界同步生长
+    auto tiling_data_result = to_string<int64_t>(
+        raw_tiling_data->GetData(),
+        raw_tiling_data->GetDataSize() - (optiling::MAX_CORE_COUNT * 2 - 25) * sizeof(int64_t));
     EXPECT_EQ(tiling_data_result, expectTilingData);
+}
+
+// ErrorManager raw message helpers (replaces weak-symbol capture)
+static std::vector<std::string> g_ezCodes;
+static bool g_ezCodesLoaded = false;
+
+static void InitErrMgr()
+{
+    (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
+    (void)error_message::GetErrMgrErrorMessage();
+    g_ezCodes.clear();
+    g_ezCodesLoaded = false;
+}
+
+static void LoadEZCodes()
+{
+    if (g_ezCodesLoaded) {
+        return;
+    }
+    g_ezCodes.clear();
+    const auto errors = error_message::GetErrMgrRawErrorMessages();
+    for (const auto& e : errors) {
+        g_ezCodes.push_back(e.error_id == nullptr ? std::string() : std::string(e.error_id.get()));
+    }
+    g_ezCodesLoaded = true;
+}
+
+static bool HasEZCode(const std::string& code)
+{
+    LoadEZCodes();
+    for (const auto& id : g_ezCodes) {
+        if (id == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static int GetEZCodeCount()
+{
+    LoadEZCodes();
+    return static_cast<int>(g_ezCodes.size());
 }
 
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2)
@@ -624,9 +674,18 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_bfloat16_1)
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 "
-                              "2 3 3 4 4 5 5 6 6 7 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 "
-                              "30 31 32 33 34 35 36 37 38 39 0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 "
+                              "0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 1 1 2 2 3 3 4 4 5 5 6 "
+                              "6 7 7 8 9 10 11 12 13 14 15 16 17 18 19 "
+                              "20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 "
+                              "35 36 37 38 39 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 "
+                              "1 0 1 0 0 0 0 0 0 0 0 0 ";
 
     ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                       dstTypeMax, expectTilingData);
@@ -641,12 +700,51 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_fploat16_1)
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "0 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 2 2 "
-                              "3 3 4 4 5 5 6 6 7 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 "
-                              "31 32 33 34 35 36 37 38 39 0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 0 0 0 0 0 0 0 0 ";
+    string expectTilingData = "0 48 196352 0 0 1 2 1 128 0 0 40 256 0 0 "
+                              "0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 1 1 2 2 3 3 4 4 5 5 6 "
+                              "6 7 7 8 9 10 11 12 13 14 15 16 17 18 19 "
+                              "20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 "
+                              "35 36 37 38 39 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 "
+                              "1 0 1 0 0 0 0 0 0 0 0 0 ";
 
     ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                       dstTypeMax, expectTilingData);
+}
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_int8_round_mode_round)
+{
+    gert::StorageShape shape = {{40, 256}, {40, 256}};
+    gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
+    float minScale = 0.0;
+    string roundMode = "round";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
+}
+
+TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_int8_round_mode_undefined_string)
+{
+    gert::StorageShape shape = {{40, 256}, {40, 256}};
+    gert::StorageShape scaleShape = {{40, 2}, {40, 2}};
+    float minScale = 0.0;
+    string roundMode = "xyz";
+    int64_t rowBlockSize = 1;
+    int64_t colBlockSize = 128;
+    float dstTypeMax = 0.0;
+    string expectTilingData = "";
+
+    ExecuteTestCaseA2(ge::DT_FLOAT16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
+                      dstTypeMax, expectTilingData, ge::GRAPH_FAILED);
 }
 
 TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float16_fp8e5m2_largeShape)
@@ -760,10 +858,18 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_3D_bfloat16_sin
     int64_t rowBlockSize = 1;
     int64_t colBlockSize = 128;
     float dstTypeMax = 0.0;
-    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 80 256 0 0 0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 0 1 48 48 49 "
-                              "49 50 50 51 51 52 52 53 53 54 54 55 55 56 56 57 57 58 58 59 59 60 60 61 61 62 62 63 63 "
-                              "64 65 66 67 68 69 70 71 72 73 74 75 76 77 78 79 0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 0 1 "
-                              "0 1 0 1 0 1 0 ";
+    string expectTilingData = "10 48 196352 0 0 1 2 1 128 0 0 80 256 0 0 "
+                              "0 0 0 0 0 48 0 0 0 0 0 0 0 0 0 "
+                              "0 1 48 48 49 49 50 50 51 51 52 52 53 53 54 "
+                              "54 55 55 56 56 57 57 58 58 59 59 60 60 61 61 "
+                              "62 62 63 63 64 65 66 67 68 69 70 71 72 73 74 "
+                              "75 76 77 78 79 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 "
+                              "0 0 0 1 0 1 0 1 0 1 0 1 0 1 0 "
+                              "1 0 1 0 1 0 1 0 1 0 1 0 ";
 
     ExecuteTestCaseA2(ge::DT_BF16, ge::DT_INT8, shape, scaleShape, minScale, roundMode, rowBlockSize, colBlockSize,
                       dstTypeMax, expectTilingData);
@@ -1007,93 +1113,15 @@ TEST_F(DynamicBlockQuantTiling, DynamicBlockQuant_tiling_ascendc_float32_hifloat
                     dstTypeMax, expectTilingData);
 }
 
-// ============================================================================
-// Error code verification UT for E*9*** remediation (2026-10-21)
-// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
-// ============================================================================
-namespace error_message {
-struct CapturedError {
-    std::string code;
-    std::vector<std::string> keys;
-    std::vector<std::string> values;
-};
-static thread_local CapturedError g_last_error;
-static thread_local int g_report_count = 0;
-static thread_local std::vector<std::string> g_all_codes; // 记录用例全程上报过的全部错误码
-__attribute__((weak)) void ResetCapture()
-{
-    g_last_error.code.clear();
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    g_report_count = 0;
-    g_all_codes.clear();
-}
-__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
-__attribute__((weak)) int GetReportCount() { return g_report_count; }
-__attribute__((weak)) bool HasCode(const std::string& c)
-{
-    for (const auto& code : g_all_codes) {
-        if (code == c) {
-            return true;
-        }
-    }
-    return false;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
-                                                     const std::vector<const char*>& value)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_last_error.keys.clear();
-    g_last_error.values.clear();
-    for (const auto& k : key)
-        g_last_error.keys.push_back(k ? k : "");
-    for (const auto& v : value)
-        g_last_error.values.push_back(v ? v : "");
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
-{
-    g_last_error.code = error_code ? error_code : "";
-    if (error_code != nullptr) {
-        g_all_codes.push_back(error_code);
-    }
-    g_report_count++;
-    return 0;
-}
-__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
-                                                const char* fmt, ...)
-{
-    g_last_error.code = ec ? ec : "";
-    if (ec != nullptr) {
-        g_all_codes.push_back(ec);
-    }
-    g_report_count++;
-    return 0;
-}
-} // namespace error_message
+// namespace error_message
 
-// 验证弱符号截获通道在本二进制内生效: 若链接格局变化导致强定义压制弱定义, 该用例显式失败,
-// 避免EZ9999守护用例静默失效
-TEST_F(DynamicBlockQuantTiling, error_capture_channel_self_check)
-{
-    error_message::ResetCapture();
-    const std::vector<const char*> selfKey = {"self_check"};
-    const std::vector<const char*> selfValue = {"capture channel liveness"};
-    error_message::ReportPredefinedErrMsg("EZ0000", selfKey, selfValue);
-    EXPECT_TRUE(error_message::HasCode("EZ0000")) << "capture channel is dead: weak override suppressed";
-    EXPECT_EQ(error_message::GetReportCount(), 1);
-    error_message::ResetCapture();
-}
 // Global listener: after each test, verify no EZ9999 was captured
 class DYNAMIC_BLOCK_QUANTNoEz9999Check : public testing::EmptyTestEventListener {
 public:
     void OnTestStart(const testing::TestInfo& test_info) override
     {
-        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+        InitErrMgr();
+        (void)error_message::GetErrMgrErrorMessage(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
     }
     void OnTestEnd(const testing::TestInfo& test_info) override
     {
@@ -1109,7 +1137,7 @@ public:
         if (!guarded) {
             return;
         }
-        if (error_message::HasCode("EZ9999")) {
+        if (HasEZCode("EZ9999")) {
             ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
         }
     }

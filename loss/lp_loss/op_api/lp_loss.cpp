@@ -59,7 +59,7 @@ static aclTensor* LpLossAiCore(const aclTensor* self, const aclTensor* target, i
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LpLoss, OP_INPUT(self, target), OP_OUTPUT(out),
                                            OP_ATTR(p, REDUCTION[reduction]));
     if (ret != ACL_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpLossAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LpLossAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return nullptr;
     }
     return out;
@@ -95,7 +95,8 @@ const aclTensor* LpLoss(const aclTensor* self, const aclTensor* target, int64_t 
     if (lpLossResult == nullptr) {
         return lpLossResult;
     }
-    LpLossAiCore(self, target, p, reduction, lpLossResult, executor);
-    return lpLossResult;
+    // 检查LpLossAiCore的失败返回：ADD_TO_LAUNCHER_LIST_AICORE失败时返回nullptr，
+    // 必须向上传播失败，避免把未初始化的lpLossResult当作成功结果交付给调用方。
+    return LpLossAiCore(self, target, p, reduction, lpLossResult, executor);
 }
 } // namespace l0op

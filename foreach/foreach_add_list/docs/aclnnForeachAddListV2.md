@@ -87,7 +87,7 @@ aclnnStatus aclnnForeachAddListV2(
       <td>x1（aclTensorList*）</td>
       <td>输入</td>
       <td>表示加法运算的第一个输入张量列表。公式中的`x1`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnForeachAddListV2(
       <td>x2（aclTensorList*）</td>
       <td>输入</td>
       <td>表示加法运算的第二个输入张量列表。对应公式中的`x2`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型、数据格式和shape与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnForeachAddListV2(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示加法运算的输出张量列表。对应公式中的`y`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape size大于等于入参`x1`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x1`的数据类型和数据格式一致，shape与入参`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16、INT32、INT16、INT8、UINT8</td>
       <td>ND</td>
       <td>0-8</td>
@@ -160,8 +160,8 @@ aclnnStatus aclnnForeachAddListV2(
     - `scalar`数据类型与入参`x1`的数据类型具有一定对应关系：
       - 当`x1`的数据类型为BFLOAT16、FLOAT32时，数据类型支持FLOAT32、DOUBLE。
       - 当`x1`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32、DOUBLE。
-      - 当`x1`的数据类型为INT32时，数据类型支持INT32、INT64。
-    - 入参`x1`、`x2`和出参`y`支持包含的最大Tensor个数均为50。
+      - 当`x1`的数据类型为INT32、INT16、INT8、UINT8时，数据类型支持INT32、INT64。
+    - 入参`x1`、`x2`和出参`y`支持包含的最大Tensor个数均为256。
   <!-- end id8 -->
 
 - **返回值**
@@ -200,7 +200,7 @@ aclnnStatus aclnnForeachAddListV2(
       <td>x1、x2、out的shape不满足约束。</td>
     </tr>
     <tr>
-      <td>x1、x2或out中的Tensor的元素数据类型不一致。</td>
+      <td>x1、x2或out中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
       <td>x1、x2或out中的Tensor维度超过8维。</td>

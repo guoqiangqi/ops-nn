@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "group_norm_silu.h"
 #include "aclnn_kernels/contiguous.h"
 #include "level0/ones_like.h"
@@ -66,7 +67,7 @@ static bool CheckNotNull(const aclTensor* self, const aclTensor* out, const aclT
 
 static const std::initializer_list<DataType>& GetDtypeSupportList(const NpuArch& npuArch)
 {
-    if (npuArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
+    if (npuArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         return ASCEND910B_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND310P_DTYPE_DTYPE_SUPPORT_LIST;
@@ -98,6 +99,25 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* gamma, const
                                            op::ToString(gamma->GetDataType()).GetString())
                                               .c_str(),
                                           "The dtype of gamma must be the same as self or FLOAT"}));
+            return false;
+        }
+    } else if (!Ops::NN::AclnnUtil::IsRegbase(npuArch) && (gamma != nullptr || beta != nullptr)) {
+        // 非RegBase平台单侧为空时，空侧会按self的dtype补齐（OnesLike/ZerosLike），
+        // 等效dtype组合仍需保持gamma与beta一致，否则会在kernel匹配阶段以内部错误码失败，此处提前按参数错误返回
+        auto gammaDtype = (gamma != nullptr) ? gamma->GetDataType() : self->GetDataType();
+        auto betaDtype = (beta != nullptr) ? beta->GetDataType() : self->GetDataType();
+        if (gammaDtype != betaDtype) {
+            std::string reason = "The dtype of gamma must be the same as the dtype of beta, because when one of gamma "
+                                 "and beta is "
+                                 "null, it will be filled with the dtype of self";
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "%s", reason.c_str());
+            REPORT_PREDEFINED_ERR_MSG(
+                "EZ0021", (std::vector<const char*>{"param_names", "op_name", "incorrect_dtypes", "reason"}),
+                (std::vector<const char*>{
+                    "gamma,beta", "aclnnGroupNormSilu",
+                    (std::string(op::ToString(gammaDtype).GetString()) + "," + op::ToString(betaDtype).GetString())
+                        .c_str(),
+                    reason.c_str()}));
             return false;
         }
     }

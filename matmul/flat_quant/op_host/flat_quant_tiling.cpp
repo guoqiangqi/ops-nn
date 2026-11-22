@@ -22,6 +22,7 @@
 #include "flat_quant_tiling.h"
 #include "platform/soc_spec.h"
 #include "common/inc/op_host/op_const_def_nn.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 // Tiling阶段框架契约类失败(框架对象为空/平台信息异常/策略失败)统一上报EZ1008, 不再生成EZ9999内部码
@@ -76,10 +77,10 @@ constexpr uint8_t MM_HIGH_MODE_ALIGN = 6;
 constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
 constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
 
-// ascend950/350(DAV_3510)与ascend960dt/960pr(DAV_9201/DAV_9202)共用arch35 kernel路径
+// DAV_3510与DAV_9201/DAV_9202共用arch35 kernel路径
 static bool IsDavidFamilyArch(const NpuArch npuArch)
 {
-    return npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+    return npuArch == Ops::Base::DAV_3510 || npuArch == Ops::Base::DAV_9201 || npuArch == Ops::Base::DAV_9202;
 }
 
 class FlatQuantTiling {
@@ -312,11 +313,11 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     }
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
-        // A6(960dt/pr) CMCT 对齐路径要求 M/N 16 对齐, 非对齐回退 FlatQuantHighV2 (key4);
+        // A6(DAV_9201/DAV_9202) CMCT 对齐路径要求 M/N 16 对齐, 非对齐回退 FlatQuantHighV2 (key4);
         // A5(950/350) Blaze 路径可处理非对齐, 恒走 key6
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr &&
-            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) &&
+            (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202) &&
             (m % CEIL_SIZE != 0 || n % CEIL_SIZE != 0)) {
             return MM_HIGH_MODE;
         }
@@ -621,25 +622,31 @@ bool FlatQuantTiling::ValidateAll()
     if (outDtype == Ops::NN::DT_HIFLOAT4) {
         int64_t mHif4 = xShape_.GetDim(INDEX_ONE);
         int64_t nHif4 = xShape_.GetDim(INDEX_TWO);
-        OP_CHECK_IF(mHif4 % CEIL_SIZE != 0 || nHif4 % CEIL_SIZE != 0,
-                    OP_LOGE(tilingContext_->GetNodeName(),
-                            "HIFLOAT4 output requires M[%ld] and N[%ld] to be aligned to %d.", mHif4, nHif4, CEIL_SIZE),
-                    return false);
+        OP_CHECK_IF(
+            mHif4 % CEIL_SIZE != 0 || nHif4 % CEIL_SIZE != 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                tilingContext_->GetNodeName(), "x", Ops::Base::ToString(xShape_).c_str(),
+                ("HIFLOAT4 output requires M (dim1) and N (dim2) of x to be aligned to " + std::to_string(CEIL_SIZE))
+                    .c_str()),
+            return false);
     }
     if (outDtype == ge::DT_FLOAT4_E2M1 && !hasP2_) {
         // A6 非对齐 mxfp4 回退 FlatQuantHighV2 (key4), 该路径要求 p2 存在; 对齐场景由 CMCT (key6) 处理,
         // A5 Blaze 路径两者均可处理, 不做限制
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr &&
-            (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202)) {
+            (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202)) {
             int64_t mMxfp4 = xShape_.GetDim(INDEX_ONE);
             int64_t nMxfp4 = xShape_.GetDim(INDEX_TWO);
-            OP_CHECK_IF(mMxfp4 % CEIL_SIZE != 0 || nMxfp4 % CEIL_SIZE != 0,
-                        OP_LOGE(tilingContext_->GetNodeName(),
-                                "On ascend960, FLOAT4_E2M1 output with empty kronecker_p2 requires M[%ld] and "
-                                "N[%ld] to be aligned to %d, or provide kronecker_p2 of shape [N,N].",
-                                mMxfp4, nMxfp4, CEIL_SIZE),
-                        return false);
+            OP_CHECK_IF(
+                mMxfp4 % CEIL_SIZE != 0 || nMxfp4 % CEIL_SIZE != 0,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    tilingContext_->GetNodeName(), "dav9201/dav9202",
+                    (std::to_string(mMxfp4) + ", " + std::to_string(nMxfp4) + ", " + std::to_string(CEIL_SIZE)).c_str(),
+                    "on dav9201/dav9202, FLOAT4_E2M1 output with empty kronecker_p2 requires M and N to be aligned to "
+                    ", or "
+                    "provide kronecker_p2 of shape [N,N]"),
+                return false);
         }
     }
     return true;
@@ -700,7 +707,7 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
                                "TilingPrepare: got an invalid aicNum " + std::to_string(compileInfo->aicNum) +
                                    " from the platform info; check the SoC platform query and the OPP installation"),
         return ge::GRAPH_FAILED);
-    if (compileInfo->npuArch == NpuArch::DAV_3510) {
+    if (compileInfo->npuArch == Ops::Base::DAV_3510) {
         OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
                     ReportTilingStageError(context->GetNodeName(),
                                            "TilingPrepare: aivNum " + std::to_string(compileInfo->aivNum) +
@@ -708,10 +715,12 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
                                                ") on this architecture"),
                     return ge::GRAPH_FAILED);
     }
-    if (compileInfo->npuArch == NpuArch::DAV_9201 || compileInfo->npuArch == NpuArch::DAV_9202) {
-        // ascend960(v121): AIC:AIV = 1:1
+    if (compileInfo->npuArch == Ops::Base::DAV_9201 || compileInfo->npuArch == Ops::Base::DAV_9202) {
+        // dav9201/dav9202(v121): AIC:AIV = 1:1
         OP_CHECK_IF(compileInfo->aivNum != compileInfo->aicNum,
-                    OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum on v121"),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        context->GetNodeName(), "flat_quant_tiling", std::to_string(compileInfo->aivNum).c_str(),
+                        "flatQuantTiling is only supported for aivNum == aicNum on v121"),
                     return ge::GRAPH_FAILED);
     }
 
