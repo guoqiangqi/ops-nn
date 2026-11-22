@@ -427,3 +427,59 @@ TEST_F(quant_max_test, test_bf16_to_fp8_e5m2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 }
+
+// The maximum in the tail block must survive a partial final vector reduction.
+TEST_F(quant_max_test, test_tail_block_maximum)
+{
+    constexpr size_t elementCount = 170;
+    constexpr size_t firstBlockCount = 100;
+    constexpr size_t tailBlockCount = elementCount - firstBlockCount;
+    constexpr size_t baseLen = 64;
+    constexpr size_t maximumOffset = firstBlockCount + 10;
+    size_t xSize = elementCount * sizeof(float);
+    size_t ySize = elementCount * sizeof(uint8_t);
+    size_t amaxSize = sizeof(float);
+    size_t scaleSize = sizeof(float);
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    uint32_t blockDim = 2;
+    size_t sysWorkspaceSize = 16 * 1024 * 1024;
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(sysWorkspaceSize);
+
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(xSize);
+    uint8_t* scale = (uint8_t*)AscendC::GmAlloc(scaleSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(ySize);
+    uint8_t* amax = (uint8_t*)AscendC::GmAlloc(amaxSize);
+
+    float* xData = reinterpret_cast<float*>(x);
+    for (size_t i = 0; i < elementCount; ++i) {
+        xData[i] = 1.0f;
+    }
+    xData[maximumOffset] = 100.0f;
+    float scaleVal = 1.0f;
+    memcpy(scale, &scaleVal, scaleSize);
+
+    size_t tilingSize = sizeof(TestTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    TestTilingData tilingData;
+    tilingData.numCore = 2;
+    tilingData.dim0 = elementCount;
+    tilingData.blockFactor = firstBlockCount;
+    tilingData.blockTailFactor = tailBlockCount;
+    tilingData.baseLen = baseLen;
+    tilingData.roundMode = 0;
+    memcpy(tiling, &tilingData, tilingSize);
+
+    ICPU_SET_TILING_KEY(0);
+    ICPU_RUN_KF(quant_max, blockDim, x, scale, y, amax, workspace, tiling);
+
+    float* amaxOut = reinterpret_cast<float*>(amax);
+    EXPECT_FLOAT_EQ(*amaxOut, 100.0f);
+
+    AscendC::GmFree((void*)x);
+    AscendC::GmFree((void*)scale);
+    AscendC::GmFree((void*)y);
+    AscendC::GmFree((void*)amax);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+}
