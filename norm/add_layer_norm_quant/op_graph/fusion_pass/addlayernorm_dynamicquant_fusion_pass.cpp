@@ -70,15 +70,22 @@ bool AddLayerNormDynamicQuantFusionPass::MeetRequirements(const std::unique_ptr<
     const auto dtype = InputType(nodes.norm, 0);
     for (const auto& q : nodes.quant) {
         auto source = q.GetInDataNodesAndPortIndexs(0).first;
-        if (source && Type(*source) == "Mul" && HasInput(q, 1, "smooth_scales")) {
+        const bool has_mul = source && Type(*source) == "Mul";
+        const bool has_smooth = HasInput(q, 1, "smooth_scales");
+        if (has_mul && has_smooth) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : quant after Mul has smooth input.");
+            return false;
+        }
+        // The fused op only writes y2 and out_scales2 with scales2, which also requires scales1.
+        if (nodes.quant.size() == 2 && !has_mul && !has_smooth) {
+            OPS_LOG_D(kPass.c_str(), "guard_rejected : both quant branches require smooth scales.");
             return false;
         }
         if (InputType(q, 0) != dtype) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : quant input dtype differs from normalization dtype.");
             return false;
         }
-        if (HasInput(q, 1, "smooth_scales") && InputType(q, 1) != dtype) {
+        if (has_smooth && InputType(q, 1) != dtype) {
             OPS_LOG_D(kPass.c_str(), "guard_rejected : smooth dtype differs from normalization dtype.");
             return false;
         }
@@ -114,11 +121,11 @@ GraphUniqPtr AddLayerNormDynamicQuantFusionPass::Replacement(const std::unique_p
     bool additional = false;
     nodes.norm.GetAttr("epsilon", epsilon);
     nodes.norm.GetAttr("additional_output", additional);
+    const bool dual_quant = nodes.quant.size() == 2;
     auto fused = ge::es::AddLayerNormQuant(in.Get(nodes.norm, 0), in.Get(nodes.norm, 1), in.Get(nodes.norm, 2),
                                            in.Get(nodes.norm, 3), in.Get(nodes.norm, 4), smooth[0], smooth[1], nullptr,
                                            nullptr, "dynamic", epsilon, additional);
-    if (!SetQuantInputDescs(fused)) {
-        OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot set input descriptors.");
+    if (!SetQuantInputDescs(fused, dual_quant, kPass)) {
         return nullptr;
     }
     if (!SeedQuantOutputs(fused)) {
@@ -126,12 +133,12 @@ GraphUniqPtr AddLayerNormDynamicQuantFusionPass::Replacement(const std::unique_p
         return nullptr;
     }
     std::vector<EsTensorHolder> outputs{fused.y1};
-    if (nodes.quant.size() == 2) {
+    if (dual_quant) {
         outputs.push_back(fused.y2);
     }
     outputs.push_back(fused.x);
     outputs.push_back(fused.out_scales1);
-    if (nodes.quant.size() == 2) {
+    if (dual_quant) {
         outputs.push_back(fused.out_scales2);
     }
     return Finish(builder, outputs, *match, kPass, in.Shapes());

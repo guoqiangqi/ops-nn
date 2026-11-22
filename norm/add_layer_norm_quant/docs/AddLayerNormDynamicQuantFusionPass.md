@@ -32,6 +32,7 @@ DynamicQuant的smooth操作也可以使用Mul表达，这种情况下，DynamicQ
 - 图结构约束
   - AddLayerNorm的0号输出只有1个或2个，且连接到Mul节点或DynamicQuant节点。
   - 当AddLayerNorm的0号输出有2个时，2个下游节点必须同时为Mul或同时为DynamicQuant。
+  - 双分支融合要求每个分支通过DynamicQuant的smooth输入或前置Mul提供平滑系数，否则融合算子无法生成第二路量化结果和量化尺度。单分支融合不要求提供平滑系数。
   - 当AddLayerNorm的0号输出下游节点为Mul时，Mul下游有且仅有1个DynamicQuant节点，且该DynamicQuant节点不能有smooth这个可选输入。
 
 ## 支持的型号

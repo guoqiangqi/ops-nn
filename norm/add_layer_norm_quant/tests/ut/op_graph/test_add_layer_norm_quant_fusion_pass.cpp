@@ -225,6 +225,7 @@ protected:
         if (expected.empty()) {
             EXPECT_EQ(status, ge::GRAPH_NOT_CHANGED);
             EXPECT_EQ(Count(graph, "AddLayerNorm"), 1);
+            EXPECT_EQ(Count(graph, config.type), config.branches);
             EXPECT_EQ(graph->GetAllNodes().size(), old_size);
             return;
         }
@@ -317,10 +318,36 @@ TEST_F(QuantAlnFusionTest, DynamicVariants)
                         c.swap_mask = mul ? mask : 0;
                         SCOPED_TRACE(std::to_string(reg) + "/" + std::to_string(branches) + "/" + std::to_string(bias) +
                                      "/" + std::to_string(mul) + "/" + std::to_string(mask));
-                        Check(c, "AddLayerNormQuant");
+                        const bool can_fuse = branches == 1 || mul || c.smooth_mask == 3;
+                        Check(c, can_fuse ? "AddLayerNormQuant" : "");
                     }
                 }
             }
+        }
+    }
+}
+TEST_F(QuantAlnFusionTest, DualReplacementRequiresBothScaleEdges)
+{
+    for (const char* mode : {"dynamic", "static"}) {
+        for (int scale_mask = 0; scale_mask < 4; ++scale_mask) {
+            SCOPED_TRACE(std::string(mode) + "/" + std::to_string(scale_mask));
+            EsGraphBuilder builder("dual_quant_replacement");
+            int index = 0;
+            auto input = [&](const char* name, const std::vector<int64_t>& shape) {
+                return builder.CreateInput(index++, name, ge::DT_BF16, ge::FORMAT_ND, shape);
+            };
+            auto x1 = input("x1", {2, 32});
+            auto x2 = input("x2", {2, 32});
+            auto gamma = input("gamma", {32});
+            auto beta = input("beta", {32});
+            auto scale = [&](int bit, const char* name) {
+                return (scale_mask & bit) != 0 ? input(name, {32}) : EsTensorHolder(nullptr);
+            };
+            auto scale1 = scale(1, "scale1");
+            auto scale2 = scale(2, "scale2");
+            auto fused = ge::es::AddLayerNormQuant(x1, x2, gamma, beta, nullptr, scale1, scale2, nullptr, nullptr,
+                                                   mode, kDefaultEpsilon, false);
+            EXPECT_EQ(SetQuantInputDescs(fused, true, "dual_quant_replacement"), scale_mask == 3);
         }
     }
 }

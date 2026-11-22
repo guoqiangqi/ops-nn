@@ -168,22 +168,31 @@ private:
     std::vector<EsTensorHolder> inputs_;
     std::vector<ge::Shape> input_shapes_;
 };
-inline bool SetQuantInputDescs(const ge::es::AddLayerNormQuantOutput& fused)
+inline bool SetQuantInputDescs(const ge::es::AddLayerNormQuantOutput& fused, bool dual_quant, const std::string& pass)
 {
     auto* node = fused.y1.GetProducer();
     if (node == nullptr) {
+        OPS_LOG_E(pass.c_str(), "replacement_rejected : quant output has no producer.");
         return false;
     }
     // Visit all input slots, including optional inputs.
+    constexpr int kScale1Port = 5;
+    constexpr int kScale2Port = 6;
     constexpr int kQuantInputCount = 9;
     for (int port = 0; port < kQuantInputCount; ++port) {
         const auto source = node->GetInDataNodesAndPortIndexs(port);
         if (source.first == nullptr) {
+            // Check the actual replacement edges: a missing scale makes the second result invalid.
+            if (dual_quant && (port == kScale1Port || port == kScale2Port)) {
+                OPS_LOG_E(pass.c_str(), "replacement_rejected : dual quant is missing a scale at port %d.", port);
+                return false;
+            }
             continue;
         }
         TensorDesc desc;
         if (source.first->GetOutputDesc(source.second, desc) != ge::GRAPH_SUCCESS ||
             node->UpdateInputDesc(port, desc) != ge::GRAPH_SUCCESS) {
+            OPS_LOG_E(pass.c_str(), "replacement_rejected : cannot set quant input descriptor at port %d.", port);
             return false;
         }
     }
