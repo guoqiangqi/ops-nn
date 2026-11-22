@@ -38,10 +38,11 @@ protected:
 
 TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(half);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -101,10 +102,11 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(float);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -164,10 +166,11 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(half);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -228,10 +231,11 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean)
 
 TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp16' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(half);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -292,10 +296,11 @@ TEST_F(cross_entropy_loss_test, test_case_fp16_mean_ignore_index)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(float);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -355,10 +360,11 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_ignore_index)
 
 TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'bf16' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(half);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
@@ -417,10 +423,11 @@ TEST_F(cross_entropy_loss_test, test_case_bf16_mean_no_weight)
 
 TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight)
 {
-    system("cp -rf "
-           "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./");
-    system("chmod -R 755 ./cross_entropy_loss_data/");
-    system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' ");
+    ASSERT_EQ(system("cp -rf "
+                     "../../../../loss/cross_entropy_loss/tests/ut/op_kernel/cross_entropy_loss_data ./"),
+              0);
+    ASSERT_EQ(system("chmod -R 755 ./cross_entropy_loss_data/"), 0);
+    ASSERT_EQ(system("cd ./cross_entropy_loss_data/ && python3 gen_data.py 'fp32' '48' '4096' "), 0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     size_t inputSize = 48 * 4096 * sizeof(float);
     size_t targetSize = 1 * 48 * sizeof(int64_t);
