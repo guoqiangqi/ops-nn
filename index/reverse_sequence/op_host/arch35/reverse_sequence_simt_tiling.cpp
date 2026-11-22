@@ -101,6 +101,20 @@ static int64_t CalcMergeFactor(int64_t reverseSize, int64_t batchSize, int64_t d
 ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling begin");
+    if (inputData.xShapeSize == 0) {
+        perCoreHandleNums_ = 0;
+        usedCoreNums_ = 0;
+        tailCoreHandleNums_ = 0;
+        // Keep the no-op kernel's queue allocation valid; usedCoreNums_ == 0 prevents Process() from touching the buffer.
+        xUbFactor_ = 1;
+        xUbLoop_ = 0;
+        xTailUbLoopSize_ = 0;
+        xTailCoreLoop_ = 0;
+        xTailCoreTailLoopSize_ = 0;
+        threadNum_ = SIMT_THREAD_MIN;
+        mergeFactor_ = 1;
+        return ge::GRAPH_SUCCESS;
+    }
     perCoreHandleNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, static_cast<int64_t>(coreNum));
     perCoreHandleNums_ = std::max(perCoreHandleNums_, MIN_UB_SIZE);
     if (inputData.xShapeSize < MIN_UB_SIZE) {
@@ -170,7 +184,9 @@ uint64_t ReverseSequenceSimtTiling::GetTilingKey() const
 ge::graphStatus ReverseSequenceSimtTiling::PostTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::PostTiling begin");
-    context_->SetBlockDim(usedCoreNums_);
+    // Keep the launch valid while the kernel exits immediately on an empty
+    // tensor (usedCoreNums remains zero in the tiling data).
+    context_->SetBlockDim(usedCoreNums_ == 0 ? 1 : usedCoreNums_);
     context_->SetScheduleMode(1);
     if (inputData.xShapeSize >= INT32_MAX) {
         addrRange_ = 1;
