@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: the backward propagation of [AdaLayerNormV2](../ada_layer_norm_v2/README.md). It computes the gradients of the input tensors so that model parameters can be updated during backward propagation.
+- Operator function: the backward propagation of [AdaLayerNormV2](../ada_layer_norm_v2/README_en.md). It computes the gradients of the input tensors so that model parameters can be updated during backward propagation.
 - Computation formula:
 
   Forward:
