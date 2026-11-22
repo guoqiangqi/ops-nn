@@ -77,6 +77,8 @@ namespace ops {
 static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForClippedSwigluGrad");
+    auto gradYShape = context->GetInputShape(GRAD_IN_GRAD_Y);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, gradYShape);
     const gert::Shape* xShape = nullptr;
     gert::Shape* gradXOutShape = nullptr;
     const int64_t* splitDimPtr = nullptr;
