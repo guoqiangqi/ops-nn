@@ -87,7 +87,7 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     size_t x_dim_num = x_shape->GetDimNum();
     OP_CHECK_IF(x_dim_num == 0,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(x_dim_num),
-                                                           "scalar input is not supported"),
+                                                         "scalar input is not supported"),
                 return GRAPH_FAILED);
     // Unknown rank is represented only by the single-element shape [-2].
     OP_CHECK_IF(x_dim_num == 1 && x_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE,
