@@ -748,7 +748,8 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self,
         rows=128,
         input_l2_cache_ctl=0,
-        weight_l2_cache_ctl=0, defer_b=False, reuse_convolution_output=False):
+        weight_l2_cache_ctl=0, defer_b=False, reuse_convolution_output=False, sequential_results=False):
+        self.sequential_results = sequential_results
         self.rows = rows
         self.allow_tail = False
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
@@ -763,8 +764,14 @@ class _Core32Projection384(_Core32ProjectionOperations):
         self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
         self.l0c2 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((128 * TILE,)), depth=1, data_format="nd").next_write().reinterpret(layout=make_layout((self.rows, TILE)), data_format="nz")
         self.projection_half0 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
-        self.projection_half1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
-        self.projection_half2 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
+        if sequential_results:
+            self.projection_half1 = self.projection_half0
+        else:
+            self.projection_half1 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
+        if sequential_results:
+            self.projection_half2 = self.projection_half0
+        else:
+            self.projection_half2 = RingBuffer(MemLoc.UB, dtypes.float32, make_layout(((128 // 2) * TILE,)), depth=1).next_write().view((self.rows // 2, TILE))
         if not reuse_convolution_output:
             self.projection_bf16 = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((128 // 2 * TILE,))).view(self.rows // 2, TILE)
         self.projection_fp32: object
@@ -2174,6 +2181,7 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
                  packed_mxfp8_decode=False, projection_k_slice=64):
         super().__init__(heads, rows, width)
         self.projection_groups = 4 * heads * TILE // width
+        self.fuse_final_gate_decay = False
         self.mxfp8_l2_cache_ctl = None
         self.projection_row_capacity = projection_row_capacity
         self.decode_panel_rows = decode_panel_rows
@@ -2303,39 +2311,49 @@ class Core32ProjectionSchedule(MultiCoreProjectionSchedule):
             for task in range(get_block_idx(), task_count, get_block_num()):
                 macro = task // groups
                 group = task % groups
+                if const_expr(self.fuse_final_gate_decay):
+                    # The next task may switch from Conv to fused Gate/Fa L1 ownership.
+                    cube_sync_all()
+                    vec_sync_all()
                 onchip_rewind(reset_sync_id=True)
-                streamed_dequant = isinstance(wqkv, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None
-                projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl,
-                    defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)),
-                    reuse_convolution_output=streamed_dequant)
-                projection.weight_l2_cache_ctl = self.main_policy
-                projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
-                projection.mx_panel_rows = self.decode_panel_rows
-                projection.mxfp8_packed_output = self.packed_mxfp8_decode
-                convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
-                    stream_raw=streamed_dequant, direct_history=self.panel_convolution,
-                    panel_convolution=self.panel_convolution,
-                    raw_workspace_rows=self.decode_panel_rows if streamed_dequant else 0,
-                    decoded_convolution_db=streamed_dequant and self.decode_panel_rows == 64
-                        and self.packed_mxfp8_decode)
-                if const_expr(convolution.decoded_convolution_db):
-                    projection.mxfp8_decoded_workspace = convolution.panel_ring
-                if const_expr(streamed_dequant):
-                    projection.projection_bf16 = convolution.output_bf16
-                    projection.mxfp8_raw_workspace = convolution.raw_storage
-                batches = self.main_rows // 16
-                history = Buffer(
-                    MemLoc.UB,
-                    dtypes.bfloat16,
-                    make_layout((3 * (self.row_capacity // 16) * 3 * TILE,)),
-                ).view(3 * batches * 3, TILE)
-                if macro < self.num_heads:
-                    projection.matmul_hidden3(x, wqkv, group, macro, 56)
+                if const_expr(self.fuse_final_gate_decay) and macro == 7:
+                    combined = GateDecayProjectionStage(0,1,rows=self.main_rows,dynamic_rows=True)
+                    combined.matmul_hidden3_fa(x,wz,self.fused_fa_weight,group,56)
+                    combined.publish_gate(gate,group,subblock)
+                    combined.project_fb(self.fused_decay,self.fused_fb_weight,group,subblock)
                 else:
-                    projection.matmul_hidden3(x, wz, group, macro - self.num_heads, 56)
-                self._consume_n384_triplet(projection, convolution, history, q, k, v, gate, conv, state_indices,
-                    conv_accepted, wc, group, macro, group * (self.main_rows // 8) + subblock * batches, batches,
-                    subblock)
+                    streamed_dequant = isinstance(wqkv, _MXQKVWeight) and self.mxfp8_l2_cache_ctl is not None
+                    projection = _Core32Projection384(self.main_rows, 0, self.config.main_weight_l2_cache_ctl,
+                        defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)),
+                        reuse_convolution_output=streamed_dequant)
+                    projection.weight_l2_cache_ctl = self.main_policy
+                    projection.mxfp8_l2_cache_ctl = self.mxfp8_l2_cache_ctl
+                    projection.mx_panel_rows = self.decode_panel_rows
+                    projection.mxfp8_packed_output = self.packed_mxfp8_decode
+                    convolution = ConvSiluStage(8, self.main_rows // 2, self.row_capacity // 2,
+                        stream_raw=streamed_dequant, direct_history=self.panel_convolution,
+                        panel_convolution=self.panel_convolution,
+                        raw_workspace_rows=self.decode_panel_rows if streamed_dequant else 0,
+                        decoded_convolution_db=streamed_dequant and self.decode_panel_rows == 64
+                            and self.packed_mxfp8_decode)
+                    if const_expr(convolution.decoded_convolution_db):
+                        projection.mxfp8_decoded_workspace = convolution.panel_ring
+                    if const_expr(streamed_dequant):
+                        projection.projection_bf16 = convolution.output_bf16
+                        projection.mxfp8_raw_workspace = convolution.raw_storage
+                    batches = self.main_rows // 16
+                    history = Buffer(
+                        MemLoc.UB,
+                        dtypes.bfloat16,
+                        make_layout((3 * (self.row_capacity // 16) * 3 * TILE,)),
+                    ).view(3 * batches * 3, TILE)
+                    if macro < self.num_heads:
+                        projection.matmul_hidden3(x, wqkv, group, macro, 56)
+                    else:
+                        projection.matmul_hidden3(x, wz, group, macro - self.num_heads, 56)
+                    self._consume_n384_triplet(projection, convolution, history, q, k, v, gate, conv, state_indices,
+                        conv_accepted, wc, group, macro, group * (self.main_rows // 8) + subblock * batches, batches,
+                        subblock)
         else:
             for task in range(get_block_idx(), groups * 4 * self.num_heads, get_block_num()):
                 head = task // groups
@@ -2635,15 +2653,16 @@ class GateDecayProjectionStage:
     def __init__(
         self,
         input_l2_cache_ctl: int = 0,
-        weight_l2_cache_ctl: int = 0):
+        weight_l2_cache_ctl: int = 0, rows=TILE, dynamic_rows=False):
+        self.rows = rows if dynamic_rows else TILE
         self.input_l2_cache_ctl = int(input_l2_cache_ctl)
         self.weight_l2_cache_ctl = int(weight_l2_cache_ctl)
         self.a_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=2)
-        self.a_l1_shape = (TILE, TILE)
+        self.a_l1_shape = (self.rows, TILE)
         self.g_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((3 * TILE, TILE)), depth=2)
         self.fa_weight_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=2)
         self.l0a = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((TILE, TILE)), depth=2)
-        self.l0a_shape = (TILE, TILE)
+        self.l0a_shape = (self.rows, TILE)
         self.l0b = RingBuffer(MemLoc.L0B, dtypes.bfloat16, make_layout((TILE, TILE)), depth=2)
         self.l0c0 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((TILE, TILE)), depth=1).next_write()
         self.l0c1 = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((TILE, TILE)), depth=1).next_write()
@@ -2651,12 +2670,19 @@ class GateDecayProjectionStage:
         self.l0c_fa = RingBuffer(MemLoc.L0C, dtypes.float32, make_layout((TILE, TILE)), depth=1).next_write()
         self.fa_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=1).next_write()
         self.fb_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((TILE, TILE)), depth=1).next_write()
+        if dynamic_rows:
+            self.l0c0 = self.l0c0.reinterpret(layout=make_layout((rows,TILE)),data_format="nz")
+            self.l0c1 = self.l0c1.reinterpret(layout=make_layout((rows,TILE)),data_format="nz")
+            self.l0c2 = self.l0c2.reinterpret(layout=make_layout((rows,TILE)),data_format="nz")
+            self.l0c_fa = self.l0c_fa.reinterpret(layout=make_layout((rows,TILE)),data_format="nz")
+            self.fa_l1 = self.fa_l1.reinterpret(layout=make_layout((rows,TILE)),data_format="nz")
+
 
     @jit
     def matmul_hidden3_fa(self, hidden_gm, gate_weight_gm, fa_weight_gm, m_group, k_tiles):
         for k_idx in range(k_tiles):
             a_l1_slot = self.a_l1.next_write().reinterpret(layout=make_layout(self.a_l1_shape), data_format="nz")
-            mem_copy(a_l1_slot, tile_slice(hidden_gm, (TILE, TILE), (m_group, k_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+            mem_copy(a_l1_slot, tile_slice(hidden_gm, make_tiler((self.rows, TILE),alignment=(16,16)), (m_group, k_idx)), options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
             g_l1_slot = self.g_l1.next_write()
             mem_copy(g_l1_slot, tile_slice(gate_weight_gm, (3 * TILE, TILE), (1, k_idx)),
                 options=copy_options(l2_cache_ctl=self.weight_l2_cache_ctl))
@@ -2688,7 +2714,7 @@ class GateDecayProjectionStage:
 
     @jit
     def _publish_l0c(self, workspace_gm, source_l0c, m_group, output_head, subblock_idx):
-        whole_tile = tile_slice(workspace_gm, (TILE, TILE), (m_group, output_head))
+        whole_tile = tile_slice(workspace_gm, make_tiler((self.rows, TILE),alignment=(16,16)), (m_group, output_head))
         mem_copy(whole_tile, source_l0c)
 
     @jit
@@ -3513,7 +3539,9 @@ class TP16GridScheduleFrontendOperations:
 
 
 class S4Projection(ProjectionScheduleOperationsFrontendOperations):
-    def __init__(self, heads, width, qkv_only=False):
+    def __init__(self, heads, width, qkv_only=False, short_row_buffers=False, packed_dequant=False):
+        self.short_row_buffers = short_row_buffers
+        self.packed_dequant = packed_dequant
         self.heads = heads
         self.num_heads = heads
         self.seq_len = 4
@@ -3551,7 +3579,14 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
             macro = task // groups
             group = task % groups
             onchip_rewind(reset_sync_id=True)
-            projection = N384ProjectionStage(logical_rows, 0, 0, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+            if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                projection = _Core32Projection384(logical_rows, 0, 0, defer_b=True, sequential_results=True)
+                projection.mx_panel_rows = 64
+                projection.mxfp8_packed_output = True
+                projection.mxfp8_prefetch_distance = 1
+                projection.mxfp8_l2_cache_ctl = 0
+            else:
+                projection = N384ProjectionStage(logical_rows, 0, 0, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
             projection.weight_l2_cache_ctl = policy
             convolution = ConvSiluStage(4, logical_rows // 2, 64)
             history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((144 * 128,))).view(3 * batches * 3, 128)
@@ -3671,17 +3706,39 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
                 macro = task // groups
                 group = task % groups
                 onchip_rewind(reset_sync_id=True)
-                projection = N256ProjectionStage(logical_rows, True, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
+                if const_expr(self.short_row_buffers):
+                    projection = _Core32Projection256(logical_rows, True,
+                        defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)),
+                        row_capacity=128, decode_panel_rows=64, projection_k_slice=128)
+                    projection.mxfp8_packed_output = self.packed_dequant
+                elif const_expr(isinstance(wqkv, _MXQKVWeight)):
+                    projection = _Core32Projection256(logical_rows, True, defer_b=True,
+                        row_capacity=256, decode_panel_rows=32)
+                    projection.mxfp8_packed_output = True
+                    projection.mxfp8_l2_cache_ctl = 4
+                else:
+                    projection = N256ProjectionStage(logical_rows, True, defer_b=isinstance(wqkv, (_MXQKVWeight, _AIVBF16QKVWeight)))
                 projection.weight_l2_cache_ctl = policy
-                convolution = ConvSiluStage(4, logical_rows // 2, 128)
-                history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((288 * 128,))).view(2 * batches * 3, 128)
+                convolution = ConvSiluStage(4, logical_rows // 2, 128,
+                    stream_raw=isinstance(wqkv, _MXQKVWeight) and not self.short_row_buffers)
+                stream_history = const_expr(isinstance(wqkv, _MXQKVWeight) and not self.short_row_buffers)
+                if const_expr(stream_history):
+                    # One head panel is consumed before its history slot is reused.
+                    history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((96 * 128,))).view(batches * 3,128)
+                else:
+                    history_rows = 96 if self.short_row_buffers else 288
+                    history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((history_rows * 128,))).view(2 * batches * 3,128)
                 batch_base = group * (logical_rows // 4) + subblock * batches
                 if macro < 3 * self.heads // 2:
                     projection.matmul_hidden2(x, wqkv, group, macro)
                 else:
                     projection.matmul_hidden2(x, wz, group, macro - 3 * self.heads // 2)
-                h0 = history[0 : batches * 3, 0:128]
-                h1 = history[batches * 3 : 2 * batches * 3, 0:128]
+                if const_expr(stream_history):
+                    h0 = history
+                    h1 = history
+                else:
+                    h0 = history[0 : batches * 3, 0:128]
+                    h1 = history[batches * 3 : 2 * batches * 3, 0:128]
                 self._prefetch_n256_panel(
                     convolution,
                     h0,
@@ -3694,18 +3751,19 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
                     batches,
                     0,
                 )
-                self._prefetch_n256_panel(
-                    convolution,
-                    h1,
-                    conv,
-                    indices,
-                    accepted,
-                    wc,
-                    macro,
-                    batch_base,
-                    batches,
-                    1,
-                )
+                if const_expr(not stream_history):
+                    self._prefetch_n256_panel(
+                        convolution,
+                        h1,
+                        conv,
+                        indices,
+                        accepted,
+                        wc,
+                        macro,
+                        batch_base,
+                        batches,
+                        1,
+                    )
                 vec_sync_all()
                 projection.acquire_result0()
                 self._consume_n384_panel(
@@ -3726,6 +3784,21 @@ class S4Projection(ProjectionScheduleOperationsFrontendOperations):
                     subblock,
                     macro * 2,
                 )
+                if const_expr(stream_history):
+                    vec_sync_all()
+                    self._prefetch_n256_panel(
+                        convolution,
+                        h1,
+                        conv,
+                        indices,
+                        accepted,
+                        wc,
+                        macro,
+                        batch_base,
+                        batches,
+                        1,
+                    )
+                    vec_sync_all()
                 projection.acquire_result1()
                 self._consume_n384_panel(
                     projection,
