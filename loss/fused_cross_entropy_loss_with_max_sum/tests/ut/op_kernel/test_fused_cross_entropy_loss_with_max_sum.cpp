@@ -65,7 +65,7 @@ TEST_F(fused_cross_entropy_loss_with_max_sum_test, params_fp32)
     system("cp -r ../../../../loss/fused_cross_entropy_loss_with_max_sum/tests/ut/op_kernel/gen_data ./");
     system("chmod -R 755 ./gen_data/");
     system("cd ./gen_data/ && rm -rf ./*bin");
-    system("cd ./gen_data/ && python3 gen_data.py 1024 4096 1024");
+    ASSERT_EQ(system("cd ./gen_data/ && python3 gen_data.py 1024 4096 1024"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
