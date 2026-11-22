@@ -64,6 +64,8 @@ private:
 
     bool ValidateInputShape(int idx, const std::vector<int64_t>& e);
     bool ValidateOutputShape(int idx, const std::vector<int64_t>& e);
+    bool ValidateAndLogShape(bool isInput, int idx, const std::vector<int64_t>& expected, const char* name);
+    void LogTCubeTiling(const char* nm, const AscendC::tiling::TCubeTiling& q);
     void LogShapeCheck(bool isInput, int index, const std::vector<int64_t>& expected, const char* name, bool ok);
 
 private:
@@ -75,6 +77,8 @@ private:
     int64_t sysAivCoreNum_{0};
     int64_t alignedPara_{0};
     int64_t inputDSize_{0};
+    std::string firstBadParam_;
+    std::string firstBadParamShape_;
 
     CutBatchTiling dxhInputParam_;
     CutBatchTiling dxhHiddenParam_;

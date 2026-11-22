@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: Computes matrix multiplication of tensor x1 and tensor x2. x1 must be in ND format, and x2 must be in NZ format. x1 must be 3-dimensional, and x2 must be 5-dimensional. Tensor transposition is supported. The transpose sequence varies based on the input sequence. permX1 denotes the transpose sequence of tensor x1, and permX2 denotes the transpose sequence of tensor x2. The dimension with sequence value 0 is the batch dimension, and the other two dimensions are used for matrix multiplication.
+- Description: Computes matrix multiplication of tensor x1 and tensor x2. x1 must be in ND format, and x2 must be in NZ format. x1 must be 3-dimensional, and x2 must be 5-dimensional. Tensor transposition is supported. The transpose sequence varies based on the input sequence. permX1 and permX2 give the input-view axis positions of logical [B,M,K] and [B,K,N], respectively. Their values are axis indices, not dimension sizes.
 
 - Example: (viewshape perspective corresponding to the conversion of x2 from NZ to ND)
   - When the shape of x1 is (B, M, K), the shape of x2 is (B, K, N), scale is None, and batchSplitFactor equals 1, the shape of the computed output out is (M, B, N).
@@ -120,15 +120,15 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       </tr>
       <tr>
         <td>bias</td>
-        <td>Input</td>
+        <td>Optional input</td>
         <td>Represents the bias matrix of matrix multiplication.</td>
         <td>        <ul>
-            <li>Reserved parameter, currently not supported.</li>
+            <li>Pass a null pointer when unused. For product-specific support, see <a href="#constraints">Constraints</a>.</li>
         </ul>
         </td>
         <td>BFLOAT16, FLOAT16, FLOAT32</td>
-        <td>-</td>
-        <td>-</td>
+        <td>ND</td>
+        <td>1 / 2</td>
         <td>-</td>
       </tr>
       <tr>
@@ -149,7 +149,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>Input</td>
         <td>Represents the transpose sequence of the first matrix in matrix multiplication.</td>
         <td>        <ul>
-          <li> Supports [0, 1, 2] and [1, 0, 2].</li>
+          <li>Supports [0, 1, 2], [1, 0, 2], and [0, 2, 1]. For product-specific support, see <a href="#constraints">Constraints</a>.</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -175,7 +175,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>Input</td>
         <td>Represents the transpose sequence of the output matrix in the matrix multiplication.</td>
         <td>        <ul>
-            <li>Supports [1, 0, 2].</li>
+            <li>Supports [1, 0, 2] and [0, 1, 2]. For product-specific support, see <a href="#constraints">Constraints</a>.</li>
         </ul>
         </td>
         <td>INT64</td>
@@ -190,7 +190,7 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
         <td>If the input data types have a deduction relationship, this parameter processes the derived data type by default. The enumeration values are as follows:<ul>
             <li>0: KEEP_DTYPE, computes with the input data type unchanged.</li>
             <li>1: ALLOW_FP32_DOWN_PRECISION, supports converting input data to a lower precision for computation. When the input data type is FLOAT32, it is converted to HFLOAT32 for computation. For other data types, the input type is kept for computation.</li>
-            <li>2: USE_FP16, supports converting the input to FLOAT16 for computation. This option is not supported when the input data type is BFLOAT16.</li>
+            <li>2: USE_FP16, supports converting the input to FLOAT16 for computation. This option does not take effect when the input data type is BFLOAT16; computation is performed with the input data type.</li>
             <li>3: USE_HF32, supports converting the input to data type HFLOAT32 for computation. When the input data type is FLOAT32, it is converted to HFLOAT32 for computation.</li></ul>
         </td>
         <td>INT8</td>
@@ -281,24 +281,54 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
       <td>The input x1, x2, or out is a null pointer.</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
-      <td>The data type of x1, x2, or out is not in the supported range.</td>
-    </tr>
-    <tr>
-      <td>The second dimension of x1 is not equal to the first dimension of x2.</td>
+      <td rowspan="16">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="16">161002</td>
+      <td>The data type of x1, x2, or out is not in the supported range, or the data types of x1 and x2 are different.</td>
     </tr>
     <tr>
       <td>The dimension size of the ViewShape of x1 or x2 is not equal to 3.</td>
     </tr>
     <tr>
+      <td>The length of permX1, permX2, or permY is not equal to 3, or their values are not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>The second dimension of x1 is not equal to the first dimension of x2, or the batch dimensions of x1 and x2 are not equal.</td>
+    </tr>
+    <tr>
+      <td>x1 or x2 is an empty tensor.</td>
+    </tr>
+    <tr>
       <td>The StorageFormat of x2 is not FORMAT_FRACTAL_NZ.</td>
     </tr>
     <tr>
-      <td>The data type of scale is not in the supported range.</td>
+      <td>The StorageFormat of x1 or out is FORMAT_FRACTAL_NZ.</td>
     </tr>
     <tr>
-      <td>The value of batchSplitFactor is not in the supported range.</td>
+      <td>The StorageShape dimension size of x2 is not equal to 5, or the k-axis or n-axis size of x2 is 1.</td>
+    </tr>
+    <tr>
+      <td>The data type of scale is not in the supported range, or its shape is not one-dimensional, or its length is not equal to B*N.</td>
+    </tr>
+    <tr>
+      <td>bias does not satisfy the constraints on shape, data type, format, or combinations with scale and batchSplitFactor for the current product.</td>
+    </tr>
+    <tr>
+      <td>The value of cubeMathType is not in the supported range, or the current product does not support the configured data type combination.</td>
+    </tr>
+    <tr>
+      <td>batchSplitFactor is less than or equal to 0, or cannot evenly divide batch when it is greater than 1, or is not equal to 1 when scale is not null.</td>
+    </tr>
+    <tr>
+      <td>B, N, K, or B*K is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>When x2 is transposed, the combination of permX2, scale, or batchSplitFactor is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>batch*N is greater than INT64_MAX, or when scale is not null, B*N is not in the supported range.</td>
+    </tr>
+    <tr>
+      <td>The shape of out is inconsistent with the calculated shape.</td>
     </tr>
   </tbody>
   </table>
@@ -353,19 +383,23 @@ aclnnStatus aclnnTransposeBatchMatMulWeightNz(
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>:
   - The value range of B is [1, 65536), and the value range of N is [1, 65536).
-  - When the input shape of x1 is (B, M, K), K <= 65535; when the input shape of x1 is (M, B, K), B * K <= 65535.
+  - When the input shape of x1 is (B, M, K), K <= 65535; when the input shape of x1 is (M, B, K), if scale is not empty or batchSplitFactor is not equal to 1, both K and B * K must be less than 65536.
   - In the ND format corresponding to the NZ format of x2, the second and third dimensions must be divisible by 16.
   - The StorageFormat of x2 must be NZ format.
   - x1 and x2 must have the same dtype.
+  - permX1 only supports input [1, 0, 2].
   - permX2 only supports input [0, 1, 2].
   - When scale is not empty, the product of B and N must be less than 65536, and only the type derivation with input FLOAT16 and output INT8 is supported.
 
 <!-- end id7 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT products</term>:
+  - permX1 supports [0, 1, 2], [1, 0, 2], and [0, 2, 1].
   - permX2 supports input [0, 1, 2] and [0, 2, 1].
+  - permY supports [1, 0, 2] and [0, 1, 2]. [0, 1, 2] produces the batch-first layout (B, M, N) and requires no scale and batchSplitFactor=1.
   - When scale is not empty, batchSplitFactor must equal 1, and only type inference with FLOAT16 input and INT8 output is supported.
-
+  - bias is supported with shape (N,) or (1,N) and the same data type as x1 or FLOAT32. It is shared across batches and rows and requires scale=None and batchSplitFactor=1.
+  - permX1=[0, 2, 1] requires permY=[0, 1, 2], no scale and batchSplitFactor=1. WeightNz does not support KBN B.
 <!-- end id8 -->
 - self only supports 3 dimensions, and mat2 only supports the Ascend private format. Before calling this API, you must complete the conversion of mat2 from ND to the Ascend private format.
 - The case where one of the last two axes of mat2 is 1, i.e., k=1 or n=1, is not supported.

@@ -121,7 +121,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -129,7 +129,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>x1</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>标准化过程中的源数据张量，公式中的x1。</td>
+        <td>归一化过程中的源数据张量，公式中的x1。</td>
         <td>float16、bfloat16</td>
         <td>(..., D)</td>
     </tr>
@@ -137,7 +137,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>x2</td>
         <td>Tensor</td>
         <td>必选</td>
-        <td>标准化过程中的源数据张量，公式中的x2。shape和数据类型需与x1一致。</td>
+        <td>归一化过程中的源数据张量，公式中的x2。shape和数据类型需与x1一致。</td>
         <td>float16、bfloat16</td>
         <td>(..., D)</td>
     </tr>
@@ -177,7 +177,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
         <td>scale_alg</td>
         <td>int</td>
         <td>可选</td>
-        <td>mxscale的计算方法，公式中的scale_alg。取值0表示Open Compute Project(OCP)实现，取值1表示cuBLAS实现（仅FP8输出支持）；dst_type为40/41（FP4）时仅支持取值0。默认值0。</td>
+        <td>mxscale的计算方法，公式中的scale_alg。取值0表示Open Compute Project（OCP）实现，取值1表示cuBLAS实现（仅FP8输出支持）；dst_type为40/41（FP4）时仅支持取值0。默认值0。</td>
         <td>int</td>
         <td>-</td>
     </tr>
@@ -225,7 +225,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
     <th>可选/必选</th>
     <th>描述</th>
     <th>数据类型</th>
-    <th>维度(shape)</th>
+    <th>维度（shape）</th>
 </tr>
 </thead>
 <tbody>
@@ -319,7 +319,7 @@ cann_ops_nn.add_rms_norm_dynamic_quant(x1, x2, gamma, beta=None, x3=None, epsilo
     print(f"rstd: shape={tuple(rstd.shape)}, dtype={rstd.dtype}")
     ```
 
-- 图模式（torchair）调用
+- 图模式（TorchAir）调用
 
     ```python
     import torch, torch_npu, cann_ops_nn

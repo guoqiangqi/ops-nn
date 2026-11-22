@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <float.h>
+#include "acl/acl_rt.h"
 #include <array>
 #include <vector>
 #include <thread>
@@ -17,6 +18,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 struct ConvertWeightToINT4PackTestParam {
     string caseName;
@@ -36,11 +38,11 @@ protected:
     static void TearDownTestCase() { cout << "l2_ConvertWeightToINT4Pack_test TearDown" << endl; }
 };
 
-class l2_ConvertWeightToINT4Pack_Ascend950_test : public testing::TestWithParam<ConvertWeightToINT4PackTestParam> {
+class l2_ConvertWeightToINT4Pack_Dav3510_test : public testing::TestWithParam<ConvertWeightToINT4PackTestParam> {
 protected:
-    static void SetUpTestCase() { cout << "l2_ConvertWeightToINT4Pack_Ascend950_test SetUp" << endl; }
+    static void SetUpTestCase() { cout << "l2_ConvertWeightToINT4Pack_Dav3510_test SetUp" << endl; }
 
-    static void TearDownTestCase() { cout << "l2_ConvertWeightToINT4Pack_Ascend950_test TearDown" << endl; }
+    static void TearDownTestCase() { cout << "l2_ConvertWeightToINT4Pack_Dav3510_test TearDown" << endl; }
 };
 
 static void TestOneParamCase(const ConvertWeightToINT4PackTestParam& param)
@@ -61,7 +63,7 @@ TEST_P(l2_ConvertWeightToINT4Pack_test, ascend910B2_generalTest)
     TestOneParamCase(param);
 }
 
-TEST_P(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_generalTest)
+TEST_P(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_generalTest)
 {
     ConvertWeightToINT4PackTestParam param = GetParam();
     TestOneParamCase(param);
@@ -191,7 +193,7 @@ static ConvertWeightToINT4PackTestParam casesParams[] = {
 };
 
 INSTANTIATE_TEST_SUITE_P(ConvertWeightToINT4Pack, l2_ConvertWeightToINT4Pack_test, testing::ValuesIn(casesParams));
-INSTANTIATE_TEST_SUITE_P(ConvertWeightToINT4Pack, l2_ConvertWeightToINT4Pack_Ascend950_test,
+INSTANTIATE_TEST_SUITE_P(ConvertWeightToINT4Pack, l2_ConvertWeightToINT4Pack_Dav3510_test,
                          testing::ValuesIn(casesParams));
 
 static void ThreadFunc(const ConvertWeightToINT4PackTestParam* params, size_t testcase_num, size_t thread_idx,
@@ -283,9 +285,9 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, ascend910B2_normal_case_4)
     std::cout << "end case: ascend910B2_normal_case_4" << std::endl;
 }
 
-TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_0)
+TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_normal_case_0)
 {
-    std::cout << "run case: ascend950_normal_case_0" << std::endl;
+    std::cout << "run case: dav3510_normal_case_0" << std::endl;
     TensorDesc weight = TensorDesc({32, 64}, ACL_INT32, ACL_FORMAT_ND);
     TensorDesc weightInt4Pack = TensorDesc({32, 8}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 2});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
@@ -293,12 +295,12 @@ TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_0)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // cpu实现会导致ut报错，待int4pack npu实现之后放开
     // EXPECT_EQ(aclRet, param.expectRet);
-    std::cout << "end case: ascend950_normal_case_0" << std::endl;
+    std::cout << "end case: dav3510_normal_case_0" << std::endl;
 }
 
-TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_1)
+TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_normal_case_1)
 {
-    std::cout << "run case: ascend950_normal_case_1" << std::endl;
+    std::cout << "run case: dav3510_normal_case_1" << std::endl;
     TensorDesc weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc weightInt4Pack = TensorDesc({32, 8}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 2});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
@@ -306,12 +308,12 @@ TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_1)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // cpu实现会导致ut报错，待int4pack npu实现之后放开
     // EXPECT_EQ(aclRet, param.expectRet);
-    std::cout << "end case: ascend950_normal_case_1" << std::endl;
+    std::cout << "end case: dav3510_normal_case_1" << std::endl;
 }
 
-TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_2)
+TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_normal_case_2)
 {
-    std::cout << "run case: ascend950_normal_case_2" << std::endl;
+    std::cout << "run case: dav3510_normal_case_2" << std::endl;
     TensorDesc weight = TensorDesc({32, 64}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc weightInt4Pack = TensorDesc({32, 8}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {4, 2, 16, 2});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
@@ -319,7 +321,7 @@ TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_normal_case_2)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // cpu实现会导致ut报错，待int4pack npu实现之后放开
     // EXPECT_EQ(aclRet, param.expectRet);
-    std::cout << "end case: ascend950_normal_case_2" << std::endl;
+    std::cout << "end case: dav3510_normal_case_2" << std::endl;
 }
 
 TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_dtype_float_to_int4)
@@ -367,12 +369,58 @@ TEST_F(l2_ConvertWeightToINT4Pack_test, invalid_float_to_float4_shape)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_ConvertWeightToINT4Pack_Ascend950_test, ascend950_invalid_nz_storage)
+TEST_F(l2_ConvertWeightToINT4Pack_Dav3510_test, dav3510_invalid_nz_storage)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc weight = TensorDesc({32, 64}, ACL_INT32, ACL_FORMAT_ND);
     TensorDesc weightInt4Pack = TensorDesc({32, 8}, ACL_INT32, ACL_FORMAT_FRACTAL_NZ, {8, 1}, 0, {1, 2, 16, 8});
     auto ut = OP_API_UT(aclnnConvertWeightToINT4Pack, INPUT(weight), OUTPUT(weightInt4Pack));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// Include the host implementation to exercise its internal ND-to-NZ conversion directly.
+static aclError WhiteboxMemcpy(void*, size_t, const void*, size_t, aclrtMemcpyKind) { return ACL_ERROR_FAILURE; }
+#define aclrtMemcpy WhiteboxMemcpy
+#define aclnnConvertWeightToINT4PackGetWorkspaceSize ConvertWeightWhiteboxGetWorkspaceSize
+#define aclnnConvertWeightToINT4Pack ConvertWeightWhiteboxRun
+#include "../../../../op_host/op_api/aclnn_convert_weight_to_int4_pack.cpp"
+#undef aclnnConvertWeightToINT4Pack
+#undef aclnnConvertWeightToINT4PackGetWorkspaceSize
+#undef aclrtMemcpy
+
+TEST_F(l2_ConvertWeightToINT4Pack_test, multigroup_nz_padding_preserves_groups)
+{
+    op::NpuArchManager archManager(Ops::Base::DAV_2201);
+    constexpr int64_t groups = 3;
+    constexpr int64_t k = 17;
+    constexpr int64_t n = 16;
+    constexpr int64_t packedN = n / 2;
+    constexpr int64_t alignedK = 32;
+    constexpr int64_t c0Bytes = 32;
+    constexpr int64_t groupBytes = alignedK * c0Bytes;
+    std::vector<int8_t> packed(groups * k * packedN);
+    for (int64_t group = 0; group < groups; ++group) {
+        for (int64_t row = 0; row < k; ++row) {
+            for (int64_t col = 0; col < packedN; ++col) {
+                packed[(group * k + row) * packedN + col] = static_cast<int8_t>(group * 40 + row + col);
+            }
+        }
+    }
+    const auto source = packed;
+    op::Shape shape = {groups, k, n};
+    ASSERT_TRUE(TransNdToNz(packed, shape, false));
+    ASSERT_EQ(packed.size(), groups * groupBytes);
+    for (int64_t group = 0; group < groups; ++group) {
+        for (int64_t row = 0; row < alignedK; ++row) {
+            for (int64_t col = 0; col < c0Bytes; ++col) {
+                int8_t expected = 0;
+                if (row < k && col < packedN) {
+                    expected = source[(group * k + row) * packedN + col];
+                }
+                EXPECT_EQ(packed[group * groupBytes + row * c0Bytes + col], expected)
+                    << "group=" << group << " row=" << row << " col=" << col;
+            }
+        }
+    }
 }

@@ -48,6 +48,8 @@ int64_t Conv2dTiling::GetTiling(optiling::Conv2DTilingData& tiling)
         return -1;
     }
 
+    SetIsWeightBypassL1();
+
     ret = CheckTilingRes();
     if (ret == -1) {
         OP_LOGE(nodeType, "conv2d api tiling check tiling result failed.");
@@ -83,6 +85,14 @@ bool Conv2dTiling::GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optilin
     }
     SetTilingData(tiling);
     return true;
+}
+
+void Conv2dTiling::SetIsWeightBypassL1()
+{
+    if (outputOrder == static_cast<int8_t>(OutputOrder::HW) && platformInfo.npuArch == Ops::Base::DAV_5162) {
+        isWeightBypassL1 = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsWeightBypassFlag();
+        isTilingKh = std::static_pointer_cast<ConvTilingAlgorithmHWmode>(algoPtr)->GetIsL0TilingKh();
+    }
 }
 
 void Conv2dTiling::Infer5hdShape()
@@ -172,6 +182,29 @@ void Conv2dTiling::GetWeightUBTiling(ConvWeightUbTransParams& params)
         ++ci1UbIndex;
     }
     params.bUbKStep = static_cast<uint32_t>(ci1UbRange[ci1UbIndex] * kernelHxkernelW * params.k0);
+}
+
+void Conv2dTiling::GetWeight5HDTiling(ConvWeightUbTransParams& params)
+{
+    uint64_t weight5HDK0 = params.k0 < WEIGHT_5HD_K_ALIGNED ? WEIGHT_5HD_K_ALIGNED : params.k0;
+    uint64_t kernelHxkernelW = params.orgkH * params.orgkW;
+    uint64_t alignedHW = AlignB(kernelHxkernelW, params.k0);
+    uint64_t kStep = std::min(params.curKBL1 / kernelHxkernelW, params.orgCi);
+    kStep = AlignB(kStep, weight5HDK0);
+    uint64_t needUbSize = kStep * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
+    while (needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM && kStep > weight5HDK0) {
+        needUbSize -= weight5HDK0 * alignedHW * DTYPE_SIZE_TAB.at(params.weightDtype);
+        kStep -= weight5HDK0;
+    }
+    if (needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM) {
+        return;
+    }
+    uint64_t nStep = std::max(static_cast<uint64_t>(1), CeilDiv(params.orgCo, platformInfo.aicoreNum));
+    while (nStep > 1 && nStep * needUbSize > platformInfo.ubSize / WEIGHT_5HD_USE_BUF_NUM) {
+        nStep--;
+    }
+    params.bUbNStep = static_cast<uint32_t>(nStep);
+    params.bUbKStep = static_cast<uint32_t>(kStep);
 }
 
 uint64_t Conv2dTiling::CalcDmaUBSize(ConvDmaParams& params, uint64_t khUb, uint64_t kwUb) const
@@ -291,6 +324,33 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
     }
 
     uint64_t kernelHxkernelW = shapeInfo.orgkH * shapeInfo.orgkW;
+    if (platformInfo.npuArch == NpuArch::DAV_9201 || platformInfo.npuArch == NpuArch::DAV_9202) {
+        bool isWeight5HD = attrInfo.groups == 1 && descInfo.weightType.format == ConvFormat::NCHW &&
+                           kernelHxkernelW > 1 && shapeInfo.orgCi > WEIGHT_5HD_C_LIMIT &&
+                           shapeInfo.orgCo > WEIGHT_5HD_C_LIMIT && kernelHxkernelW * cubeInfo.k0 < WEIGHT_5HD_K_LIMIT &&
+                           descInfo.weightType.dtype != ConvDtype::FLOAT8_E4M3FN && !hasScale && !extendConvFlag &&
+                           !quantConvFlag &&
+                           AlignB(kernelHxkernelW, cubeInfo.k0) * DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) /
+                                   C0_SIZE <=
+                               WEIGHT_5HD_TRANS_RPT_TIMES_LIMIT;
+        if (!isWeight5HD) {
+            return;
+        }
+        ConvWeightUbTransParams params = {l1TilingInfo.nBL1,
+                                          l1TilingInfo.kBL1,
+                                          static_cast<uint64_t>(shapeInfo.orgkH),
+                                          static_cast<uint64_t>(shapeInfo.orgkW),
+                                          cubeInfo.k0,
+                                          cubeInfo.n0,
+                                          descInfo.weightType.dtype,
+                                          static_cast<uint64_t>(shapeInfo.orgCo),
+                                          static_cast<uint64_t>(shapeInfo.orgCi)};
+        GetWeight5HDTiling(params);
+        tiling.set_bUbNStep(params.bUbNStep);
+        tiling.set_bUbKStep(params.bUbKStep);
+        return;
+    }
+
     uint64_t weightKSize = AlignB(shapeInfo.orgCi, cubeInfo.k0) * kernelHxkernelW;
     bool weightUbSizeLimit = kernelHxkernelW * cubeInfo.k0 * cubeInfo.n0 * platformInfo.aivPerAic *
                                  DTYPE_SIZE_TAB.at(descInfo.weightType.dtype) <=
@@ -299,7 +359,8 @@ void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
                         !(descInfo.weightType.dtype == ConvDtype::FLOAT32 && !this->hf32Enable) &&
                         !(kernelHxkernelW == 1) && !(kernelHxkernelW % VGATHER_PERF_LIMIT == 0) &&
                         l1TilingInfo.kBL1 != weightKSize && dbValue.pbBL1 == DOUBLE_BUFFER_NUM && weightUbSizeLimit;
-    if (weightUbFlag && platformInfo.npuArch != NpuArch::DAV_9201 && platformInfo.npuArch != NpuArch::DAV_9202) {
+    if (weightUbFlag && platformInfo.npuArch != NpuArch::DAV_9201 && platformInfo.npuArch != NpuArch::DAV_9202 &&
+        platformInfo.npuArch != Ops::Base::DAV_5162) {
         ConvWeightUbTransParams params = {l1TilingInfo.nBL1,
                                           l1TilingInfo.kBL1,
                                           static_cast<uint64_t>(shapeInfo.orgkH),
@@ -351,6 +412,7 @@ void Conv2dTiling::SetTilingData(optiling::Conv2DTilingData& tiling)
     tiling.set_nBL1(static_cast<uint32_t>(l1TilingInfo.nBL1));
     tiling.set_kL0(static_cast<uint32_t>(l0TilingInfo.kL0));
     tiling.set_nL0(static_cast<uint32_t>(l0TilingInfo.nL0));
+    tiling.set_khConv(static_cast<uint32_t>(l0TilingInfo.khConv));
 
     tiling.set_orgHi(static_cast<uint64_t>(shapeInfo.orgHi));
     tiling.set_orgWi(static_cast<uint64_t>(shapeInfo.orgWi));
@@ -1020,7 +1082,7 @@ bool Conv2dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
         this->isDmaFlag = true;
-        if (platformInfo.isCubeVectorFuse) {
+        if (platformInfo.isCubeVectorFuse || platformInfo.npuArch == Ops::Base::DAV_5162) {
             OP_LOGE(nodeType, "Conv2d does not support DMA mode. "
                               "Please adjust the parameters to satisfy Load3D constraints (see above error details).");
             return false;
