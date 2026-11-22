@@ -14,6 +14,7 @@
  */
 
 #include "op_graph/fallback_common_2stages_nn.h"
+#include "op_api/op_api_def_nn.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -28,6 +29,21 @@ constexpr size_t kMatmulInputBias = 2;
 constexpr size_t kMatmulOutput = 0;
 constexpr float kBetaValue = 1.0f;
 constexpr float kAlphaValue = 1.0f;
+
+static int8_t GetMmMathType(OpExecutePrepareContext* host_api_ctx)
+{
+    const auto nodeType = host_api_ctx->GetNodeType();
+    if (nodeType != nullptr && strcmp(nodeType, "MatMulV3") == 0) {
+        const auto opImplMode = host_api_ctx->GetAttrs()->GetAttrPointer<int64_t>(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX);
+        if (opImplMode != nullptr && *opImplMode == ENABLE_FORCE_GRP_ACC_FOR_FP32 &&
+            host_api_ctx->GetInputTensor(kMatmulInputSelf)->GetDataType() == DT_FLOAT &&
+            host_api_ctx->GetInputTensor(kMatmulInputMat2)->GetDataType() == DT_FLOAT) {
+            // Preserve the explicit per-node FP32 accumulation policy in the ACLNN call.
+            return op::USE_FP32_ADD;
+        }
+    }
+    return GetMathType(host_api_ctx);
+}
 
 static graphStatus MmExecuteFunc(OpExecutePrepareContext* host_api_ctx)
 {
@@ -58,7 +74,7 @@ static graphStatus MmExecuteFunc(OpExecutePrepareContext* host_api_ctx)
     OP_CHECK_IF(mat2_acl == nullptr, OP_LOGE("aclnnfallback", "mat2_acl is null"), return GRAPH_FAILED);
     auto bias_acl = ConvertType(bias_ge);
 
-    auto cubeMathType = GetMathType(host_api_ctx);
+    auto cubeMathType = GetMmMathType(host_api_ctx);
     if (bias_acl != nullptr) {
         auto beta_acl = ConvertScalarType(kBetaValue);
         auto alpha_acl = ConvertScalarType(kAlphaValue);

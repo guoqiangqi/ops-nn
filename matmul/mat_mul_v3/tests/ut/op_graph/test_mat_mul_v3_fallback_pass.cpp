@@ -68,7 +68,7 @@ struct ComputeNodeInfoHelper {
     const void* nodeInfo = nullptr;
 
     ComputeNodeInfoHelper(const size_t attrCount = 2, const char* nodeType = "MatMul", size_t irInputs = 3,
-                          size_t irOutputs = 1)
+                          size_t irOutputs = 1, int64_t opImplMode = DEFAULT_MODE)
     {
         faker.NodeType(nodeType).IrInstanceNum(std::vector<uint32_t>(irInputs, 1), std::vector<uint32_t>(irOutputs, 1));
         for (size_t i = 0; i < irInputs; ++i) {
@@ -82,6 +82,12 @@ struct ComputeNodeInfoHelper {
         }
         if (attrCount >= 2) {
             faker.AppendAttr(false); // trans_mat2
+        }
+        if (attrCount >= 3) {
+            faker.AppendAttr(int64_t{0}); // offset_x
+        }
+        if (attrCount >= 4) {
+            faker.AppendAttr(opImplMode);
         }
         nodeInfo = faker.Build();
     }
@@ -151,6 +157,17 @@ struct MockContext {
         ctx = reinterpret_cast<gert::OpExecutePrepareContext*>(buffer.data());
     }
 
+    void SetExecuteOptions(gert::OpExecuteOptions* options)
+    {
+        auto chain = new gert::Chain();
+        chains.push_back(chain);
+        chain->Set(options, nullptr);
+        const auto index = ctx->GetComputeNodeInputNum() + ctx->GetComputeNodeOutputNum() +
+                           static_cast<size_t>(gert::OpExecutePrepareInputExtendIndex::kExecuteOption);
+        auto krc = reinterpret_cast<KernelRunContext*>(buffer.data());
+        krc->values[index] = reinterpret_cast<AsyncAnyValue*>(chain);
+    }
+
     ~MockContext()
     {
         for (auto* chain : chains) {
@@ -213,6 +230,88 @@ TEST_F(MatMulV3FallbackTest, TransMat2AttrNull)
     auto output = MakeTensor({2, 4}, DT_FLOAT);
     MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
     EXPECT_EQ(MmExecuteFunc(mc.ctx), GRAPH_FAILED);
+}
+
+TEST_F(MatMulV3FallbackTest, Fp32GroupAccumulationModeIsPreserved)
+{
+    ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, "MatMulV3", 3, 1, ENABLE_FORCE_GRP_ACC_FOR_FP32);
+    auto self = MakeTensor({2, 3}, DT_FLOAT);
+    auto mat2 = MakeTensor({3, 4}, DT_FLOAT);
+    auto output = MakeTensor({2, 4}, DT_FLOAT);
+    MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+    EXPECT_EQ(GetMmMathType(mc.ctx), op::USE_FP32_ADD);
+}
+
+TEST_F(MatMulV3FallbackTest, OtherMatmulModesKeepExistingPrecisionMapping)
+{
+    for (const auto mode : {DEFAULT_MODE, HIGH_PERFORMANCE_MODE, ENABLE_FLOAT_32_EXECUTION, ENABLE_HF32}) {
+        ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, "MatMulV3", 3, 1, mode);
+        auto self = MakeTensor({2, 3}, DT_FLOAT);
+        auto mat2 = MakeTensor({3, 4}, DT_FLOAT);
+        auto output = MakeTensor({2, 4}, DT_FLOAT);
+        MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+        EXPECT_EQ(GetMmMathType(mc.ctx), GetMathType(mc.ctx));
+    }
+}
+
+TEST_F(MatMulV3FallbackTest, ExplicitFp32AccumulationTakesPrecedenceOverGlobalOptions)
+{
+    ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, "MatMulV3", 3, 1, ENABLE_FORCE_GRP_ACC_FOR_FP32);
+    auto self = MakeTensor({2, 3}, DT_FLOAT);
+    auto mat2 = MakeTensor({3, 4}, DT_FLOAT);
+    auto output = MakeTensor({2, 4}, DT_FLOAT);
+    for (const auto precision : {0, ALLOW_FP32_DOWN_PRECISION_MODE}) {
+        for (const auto allowHf32 : {"00", "11"}) {
+            gert::OpExecuteOptions options{};
+            options.precision_mode = precision;
+            std::memcpy(options.allow_hf32, allowHf32, sizeof(options.allow_hf32));
+            MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+            mc.SetExecuteOptions(&options);
+            EXPECT_EQ(GetMmMathType(mc.ctx), op::USE_FP32_ADD);
+        }
+    }
+}
+
+TEST_F(MatMulV3FallbackTest, DefaultModePreservesGlobalPrecisionOptions)
+{
+    ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, "MatMulV3");
+    auto self = MakeTensor({2, 3}, DT_FLOAT);
+    auto mat2 = MakeTensor({3, 4}, DT_FLOAT);
+    auto output = MakeTensor({2, 4}, DT_FLOAT);
+    for (const auto precision : {0, ALLOW_FP32_DOWN_PRECISION_MODE}) {
+        for (const auto allowHf32 : {"00", "11"}) {
+            gert::OpExecuteOptions options{};
+            options.precision_mode = precision;
+            std::memcpy(options.allow_hf32, allowHf32, sizeof(options.allow_hf32));
+            MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+            mc.SetExecuteOptions(&options);
+            EXPECT_EQ(GetMmMathType(mc.ctx), GetMathType(mc.ctx));
+        }
+    }
+}
+
+TEST_F(MatMulV3FallbackTest, HalfPrecisionKeepsExistingPrecisionMapping)
+{
+    ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, "MatMulV3", 3, 1, ENABLE_FORCE_GRP_ACC_FOR_FP32);
+    for (const auto dtype : {DT_FLOAT16, DT_BF16}) {
+        auto self = MakeTensor({2, 3}, dtype);
+        auto mat2 = MakeTensor({3, 4}, dtype);
+        auto output = MakeTensor({2, 4}, dtype);
+        MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+        EXPECT_EQ(GetMmMathType(mc.ctx), GetMathType(mc.ctx));
+    }
+}
+
+TEST_F(MatMulV3FallbackTest, LegacyMatmulKeepsExistingPrecisionMapping)
+{
+    for (const auto nodeType : {"MatMul", "MatMulV2"}) {
+        ComputeNodeInfoHelper cnih(MATMUL_V3_OP_IMPL_MODE_ATTR_IDX + 1, nodeType, 3, 1, ENABLE_FORCE_GRP_ACC_FOR_FP32);
+        auto self = MakeTensor({2, 3}, DT_FLOAT);
+        auto mat2 = MakeTensor({3, 4}, DT_FLOAT);
+        auto output = MakeTensor({2, 4}, DT_FLOAT);
+        MockContext mc({&self, &mat2, nullptr}, {&output}, cnih.AsVoidPtr());
+        EXPECT_EQ(GetMmMathType(mc.ctx), GetMathType(mc.ctx));
+    }
 }
 
 TEST_F(MatMulV3FallbackTest, MmWithoutBias)
