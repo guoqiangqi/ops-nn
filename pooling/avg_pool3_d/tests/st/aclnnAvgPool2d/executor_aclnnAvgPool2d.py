@@ -9,60 +9,77 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import random
 import torch
 
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.configs.results_config import TaskResult
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
+
+def _resolve_api(api_name: str):
+    if not isinstance(api_name, str) or not api_name:
+        raise ValueError(f"Invalid api_name: {api_name!r}")
+    parts = api_name.split(".")
+    if any(not part.isidentifier() for part in parts):
+        raise ValueError(f"Unsafe api_name: {api_name!r}")
+    if parts[0] != "torch":
+        raise ValueError(f"Unsupported api_name root: {parts[0]!r}")
+    obj = torch
+    for attr in parts[1:]:
+        if attr.startswith("__"):
+            raise ValueError(f"Disallowed dunder attribute in api_name: {api_name!r}")
+        obj = getattr(obj, attr)
+    if not callable(obj):
+        raise ValueError(f"Resolved api_name is not callable: {api_name!r}")
+    return obj
+
+
 @register("aclnn_avgpool2d")
-class AclnnAvgPool2dApi(BaseApi):  
+class AclnnAvgPool2dApi(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
         if self.device == "npu":
             torch.npu.set_compile_mode(jit_compile=False)
             device = f"npu:{self.device_id}"
-            model = eval(self.api_name)(
-                                        input_data.kwargs['kernel_size'], 
-                                        input_data.kwargs['stride'],
-                                        input_data.kwargs['padding'],
-                                        input_data.kwargs['ceil_mode'],
-                                        input_data.kwargs['count_include_pad'],
-                                        input_data.kwargs['divisor_override']
-                                        ).to(device)
-            output = model(input_data.kwargs['input'].to(device))
+            model = _resolve_api(self.api_name)(
+                input_data.kwargs["kernel_size"],
+                input_data.kwargs["stride"],
+                input_data.kwargs["padding"],
+                input_data.kwargs["ceil_mode"],
+                input_data.kwargs["count_include_pad"],
+                input_data.kwargs["divisor_override"],
+            ).to(device)
+            output = model(input_data.kwargs["input"].to(device))
 
-        if self.device == 'cpu':
-            model = eval(self.api_name)(
-                                        input_data.kwargs['kernel_size'], 
-                                        input_data.kwargs['stride'],
-                                        input_data.kwargs['padding'],
-                                        input_data.kwargs['ceil_mode'],
-                                        input_data.kwargs['count_include_pad'],
-                                        input_data.kwargs['divisor_override']
-                                        )
-            ori_type = input_data.kwargs['input'].dtype
-            output = model(input_data.kwargs['input'].to(torch.float32))
+        if self.device == "cpu":
+            model = _resolve_api(self.api_name)(
+                input_data.kwargs["kernel_size"],
+                input_data.kwargs["stride"],
+                input_data.kwargs["padding"],
+                input_data.kwargs["ceil_mode"],
+                input_data.kwargs["count_include_pad"],
+                input_data.kwargs["divisor_override"],
+            )
+            ori_type = input_data.kwargs["input"].dtype
+            output = model(input_data.kwargs["input"].to(torch.float32))
             output = output.to(ori_type)
-        
-        if self.device == 'gpu':
+
+        if self.device == "gpu":
             device = f"cuda:{self.device_id}"
-            model = eval(self.api_name)(
-                                        input_data.kwargs['kernel_size'], 
-                                        input_data.kwargs['stride'],
-                                        input_data.kwargs['padding'],
-                                        input_data.kwargs['ceil_mode'],
-                                        input_data.kwargs['count_include_pad'],
-                                        input_data.kwargs['divisor_override']
-                                        ).to(device)
-            output = model(input_data.kwargs['input'].to(device))
-            
+            model = _resolve_api(self.api_name)(
+                input_data.kwargs["kernel_size"],
+                input_data.kwargs["stride"],
+                input_data.kwargs["padding"],
+                input_data.kwargs["ceil_mode"],
+                input_data.kwargs["count_include_pad"],
+                input_data.kwargs["divisor_override"],
+            ).to(device)
+            output = model(input_data.kwargs["input"].to(device))
+
         return output.cpu()
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
-        if len(input_data.kwargs['input'].shape) == 3:
+        if len(input_data.kwargs["input"].shape) == 3:
             return AclFormat.ACL_FORMAT_NCL
         return AclFormat.ACL_FORMAT_NCHW
