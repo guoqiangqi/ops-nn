@@ -263,7 +263,7 @@ TEST_F(AvgPoolGradInfershape, infer_shape_null_context)
 
 TEST_F(AvgPoolGradInfershape, infer_dtype_float16)
 {
-   GTEST_SKIP() << "AvgPoolGrad registers InferShape only; InferDataType is not implemented yet.";
+    GTEST_SKIP() << "AvgPoolGrad registers InferShape only; InferDataType is not implemented yet.";
     ge::DataType gradDtype = ge::DT_FLOAT16;
     ge::DataType outputDtype = ge::DT_UNDEFINED;
     auto holder = gert::InferDataTypeContextFaker()
