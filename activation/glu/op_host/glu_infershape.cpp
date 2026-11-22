@@ -26,6 +26,7 @@ constexpr size_t GLU_IN_X = 0;
 constexpr size_t GLU_OUT_Y = 0;
 constexpr size_t GLU_ATTR_DIM = 0;
 const size_t SPLIT_NUM = 2;
+constexpr int64_t UNKNOWN_RANK_DIM_VALUE = -2;
 
 const char* GetInferShapeNodeName(const gert::InferShapeContext* context)
 {
@@ -74,7 +75,6 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
                               "context construction.");
         return ge::GRAPH_FAILED;
     };
-
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
     if (split_dim_ptr == nullptr) {
         ReportInferShapeError(context, "InferShape framework object split_dim_ptr is unavailable; check the operator "
@@ -85,22 +85,36 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     auto split_dim = *split_dim_ptr;
     *out_shape_y = *x_shape;
     size_t x_dim_num = x_shape->GetDimNum();
-
     OP_CHECK_IF(x_dim_num == 0,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    "GLU", "x", std::to_string(x_dim_num),
-                    ("input x dim num is " + std::to_string(x_dim_num) + ", not support input x is scalar")),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(x_dim_num),
+                                                         "scalar input is not supported"),
                 return GRAPH_FAILED);
-
-    OP_CHECK_IF(Ops::Base::IsUnknownRank(*x_shape), OP_LOGD("GLU", "input x is unknown rank, no need check."),
-                return GRAPH_SUCCESS);
+    // Unknown rank is represented only by the single-element shape [-2].
+    OP_CHECK_IF(x_dim_num == 1 && x_shape->GetDim(0) == UNKNOWN_RANK_DIM_VALUE,
+                OP_LOGD(context->GetNodeName(), "input x has unknown rank, no need check."), return GRAPH_SUCCESS);
+    for (size_t dim_index = 0; dim_index < x_dim_num; ++dim_index) {
+        const auto input_dim_value = x_shape->GetDim(dim_index);
+        OP_CHECK_IF(input_dim_value < -1,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
+                        (std::string("dimension=") + std::to_string(dim_index) +
+                         ", size=" + std::to_string(input_dim_value) + " must be -1 or non-negative")
+                            .c_str()),
+                    return GRAPH_FAILED);
+    }
 
     if (!NormalizeAndCheckSplitDim(split_dim, x_dim_num, *split_dim_ptr)) {
         return GRAPH_FAILED;
     }
-
     // 动态shape场景split_dim_value传入-1不做处理
     auto split_dim_value = x_shape->GetDim(split_dim);
+    OP_CHECK_IF((split_dim_value != -1 && (split_dim_value < 0 || split_dim_value % SPLIT_NUM != 0)),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
+                    (std::string("split_dim=") + std::to_string(split_dim) + ", size=" +
+                     std::to_string(split_dim_value) + " must be non-negative or unknown, and even when known")
+                        .c_str()),
+                return GRAPH_FAILED);
     if (split_dim_value > 0) {
         out_shape_y->SetDim(split_dim, split_dim_value / SPLIT_NUM);
     }
