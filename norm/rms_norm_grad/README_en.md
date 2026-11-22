@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: Backward computation of [RmsNorm](../rms_norm/README.md). It computes the gradient of RmsNorm, that is, computes the gradient of the input tensor during backpropagation.
+- Operator function: Backward computation of [RmsNorm](../rms_norm/README_en.md). It computes the gradient of RmsNorm, that is, computes the gradient of the input tensor during backpropagation.
 - Operator formula:
 
   - Forward formula:
