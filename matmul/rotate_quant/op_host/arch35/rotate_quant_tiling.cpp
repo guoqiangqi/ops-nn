@@ -45,7 +45,6 @@ constexpr int64_t MIN_GROUP_NUM = 1;
 constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr uint32_t MIN_M = 16;
 constexpr uint32_t INIT_ACCUMULATE_VALUE = 1;
-constexpr uint32_t MIN_BASE_M = 1;
 constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t HIF4_SCALE_LAST_DIM = 1;
@@ -86,6 +85,12 @@ constexpr uint64_t ROT_TYPE_SINGLE = 1;
 
 constexpr uint32_t ELEMENT_BYTES_16BIT = 2;
 constexpr uint32_t ELEMENT_BYTES_32BIT = 4;
+constexpr uint32_t MX_GROUP_SIZE = 32;
+constexpr uint32_t MX_SCALE_ROW_BYTES = 32;
+// Match the fixed BF16 input, FP8-sized output and MX scratch regions in the epilogue.
+constexpr uint32_t MX_SCALE_ELEMENTS = EPILOGUE_ELEMENTS / MX_GROUP_SIZE;
+constexpr uint32_t MX_FIXED_UB_BYTES = EPILOGUE_ELEMENTS * (ELEMENT_BYTES_16BIT + sizeof(int8_t)) +
+                                       MX_SCALE_ELEMENTS * (3 * ELEMENT_BYTES_16BIT + sizeof(int8_t));
 constexpr uint32_t SINGLE_ROTATION_B_SIZE = 1;
 constexpr uint32_t SCHEDULE_MODE_STATIC = 1;
 constexpr int32_t TEMPLATE_PRIORITY = 0;
@@ -169,6 +174,7 @@ void RotateQuantAptTiling::InitCompileInfo()
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0ASize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo_.ubSize);
     compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfo_.aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfo_.npuArch = ascendcPlatform.GetCurNpuArch();
@@ -565,8 +571,12 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeGroups()
     auto platformInfo = context_->GetPlatformInfo();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     const auto& platform = platform_ascendc::PlatformAscendC(platformInfo);
-    OP_TILING_CHECK(platform.GetSocVersion() != platform_ascendc::SocVersion::ASCEND950,
-                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant is only supported on Ascend950."),
+    OP_TILING_CHECK(
+        platform.GetSocVersion() != platform_ascendc::SocVersion::ASCEND950 && !IsDav920Series(compileInfo_.npuArch),
+        OP_LOGE(inputParams_.opName, "Grouped RotateQuant is only supported on Ascend950, DAV_9201 and DAV_9202."),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
+                    OP_LOGE(inputParams_.opName, "Grouped RotateQuant requires MX FP4/FP8 output."),
                     return ge::GRAPH_FAILED);
     auto groups = context_->GetOptionalInputShape(GROUP_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, groups);
@@ -614,6 +624,8 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
             Ops::NN::FormatString("the shape dim of x must be in [%d, %d]", MIN_X_DIM_NUM, MAX_X_DIM_NUM).c_str()),
         return ge::GRAPH_FAILED);
 
+    // These bounds also keep M*N, folded M*(N/K) and grouped rotation offsets
+    // within int64_t: E <= 1024 and K <= 256 are validated by AnalyzeGroups/ValidateRotShape.
     constexpr int64_t maxShapeDim = std::numeric_limits<int32_t>::max();
     inputParams_.M = INIT_ACCUMULATE_VALUE;
     for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
@@ -686,6 +698,7 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "groupMode:    [%u]", tiling.groupMode);
     OP_LOGD(inputParams_.opName, "groupNum:     [%u]", tiling.groupNum);
     OP_LOGD(inputParams_.opName, "groupListType:[%d]", tiling.groupListType);
+    OP_LOGD(inputParams_.opName, "ubDB: [%u]", tiling.ubDB);
     OP_LOGD(inputParams_.opName, "=== End Tiling Data ===");
 }
 
@@ -716,48 +729,83 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
+bool RotateQuantAptTiling::IsHiFloat4Output() const
+{
+    return context_->GetOutputDesc(Y_INDEX)->GetDataType() == Ops::NN::DT_HIFLOAT4;
+}
+
+uint64_t RotateQuantAptTiling::GetEpilogueWorkspaceBytes(uint32_t maxRows) const
+{
+    return MX_FIXED_UB_BYTES + static_cast<uint64_t>(maxRows) * MX_SCALE_ROW_BYTES;
+}
+
 bool RotateQuantAptTiling::SetBaseBlockTiling()
 {
+    const uint64_t rot = tilingData_.K;
+    const uint64_t rotBytes = rot * rot * ELEMENT_BYTES_16BIT;
+    if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes || compileInfo_.ubSize < GetEpilogueWorkspaceBytes(MIN_M)) {
+        return false;
+    }
+
+    // The common Tensor API Block has two L0/L1 stages on both supported SoCs.
+    uint64_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / rot / ELEMENT_BYTES_16BIT;
+    maxBaseK = maxBaseK / MIN_M * MIN_M;
+    if (maxBaseK == 0) {
+        return false;
+    }
+    tilingData_.baseK = static_cast<uint32_t>(std::min(rot, maxBaseK));
+    tilingData_.baseN = tilingData_.nL1;
+    const uint64_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
+                            (DOUBLE_BUFFER * rot * ELEMENT_BYTES_16BIT);
+    const uint64_t l0ARows = compileInfo_.l0ASize / DOUBLE_BUFFER / tilingData_.baseK / ELEMENT_BYTES_16BIT;
+    const uint64_t l0CRows = compileInfo_.l0CSize / DOUBLE_BUFFER / rot / ELEMENT_BYTES_32BIT;
+    const uint64_t ubRows = (compileInfo_.ubSize - MX_FIXED_UB_BYTES) / MX_SCALE_ROW_BYTES;
+    // Emit a 16-aligned whole tile that fits both L0 stages, both operand L1
+    // stages and the complete epilogue workspace; the kernel consumes it directly.
+    const uint64_t maxRows = std::min(
+        {l1Rows, l0ARows, l0CRows, ubRows, static_cast<uint64_t>(EPILOGUE_ELEMENTS) / rot});
+    tilingData_.baseM = static_cast<uint32_t>(maxRows / MIN_M * MIN_M);
+    return tilingData_.baseM != 0;
+}
+
+bool RotateQuantAptTiling::SetHiFloat4MatmulTiling()
+{
+    // Keep the mainline A6 Basic API's single-buffer L0 and shared-rotation tiling.
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
-    uint32_t maxBaseM = std::numeric_limits<uint32_t>::max();
-    uint32_t baseMAlignment = MIN_BASE_M;
-    if (tilingData_.K == ROT_K_SIZE_256) {
-        // Each L0B ping-pong slot holds only part of the 256x256 rotation.
-        // BlockMmad accumulates these K slices into the same L0C tile before Fixpipe.
-        uint32_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / tilingData_.baseN / ELEMENT_BYTES_16BIT;
-        maxBaseK = maxBaseK / MIN_M * MIN_M;
-        if (maxBaseK == 0) {
-            return false;
-        }
-        tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
-        // The fixed epilogue UB contains at most 16384 BF16 values (512 MX blocks).
-        // Account for both A and rotation L1 slots, including physical M alignment.
-        uint64_t rotBytes = static_cast<uint64_t>(tilingData_.K) * tilingData_.K * ELEMENT_BYTES_16BIT;
-        if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes) {
-            return false;
-        }
-        uint32_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
-                          (DOUBLE_BUFFER * tilingData_.K * ELEMENT_BYTES_16BIT);
-        maxBaseM = std::min(l1Rows, EPILOGUE_ELEMENTS / tilingData_.K);
-        baseMAlignment = MIN_M;
-    }
-    // baseM按L0容量折算: DAV_9201/DAV_9202 的 block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
-    // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
-    const uint32_t l0BufferDiv = IsDav920Series(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
-    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
-    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
-    tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
-    tilingData_.baseM = std::min(tilingData_.baseM, maxBaseM) / baseMAlignment * baseMAlignment;
-    return tilingData_.baseM != 0;
+    const uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / ELEMENT_BYTES_16BIT;
+    const uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / ELEMENT_BYTES_32BIT;
+    tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), 1U);
+
+    const uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
+    const uint64_t totalEffectiveM = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
+    OP_TILING_CHECK(
+        totalEffectiveM > std::numeric_limits<uint32_t>::max(),
+        OP_LOGE(inputParams_.opName, "M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation."),
+        return false);
+    const uint32_t mL1Max = static_cast<uint32_t>(
+        (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
+        (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
+    uint64_t mL1PerCore = (totalEffectiveM + totalCoreNum - 1) / totalCoreNum;
+    mL1PerCore = (mL1PerCore + MIN_M - 1) / MIN_M * MIN_M;
+    tilingData_.mL1 = static_cast<uint32_t>(
+        std::min({static_cast<uint64_t>(mL1Max), mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)}));
+    const uint64_t tileNum = (totalEffectiveM + tilingData_.mL1 - 1) / tilingData_.mL1;
+    inputParams_.realCoreNum = static_cast<uint32_t>(std::min(tileNum, static_cast<uint64_t>(totalCoreNum)));
+    const uint32_t remainderM = static_cast<uint32_t>(totalEffectiveM % tilingData_.mL1);
+    tilingData_.tailML1 = remainderM == 0 ? tilingData_.mL1 : remainderM;
+    return true;
 }
 
 bool RotateQuantAptTiling::SetMatmulTiling()
 {
     tilingData_.kL1 = tilingData_.K;
     tilingData_.nL1 = tilingData_.K;
-    // Record the core ratio; kernel routing remains architecture-specific.
+    // Match the MIX launch profile; the Tensor API wrapper selects split-M delivery from it.
     tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
+    if (IsHiFloat4Output()) {
+        return SetHiFloat4MatmulTiling();
+    }
     if (!SetBaseBlockTiling()) {
         return false;
     }
@@ -798,13 +846,9 @@ bool RotateQuantAptTiling::SetMatmulTiling()
                             inputParams_.opName, "M * (N / K)", std::to_string(totalEffectiveM).c_str(),
                             "the value of M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation"),
                         return false);
-        uint32_t mL1Max = static_cast<uint32_t>(
-            (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
-            (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
         uint64_t mL1PerCore = (totalEffectiveM + totalCoreNum - 1) / totalCoreNum;
         mL1PerCore = (mL1PerCore + MIN_M - 1) / MIN_M * MIN_M;
-        tilingData_.mL1 = static_cast<uint32_t>(
-            std::min({static_cast<uint64_t>(mL1Max), mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)}));
+        tilingData_.mL1 = static_cast<uint32_t>(std::min(mL1PerCore, static_cast<uint64_t>(tilingData_.baseM)));
         const uint64_t tileNum = (totalEffectiveM + tilingData_.mL1 - 1) / tilingData_.mL1;
         inputParams_.realCoreNum = static_cast<uint32_t>(std::min(tileNum, static_cast<uint64_t>(totalCoreNum)));
         uint32_t remainderM = static_cast<uint32_t>(totalEffectiveM % tilingData_.mL1);
@@ -826,6 +870,30 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     return true;
 }
 
+void RotateQuantAptTiling::SetUbDB()
+{
+    tilingData_.ubDB = 1;
+    if (IsHiFloat4Output()) {
+        return;
+    }
+    if (!inputParams_.groupMode) {
+        const uint64_t effectiveM = tilingData_.B == SINGLE_ROTATION_B_SIZE ?
+                                        static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio :
+                                        tilingData_.M;
+        const uint64_t tileNum = (effectiveM + tilingData_.mL1 - 1) / tilingData_.mL1 * tilingData_.B;
+        // Actual group lengths stay on device; only ordinary mode has an exact Host tile count.
+        if (tileNum <= inputParams_.realCoreNum) {
+            return;
+        }
+    }
+    // MX workspace sizes (52736 + 32*mL1) are 32-byte aligned.
+    // Use the BlockMmad half-UB slots; each slot must fit the full epilogue workspace.
+    const uint64_t workspaceBytes = GetEpilogueWorkspaceBytes(tilingData_.mL1);
+    if (workspaceBytes <= compileInfo_.ubSize / DOUBLE_BUFFER) {
+        tilingData_.ubDB = DOUBLE_BUFFER;
+    }
+}
+
 ge::graphStatus RotateQuantAptTiling::DoOpTiling()
 {
     OP_TILING_CHECK(CalcTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "CalcTilingData failed."),
@@ -834,6 +902,7 @@ ge::graphStatus RotateQuantAptTiling::DoOpTiling()
     OP_TILING_CHECK(!SetMatmulTiling(), OP_LOGE(inputParams_.opName, "SetMatmulTiling failed."),
                     return ge::GRAPH_FAILED);
 
+    SetUbDB();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -848,8 +917,11 @@ uint64_t RotateQuantAptTiling::GetTilingKey() const
 
 ge::graphStatus RotateQuantAptTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = SYS_WORKSPACE_SIZE +
-                     static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) * ELEMENT_BYTES_32BIT;
+    workspaceSize_ = SYS_WORKSPACE_SIZE;
+    if (IsHiFloat4Output()) {
+        workspaceSize_ += static_cast<size_t>(inputParams_.M) * static_cast<size_t>(inputParams_.N) *
+                          ELEMENT_BYTES_32BIT;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
