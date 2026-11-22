@@ -8,12 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include "pad_conv2d_fusion_pass.h"
 
 #include <algorithm>
 #include <utility>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
+#include "acl/acl_platform.h"
 #include "graph/graph.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
@@ -43,9 +45,8 @@ std::pair<int64_t, int64_t> CalcSamePad(int64_t inputDim, int64_t kernel, int64_
 
 void PadConv2dFusionPass::InitMember()
 {
-    npuArch = NpuArch::DAV_RESV;
+    npuArch = Ops::Base::DAV_RESV;
     convDescInfo = ConvDescInfo();
-    hasDn2Nz = false;
     padNode = nullptr;
     paddings.clear();
     combinedPads.clear();
@@ -72,20 +73,15 @@ std::set<AscendString> PadConv2dFusionPass::GetNodeTypes() const { return {CONV2
 
 void PadConv2dFusionPass::InitPlatform()
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
-        PLATFORM_INFO_OK) {
-        OP_LOGW(convDescInfo.nodeNameStr, "Get platform info failed, keep default arch and no dn2nz.");
+    char npuArchStr[kNpuArchStrLen] = {};
+    if (aclplatformGetDeviceInfo(ACL_PLATFORM_NPU_ARCH, npuArchStr, sizeof(npuArchStr)) != ACL_SUCCESS) {
+        OP_LOGW(convDescInfo.nodeNameStr, "Get npu arch failed, keep default arch.");
         return;
     }
 
-    const auto& intrinsicMap = platformInfo.ai_core_intrinsic_dtype_map;
-    hasDn2Nz = intrinsicMap.find(DN2NZ_INTRINSIC) != intrinsicMap.end();
-
-    auto socIter = SOC_LIST.find(platformInfo.str_info.short_soc_version);
-    if (socIter != SOC_LIST.end()) {
-        npuArch = socIter->second;
+    auto curArch = static_cast<NpuArch>(std::atoi(npuArchStr));
+    if (ARCH_LIST.count(curArch) != 0U) {
+        npuArch = curArch;
     }
 }
 
@@ -263,7 +259,7 @@ bool PadConv2dFusionPass::CheckPadV3AndExtractPaddings()
 
 bool PadConv2dFusionPass::CheckFilterHeight() const
 {
-    FUSION_PASS_CHECK_NOLOG(npuArch == NpuArch::DAV_3510, return true);
+    FUSION_PASS_CHECK_NOLOG(npuArch == Ops::Base::DAV_3510, return true);
 
     Format filterFormat = convDescInfo.filterDesc.GetOriginFormat();
     size_t filterHIdx = INDEX_0;
@@ -414,7 +410,7 @@ bool PadConv2dFusionPass::CalcSamePaddingForConv(const GNode& convNode, std::vec
 bool PadConv2dFusionPass::DiscoverAndCheckBackward()
 {
     FUSION_PASS_CHECK_NOLOG(backpropFilterNode == nullptr, return true);
-    FUSION_PASS_CHECK(npuArch == NpuArch::DAV_3510,
+    FUSION_PASS_CHECK(npuArch == Ops::Base::DAV_3510,
                       OP_LOGD(convDescInfo.nodeNameStr, "Backward cube node is not supported on this soc, no fusion."),
                       return false);
 
@@ -448,6 +444,13 @@ bool PadConv2dFusionPass::DiscoverAndCheckBackward()
 
 bool PadConv2dFusionPass::MeetRequirements(const GNode& convNode)
 {
+    // CanFuse 成环检测：融合会成环的候选不满足融合条件，跳过
+    std::vector<GNode> nodesBeforeFuse = {convNode, *padNode};
+    if (!CanFuseNodes(nodesBeforeFuse)) {
+        OP_LOGD(convDescInfo.nodeNameStr, "Candidate can not fuse, skip.");
+        return false;
+    }
+
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do PadConv2dFusionPass.");
     InitPlatform();
 
@@ -461,11 +464,9 @@ bool PadConv2dFusionPass::MeetRequirements(const GNode& convNode)
 
 void PadConv2dFusionPass::PrintGraphStructure() const
 {
-    OP_LOGI(FUSION_NAME,
-            "%s PadConv2dFusionPass done, pads [%ld, %ld, %ld, %ld], dn2nz [%d], with dw [%d], "
-            "with slice [%d].",
+    OP_LOGI(FUSION_NAME, "%s PadConv2dFusionPass done, pads [%ld, %ld, %ld, %ld], with dw [%d], with slice [%d].",
             convDescInfo.nodeNameStr.c_str(), combinedPads[INDEX_0], combinedPads[INDEX_1], combinedPads[INDEX_2],
-            combinedPads[INDEX_3], static_cast<int32_t>(hasDn2Nz), static_cast<int32_t>(backpropFilterNode != nullptr),
+            combinedPads[INDEX_3], static_cast<int32_t>(backpropFilterNode != nullptr),
             static_cast<int32_t>(sliceNode != nullptr));
 }
 
@@ -516,7 +517,7 @@ bool PadConv2dFusionPass::SetPaddingAttrs(GNode& cubeNode) const
                       OP_LOGE(convDescInfo.nodeNameStr, "Get cube node type failed."), return false);
 
     AscendString paddingValue = SAME;
-    if (hasDn2Nz && cubeType == CONV2D) {
+    if (cubeType == CONV2D) {
         paddingValue = EXPLICIT;
         AscendString autoPadValue = NOTSET;
         FUSION_PASS_CHECK(cubeNode.SetAttr(AUTO_PAD, autoPadValue) != GRAPH_SUCCESS,
@@ -561,7 +562,6 @@ bool PadConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode
 
     std::vector<GNode> nodesBeforeFuse = {convNode, *padNode};
     FUSION_PASS_CHECK_NOLOG(!ReportMatchNodes(nodesBeforeFuse, passContext), return false);
-    FUSION_PASS_CHECK_NOLOG(!CanFuseNodes(nodesBeforeFuse), return false);
 
     FUSION_PASS_CHECK_NOLOG(!HandleBackwardPath(*graph), return false);
     FUSION_PASS_CHECK_NOLOG(!UpdateCubeNodes(*graph, convNode), return false);
