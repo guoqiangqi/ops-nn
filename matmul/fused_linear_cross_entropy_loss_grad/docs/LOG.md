@@ -318,3 +318,14 @@
 - **关键结论**: A5（Ascend 950/DAV_3510）重开发全流程 1.1 → 4.3 收口。①设计链一次贯通：1.2 需求（能力基线=A2/3 master 文档锁定）→ 1.2.5 spec 12-stage PASS → 1.2.5R 17 条无 ❌ → 1.3 五分段设计 + 1.3R 15/15 → 1.4 测试设计 + 1.4R R1 复审通过；②开发链 3 迭代双轨道全部一次通过（MIX AIV 分区阻塞迭代一内攻关闭合；cb 256→1024 优化全 shape 正收益 −2.3%~−13.8%，实证回写 DESIGN v1.1/v1.2）；③验收链三源验证 1747/1747 全 PASS（C++ ST 566 + PyTorch 560 + 白盒 621，另 UT 38/38），全 dtype×模式 ratio=1.0000，fp16 容差余量 2.0×~25.6×、bf16 32×；④上库链 4.1 双模式示例 NPU 实测 PASS（4 输出 ratio=1.0），4.2 两轮检视 24 项修复全部闭环（首轮 19 修复 + 复检 5 项中 4 修复 + KERNEL-9 豁免跟踪），HIGH 清零，UT 38/ST 56/PyTorch 560 零回归；⑤A2/3 隔离达标：A5 实现独立落位 op_host/arch35/ + op_kernel/arch35/ + op_host/config/ascend950/，A2/3 文件 43×2 diff 空、A2/3 回归 11/11 通过，共享层仅 tiling.cpp 3 行运行期分发桩（零行为变化）。
 - **交付物**: 见"交付件记录"（4.3 收口核对全部就位）；本阶段更新：docs/LOG.md（收口刷新）、docs/aclnnFusedLinearCrossEntropyLossGrad.md（调用示例按 examples 实测代码补全，含双模式构造说明）
 - **问题**: issue_20261121_kernel9_mutex_cann901_unavailable_1 跟踪中（CANN 升级后迁移，不阻塞上库）
+
+### 2026-11-23 事后差分 + 语义修复 + 性能对比
+- **差分结论**: golden 与库上存在一处实质语义差异——one-hot 乘序（我方"先乘后减"错误，库上"先减后乘"为权威语义 dL/dlogits=g·(P−Y)；REQUIREMENTS §4.2.3 转写颠倒所致，grad=1 时等价故历史测试未暴露）；其余语义点（dgrad/wgrad 方向、MS 重建链、掩码极性、位图、8 dtype 签名集）逐项一致。
+- **语义修复**: ✅ 15 文件全链统一为先减后乘（spec/REQUIREMENTS/DESIGN/TEST/kernel/golden×4/examples）；回归 UT 38/38 + ST 56/56 + PyTorch 560/560 + 白盒 621/621；grad≠1 专项：新 golden PASS、旧 golden FAIL（539× 容差判别力）
+- **性能对比**（双容器分时同物理卡，10 轮中位数，报告 tests/reports/perf-compare-upstream.md）:
+  - e2e_hp 8192/19392/4096：库上 10.07ms vs 我方 11.46ms（库上快 12.1%）
+  - e2e_ms：我方 21.46ms vs 库上 85.32ms（我方 3.98×）
+  - big_hp 8192/16384/4096：库上快 7.6%；big_ms：我方 4.21×
+  - mid_hp：库上快 7.4%；small_hp：我方快 27.7%；vecbound_hp：我方快 32.9%
+- **重大发现**: 库上 cb558e80d 在 CANN 9.0.1+950PR_958b 环境输出系统性损坏（wg 偶数行 NaN/ig 半数行 NaN，跨 shape/mode/dtype 复现，aclnn 返回 SUCCESS；其依赖闭包 kernel 在 9.0.1 编译失败佐证基线面向更新 CANN 世代）→ issue_20261123_upstream_flceg_broken_on_cann901_1；我方为本环境唯一正确实现，库上计时数字按"工作量参考"口径
+- **Git**: fix-onemul-order tag

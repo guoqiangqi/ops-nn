@@ -1,0 +1,120 @@
+[perf] case=e2e_hp_8192_19392_4096 BT=8192 V=19392 H=4096 mode=highPerf
+[perf][hash] case=e2e_hp_8192_19392_4096 grad=58662a65664b8147 input=603e3dc649cce698 weight=8490f645d5174bae mask=b9d103fd6854a325 idx=bb1ac3c15a493fe7 soft=c7f5940055cc9d88 lmax=0000000000000000 lsum=0000000000000000
+  round=-3 909.2389 ms
+  round=-2 11.4796 ms
+  round=-1 11.4702 ms
+  round=0 11.4988 ms
+  round=1 11.4415 ms
+  round=2 11.4504 ms
+  round=3 11.4775 ms
+  round=4 11.4642 ms
+  round=5 11.4509 ms
+  round=6 11.4968 ms
+  round=7 11.4541 ms
+  round=8 11.4390 ms
+  round=9 11.4658 ms
+[perf] case=e2e_hp_8192_19392_4096 RESULT median=11.4642 min=11.4390 mean=11.4639 max=11.4988 (rounds=10)
+[perf][dump] case=e2e_hp_8192_19392_4096 ig=../dumps_ours/e2e_hp_8192_19392_4096_ig.f16 wg=../dumps_ours/e2e_hp_8192_19392_4096_wg.f16 hash_ig=a7d5450905ef0bc1 hash_wg=364e1034434f9123
+[perf] case=e2e_ms_8192_19392_4096 BT=8192 V=19392 H=4096 mode=memSave
+[perf][hash] case=e2e_ms_8192_19392_4096 grad=ad38a2934fd198ae input=603e3dc649cce698 weight=8490f645d5174bae mask=b9d103fd6854a325 idx=bb1ac3c15a493fe7 soft=0000000000000000 lmax=54a2a980b1912325 lsum=bb8783e962bf2325
+  round=-3 24.2171 ms
+  round=-2 21.4396 ms
+  round=-1 21.3727 ms
+  round=0 21.2276 ms
+  round=1 21.4573 ms
+  round=2 21.5291 ms
+  round=3 21.4858 ms
+  round=4 21.4353 ms
+  round=5 21.4078 ms
+  round=6 21.4040 ms
+  round=7 21.3067 ms
+  round=8 21.4700 ms
+  round=9 21.5010 ms
+[perf] case=e2e_ms_8192_19392_4096 RESULT median=21.4573 min=21.2276 mean=21.4225 max=21.5291 (rounds=10)
+[perf][dump] case=e2e_ms_8192_19392_4096 ig=../dumps_ours/e2e_ms_8192_19392_4096_ig.f16 wg=../dumps_ours/e2e_ms_8192_19392_4096_wg.f16 hash_ig=250a73ce59d9f0ab hash_wg=cdd598d4d83ca74a
+[perf] case=big_hp_8192_16384_4096 BT=8192 V=16384 H=4096 mode=highPerf
+[perf][hash] case=big_hp_8192_16384_4096 grad=245cb51b5e4ead2d input=603e3dc649cce698 weight=ae2686d5fb0b155d mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=bed677e1cee17b62 lmax=0000000000000000 lsum=0000000000000000
+  round=-3 11.5134 ms
+  round=-2 9.2091 ms
+  round=-1 9.2561 ms
+  round=0 9.2065 ms
+  round=1 9.2121 ms
+  round=2 9.2226 ms
+  round=3 9.1881 ms
+  round=4 9.0259 ms
+  round=5 9.2125 ms
+  round=6 9.1986 ms
+  round=7 9.2097 ms
+  round=8 9.2099 ms
+  round=9 9.2286 ms
+[perf] case=big_hp_8192_16384_4096 RESULT median=9.2099 min=9.0259 mean=9.1915 max=9.2286 (rounds=10)
+[perf][dump] case=big_hp_8192_16384_4096 ig=../dumps_ours/big_hp_8192_16384_4096_ig.f16 wg=../dumps_ours/big_hp_8192_16384_4096_wg.f16 hash_ig=ef6293d2679b254b hash_wg=e4a5f0cdd7823eea
+[perf] case=big_ms_8192_16384_4096 BT=8192 V=16384 H=4096 mode=memSave
+[perf][hash] case=big_ms_8192_16384_4096 grad=bd9ca12326359c73 input=603e3dc649cce698 weight=ae2686d5fb0b155d mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=0000000000000000 lmax=54a2a980b1912325 lsum=93e9372852172325
+  round=-3 18.7717 ms
+  round=-2 17.0388 ms
+  round=-1 17.0008 ms
+  round=0 16.9956 ms
+  round=1 17.0525 ms
+  round=2 17.1811 ms
+  round=3 16.9730 ms
+  round=4 17.0123 ms
+  round=5 16.9900 ms
+  round=6 17.0235 ms
+  round=7 17.0238 ms
+  round=8 16.9982 ms
+  round=9 16.9644 ms
+[perf] case=big_ms_8192_16384_4096 RESULT median=17.0123 min=16.9644 mean=17.0214 max=17.1811 (rounds=10)
+[perf][dump] case=big_ms_8192_16384_4096 ig=../dumps_ours/big_ms_8192_16384_4096_ig.f16 wg=../dumps_ours/big_ms_8192_16384_4096_wg.f16 hash_ig=98975c27b4097045 hash_wg=e79dcfae591755ca
+[perf] case=mid_hp_4096_4096_2048 BT=4096 V=4096 H=2048 mode=highPerf
+[perf][hash] case=mid_hp_4096_4096_2048 grad=b05a3bd0575a7115 input=ddd68505a78f5657 weight=e76c51c0ceb7b499 mask=b93a0c83ce3b6325 idx=1da2418e5d573365 soft=da6680864d3ff7d4 lmax=0000000000000000 lsum=0000000000000000
+  round=-3 1.7162 ms
+  round=-2 0.5372 ms
+  round=-1 0.5332 ms
+  round=0 0.5339 ms
+  round=1 0.5267 ms
+  round=2 0.5275 ms
+  round=3 0.5338 ms
+  round=4 0.5309 ms
+  round=5 0.5299 ms
+  round=6 0.5319 ms
+  round=7 0.5293 ms
+  round=8 0.5293 ms
+  round=9 0.5254 ms
+[perf] case=mid_hp_4096_4096_2048 RESULT median=0.5299 min=0.5254 mean=0.5298 max=0.5339 (rounds=10)
+[perf][dump] case=mid_hp_4096_4096_2048 ig=../dumps_ours/mid_hp_4096_4096_2048_ig.f16 wg=../dumps_ours/mid_hp_4096_4096_2048_wg.f16 hash_ig=3d7c9756e59cbd9e hash_wg=ac1dba4d704f97e5
+[perf] case=small_hp_1024_2048_1024 BT=1024 V=2048 H=1024 mode=highPerf
+[perf][hash] case=small_hp_1024_2048_1024 grad=bd87d76915ce8703 input=7cec3bbc0c35de69 weight=75be9f144c08b28a mask=51d88627df287325 idx=4d6d7a6ca2f4db15 soft=46d25a24b375fb4d lmax=0000000000000000 lsum=0000000000000000
+  round=-3 0.9371 ms
+  round=-2 0.0747 ms
+  round=-1 0.0707 ms
+  round=0 0.0709 ms
+  round=1 0.0716 ms
+  round=2 0.0707 ms
+  round=3 0.0717 ms
+  round=4 0.0705 ms
+  round=5 0.0712 ms
+  round=6 0.0711 ms
+  round=7 0.0712 ms
+  round=8 0.0703 ms
+  round=9 0.0710 ms
+[perf] case=small_hp_1024_2048_1024 RESULT median=0.0711 min=0.0703 mean=0.0710 max=0.0717 (rounds=10)
+[perf][dump] case=small_hp_1024_2048_1024 ig=../dumps_ours/small_hp_1024_2048_1024_ig.f16 wg=../dumps_ours/small_hp_1024_2048_1024_wg.f16 hash_ig=1fdd42f5b0d4067c hash_wg=f38a476f86b0ddfd
+[perf] case=vecbound_hp_8192_16384_64 BT=8192 V=16384 H=64 mode=highPerf
+[perf][hash] case=vecbound_hp_8192_16384_64 grad=245cb51b5e4ead2d input=c92ddb3fecb0e99c weight=31a62c413d380291 mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=bed677e1cee17b62 lmax=0000000000000000 lsum=0000000000000000
+  round=-3 2.6795 ms
+  round=-2 1.5237 ms
+  round=-1 1.5086 ms
+  round=0 1.5199 ms
+  round=1 1.5165 ms
+  round=2 1.5198 ms
+  round=3 1.5211 ms
+  round=4 1.5256 ms
+  round=5 1.5199 ms
+  round=6 1.5161 ms
+  round=7 1.5257 ms
+  round=8 1.5235 ms
+  round=9 1.5304 ms
+[perf] case=vecbound_hp_8192_16384_64 RESULT median=1.5211 min=1.5161 mean=1.5218 max=1.5304 (rounds=10)
+[perf][dump] case=vecbound_hp_8192_16384_64 ig=../dumps_ours/vecbound_hp_8192_16384_64_ig.f16 wg=../dumps_ours/vecbound_hp_8192_16384_64_wg.f16 hash_ig=14cfc34aabf12360 hash_wg=c6f9546a020943aa
+[perf] ALL DONE -> perf_flceg_ours.csv

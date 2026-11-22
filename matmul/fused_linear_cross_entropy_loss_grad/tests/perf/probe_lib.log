@@ -1,0 +1,36 @@
+[perf] case=e2e_hp_8192_19392_4096 BT=8192 V=19392 H=4096 mode=highPerf
+[perf][hash] case=e2e_hp_8192_19392_4096 grad=58662a65664b8147 input=603e3dc649cce698 weight=8490f645d5174bae mask=b9d103fd6854a325 idx=bb1ac3c15a493fe7 soft=c7f5940055cc9d88 lmax=0000000000000000 lsum=0000000000000000
+  round=0 889.0894 ms
+[perf] case=e2e_hp_8192_19392_4096 RESULT median=889.0894 min=889.0894 mean=889.0894 max=889.0894 (rounds=1)
+[perf][dump] case=e2e_hp_8192_19392_4096 ig=../pdumps_lib/e2e_hp_8192_19392_4096_ig.f16 wg=../pdumps_lib/e2e_hp_8192_19392_4096_wg.f16 hash_ig=d1fea849c809fcd5 hash_wg=bd880bf36f121f57
+[perf] case=e2e_ms_8192_19392_4096 BT=8192 V=19392 H=4096 mode=memSave
+[perf][hash] case=e2e_ms_8192_19392_4096 grad=ad38a2934fd198ae input=603e3dc649cce698 weight=8490f645d5174bae mask=b9d103fd6854a325 idx=bb1ac3c15a493fe7 soft=0000000000000000 lmax=54a2a980b1912325 lsum=bb8783e962bf2325
+  round=0 88.5562 ms
+[perf] case=e2e_ms_8192_19392_4096 RESULT median=88.5562 min=88.5562 mean=88.5562 max=88.5562 (rounds=1)
+[perf][dump] case=e2e_ms_8192_19392_4096 ig=../pdumps_lib/e2e_ms_8192_19392_4096_ig.f16 wg=../pdumps_lib/e2e_ms_8192_19392_4096_wg.f16 hash_ig=b9e49dbbcb0c18e2 hash_wg=61bb2a3eeb15feee
+[perf] case=big_hp_8192_16384_4096 BT=8192 V=16384 H=4096 mode=highPerf
+[perf][hash] case=big_hp_8192_16384_4096 grad=245cb51b5e4ead2d input=603e3dc649cce698 weight=ae2686d5fb0b155d mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=bed677e1cee17b62 lmax=0000000000000000 lsum=0000000000000000
+  round=0 9.9126 ms
+[perf] case=big_hp_8192_16384_4096 RESULT median=9.9126 min=9.9126 mean=9.9126 max=9.9126 (rounds=1)
+[perf][dump] case=big_hp_8192_16384_4096 ig=../pdumps_lib/big_hp_8192_16384_4096_ig.f16 wg=../pdumps_lib/big_hp_8192_16384_4096_wg.f16 hash_ig=0aac3b57c6ac6360 hash_wg=90c5b6e134636b06
+[perf] case=big_ms_8192_16384_4096 BT=8192 V=16384 H=4096 mode=memSave
+[perf][hash] case=big_ms_8192_16384_4096 grad=bd9ca12326359c73 input=603e3dc649cce698 weight=ae2686d5fb0b155d mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=0000000000000000 lmax=54a2a980b1912325 lsum=93e9372852172325
+  round=0 73.4550 ms
+[perf] case=big_ms_8192_16384_4096 RESULT median=73.4550 min=73.4550 mean=73.4550 max=73.4550 (rounds=1)
+[perf][dump] case=big_ms_8192_16384_4096 ig=../pdumps_lib/big_ms_8192_16384_4096_ig.f16 wg=../pdumps_lib/big_ms_8192_16384_4096_wg.f16 hash_ig=9e423ad4da5e28cb hash_wg=c34830c0d28e9879
+[perf] case=mid_hp_4096_4096_2048 BT=4096 V=4096 H=2048 mode=highPerf
+[perf][hash] case=mid_hp_4096_4096_2048 grad=b05a3bd0575a7115 input=ddd68505a78f5657 weight=e76c51c0ceb7b499 mask=b93a0c83ce3b6325 idx=1da2418e5d573365 soft=da6680864d3ff7d4 lmax=0000000000000000 lsum=0000000000000000
+  round=0 1.5613 ms
+[perf] case=mid_hp_4096_4096_2048 RESULT median=1.5613 min=1.5613 mean=1.5613 max=1.5613 (rounds=1)
+[perf][dump] case=mid_hp_4096_4096_2048 ig=../pdumps_lib/mid_hp_4096_4096_2048_ig.f16 wg=../pdumps_lib/mid_hp_4096_4096_2048_wg.f16 hash_ig=d4faa16a4d243f6a hash_wg=f7c72943ebb6888c
+[perf] case=small_hp_1024_2048_1024 BT=1024 V=2048 H=1024 mode=highPerf
+[perf][hash] case=small_hp_1024_2048_1024 grad=bd87d76915ce8703 input=7cec3bbc0c35de69 weight=75be9f144c08b28a mask=51d88627df287325 idx=4d6d7a6ca2f4db15 soft=46d25a24b375fb4d lmax=0000000000000000 lsum=0000000000000000
+  round=0 0.8239 ms
+[perf] case=small_hp_1024_2048_1024 RESULT median=0.8239 min=0.8239 mean=0.8239 max=0.8239 (rounds=1)
+[perf][dump] case=small_hp_1024_2048_1024 ig=../pdumps_lib/small_hp_1024_2048_1024_ig.f16 wg=../pdumps_lib/small_hp_1024_2048_1024_wg.f16 hash_ig=4986aa3f5483d11c hash_wg=17ced456451e2834
+[perf] case=vecbound_hp_8192_16384_64 BT=8192 V=16384 H=64 mode=highPerf
+[perf][hash] case=vecbound_hp_8192_16384_64 grad=245cb51b5e4ead2d input=c92ddb3fecb0e99c weight=31a62c413d380291 mask=b9d103fd6854a325 idx=56b11db3bde46165 soft=bed677e1cee17b62 lmax=0000000000000000 lsum=0000000000000000
+  round=0 3.2204 ms
+[perf] case=vecbound_hp_8192_16384_64 RESULT median=3.2204 min=3.2204 mean=3.2204 max=3.2204 (rounds=1)
+[perf][dump] case=vecbound_hp_8192_16384_64 ig=../pdumps_lib/vecbound_hp_8192_16384_64_ig.f16 wg=../pdumps_lib/vecbound_hp_8192_16384_64_wg.f16 hash_ig=c044e839693455e1 hash_wg=4f991245966554aa
+[perf] ALL DONE -> probe_lib.csv
