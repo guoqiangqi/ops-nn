@@ -124,8 +124,8 @@ void RepeatInterleaveTilingKernelRepeatTiling::GetUbFactor()
     // kernel按 r 直接整除/取余计算输入位置
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
         repeatsCount_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
-                    (isDefaultAxis_ ? mergedDim_[1] : inputShape_.GetDim(axis_));
-                }
+                        (isDefaultAxis_ ? mergedDim_[1] : inputShape_.GetDim(axis_));
+    }
     int64_t totalCps = batchNum * totalRepeatSum_;
     eachCoreCpCount_ = Ops::Base::CeilDiv(totalCps, totalCoreNum_);
     usedCoreNum_ = totalCoreNum_;
