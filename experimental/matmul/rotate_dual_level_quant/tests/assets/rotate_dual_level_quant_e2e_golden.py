@@ -42,8 +42,13 @@ def _mx_dtype(dst_dtype):
 
 def _logical_output(value, golden):
     array = _kernel._as_numpy(value)
-    if golden.dtype == np.dtype(_kernel.np_fp4_e2m1) and array.dtype == np.dtype(
-        np.uint8
+    # Only unpack when the byte count matches the logical FP4 shape; otherwise
+    # let the shared compare report a clear shape/dtype mismatch.
+    if (
+        golden.dtype == np.dtype(_kernel.np_fp4_e2m1)
+        and array.dtype == np.dtype(np.uint8)
+        and array.shape[:-1] == golden.shape[:-1]
+        and array.shape[-1] * 2 == golden.shape[-1]
     ):
         codes = np.empty(array.shape[:-1] + (array.shape[-1] * 2,), dtype=np.uint8)
         codes[..., 0::2], codes[..., 1::2] = array & 15, array >> 4

@@ -67,6 +67,29 @@ def _as_numpy(value):
     return np.asarray(value)
 
 
+def _logical_fp4(value, golden):
+    """Unpack packed uint8 FP4 storage to the logical one-byte carrier.
+
+    ACLNN/Kernel paths already receive logical FP4 from TTK and the Torch adapter
+    unpacks before compare; this keeps the shared compare correct for callers
+    that still hand back the device's two-nibbles-per-byte layout.
+    """
+    array = _as_numpy(value)
+    if array is None or not isinstance(golden, np.ndarray):
+        return array
+    if array.dtype != np.dtype(np.uint8) or "float4_e2m1" not in golden.dtype.name:
+        return array
+    if (
+        array.ndim == 0
+        or array.shape[:-1] != golden.shape[:-1]
+        or array.shape[-1] * 2 != golden.shape[-1]
+    ):
+        return array
+    codes = np.empty(array.shape[:-1] + (array.shape[-1] * 2,), dtype=np.uint8)
+    codes[..., 0::2], codes[..., 1::2] = array & 15, array >> 4
+    return codes.view(np_fp4_e2m1)
+
+
 def _first_differences(mismatch):
     flat = mismatch.reshape(-1)
     indices = []
@@ -155,6 +178,7 @@ def _finite_values(dtype_name):
 
 def compare_quantized(output, golden, compare_context=None):
     output, golden = _as_numpy(output), _as_numpy(golden)
+    output = _logical_fp4(output, golden)
     failure = _shape_dtype_failure(output, golden)
     if failure is not None:
         return failure
@@ -455,7 +479,7 @@ def _validate(
         alpha.shape != (1,)
         or alpha.dtype not in (np.dtype(np_bfloat16), np.dtype(np.float32))
     ):
-        raise ValueError("alpha must be BF16 [1]")
+        raise ValueError("alpha must be BF16 [1] (or promoted float32)")
     if group_list is not None and (x.ndim != 2 or n == 0):
         raise ValueError("grouped input requires x[M,N], N>0")
 
@@ -594,6 +618,7 @@ def compare_outputs(*outputs, compare_context=None, preserve_tail=True, **kwargs
         raise ValueError("Expected three actual and three golden outputs")
     actual = list(map(_as_numpy, outputs[:3]))
     golden = list(map(_as_numpy, outputs[3:]))
+    actual = [_logical_fp4(value, ref) for value, ref in zip(actual, golden)]
     failures = [_shape_dtype_failure(a, g) for a, g in zip(actual, golden)]
     if any(f is not None for f in failures):
         return [

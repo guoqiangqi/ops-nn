@@ -11,17 +11,25 @@
 # ----------------------------------------------------------------------------
 """ACLNN adapter, with parameter order matching the public two-stage API."""
 
+import numbers
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import rotate_dual_level_quant_kernel_golden as _kernel
 
+_MX_DTYPE_CODES = {40: "float4_e2m1", 36: "float8_e4m3fn", 35: "float8_e5m2"}
+
 
 def mx_output_dtype(y_out, tensor_dtypes=()):
     candidates = [y_out.dtype] if y_out is not None else []
     candidates.extend(tensor_dtypes or ())
     for dtype in candidates:
+        if isinstance(dtype, numbers.Integral):
+            name = _MX_DTYPE_CODES.get(int(dtype))
+            if name is not None:
+                return name
+            continue
         name = str(dtype).split(".")[-1].lower()
         name = {"float4": "float4_e2m1", "float4_e2m1fn": "float4_e2m1"}.get(name, name)
         if name in _kernel._MX_DTYPE_MAP:
