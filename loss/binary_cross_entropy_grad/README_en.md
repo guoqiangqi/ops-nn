@@ -38,18 +38,9 @@ English | [简体中文](./README.md)
   $$
 
   $$
-  \begin{aligned}
-  grad\_input &= grad\_output \cdot weight \cdot \frac {x-y}{x(1-x)} \\
-  out &=
-  \begin{cases}
-  grad\_input & \text{if reduction = none} \\
-  \frac{1}{N} \cdot grad\_input & \text{if reduction = mean} \\
-  grad\_input & \text{if reduction = sum}
-  \end{cases}
-  \end{aligned}
+  out = grad\_output \cdot weight \cdot \frac {x-y}{x(1-x)} \\
+  out = mean(grad\_input) \ if \ reduction = mean
   $$
-
-  where $N$ is the total number of elements of x after flattening. The mean branch is an element-wise scaling (the output shape is unchanged), and the sum branch is identical to none (no aggregation); the denominator $x(1-x)$ is clamped to a minimum of 1e-12 as described in Constraints.
 
 ## Parameters
 
@@ -87,22 +78,22 @@ English | [简体中文](./README.md)
     </tr>
     <tr>
       <td>weight</td>
-      <td>Optional input</td>
-      <td>Weight of the result. The data type needs to be converted to the promotion type together with the other parameters, and the shape can be broadcast to the shape of x. When not passed (nullptr), the weight is treated as all ones.</td>
+      <td>Input</td>
+      <td>Weight of the result. The data type needs to be converted to the promotion type together with the other parameters, and the shape can be broadcast to the shape of x.</td>
       <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>output</td>
       <td>Output</td>
-      <td>Stores the gradient computation result, with the broadcast shape of x, y and grad_output.</td>
+      <td>Stores the gradient computation result, with the same shape as x.</td>
       <td>FLOAT16, BFLOAT16, FLOAT32</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>reduction</td>
       <td>Attribute</td>
-      <td>Reduce operation applied to the gradient computation result of the binary cross entropy backward. Optional attribute; valid values are none, mean, or sum, and the default value is mean.</td>
+      <td>Reduce operation applied to the gradient computation result of the binary cross entropy backward.</td>
       <td>STRING</td>
       <td>-</td>
     </tr>
@@ -111,8 +102,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- Numerical stability: the denominator $x(1-x)$ in the formula is clamped to a minimum of 1e-12 to avoid division by zero.
-- Value range: although the mathematical formula expects $x \in [0,1]$ and $y \in \{0,1\}$, the implementation does not validate input value ranges. Users should ensure the inputs fall within appropriate domains to avoid undefined behavior.
+None.
 
 ## Invocation Description
 

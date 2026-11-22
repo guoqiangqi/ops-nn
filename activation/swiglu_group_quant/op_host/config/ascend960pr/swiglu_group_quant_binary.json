@@ -6,7 +6,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -23,8 +23,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -32,7 +31,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -49,8 +48,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -58,7 +56,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -75,8 +73,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -84,7 +81,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -101,8 +98,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -110,7 +106,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -127,8 +123,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -136,7 +131,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -153,8 +148,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -162,7 +156,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -179,8 +173,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -188,7 +181,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -205,8 +198,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -214,7 +206,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -231,8 +223,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -240,7 +231,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -257,8 +248,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -266,7 +256,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -283,8 +273,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -292,7 +281,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -309,8 +298,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -318,7 +306,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -335,8 +323,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -344,7 +331,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -361,8 +348,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -370,7 +356,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -387,8 +373,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -396,7 +381,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -413,8 +398,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -422,7 +406,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -439,8 +423,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -448,7 +431,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -465,8 +448,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -474,7 +456,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -491,8 +473,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -500,7 +481,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -517,8 +498,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -526,7 +506,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -543,8 +523,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -552,7 +531,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -569,8 +548,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -578,7 +556,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "bfloat16", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -595,8 +573,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -604,7 +581,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -621,8 +598,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     },
     {
@@ -630,7 +606,7 @@
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
-        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
+        { "name": "group_index", "index": 2, "dtype": "int64", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" },
         { "name": "scale", "index": 3, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-1], "format_match_mode": "FormatAgnostic" }
       ],
       "outputs": [
@@ -647,8 +623,7 @@
         { "name": "dst_type_max", "dtype": "float", "value": null },
         { "name": "output_origin", "dtype": "bool", "value": null },
         { "name": "alpha", "dtype": "float", "value": null },
-        { "name": "bias", "dtype": "float", "value": null },
-        { "name": "group_list_type", "dtype": "int", "value": null }
+        { "name": "bias", "dtype": "float", "value": null }
       ]
     }
   ]

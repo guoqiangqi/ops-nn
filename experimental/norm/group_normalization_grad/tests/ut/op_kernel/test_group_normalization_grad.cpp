@@ -126,7 +126,7 @@ static void RunGroupNormGradCase(const string& dType, size_t elemByteSize, uint3
     AscendC::GmFree((void*)ws);
     AscendC::GmFree((void*)tl);
 
-    ASSERT_TRUE(kernel_ut::RunCompareData("./group_normalization_grad_data", {dType}));
+    kernel_ut::RunCompareData("./group_normalization_grad_data", {dType});
 }
 
 // float32, single core

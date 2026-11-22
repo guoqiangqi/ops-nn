@@ -13,8 +13,8 @@
  * \brief
  */
 
-#ifndef LOG_SOFTMAX_V2_ARA_FULL_LOAD_H
-#define LOG_SOFTMAX_V2_ARA_FULL_LOAD_H
+#ifndef SOFTMAX_V2_ARA_FULL_LOAD_H
+#define SOFTMAX_V2_ARA_FULL_LOAD_H
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
@@ -588,4 +588,4 @@ private:
 };
 } // namespace LogSoftmaxV2Ops
 
-#endif // LOG_SOFTMAX_V2_ARA_FULL_LOAD_H
+#endif

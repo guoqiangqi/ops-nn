@@ -18,7 +18,6 @@
 #include "adaptive_max_pool3d_grad_tiling_arch35.h"
 #include "op_host/tiling_util.h"
 #include "adaptive_max_pool3d_grad_tiling.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 namespace optiling {
 
@@ -159,7 +158,7 @@ ge::graphStatus AdaptiveMaxPool3dGradTilingBaseV35::GetShapeAttrsInfo()
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin 950, arch:%d.", npuArch);
 
-    if (npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201 && npuArch != Ops::Base::DAV_9202) {
+    if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201) {
         return ge::GRAPH_PARAM_INVALID;
     }
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");

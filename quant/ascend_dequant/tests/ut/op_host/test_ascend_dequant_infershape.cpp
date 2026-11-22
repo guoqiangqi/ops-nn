@@ -89,6 +89,35 @@ ge::graphStatus RunInferShape(const InferCase& c, std::vector<int64_t>& outShape
     return ret;
 }
 
+ge::graphStatus RunInferDataType(int64_t dtypeAttr, ge::DataType& outDtype)
+{
+    const auto* impl = GetImpl();
+    if (impl == nullptr || impl->infer_datatype == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    ge::DataType xDtype = ge::DT_INT32;
+    ge::DataType scaleDtype = ge::DT_UINT64;
+    ge::DataType yDtype = ge::DT_FLOAT16;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInputNum(2)
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&xDtype, &scaleDtype})
+                      .OutputDataTypes({&yDtype})
+                      .NodeAttrs({{"sqrt_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"relu_flag", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(dtypeAttr)}})
+                      .Build();
+    auto* ctx = holder.GetContext<gert::InferDataTypeContext>();
+    const ge::graphStatus ret = impl->infer_datatype(ctx);
+    if (ret == ge::GRAPH_SUCCESS) {
+        outDtype = ctx->GetOutputDataType(0);
+    }
+    return ret;
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -148,6 +177,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapeRank2PerChannel)
     std::vector<int64_t> out;
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+
+    ge::DataType dt = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(1, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, ge::DT_FLOAT16);
 }
 
 TEST_F(AscendDequantInfershapeTest, InfershapeRank1PerTensor)
@@ -174,8 +207,8 @@ TEST_F(AscendDequantInfershapeTest, InfershapeRank4AlignedScale)
     EXPECT_EQ(out, (std::vector<int64_t>{2, 32, 4, 4}));
 }
 
-// y.shape is a plain copy of x.shape: the deq_scale length never affects it,
-// whichever axis the 1-D scale would bind to.
+// A 1-D deq_scale binds to the LAST axis of x: x={2,32,4,4} accepts length 4 and
+// rejects length 32 (a non-last axis).
 TEST_F(AscendDequantInfershapeTest, InfershapeOneDimScaleBindsLastAxis)
 {
     InferCase c;
@@ -187,9 +220,8 @@ TEST_F(AscendDequantInfershapeTest, InfershapeOneDimScaleBindsLastAxis)
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{2, 32, 4, 4}));
 
-    c.scaleShape = {32}; // 非末轴长度：图模式不再拦截，shape 照旧透传
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 32, 4, 4}));
+    c.scaleShape = {32}; // non-last axis length
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 }
 
 // Arbitrary broadcast axes: x={2,3,4} with scale={2,1,4} is numpy-broadcastable.
@@ -289,6 +321,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapeFloat32AttrUint64Scale)
     std::vector<int64_t> out;
     ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
     EXPECT_EQ(out, (std::vector<int64_t>{4, 8}));
+
+    ge::DataType dt = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(0, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, ge::DT_FLOAT);
 }
 
 // dtype=1 -> float16 output with the uint64 deq_scale.
@@ -305,9 +341,8 @@ TEST_F(AscendDequantInfershapeTest, InfershapeFloat16AttrUint64Scale)
     EXPECT_EQ(out, (std::vector<int64_t>{4, 8}));
 }
 
-// InferShape does not validate dtypes: a non-uint64 scale still passes the
-// shape through, matching the legacy behaviour.
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresScaleDtype)
+// deq_scale is uint64 only: a float16 declaration must be rejected.
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsFloat16ScaleDtype)
 {
     InferCase c;
     c.xShape = {4, 8};
@@ -316,36 +351,56 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresScaleDtype)
     c.dtypeAttr = 1;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{4, 8}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 
     InferCase c2 = c;
     c2.dtypeAttr = 0;
     c2.yDtype = ge::DT_FLOAT;
-    ASSERT_EQ(RunInferShape(c2, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{4, 8}));
+    EXPECT_EQ(RunInferShape(c2, out), ge::GRAPH_FAILED);
 }
 
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresDeclaredYDtype)
+TEST_F(AscendDequantInfershapeTest, InferdatatypeDtype0And1)
 {
-    // dtype=0 asks for float32 while the graph declared a float16 y.
+    ge::DataType dt = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(0, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, ge::DT_FLOAT);
+    dt = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(1, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, ge::DT_FLOAT16);
+}
+
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsDtypeAttrOutOfRange)
+{
+    InferCase c;
+    c.xShape = {2, 3};
+    c.scaleShape = {3};
+    c.dtypeAttr = 2;
+    c.yDtype = ge::DT_FLOAT;
+    std::vector<int64_t> out;
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
+
+    ge::DataType dt = ge::DT_UNDEFINED;
+    EXPECT_EQ(RunInferDataType(2, dt), ge::GRAPH_FAILED);
+}
+
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsDtypeAttrOutputMismatch)
+{
+    // dtype=0 asks for float32 but the graph declared a float16 y.
     InferCase c;
     c.xShape = {2, 3};
     c.scaleShape = {3};
     c.dtypeAttr = 0;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 
-    // dtype=1 asks for float16 while the graph declared a float32 y.
+    // dtype=1 asks for float16 but the graph declared a float32 y.
     InferCase c2;
     c2.xShape = {2, 3};
     c2.scaleShape = {3};
     c2.dtypeAttr = 1;
     c2.yDtype = ge::DT_FLOAT;
-    ASSERT_EQ(RunInferShape(c2, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+    EXPECT_EQ(RunInferShape(c2, out), ge::GRAPH_FAILED);
 }
 
 // Dynamic x shape with a 1-D scale: the length is validated by tiling on the
@@ -363,7 +418,7 @@ TEST_F(AscendDequantInfershapeTest, InfershapeDynamicXWithRank1Scale)
     EXPECT_EQ(out, (std::vector<int64_t>{2, -1}));
 }
 
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughSkipsBroadcastCheck)
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsScaleLengthMismatch)
 {
     InferCase c;
     c.xShape = {2, 3};
@@ -371,11 +426,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughSkipsBroadcastCheck)
     c.dtypeAttr = 1;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 }
 
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresInputDtype)
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsInvalidInputDtype)
 {
     InferCase c;
     c.xShape = {2, 3};
@@ -384,11 +438,10 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresInputDtype)
     c.dtypeAttr = 1;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 }
 
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresNonUint64ScaleDtype)
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsInvalidScaleDtype)
 {
     InferCase c;
     c.xShape = {2, 3};
@@ -397,8 +450,7 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughIgnoresNonUint64ScaleDt
     c.dtypeAttr = 1;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{2, 3}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 }
 
 // An empty tensor (any dim == 0) is legal: tiling short-circuits with
@@ -415,7 +467,7 @@ TEST_F(AscendDequantInfershapeTest, InfershapeAcceptsEmptyTensor)
     EXPECT_EQ(out, (std::vector<int64_t>{0, 3}));
 }
 
-TEST_F(AscendDequantInfershapeTest, InfershapePassThroughAllowsRank9)
+TEST_F(AscendDequantInfershapeTest, InfershapeRejectsRank9)
 {
     InferCase c;
     c.xShape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
@@ -423,6 +475,5 @@ TEST_F(AscendDequantInfershapeTest, InfershapePassThroughAllowsRank9)
     c.dtypeAttr = 1;
     c.yDtype = ge::DT_FLOAT16;
     std::vector<int64_t> out;
-    ASSERT_EQ(RunInferShape(c, out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(out, (std::vector<int64_t>{1, 1, 1, 1, 1, 1, 1, 1, 1}));
+    EXPECT_EQ(RunInferShape(c, out), ge::GRAPH_FAILED);
 }

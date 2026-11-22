@@ -47,7 +47,7 @@ Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md).
 aclnnStatus aclnnForeachMaximumScalarListGetWorkspaceSize(
   const aclTensorList *x,
   const aclScalarList *scalars,
-  aclTensorList       *out,
+  const aclTensorList *out,
   uint64_t            *workspaceSize,
   aclOpExecutor      **executor)
 ```

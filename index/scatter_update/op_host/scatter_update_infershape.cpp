@@ -36,16 +36,10 @@ static ge::graphStatus InferShape4ScatterUpdate(gert::InferShapeContext* context
 {
     OP_LOGD(context->GetNodeName(), "Begin to do ScatterUpdate Infershape.");
     const gert::Shape* var_shape = context->GetInputShape(SC_IN_VAR_IDX);
-    if (var_shape == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
 
     gert::Shape* output_shape = context->GetOutputShape(SC_OUT_VAR_IDX);
-    if (output_shape == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "y");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
     if (Ops::Base::IsUnknownRank(*var_shape)) {
         OP_LOGD(context->GetNodeName(), "input shape is UnknownRank, set output shape to (-2, )");

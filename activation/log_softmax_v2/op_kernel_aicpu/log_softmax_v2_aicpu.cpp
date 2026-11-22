@@ -98,11 +98,12 @@ aicpu::KernelStatus ComputeSequential(T* input, T* output, T* dims_exp_sum, T* d
                        dims_exp_sum[index_dst] += (*(output + index));
                    });
 
-    dims_sum = dims_sum.log();
+    dims_sum = dims_sum.inverse();
 
     IterateBatches(info.total, info.inner_size, info.dims[info.pivot],
-                   [&input, &output, &dims_maximum, &dims_exp_sum](int64_t index, int64_t index_dst) {
-                       *(output + index) = *(input + index) - dims_maximum[index_dst] - dims_exp_sum[index_dst];
+                   [&output, &dims_exp_sum](int64_t index, int64_t index_dst) {
+                       *(output + index) = (*(output + index)) * (dims_exp_sum[index_dst]);
+                       *(output + index) = Eigen::numext::log(*(output + index));
                    });
 
     return aicpu::KERNEL_STATUS_OK;
@@ -128,13 +129,14 @@ void ComputeOneBatch(T* input, T* output, T* dims_exp_sum, T* dims_maximum, int6
         index_dst += inner_size;
     }
     if (dims_exp_sum[index] == static_cast<T>(0)) {
-        KERNEL_LOG_ERROR("LogSoftmaxV2 sum of exp is zero, log is undefined.");
+        KERNEL_LOG_ERROR("LogSoftmaxV2 sum of exp is zero, division by zero.");
         failed.store(true, std::memory_order_relaxed);
         return;
     }
-    dims_exp_sum[index] = Eigen::numext::log(dims_exp_sum[index]);
+    dims_exp_sum[index] = static_cast<T>(1.0) / dims_exp_sum[index];
     for (int64_t inner_index = 0, index_dst = index_base; inner_index < dim_length; ++inner_index) {
-        *(output + index_dst) = *(input + index_dst) - dims_maximum[index] - dims_exp_sum[index];
+        *(output + index_dst) = *(output + index_dst) * dims_exp_sum[index];
+        *(output + index_dst) = Eigen::numext::log(*(output + index_dst));
         index_dst += inner_size;
     }
 }
@@ -217,9 +219,7 @@ KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Compute(const CpuKernelContext& 
     auto output = static_cast<T*>(ctx.Output(0)->GetData());
     std::int64_t total = ctx.Input(0)->NumElements();
     if (ctx.Input(0)->GetTensorShape()->GetDims() == 0 && total == 1) {
-        // Preserve IEEE semantics for non-finite scalar inputs: finite x-x is 0,
-        // while NaN and infinities remain NaN as in log(exp(x) / exp(x)).
-        output[0] = input[0] - input[0];
+        output[0] = static_cast<T>(std::log(std::exp(input[0]) / std::exp(input[0])));
         KERNEL_LOG_DEBUG("LogSoftmaxV2 handling scalar scenarios.");
         return KERNEL_STATUS_OK;
     }

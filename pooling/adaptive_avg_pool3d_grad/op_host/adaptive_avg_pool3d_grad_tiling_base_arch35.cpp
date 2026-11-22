@@ -36,21 +36,14 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
 {
     const gert::StorageShape* gradShape = context_->GetInputShape(GRAD_INDEX);
     const gert::StorageShape* xShape = context_->GetInputShape(X_INDEX);
-    if (gradShape == nullptr || xShape == nullptr) {
-        return false;
-    }
 
     size_t gradDimNum = gradShape->GetStorageShape().GetDimNum();
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
 
     auto attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        return false;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* data_format = attrs->GetAttrPointer<char>(DATA_FORMAT_ATTR_INDEX);
-    if (data_format == nullptr) {
-        return false;
-    }
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, data_format);
     std::string data_formatStr = data_format;
 
     // data_format should be NCDHW or NDHWC or CDHW or DHWC
@@ -215,14 +208,10 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
 
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
 
-    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
-                                       "The input dtype is invalid; propagate the lower-layer first error"),
+    OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!CheckInputShape(),
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(),
-                                       "The input relationship is invalid; propagate the lower-layer first error"),
+    OP_CHECK_IF(!CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),

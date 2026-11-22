@@ -14,6 +14,6 @@ add_kernel_sources(
 )
 add_kernel_sources(
     KERNEL_SRC arch35/foreach_minimum_scalar.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS ascend950 ascend350
     AUTO_SYNC false
 )

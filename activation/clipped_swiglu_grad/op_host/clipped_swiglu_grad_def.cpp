@@ -13,7 +13,6 @@
  * \brief
  */
 #include <register/op_def_registry.h>
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 constexpr float DEFAULT_ALPHA = 1.702;
@@ -68,9 +67,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "clipped_swiglu_grad_apt");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, regbaseConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, regbaseConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, regbaseConfig);
+        this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 OP_ADD(ClippedSwigluGrad);

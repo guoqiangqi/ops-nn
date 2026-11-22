@@ -15,11 +15,10 @@
 #include "register/register.h"
 
 namespace domi {
-// ApplyAdam and ResourceApplyAdam map directly from the TensorFlow ops of the same
-// names; auto operator mapping suffices for both variants.
+// ApplyAdam maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
 REGISTER_CUSTOM_OP("ApplyAdam")
     .FrameworkType(TENSORFLOW)
-    .OriginOpType({"ApplyAdam", "ResourceApplyAdam"})
+    .OriginOpType("ApplyAdam")
     .ParseParamsByOperatorFn(AutoMappingByOpFn)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

@@ -66,7 +66,6 @@ public:
             .ExtendCfgInfo("opFile.value", "group_norm_apt");
         this->AICore().AddConfig("ascend950", aicoreConfig);
         opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
     }
 };
 

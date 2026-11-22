@@ -16,7 +16,6 @@
  */
 
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class PSROIPoolingGradV2D : public OpDef {
@@ -55,7 +54,7 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "psroi_pooling_grad_v2_d");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 

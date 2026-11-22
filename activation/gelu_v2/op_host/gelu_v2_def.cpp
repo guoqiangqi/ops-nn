@@ -13,7 +13,6 @@
  * \brief
  */
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static const std::vector<ge::DataType> geluV2DataType = {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT};
@@ -43,9 +42,10 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "gelu_v2_apt");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, config950);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, config950);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, config950);
+        this->AICore().AddConfig("ascend950", config950);
+        this->AICore().AddConfig("ascend960dt", config950);
+        this->AICore().AddConfig("ascend960pr", config950);
+        this->AICore().AddConfig("ascend350", config950);
     }
 };
 

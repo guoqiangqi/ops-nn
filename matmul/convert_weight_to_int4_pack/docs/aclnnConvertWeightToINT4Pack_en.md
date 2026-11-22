@@ -30,9 +30,6 @@ Preprocesses the input weight data to convert the layout of low-bit data from sp
 <!-- npu="A3,910b" id7 -->
 - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>: Weight input data of the INT32 data type is packed into tightly packed INT4 data.
 <!-- end id7 -->
-<!-- npu="A3" id17 -->
-- <term>Atlas A3 products</term> also support packing FLOAT weight into tightly packed FLOAT4_E2M1 data.
-<!-- end id17 -->
 <!-- npu="950" id8 -->
 - <term>Ascend 950PR&950DT products</term>: Packs the weight of the INT32 type into tightly packed INT4, and packs the weight of the FLOAT type into tightly packed FLOAT4_E2M1.
 
@@ -40,7 +37,7 @@ Preprocesses the input weight data to convert the layout of low-bit data from sp
 
 ## Function Prototype
 
-The first phase packs the weights, and the second phase returns success immediately.
+Each operator uses a [two-phase API](../../../docs/en/context/two_phase_api.md). You must first call "aclnnConvertWeightToINT4PackGetWorkspaceSize" to obtain the workspace size required for the computation and an executor that contains the operator computation process, and then call "aclnnConvertWeightToINT4Pack" to execute the computation.
 
 ```cpp
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
@@ -59,8 +56,6 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 ```
 
 ## aclnnConvertWeightToINT4PackGetWorkspaceSize
-
-Before calling this API, make sure any asynchronous copy or operator that produces weight has completed successfully. For example, call `aclrtSynchronizeStream` on the producer stream and check the return value. This API takes no stream parameter, and its synchronous copies do not replace that wait.
 
 - **Parameters**
   <table style="undefined;table-layout: fixed; width: 1078px"><colgroup>
@@ -90,7 +85,7 @@ Before calling this API, make sure any asynchronous copy or operator that produc
       <td>Input</td>
       <td>Low-bit quantized weight of Matmul-like operators, where the 32-bit type carries 4-bit weight values.</td>
       <td>-</td>
-      <td>INT32 or FLOAT (see Constraints for applicable products)</td>
+      <td>INT32</td>
       <td>ND</td>
       <td>2-3</td>
       <td>-</td>
@@ -100,15 +95,15 @@ Before calling this API, make sure any asynchronous copy or operator that produc
       <td>Output</td>
       <td>Low-bit quantized weight of Matmul-like operators, where the weight values are 4-bit and tightly packed.</td>
       <td>-</td>
-      <td>INT4, INT32, or FLOAT4_E2M1 (see Constraints for applicable products)</td>
+      <td>INT4,INT32</td>
       <td>ND,FRACTAL_NZ</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
-      <td>Reserved</td>
-      <td>Reserved parameter. This API does not write a workspace size. Initialize the corresponding variable to 0 before the call.</td>
+      <td>Output</td>
+      <td>Returns the size of the workspace to be allocated on the device.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -117,8 +112,8 @@ Before calling this API, make sure any asynchronous copy or operator that produc
     </tr>
     <tr>
       <td>executor</td>
-      <td>Reserved</td>
-      <td>Reserved parameter. This API does not write an executor. Initialize the corresponding variable to nullptr before the call.</td>
+      <td>Output</td>
+      <td>Returns the op executor, which contains the operator computation flow.</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -129,7 +124,7 @@ Before calling this API, make sure any asynchronous copy or operator that produc
 
 - **Return value**
 
-  aclnnStatus: status code. On success, the API returns ACLNN_SUCCESS (0) after synchronously writing the packed weight to weightInt4Pack. If input validation or data copying fails, it returns an error code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
+  aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
   The first-phase API performs input parameter validation and returns an error in the following scenarios:
 
@@ -196,29 +191,29 @@ Before calling this API, make sure any asynchronous copy or operator that produc
     <tr>
       <td>workspace</td>
       <td>Input</td>
-      <td>Reserved parameter. Pass nullptr.</td>
+      <td>Workspace memory address allocated on the device.</td>
     </tr>
     <tr>
       <td>workspaceSize</td>
       <td>Input</td>
-      <td>Reserved parameter. Pass 0.</td>
+      <td>Workspace size allocated on the device, obtained by the first-phase API aclnnConvertWeightToINT4PackGetWorkspaceSize.</td>
     </tr>
     <tr>
       <td>executor</td>
       <td>Input</td>
-      <td>Reserved parameter. Pass nullptr.</td>
+      <td>Op executor, containing the operator computation flow.</td>
     </tr>
     <tr>
       <td>stream</td>
       <td>Input</td>
-      <td>Reserved parameter. Pass nullptr or an existing stream.</td>
+      <td>Stream for task execution.</td>
     </tr>
   </tbody>
   </table>
 
 - **Return value**
 
-  aclnnStatus: returns ACLNN_SUCCESS (0) directly without submitting a computation task.
+  aclnnStatus: return status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_code.md).
 
 ## Constraints
 
@@ -228,14 +223,6 @@ Before calling this API, make sure any asynchronous copy or operator that produc
   - <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, <term>Ascend 950PR&950DT products</term>: aclnnConvertWeightToINT4Pack defaults to a deterministic implementation.
 
   <!-- end id9 -->
-
-<!-- npu="A3" id18 -->
-- <term>Atlas A3 products</term> also support FLOAT weight with FLOAT4_E2M1 weightInt4Pack.
-<!-- end id18 -->
-
-<!-- npu="A3,910b" id16 -->
-- On <term>Atlas A2 products</term> and <term>Atlas A3 products</term>, for a three-dimensional weight with logical shape [g, dim0, dim1], the FRACTAL_NZ storage shape is [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 64] for INT4 output, or [g, ⌈dim1/64⌉, ⌈dim0/16⌉, 16, 8] for INT32 output. g is the group dimension, and each group is padded and packed independently.
-<!-- end id16 -->
 
 - The relationships between data types and data formats of parameters are as follows:
 
@@ -583,13 +570,13 @@ Before calling this API, make sure any asynchronous copy or operator that produc
 
     // 3. Call the CANN operator library API. Change the name to the specific API name.
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor = nullptr;
+    aclOpExecutor* executor;
     void* workspaceAddr = nullptr;
 
     // Convert weight from int32 to int4pack.
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
+    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
 
     // If weight is transposed and the shape of weightInt4Pack is NZ, call aclInitTensor to convert it to a non-contiguous tensor.
@@ -708,7 +695,6 @@ Before calling this API, make sure any asynchronous copy or operator that produc
 
     return 0;
   }
-  ```
 
 <!-- end id12 -->
 <!-- npu="950" id13 -->
@@ -909,8 +895,15 @@ Before calling this API, make sure any asynchronous copy or operator that produc
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // For subsequent operators, request workspace as needed: the first-phase API returns workspaceSize, and the workspace is allocated before the second-phase API is executed and automatically released by unique_ptr.
 
@@ -1128,7 +1121,7 @@ Before calling this API, make sure any asynchronous copy or operator that produc
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> xTensorPtr(x, aclDestroyTensor);
     std::unique_ptr<void, aclError (*)(void*)> xDeviceAddrPtr(xDeviceAddr, aclrtFree);
-    // Create the weight aclTensor (FLOAT)
+    // Create the weight aclTensor (INT32)
     void* weightDeviceAddr = nullptr;
     aclTensor* weight = nullptr;
     ret = CreateAclTensor(weightHostData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
@@ -1182,8 +1175,15 @@ Before calling this API, make sure any asynchronous copy or operator that produc
     ret = aclnnConvertWeightToINT4PackGetWorkspaceSize(weight, weightInt4Pack, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnConvertWeightToINT4PackGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-    ret = aclnnConvertWeightToINT4Pack(nullptr, 0, nullptr, stream);
+    if (workspaceSize > 0) {
+      ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+      workspaceAddrPtr.reset(workspaceAddr);
+    }
+    ret = aclnnConvertWeightToINT4Pack(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvertWeightToINT4Pack failed. ERROR: %d\n", ret); return ret);
+    workspaceAddr = nullptr;
+    workspaceAddrPtr.reset();
 
     // Subsequent operators apply for workspace as needed: the first-phase API returns workspaceSize, and the second-phase API applies for workspace before execution. unique_ptr automatically releases it
 
@@ -1241,6 +1241,7 @@ Before calling this API, make sure any asynchronous copy or operator that produc
       LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
+    ```
     // 8. (Boilerplate) Release the stream and other resources. The aclTensor and device memory are automatically released by unique_ptr.
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);

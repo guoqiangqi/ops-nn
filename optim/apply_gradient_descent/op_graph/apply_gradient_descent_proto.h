@@ -21,8 +21,7 @@ namespace ge {
  *   var -= delta * alpha
  *
  *@attention Constraints:
- *  the input tensors var and delta must have the same shape, and alpha is a
- *  scalar whose shape size must be 1.
+ *  the input tensors must have the same shape.
  *
  *@par Inputs:
  *@li var: A mutable tensor. Should be from a Variable().

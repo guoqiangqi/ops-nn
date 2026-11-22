@@ -20,7 +20,6 @@
  */
 
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class InplaceApplyKerasMomentum : public OpDef {
@@ -82,7 +81,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opInterface.value", "inplace_apply_keras_momentum")
             .ExtendCfgInfo("opFile.value", "inplace_apply_keras_momentum");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 OP_ADD(InplaceApplyKerasMomentum);

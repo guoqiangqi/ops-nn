@@ -366,16 +366,13 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
     context->SetTilingKey(tilingKeyTemp);
     context->SetLocalMemorySize(ubSizePlatForm - DCACHE_SIZE);
     context->SetScheduleMode(1);
-    auto rawTilingData = context->GetRawTilingData();
-    OP_CHECK_NULL_WITH_CONTEXT(context, rawTilingData);
-    tiling.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
-    rawTilingData->SetDataSize(tiling.GetDataSize());
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
 
     if (tilingParams.reduction == REDUCTION_SUM || tilingParams.reduction == REDUCTION_MEAN) {
         usrSize = tilingParams.maxCoreNum * sizeof(float) * NUMBER_TWO;
     }
     size_t* workspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     workspace[0] = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
     OP_LOGD(context->GetNodeName(), "Tiling4NLLLossAC is end");
     return ge::GRAPH_SUCCESS;

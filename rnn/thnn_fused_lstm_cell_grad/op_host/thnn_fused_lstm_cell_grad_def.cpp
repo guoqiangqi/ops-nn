@@ -14,7 +14,6 @@
  */
 
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 
 namespace ops {
@@ -67,7 +66,7 @@ public:
         aicore_config.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510);
+        this->AICore().AddConfig("ascend950");
     }
 };
 

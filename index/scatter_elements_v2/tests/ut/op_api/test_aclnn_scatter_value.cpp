@@ -22,7 +22,6 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
-#include "opdev/platform.h"
 
 using namespace std;
 
@@ -137,18 +136,65 @@ TEST_F(l2_scatter_value_test, l2_scatter_value_test_16)
     EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_NULLPTR);
 }
 
-TEST_F(l2_scatter_value_test, arch22_bool_scalar_broadcast_and_tensor_rank_check)
+// 空index时，aclnnScatterValue 的参数校验同样不能被跳过
+TEST_F(l2_scatter_value_test, empty_index_dtype_invalid_float32)
 {
-    op::SocVersionManager soc(op::SocVersion::ASCEND910B);
-    auto self = TensorDesc({128, 67}, ACL_BOOL, ACL_FORMAT_ND);
-    auto index = TensorDesc({128, 23}, ACL_INT64, ACL_FORMAT_ND).ValueRange(0, 66);
-    auto out = TensorDesc({128, 67}, ACL_BOOL, ACL_FORMAT_ND);
-    auto value = ScalarDesc(true);
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t dim = 1;
+    auto index_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto value = ScalarDesc(1.0f);
+    auto ut = OP_API_UT(aclnnScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT(out_desc));
     uint64_t workspaceSize = 0;
-    auto scalar = OP_API_UT(aclnnScatterValue, INPUT(self, int64_t{1}, index, value, int64_t{0}), OUTPUT(out));
-    EXPECT_EQ(scalar.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
 
-    auto zeroDim = TensorDesc({}, ACL_BOOL, ACL_FORMAT_ND);
-    auto tensor = OP_API_UT(aclnnScatter, INPUT(self, int64_t{1}, index, zeroDim, int64_t{0}), OUTPUT(out));
-    EXPECT_EQ(tensor.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+TEST_F(l2_scatter_value_test, empty_index_dtype_invalid_bool)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t dim = 1;
+    auto index_desc = TensorDesc({0, 4}, ACL_BOOL, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto value = ScalarDesc(1.0f);
+    auto ut = OP_API_UT(aclnnScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT(out_desc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_value_test, empty_index_dim_out_of_range)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t dim = 5;
+    auto index_desc = TensorDesc({0, 4}, ACL_INT64, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto value = ScalarDesc(1.0f);
+    auto ut = OP_API_UT(aclnnScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT(out_desc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_value_test, empty_index_out_shape_mismatch)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t dim = 1;
+    auto index_desc = TensorDesc({0, 4}, ACL_INT64, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto value = ScalarDesc(1.0f);
+    auto ut = OP_API_UT(aclnnScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT(out_desc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// 空index + 合法dtype(INT64)仍应成功，且 out 等于 self 拷贝
+TEST_F(l2_scatter_value_test, empty_index_dtype_valid_int64)
+{
+    auto self_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    int64_t dim = 1;
+    auto index_desc = TensorDesc({0, 4}, ACL_INT64, ACL_FORMAT_ND);
+    auto out_desc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
+    auto value = ScalarDesc(1.0f);
+    auto ut = OP_API_UT(aclnnScatterValue, INPUT(self_desc, dim, index_desc, value, int64_t{0}), OUTPUT(out_desc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    ut.TestPrecision();
 }

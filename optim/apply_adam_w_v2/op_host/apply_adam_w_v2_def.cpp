@@ -12,7 +12,6 @@
  * \file apply_adam_w_v2_def.cpp
  * \brief
  */
-#include "op_common/op_host/util/op_arch_helper.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
@@ -101,9 +100,10 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "apply_adam_w_v2")
             .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreRegbaseConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreRegbaseConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreRegbaseConfig);
+        this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
+        this->AICore().AddConfig("ascend960dt", aicoreRegbaseConfig);
+        this->AICore().AddConfig("ascend960pr", aicoreRegbaseConfig);
+        this->AICore().AddConfig("ascend350", aicoreRegbaseConfig);
     }
 };
 

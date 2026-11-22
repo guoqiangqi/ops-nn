@@ -30,7 +30,6 @@
 #include "array_ops.h"
 #include "ge_ir_build.h"
 #include "../op_graph/confusion_softmax_grad_proto.h"
-#include <cerrno>
 
 #define FAILED -1
 #define SUCCESS 0

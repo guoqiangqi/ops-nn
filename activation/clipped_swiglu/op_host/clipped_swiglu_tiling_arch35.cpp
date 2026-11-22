@@ -22,7 +22,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "../op_kernel/arch35/clipped_swiglu_tiling_data.h"
 #include "../op_kernel/arch35/clipped_swiglu_tiling_key.h"
-#include "error_util.h"
 
 using namespace ge;
 using namespace ClippedSwigluOp;
@@ -105,14 +104,12 @@ private:
 ge::graphStatus ClippedSwigluArch35Tiling::Init()
 {
     tilingData_ = context_->GetTilingData<ClippedSwigluArch35TilingData>();
-    if (tilingData_ == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "get tilingdata ptr failed");
-    }
+    OP_CHECK_IF(tilingData_ == nullptr, OP_LOGE(context_, "get tilingdata ptr failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         (memset_s(tilingData_, sizeof(ClippedSwigluArch35TilingData), 0, sizeof(ClippedSwigluArch35TilingData)) != EOK),
-        ReportTilingExecutionFailure(context_->GetNodeName(), "memset tilingdata failed"), return ge::GRAPH_FAILED);
+        OP_LOGE(context_, "memset tilingdata failed"), return ge::GRAPH_FAILED);
     if (GetPlatformInfo() != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetPlatformInfo failed.");
+        OP_LOGE(context_, "GetPlatformInfo failed.");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -121,33 +118,29 @@ ge::graphStatus ClippedSwigluArch35Tiling::Init()
 ge::graphStatus ClippedSwigluArch35Tiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_EXEC_FAILURE(context_, platformInfo, "platform info is null");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNumAll_ = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((coreNumAll_ <= 0), ReportTilingExecutionFailure(context_->GetNodeName(), "core num must > 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNumAll_ <= 0), OP_LOGE(context_, "core num must > 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     ubSize_ = ubSize;
-    OP_CHECK_IF((ubSize_ == 0), ReportTilingExecutionFailure(context_->GetNodeName(), "ubSize must > 0"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize_ == 0), OP_LOGE(context_, "ubSize must > 0"), return ge::GRAPH_FAILED);
     blockSize_ = Ops::Base::GetUbBlockSize(context_);
-    OP_CHECK_IF((blockSize_ <= 0), ReportTilingExecutionFailure(context_->GetNodeName(), "block size is invalid."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((blockSize_ <= 0), OP_LOGE(context_, "block size is invalid."), return ge::GRAPH_FAILED);
     workspaceSize_ = 0;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ClippedSwigluArch35Tiling::DoTiling()
 {
-    OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check group_index failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check y failed."),
+    OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check x and attrs failed."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CountUbFactor() != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CountUbFactor failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check group_index failed."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "check y failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CountUbFactor() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "CountUbFactor failed."),
+                return ge::GRAPH_FAILED);
     ComputeCoreSplit();
     SetTilingKey();
     FillTilingData();
@@ -156,9 +149,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::DoTiling()
     context_->SetTilingKey(tilingKey_);
     context_->SetBlockDim(realCoreNum_);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "workspace sizes is null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
@@ -210,7 +201,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckInputX(const gert::Shape& inputS
 ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
 {
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, attrs, "attrs");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto* attrDim = attrs->GetAttrPointer<int64_t>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrAlpha = attrs->GetAttrPointer<float>(ALPHA_INDEX);
@@ -234,10 +225,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
                 return ge::GRAPH_FAILED);
 
     auto shapeX = context_->GetInputShape(X_INDEX);
-    if (shapeX == nullptr) {
-        OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "x");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     xDims_ = inputShapeX.GetDimNum();
     OP_CHECK_IF(xDims_ <= 0, OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDims_), "> 0"),
@@ -250,7 +238,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetXAndAttrs()
     }
     int64_t xSize = inputShapeX.GetShapeSize();
     OP_CHECK_IF(CheckInputX(inputShapeX, xSize) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check input x failed"), return ge::GRAPH_FAILED);
+                OP_LOGE(context_->GetNodeName(), "check input x failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -264,7 +252,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAndGetGroupIndex()
         const gert::Shape& inputShapeGroupIndex = shapeGroupIndex->GetStorageShape();
         int64_t groupIndexDim = inputShapeGroupIndex.GetDimNum();
         auto descGroupIndex = context_->GetOptionalInputDesc(GROUP_INDEX_INDEX);
-        OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descGroupIndex, "group_index");
+        OP_CHECK_NULL_WITH_CONTEXT(context_, descGroupIndex);
         auto groupIndexDtype = descGroupIndex->GetDataType();
         OP_CHECK_IF(
             groupIndexDim != 1,
@@ -306,11 +294,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckAfterDim(const gert::Shape& xSha
 ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, shapeY, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
     auto descY = context_->GetOutputDesc(Y_INDEX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, descY, "y");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
     auto yDtype = descY->GetDataType();
     auto xShape = context_->GetInputShape(0)->GetStorageShape();
     OP_CHECK_IF(
@@ -343,7 +331,7 @@ ge::graphStatus ClippedSwigluArch35Tiling::CheckY()
                     return ge::GRAPH_FAILED);
     }
     OP_CHECK_IF(CheckAfterDim(xShape, inputShapeY, shapeMsg) != ge::GRAPH_SUCCESS,
-                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckAfterDim failed."), return ge::GRAPH_FAILED);
+                OP_LOGE(context_, "CheckAfterDim failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -362,11 +350,11 @@ ge::graphStatus ClippedSwigluArch35Tiling::CountUbFactor()
     hUbFactor_ = ubFactor;
     int64_t groupNumAlign = Ops::Base::CeilDiv(groupNum_, oneBlockNumG) * oneBlockNumG;
     int64_t groupUb = groupNumAlign * CONST_8;
-    OP_CHECK_IF((groupUb > (ubFactor * CONST_2) || ubFactor <= 0),
-                ReportTilingExecutionFailure(context_->GetNodeName(),
-                                             "ubFactor must > 0 and groupUb <= (ubFactor*CONST_2), but ubFactor is " +
-                                                 std::to_string(ubFactor) + ", groupUb is " + std::to_string(groupUb)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (groupUb > (ubFactor * CONST_2) || ubFactor <= 0),
+        OP_LOGE(context_, "ubFactor must > 0 and groupUb <= (ubFactor*CONST_2), but ubFactor is %ld, groupUb is %ld",
+                ubFactor, groupUb),
+        return ge::GRAPH_FAILED);
     if ((dimH_ < hUbFactor_) && (isInterleaved_ == 0)) {
         hUbFactor_ = Ops::Base::FloorDiv(dimH_, oneBlockNum) * oneBlockNum;
         if (hUbFactor_ <= 0) {
@@ -453,11 +441,11 @@ ge::graphStatus Tiling4ClippedSwigluArch35(gert::TilingContext* context)
     OP_LOGI("ClippedSwigluArch35Tiling", "Enter Tiling4ClippedSwigluArch35");
     ClippedSwigluArch35Tiling tilingImpl = ClippedSwigluArch35Tiling(context);
     if (tilingImpl.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Tiling4ClippedSwigluArch35 init failed.");
+        OP_LOGE(context, "Tiling4ClippedSwigluArch35 init failed.");
         return ge::GRAPH_FAILED;
     }
     if (tilingImpl.DoTiling() != ge::GRAPH_SUCCESS) {
-        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Tiling4ClippedSwigluArch35 do tiling failed.");
+        OP_LOGE(context, "Tiling4ClippedSwigluArch35 do tiling failed.");
         return ge::GRAPH_FAILED;
     }
     OP_LOGI("ClippedSwigluArch35Tiling", "Tiling4ClippedSwigluArch35 done.");

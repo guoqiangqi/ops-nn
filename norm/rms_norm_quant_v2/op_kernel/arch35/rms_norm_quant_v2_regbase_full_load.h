@@ -230,11 +230,11 @@ public:
         } else {
             pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
         }
-        // The reduction helper indexes this buffer as float, while InitBuffer takes bytes.
+        // reduceTmpBuffer
         int64_t reduceTmpBufferSize = ubFactor *
                                       CeilDiv(CeilDiv(binaryAdd, static_cast<int64_t>(vectorLenB32)),
                                               static_cast<int64_t>(blockSizeB32)) *
-                                      blockSizeB32 * sizeof(float);
+                                      blockSizeB32;
         pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
     }
 

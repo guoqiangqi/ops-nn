@@ -25,9 +25,7 @@ bool Conv3dBaseTilingV2::GetTilingFromRepo()
     std::size_t inputArgsSize = 0;
     GetTilingInputArgs(inputArgs, inputArgsSize);
     auto compileInfoPtr = static_cast<const ConvTilingParseInfo*>(context_->GetCompileInfo());
-    OP_CHECK_IF(compileInfoPtr == nullptr,
-                OP_LOGE(context_->GetNodeType(), "AscendC: GetCompileInfo return nullptr, skip repo tiling."),
-                return false);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfoPtr);
     uint32_t ret = Ops::NN::QueryBank(inputArgs.get(), inputArgsSize, "Conv3DV2", compileInfoPtr->socVersion,
                                       opInfo_->aicoreNum, tuningTiling);
     if (ret != 0 || tuningTiling == nullptr) {
@@ -190,10 +188,10 @@ void Conv3dBaseTilingV2::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2
 void Conv3dBaseTilingV2::SetWeight5HDUbTiling(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
 {
     uint64_t kernelHxkernelW = convRepoTiling->kernelH * convRepoTiling->kernelW;
-    bool is5HD = conv_tiling::IsWeight5HDMode3D(
-        apiInputPlatformInfo_.npuArch, convRepoTiling->groups, formatMap[descInfo_.weightFormat],
-        formatMap[descInfo_.outFormat], dtypeMap[descInfo_.weightDtype], kernelHxkernelW, convRepoTiling->orgCi,
-        convRepoTiling->orgCo, apiInputPlatformInfo_.ubSize, flagInfo_.quantFlag);
+    bool is5HD = conv_tiling::IsWeight5HDMode3D(apiInputPlatformInfo_.npuArch, convRepoTiling->groups,
+                                                formatMap[descInfo_.weightFormat], formatMap[descInfo_.outFormat],
+                                                dtypeMap[descInfo_.weightDtype], kernelHxkernelW, convRepoTiling->orgCi,
+                                                convRepoTiling->orgCo, apiInputPlatformInfo_.ubSize);
     if (!is5HD) {
         return;
     }
@@ -310,7 +308,6 @@ bool Conv3dBaseTilingV2::TranslateApiTilingAux(shared_ptr<tuningtiling::Conv3DV2
                                   0;
     tilingData_.singleCoreGroups = singleGroups;
     tilingData_.singleCoreGroupOpt = singleGroupOpt;
-    tilingData_.outputOrder = static_cast<uint8_t>(flagInfo_.mSplitModeFlag);
     SetUnionDataXt(convRepoTiling);
 
     return true;

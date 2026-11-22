@@ -344,4 +344,4 @@ private:
 
 } // namespace optiling
 
-#endif // POOL_TILING_TEMPLATES_REGISTRY
+#endif // CONV_TILING_TEMPLATES_REGISTRY

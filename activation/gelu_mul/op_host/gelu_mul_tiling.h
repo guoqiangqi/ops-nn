@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gelu_mul_tiling.h
+ * \file gelu_mul_tiling_def.h
  * \brief gelu_mul_tiling_def
  */
 

@@ -10,40 +10,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import glob
-import os
-import re
 import sys
-
-
-SUPPORTED_DTYPES = ("float16", "float32", "bfloat16")
-GENERATED_FILE_PATTERN = re.compile(
-    r"^(?:float16|float32|bfloat16)_(?:"
-    r"input_t_(?:params|grads|exp_avgs|exp_avg_sqs|max_exp_avg_sqs|state_steps)_\d+|"
-    r"input_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+|"
-    r"golden_t_(?:params|exp_avgs|exp_avg_sqs|max_exp_avg_sqs)_ref_\d+"
-    r")\.bin$"
-)
+import os
+import numpy as np
+import re
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str_arr = re.findall(r"\{([^{}]+)\}", shape_str)
-    if not shape_str_arr or re.sub(r"\{[^{}]+\}", "", shape_str).strip():
-        raise ValueError(f"Invalid shape list: {shape_str}")
-
     shape_list = []
-    for shape in shape_str_arr:
-        single_shape = [int(x.strip()) for x in shape.split(",")]
-        if not single_shape or any(size <= 0 for size in single_shape):
-            raise ValueError(f"Shape dimensions must be positive: {shape}")
+    shape_str_arr = re.findall(r"\{([0-9 ,]+)\}", shape_str)
+    for shape_str in shape_str_arr:
+        single_shape = [int(x) for x in shape_str.split(",")]
         shape_list.append(single_shape)
     return shape_list
 
 
 def compute_bias_correction(step, beta1, beta2):
     """Compute bias correction terms."""
-    import numpy as np
-
     bias_correction1 = 1.0 - beta1**step
     bias_correction2 = 1.0 - beta2**step
     bias_correction2_sqrt = np.sqrt(bias_correction2)
@@ -52,8 +35,6 @@ def compute_bias_correction(step, beta1, beta2):
 
 def float32_to_bf16_bytes(arr):
     """Convert float32 array to bfloat16 bytes (round-to-nearest-even)."""
-    import numpy as np
-
     u32 = arr.astype(np.float32).view(np.uint32)
     # Round to nearest even: add bias + (lsb of result)
     rounding_bias = np.where(u32 & 0x10000, 0x7FFF, 0x8000)
@@ -64,8 +45,6 @@ def float32_to_bf16_bytes(arr):
 
 def save_arr(arr, d_type, filename):
     """Save array to file with specified dtype."""
-    import numpy as np
-
     if d_type == "bfloat16":
         with open(filename, "wb") as f:
             f.write(float32_to_bf16_bytes(arr.astype(np.float32)))
@@ -75,8 +54,6 @@ def save_arr(arr, d_type, filename):
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
-    import numpy as np
-
     shape_list = parse_str_to_shape_list(shape_str)
 
     lr = 0.001
@@ -165,33 +142,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             save_arr(mx, d_type, f"{d_type}_golden_t_max_exp_avg_sqs_ref_{index}.bin")
 
 
-def cleanup_generated_files():
-    for path in glob.glob("*.bin"):
-        if GENERATED_FILE_PATTERN.fullmatch(os.path.basename(path)):
-            os.remove(path)
-
-
-def main(args=None):
-    if args is None:
-        args = sys.argv[1:]
-    if len(args) != 2:
-        print("Expected a shape list and dtype")
-        return 1
-
-    shape_str, d_type = args
-    if d_type not in SUPPORTED_DTYPES:
-        print(f"Unsupported dtype: {d_type}")
-        return 1
-    try:
-        parse_str_to_shape_list(shape_str)
-    except ValueError as exc:
-        print(f"Invalid input: {exc}")
-        return 1
-
-    cleanup_generated_files()
-    gen_data_and_golden(shape_str, d_type)
-    return 0
-
-
 if __name__ == "__main__":
-    sys.exit(main())
+    if len(sys.argv) != 3:
+        print("Param num must be 3.")
+        exit(1)
+    os.system("rm -rf *.bin")
+    gen_data_and_golden(sys.argv[1], sys.argv[2])

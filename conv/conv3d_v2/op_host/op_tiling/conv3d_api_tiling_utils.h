@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file conv3d_api_tiling_utils.h
+ * \file conv3d_tiling_util.h
  * \brief
  */
 

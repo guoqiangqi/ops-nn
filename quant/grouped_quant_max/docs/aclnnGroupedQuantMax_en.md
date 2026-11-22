@@ -56,8 +56,8 @@ aclnnStatus aclnnGroupedQuantMaxGetWorkspaceSize(
   const aclTensor  *groupList,
   const char       *roundMode,
   int64_t           dstType,
-  const aclTensor  *y,
-  const aclTensor  *amax,
+  aclTensor        *y,
+  aclTensor        *amax,
   uint64_t         *workspaceSize,
   aclOpExecutor    **executor)
 ```
@@ -147,7 +147,7 @@ aclnnStatus aclnnGroupedQuantMax(
       <td>-</td>
     </tr>
     <tr>
-      <td>y (const aclTensor*)</td>
+      <td>y (aclTensor*)</td>
       <td>Output</td>
       <td>Quantized output tensor, corresponding to y in the formula.</td>
       <td><ul><li>Data type is determined by dstType.</li><li>Shape is the same as x.</li></ul></td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnGroupedQuantMax(
       <td>√</td>
     </tr>
     <tr>
-      <td>amax (const aclTensor*)</td>
+      <td>amax (aclTensor*)</td>
       <td>Output</td>
       <td>Maximum absolute value of x, corresponding to amax in the formula.</td>
       <td><ul><li>The data type must be the same as that of x.</li><li>The shape is fixed to [num_groups].</li></ul></td>

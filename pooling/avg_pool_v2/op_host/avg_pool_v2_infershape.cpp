@@ -130,10 +130,8 @@ static graphStatus GetAvgPoolV2XShape(const gert::CompileTimeTensorDesc* tensorD
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_CHECK_IF(inputs.inC != UNKNOWN_DIM_VALUE && inputs.inC < 1,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "x", std::to_string(inputs.inC).c_str(),
-                                                      "the channel dimension of x must be greater than or equal to 1"),
-                return GRAPH_FAILED);
+    OP_LOGE_IF(inputs.inC != UNKNOWN_DIM_VALUE && inputs.inC < 1, GRAPH_FAILED, opName,
+               "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
 
     return GRAPH_SUCCESS;
 }
@@ -296,8 +294,12 @@ static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
                         "stride values must not be 0"),
                     return GRAPH_FAILED);
         if (*ceilModeFlag) {
-            inputs.outH = (inputs.inH - inputs.windowH + inputs.strideH - 1) / inputs.strideH + 1;
-            inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW - 1) / inputs.strideW + 1;
+            inputs.outH = (inputs.inH - inputs.windowH + inputs.padtop + inputs.padbottom + inputs.strideH - 1) /
+                              inputs.strideH +
+                          1;
+            inputs.outW = (inputs.inW - inputs.windowW + inputs.padleft + inputs.padright + inputs.strideW - 1) /
+                              inputs.strideW +
+                          1;
         } else {
             inputs.outH = (inputs.inH - inputs.windowH + inputs.strideH) / inputs.strideH;
             inputs.outW = (inputs.inW - inputs.windowW + inputs.strideW) / inputs.strideW;

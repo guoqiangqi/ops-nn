@@ -36,9 +36,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (this->template ProcessShortGroups<false>()) {
-            return;
-        }
         if (this->tiling_->r == 1) {
             ProcessSingleSpatialElement();
             return;

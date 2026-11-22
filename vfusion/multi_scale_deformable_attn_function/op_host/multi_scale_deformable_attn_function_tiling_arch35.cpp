@@ -134,9 +134,7 @@ ge::graphStatus Tiling4MultiScaleDeformableAttnArch35(gert::TilingContext* conte
     auto attnWeightTensorPtr = context->GetInputTensor(INPUT_ATTN_WEIGHT);
     if (valueTensorPtr == nullptr || spatialTensorPtr == nullptr || levelStartTensorPtr == nullptr ||
         locationTensorPtr == nullptr || attnWeightTensorPtr == nullptr) {
-        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                                  (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
-                                                            "Tiling input tensor metadata is missing"}));
+        OP_LOGE(context->GetNodeName(), "input tensor is nullptr");
         return ge::GRAPH_FAILED;
     }
 
@@ -148,9 +146,7 @@ ge::graphStatus Tiling4MultiScaleDeformableAttnArch35(gert::TilingContext* conte
 
     auto compileInfo = static_cast<const MultiScaleDeformableAttnFunctionCompileInfo*>(context->GetCompileInfo());
     if (compileInfo == nullptr) {
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(), "Tiling compile info is missing"}));
+        OP_LOGE(context->GetNodeName(), "compile info is null");
         return ge::GRAPH_FAILED;
     }
     uint64_t coreNum = compileInfo->totalCoreNum;
@@ -168,13 +164,10 @@ ge::graphStatus Tiling4MultiScaleDeformableAttnArch35(gert::TilingContext* conte
     uint64_t levelStartIndexNumLevels = levelStartShape.GetDim(NUM_LEVEL_DIM);
     if (dims.realLevels != dims.numLevels || dims.locationLevels != dims.numLevels ||
         levelStartIndexNumLevels != dims.numLevels) {
-        const std::string shapes = Ops::Base::ToString(spatialShape) + ", " + Ops::Base::ToString(locationShape) +
-                                   ", " + Ops::Base::ToString(levelStartShape) + ", " +
-                                   Ops::Base::ToString(attnWeightShape);
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            "MultiScaleDeformableAttnFunction",
-            "value_spatial_shapes, sampling_locations, value_level_start_index, attention_weights", shapes.c_str(),
-            "The level dimensions of all four inputs must match");
+        OP_LOGE(context->GetNodeName(),
+                "numLevels dimensions must be equal: spatialShape[0]=%lu, attnWeightLevels=%lu, locationLevels=%lu, "
+                "levelStartIndex.numLevels=%lu",
+                dims.numLevels, dims.realLevels, dims.locationLevels, levelStartIndexNumLevels);
         return ge::GRAPH_FAILED;
     }
 
@@ -187,9 +180,7 @@ ge::graphStatus Tiling4MultiScaleDeformableAttnArch35(gert::TilingContext* conte
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     if (currentWorkspace == nullptr) {
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(), "Tiling workspace size slot is missing"}));
+        OP_LOGE(context->GetNodeName(), "currentWorkspace is null");
         return ge::GRAPH_FAILED;
     }
     size_t wsSize = sysWorkspaceSize;

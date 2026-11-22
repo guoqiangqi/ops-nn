@@ -201,7 +201,7 @@ main() {
       compile_options=$(echo "$json_line" | grep -oE '"compile_options"[[:space:]]*:[[:space:]]*\{[^}]*\}' | sed 's/"compile_options"[[:space:]]*:[[:space:]]*//')
     fi
 
-    call_write_scripts "$op_type" "$soc_version_lower" "$auto_sync" "$compile_options" || exit $?
+    call_write_scripts "$op_type" "$soc_version_lower" "$auto_sync" "$compile_options"
   done
   exit 0
 }

@@ -16,7 +16,6 @@
 #include "inplace_index_add_tiling_arch35.h"
 #include "inplace_index_add_tiling.h"
 #include "util/platform_util.h"
-#include "error_util.h"
 
 namespace optiling {
 constexpr int64_t VAR_IDX = 0;
@@ -118,7 +117,7 @@ void InplaceIndexAddTiling::CheckNpuArch()
 ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
 {
     auto compileInfo = reinterpret_cast<const InplaceIndexAddCompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_EXEC_FAILURE(context_, compileInfo, "compile info is null");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
     totalCoreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSize;
     ubSize_ = ubSize_ - DCACHE_SIZE_SIMT;
@@ -130,26 +129,23 @@ ge::graphStatus InplaceIndexAddTiling::GetPlatformInfo()
 ge::graphStatus InplaceIndexAddTiling::GetShapeAttrsInfo()
 {
     auto const attrs = context_->GetAttrs();
-    OP_CHECK_NULL_EXEC_FAILURE(context_, attrs, "attributes are null");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     auto axis = attrs->GetAttrPointer<int64_t>(ATTR_AXIS_IDX);
-    if (axis == nullptr) {
-        return ReportTilingExecutionFailure(context_->GetNodeName(), "axis attribute is null");
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context_, axis);
     int64_t dim = static_cast<int64_t>(*axis);
 
     auto varShapePtr = context_->GetInputShape(VAR_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varShapePtr, "var");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShapePtr);
     auto varShape = varShapePtr->GetStorageShape();
     rank_ = static_cast<int64_t>(varShape.GetDimNum());
 
     int64_t dimMax = std::max(-1 * rank_, rank_ - 1);
     int64_t dimMin = std::min(-1 * rank_, rank_ - 1);
-    OP_CHECK_IF(
-        (dim > dimMax || dim < dimMin),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_->GetNodeName(), "axis", std::to_string(dim).c_str(),
-            ("axis must be in range of [" + std::to_string(dimMin) + ", " + std::to_string(dimMax) + "]").c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((dim > dimMax || dim < dimMin),
+                OP_LOGE_WITH_INVALID_ATTR(
+                    context_->GetNodeName(), "axis", std::to_string(dim).c_str(),
+                    ("in range of [" + std::to_string(dimMin) + ", " + std::to_string(dimMax) + "]").c_str()),
+                return ge::GRAPH_FAILED);
 
     dim_ = dim < 0 ? dim + rank_ : dim;
 
@@ -180,7 +176,7 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
                 return ge::GRAPH_FAILED);
 
     auto indicesPtr = context_->GetInputDesc(INDICES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indicesPtr, "indices");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesPtr);
     indicesDtype_ = indicesPtr->GetDataType();
     indicesTypeSize_ = ge::GetSizeByDataType(indicesDtype_);
     bool dtypeInValid = indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64;
@@ -190,7 +186,7 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputDtype()
                 return ge::GRAPH_FAILED);
 
     auto updatesPtr = context_->GetInputDesc(UPDATES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, updatesPtr, "updates");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updatesPtr);
     auto updatesDtype = updatesPtr->GetDataType();
     OP_CHECK_IF((updatesDtype != dtype_),
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
@@ -232,7 +228,7 @@ void InplaceIndexAddTiling::CombineAxis(const gert::Shape& varShape, const gert:
 ge::graphStatus InplaceIndexAddTiling::CheckInputShape()
 {
     auto varShapePtr = context_->GetInputShape(VAR_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, varShapePtr, "var");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, varShapePtr);
     auto varShape = varShapePtr->GetStorageShape();
     varAxis_ = varShape.GetShapeSize();
 
@@ -245,13 +241,13 @@ ge::graphStatus InplaceIndexAddTiling::CheckInputShape()
         }
     }
     auto indicesShapePtr = context_->GetInputShape(INDICES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, indicesShapePtr, "indices");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesShapePtr);
     auto indicesShape = isView ? indicesShapePtr->GetShape() : indicesShapePtr->GetStorageShape();
     int64_t indicesDimNum = static_cast<int64_t>(indicesShape.GetDimNum());
     indicesAxis_ = indicesShape.GetShapeSize();
 
     auto updatesShapePtr = context_->GetInputShape(UPDATES_IDX);
-    OP_CHECK_NULL_WITH_INVALID_INPUT(context_, updatesShapePtr, "updates");
+    OP_CHECK_NULL_WITH_CONTEXT(context_, updatesShapePtr);
     auto updatesShape = updatesShapePtr->GetStorageShape();
     int64_t updatesDimNum = static_cast<int64_t>(updatesShape.GetDimNum());
     updatesAxis_ = updatesShape.GetShapeSize();

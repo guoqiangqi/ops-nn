@@ -29,7 +29,6 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 #include "nonzero_arch.h"
-#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -68,7 +67,7 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
     if (NonZeroArch::IsRegbaseOrArch92(curArch)) {
         return REGBASE_DTYPE_SUPPORT_LIST;
     }
-    if (curArch == Ops::Base::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         return ASCEND910B_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -108,7 +107,7 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ou
     // 4. 检查输入shape：A2/A3 输出索引受 int32 精度限制，输入单维度不能超过 INT32_MAX；A5 与
     // Ascend960（Arch92）已支持超大 shape，跳过该校验
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch != Ops::Base::DAV_3510 && !NonZeroArch::IsArch92(curArch)) {
+    if (curArch != NpuArch::DAV_3510 && !NonZeroArch::IsArch92(curArch)) {
         CHECK_RET(CheckDims(self), ACLNN_ERR_PARAM_INVALID);
     }
     return ACLNN_SUCCESS;

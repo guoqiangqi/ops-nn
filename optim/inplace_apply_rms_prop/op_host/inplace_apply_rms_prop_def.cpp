@@ -25,7 +25,6 @@
  * 适配 Ascend950 与 Ascend350 (arch35 / DAV_3510)。
  */
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 
@@ -57,7 +56,8 @@ void AddAicoreConfig(OpDef& op)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true);
-    opbase::ArchConfigHelper::AddConfigByArch(op.AICore(), Ops::Base::DAV_3510, config);
+    op.AICore().AddConfig("ascend950", config);
+    op.AICore().AddConfig("ascend350", config);
 }
 } // namespace
 

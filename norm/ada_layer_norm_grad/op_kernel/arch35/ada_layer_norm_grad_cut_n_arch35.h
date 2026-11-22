@@ -46,9 +46,7 @@ public:
         isDeterministicKey = tiling.isDeterministicKey != 0;
         colAlignV = tiling.colAlignV;
         colAlignM = tiling.colAlignM;
-        wholeBatchTile = IS_BATCH_SPLIT && B16_OUTPUT && tiling.nAvailInUb >= tiling.seq &&
-                         tiling.nAvailInUb % tiling.seq == 0;
-        workspaceNum = (IS_BATCH_SPLIT && (!B16_OUTPUT || wholeBatchTile)) ? 2 : (2 + 2 * tiling.batch);
+        workspaceNum = (IS_BATCH_SPLIT && !B16_OUTPUT) ? 2 : (2 + 2 * tiling.batch);
         scaleRowsMax = (tiling.nAvailInUb + tiling.seq - 1) / tiling.seq + 1;
 
         myRows = (GetBlockIdx() != tiling.blockNum - 1) ? tiling.blockFormer : tiling.blockTail;
@@ -97,34 +95,17 @@ public:
             CopyInGammaBeta();
             LocalTensor<U> inputGamma = gammaQue.DeQue<U>();
             LocalTensor<U> inputBeta = betaQue.DeQue<U>();
-            // The row reduction is linear in gamma. Scale very large weights
-            // before the reduction so its intermediates do not overflow FP32.
-            if constexpr (std::is_same_v<U, float>) {
-                for (int64_t col = 0; col < selfTiling.col; ++col) {
-                    float value = inputGamma.GetValue(col);
-                    if (__builtin_fabsf(value) > 0x1p96f && __builtin_isfinite(value)) {
-                        dxWeightFactor = 0x1p-64f;
-                        dxRestoreFactor = 0x1p64f;
-                        break;
-                    }
-                }
-            }
-            const bool longSequence = selfTiling.seq > selfTiling.nAvailInUb;
-            for (int64_t offset = 0; offset < myRows;) {
-                int64_t startRow = myStartRow + offset;
-                int64_t rows = (myRows - offset < selfTiling.nAvailInUb) ? myRows - offset : selfTiling.nAvailInUb;
-                if (longSequence) {
-                    int64_t remaining = selfTiling.seq - startRow % selfTiling.seq;
-                    rows = rows < remaining ? rows : remaining;
-                }
-                bool first = !longSequence || offset == 0 || startRow % selfTiling.seq == 0;
-                CopyInTile(startRow, rows);
-                ComputeTile(startRow, rows, inputGamma, inputBeta, first);
-                FlushPdX(offset, rows);
-                offset += rows;
-                if (!longSequence || offset == myRows || (myStartRow + offset) % selfTiling.seq == 0) {
-                    FlushScaleShift(startRow, rows);
-                }
+            int64_t ubLoopCount = (GetBlockIdx() != selfTiling.blockNum - 1) ? selfTiling.ubLoopOfFormerBlock :
+                                                                               selfTiling.ubLoopOfTailBlock;
+            int64_t ubTailRows = (GetBlockIdx() != selfTiling.blockNum - 1) ? selfTiling.ubTailOfFormerBlock :
+                                                                              selfTiling.ubTailOfTailBlock;
+            for (int64_t i = 0; i < ubLoopCount; ++i) {
+                int64_t nInOnceUb = (i != ubLoopCount - 1) ? selfTiling.nAvailInUb : ubTailRows;
+                int64_t startRow = myStartRow + i * selfTiling.nAvailInUb;
+                CopyInTile(startRow, nInOnceUb);
+                ComputeTile(startRow, nInOnceUb, inputGamma, inputBeta);
+                FlushPdX(i, nInOnceUb);
+                FlushScaleShift(startRow, nInOnceUb);
             }
             gammaQue.FreeTensor(inputGamma);
             betaQue.FreeTensor(inputBeta);
@@ -135,9 +116,9 @@ public:
             pipe.Reset();
             AdaLayerNormGradDeterminsticCompute<T, U> op;
             op.initBuffer(pipe, pdGammaGm, pdBetaGm, pdScaleGm, pdShiftGm, workspaceGMOri, workspaceNum,
-                          WS_SCALE_SHIFT && !wholeBatchTile);
+                          WS_SCALE_SHIFT);
             op.FinalProcessDeterministic(colAlignV, selfTiling.blockNum, selfTiling.col);
-            if (WS_SCALE_SHIFT && !wholeBatchTile) {
+            if (WS_SCALE_SHIFT) {
                 op.BatchFinalProcessDeterministic(selfTiling.batch, colAlignV, selfTiling.blockNum, selfTiling.col);
             }
             op.FinalProcessFree();
@@ -149,8 +130,8 @@ private:
     {
         pipe.InitBuffer(gammaQue, BUFFER_NUM, colAlignM * sizeof(U));
         pipe.InitBuffer(betaQue, BUFFER_NUM, colAlignM * sizeof(U));
-        pipe.InitBuffer(pdGammaBuf, 2 * colAlignV * sizeof(float));
-        pipe.InitBuffer(pdBetaBuf, 2 * colAlignV * sizeof(float));
+        pipe.InitBuffer(pdGammaBuf, colAlignV * sizeof(float));
+        pipe.InitBuffer(pdBetaBuf, colAlignV * sizeof(float));
         pipe.InitBuffer(dyGStageBuf, colAlignV * sizeof(float));
         pipe.InitBuffer(yStageBuf, colAlignV * sizeof(float));
         pipe.InitBuffer(tmpBuf, V_LENGTH * sizeof(float) * 2);
@@ -162,8 +143,8 @@ private:
     __aicore__ inline void InitOutputQueue()
     {
         pipe.InitBuffer(pdXQue, BUFFER_NUM, selfTiling.nAvailInUb * colAlignM * sizeof(T));
-        pipe.InitBuffer(dScaleBuf, 2 * scaleRowsMax * colAlignV * sizeof(float));
-        pipe.InitBuffer(dShiftBuf, 2 * scaleRowsMax * colAlignV * sizeof(float));
+        pipe.InitBuffer(dScaleBuf, scaleRowsMax * colAlignV * sizeof(float));
+        pipe.InitBuffer(dShiftBuf, scaleRowsMax * colAlignV * sizeof(float));
     }
 
     __aicore__ inline void InitInputQueue()
@@ -179,8 +160,8 @@ private:
     {
         LocalTensor<float> dGammaLocal = pdGammaBuf.Get<float>();
         LocalTensor<float> dBetaLocal = pdBetaBuf.Get<float>();
-        Duplicate(dGammaLocal, 0.0f, 2 * colAlignV);
-        Duplicate(dBetaLocal, 0.0f, 2 * colAlignV);
+        Duplicate(dGammaLocal, 0.0f, colAlignV);
+        Duplicate(dBetaLocal, 0.0f, colAlignV);
         PipeBarrier<PIPE_V>();
     }
 
@@ -189,13 +170,13 @@ private:
         if (isDeterministicKey || B16_OUTPUT) {
             LocalTensor<float> tempLocal = pdGammaBuf.Get<float>();
             InitGmData(workspaceGmGamma, workspaceGmBeta, colAlignV, tempLocal, colAlignV);
-            if (WS_SCALE_SHIFT && !wholeBatchTile) {
+            if (WS_SCALE_SHIFT) {
                 int64_t coreBase = GetBlockIdx() * workspaceNum * colAlignV;
                 for (int64_t i = 0; i < selfTiling.batch; ++i) {
                     InitGmData(workspaceGMOri[coreBase + (2 + 2 * i) * colAlignV],
                                workspaceGMOri[coreBase + (3 + 2 * i) * colAlignV], colAlignV, tempLocal, colAlignV);
                 }
-            } else if (!wholeBatchTile && GetBlockIdx() == 0) {
+            } else if (GetBlockIdx() == 0) {
                 // batch-split: pd_scale/pd_shift accumulate on GM via in-core atomic adds -> zero once first
                 LocalTensor<T> tempLocalT = pdXQue.AllocTensor<T>();
                 InitSingleData<T>(pdScaleGm, tempLocalT, selfTiling.batch * selfTiling.col);
@@ -265,7 +246,7 @@ private:
     }
 
     __aicore__ inline void ComputeTile(const int64_t startRow, const int64_t nInOnceUb,
-                                       const LocalTensor<U>& inputGamma, const LocalTensor<U>& inputBeta, bool first)
+                                       const LocalTensor<U>& inputGamma, const LocalTensor<U>& inputBeta)
     {
         LocalTensor<T> inputDy = dyQue.DeQue<T>();
         LocalTensor<T> inputX = xQue.DeQue<T>();
@@ -302,17 +283,14 @@ private:
         int64_t startBatch = startRow / selfTiling.seq;
         int64_t endBatch = (startRow + nInOnceUb - 1) / selfTiling.seq;
         int64_t scaleRows = endBatch - startBatch + 1;
-        if (first) {
-            Duplicate(dScaleLocal, 0.0f, 2 * scaleRows * colAlignV);
-            Duplicate(dShiftLocal, 0.0f, 2 * scaleRows * colAlignV);
-        }
+        Duplicate(dScaleLocal, 0.0f, scaleRows * colAlignV);
+        Duplicate(dShiftLocal, 0.0f, scaleRows * colAlignV);
         PipeBarrier<PIPE_V>();
 
         uint16_t colLoopTimes = static_cast<uint16_t>((selfTiling.col + V_LENGTH - 1) / V_LENGTH);
         int64_t numLastDim = selfTiling.col;
         int64_t roundUpNumLastDim = colAlignM;
-        float weightFactor = dxWeightFactor;
-        float restoreFactor = dxRestoreFactor;
+        float coff = (numLastDim != 0) ? 1.0f / numLastDim : 0.0f;
 
         for (int64_t rowIdx = 0; rowIdx < nInOnceUb; ++rowIdx) {
             int64_t batchLocal = ((startRow + rowIdx) / selfTiling.seq) - startBatch;
@@ -330,22 +308,19 @@ private:
                 RegTensor<float> scale;
                 RegTensor<float> scaleP1;
                 RegTensor<float> dyScaleP1;
+                RegTensor<float> pdBetaAcc;
                 RegTensor<float> xCentered;
                 RegTensor<float> y;
                 RegTensor<float> dyGY;
+                RegTensor<float> pdGammaAcc;
                 RegTensor<float> yGamma;
                 RegTensor<float> yGammaBeta;
                 RegTensor<float> dyYGB;
+                RegTensor<float> pdScaleAcc;
+                RegTensor<float> pdShiftAcc;
                 RegTensor<float> dyG;
 
                 MaskReg pregLoop;
-                MaskReg full = CreateMask<float, MaskPattern::ALL>();
-                RegTensor<float> zero, sumV, sumVl, sumVY, sumVYl;
-                Duplicate(zero, 0.0f, full);
-                Duplicate(sumV, 0.0f, full);
-                Duplicate(sumVl, 0.0f, full);
-                Duplicate(sumVY, 0.0f, full);
-                Duplicate(sumVYl, 0.0f, full);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + rowFBase);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rowFBase);
 
@@ -360,42 +335,51 @@ private:
                     LoadTensor(beta, betaTAddr + j * V_LENGTH, pregLoop);
                     LoadTensor(scale, scaleTAddr + batchLocal * colAlignM + j * V_LENGTH, pregLoop);
 
-                    RegTensor<float> yl, gl, bl, sl;
-                    AffineGradientTerms(dyGY, gl, dyScaleP1, bl, dyYGB, sl, y, yl, dy, x, meanReg, rstdReg, scale,
-                                        gamma, beta, pregLoop);
-                    AddPair(dBetaAddr + j * V_LENGTH, dBetaAddr + colAlignV + j * V_LENGTH, dyScaleP1, bl, pregLoop);
-                    AddPair(dGammaAddr + j * V_LENGTH, dGammaAddr + colAlignV + j * V_LENGTH, dyGY, gl, pregLoop);
-                    AddPair(dScaleAddr + batchLocal * colAlignV + j * V_LENGTH,
-                            dScaleAddr + (scaleRows + batchLocal) * colAlignV + j * V_LENGTH, dyYGB, sl, pregLoop);
                     Adds(scaleP1, scale, 1.0f, pregLoop);
+                    Mul(dyScaleP1, dy, scaleP1, pregLoop);
 
-                    AddWithCorrection(dShiftAddr + batchLocal * colAlignV + j * V_LENGTH,
-                                      dShiftAddr + (scaleRows + batchLocal) * colAlignV + j * V_LENGTH, dy, pregLoop);
+                    LoadTensor(pdBetaAcc, dBetaAddr + j * V_LENGTH, pregLoop);
+                    Add(pdBetaAcc, pdBetaAcc, dyScaleP1, pregLoop);
+                    CopyToTensor(dBetaAddr + j * V_LENGTH, pdBetaAcc, pregLoop);
 
-                    Muls(gamma, gamma, weightFactor, pregLoop);
-                    RegTensor<float> vl, vy, vyl;
-                    PairTimes(dyG, vl, dyScaleP1, bl, gamma, zero, pregLoop);
-                    PairTimes(vy, vyl, dyG, vl, y, yl, pregLoop);
-                    AccumulateColumn(sumV, sumVl, dyG, vl, pregLoop, full);
-                    AccumulateColumn(sumVY, sumVYl, vy, vyl, pregLoop, full);
+                    Sub(xCentered, x, meanReg, pregLoop);
+                    Mul(y, xCentered, rstdReg, pregLoop);
+
+                    Mul(dyGY, dyScaleP1, y, pregLoop);
+                    LoadTensor(pdGammaAcc, dGammaAddr + j * V_LENGTH, pregLoop);
+                    Add(pdGammaAcc, pdGammaAcc, dyGY, pregLoop);
+                    CopyToTensor(dGammaAddr + j * V_LENGTH, pdGammaAcc, pregLoop);
+
+                    Mul(yGamma, y, gamma, pregLoop);
+                    Add(yGammaBeta, yGamma, beta, pregLoop);
+                    Mul(dyYGB, dy, yGammaBeta, pregLoop);
+                    LoadTensor(pdScaleAcc, dScaleAddr + batchLocal * colAlignV + j * V_LENGTH, pregLoop);
+                    Add(pdScaleAcc, pdScaleAcc, dyYGB, pregLoop);
+                    CopyToTensor(dScaleAddr + batchLocal * colAlignV + j * V_LENGTH, pdScaleAcc, pregLoop);
+
+                    LoadTensor(pdShiftAcc, dShiftAddr + batchLocal * colAlignV + j * V_LENGTH, pregLoop);
+                    Add(pdShiftAcc, pdShiftAcc, dy, pregLoop);
+                    CopyToTensor(dShiftAddr + batchLocal * colAlignV + j * V_LENGTH, pdShiftAcc, pregLoop);
+
+                    Mul(dyG, dyScaleP1, gamma, pregLoop);
+                    CopyToTensor(dyGStageAddr + j * V_LENGTH, dyG, pregLoop);
+                    CopyToTensor(yStageAddr + j * V_LENGTH, y, pregLoop);
                 }
-                FinishColumn(sumV, sumVl, tmpAddr + 8, full);
-                FinishColumn(sumVY, sumVYl, tmpAddr + 10, full);
             }
-            PipeBarrier<PIPE_V>();
-            PipeBarrier<PIPE_ALL>();
-            float sum2 = tmpLocal.GetValue(8);
-            float low2 = tmpLocal.GetValue(9);
-            float sum3 = tmpLocal.GetValue(10);
-            float low3 = tmpLocal.GetValue(11);
 
-            float denom = static_cast<float>(numLastDim);
-            float denomLo = static_cast<float>(numLastDim - static_cast<int64_t>(denom));
+            PipeBarrier<PIPE_V>();
+            AscendC::Mul(yStageLocal, dyGStageLocal, yStageLocal, numLastDim);
+            PipeBarrier<PIPE_V>();
+            float reduce3 = ReduceSumCustom(yStageLocal, numLastDim);
+            float reduce2 = ReduceSumCustom(dyGStageLocal, numLastDim);
+            reduce2 = reduce2 * coff;
+            reduce3 = reduce3 * coff;
+
             __VEC_SCOPE__
             {
                 RegTensor<float> meanReg;
                 RegTensor<float> rstdReg;
-                RegTensor<float> reduce2Reg, reduce2Lo, reduce3Lo;
+                RegTensor<float> reduce2Reg;
                 RegTensor<float> reduce3Reg;
                 RegTensor<float> dy;
                 RegTensor<float> x;
@@ -412,8 +396,8 @@ private:
                 MaskReg pregLoop;
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr + rowFBase);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rowFBase);
-                DividePair(reduce2Reg, reduce2Lo, sum2, low2, denom, denomLo, pregFull);
-                DividePair(reduce3Reg, reduce3Lo, sum3, low3, denom, denomLo, pregFull);
+                Duplicate(reduce2Reg, reduce2, pregFull);
+                Duplicate(reduce3Reg, reduce3, pregFull);
 
                 for (uint16_t j = 0; j < colLoopTimes; ++j) {
                     uint32_t remainElem = numLastDim - j * V_LENGTH;
@@ -425,10 +409,15 @@ private:
                     LoadTensor(gamma, gammaTAddr + j * V_LENGTH, pregLoop);
                     LoadTensor(scale, scaleTAddr + batchLocal * colAlignM + j * V_LENGTH, pregLoop);
 
-                    Muls(gamma, gamma, weightFactor, pregLoop);
-                    InputGradient(pdX, dy, x, gamma, scale, meanReg, rstdReg, reduce2Reg, reduce2Lo, reduce3Reg,
-                                  reduce3Lo, pregLoop);
-                    Muls(pdX, pdX, restoreFactor, pregLoop);
+                    Adds(scaleP1, scale, 1.0f, pregLoop);
+                    Mul(dyG, dy, scaleP1, pregLoop);
+                    Mul(dyG, dyG, gamma, pregLoop);
+                    Sub(xCentered, x, meanReg, pregLoop);
+                    Mul(y, xCentered, rstdReg, pregLoop);
+                    Sub(pdX, dyG, reduce2Reg, pregLoop);
+                    Mul(tmp, y, reduce3Reg, pregLoop);
+                    Sub(pdX, pdX, tmp, pregLoop);
+                    Mul(pdX, pdX, rstdReg, pregLoop);
                     CopyToTensor(pdXTAddr + ubOffsetT, pdX, pregLoop);
                 }
             }
@@ -443,12 +432,12 @@ private:
         pdXQue.EnQue(outputPdX);
     }
 
-    __aicore__ inline void FlushPdX(const int64_t rowOffset, const int64_t nInOnceUb)
+    __aicore__ inline void FlushPdX(const int64_t outerIdx, const int64_t nInOnceUb)
     {
         LocalTensor<T> outputPdX = pdXQue.DeQue<T>();
         PipeBarrier<PIPE_ALL>();
-        DataCopyCustom<T>(pdXGm, outputPdX, selfTiling.col, rowOffset * selfTiling.col, std::is_same_v<T, float>,
-                          (uint16_t)nInOnceUb);
+        DataCopyCustom<T>(pdXGm, outputPdX, selfTiling.col, outerIdx * selfTiling.nAvailInUb * selfTiling.col,
+                          std::is_same_v<T, float>, (uint16_t)nInOnceUb);
         pdXQue.FreeTensor(outputPdX);
     }
 
@@ -464,7 +453,7 @@ private:
         SetFlag<HardEvent::V_MTE3>(event);
         WaitFlag<HardEvent::V_MTE3>(event);
 
-        if (!wholeBatchTile && WS_SCALE_SHIFT && (isDeterministicKey || B16_OUTPUT)) {
+        if (WS_SCALE_SHIFT && (isDeterministicKey || B16_OUTPUT)) {
             int64_t coreBase = GetBlockIdx() * workspaceNum * colAlignV;
             for (int64_t i = 0; i < scaleRows; ++i) {
                 SetAtomicAdd<float>();
@@ -488,23 +477,16 @@ private:
                     LocalTensor<T> shiftOut = shiftOutTmp.Get<T>();
                     Cast(scaleOut, dScaleLocal[i * colAlignV], RoundMode::CAST_RINT, colAlignV);
                     PipeBarrier<PIPE_V>();
-                    PipeBarrier<PIPE_ALL>();
-                    if (!wholeBatchTile) {
-                        SetAtomicAdd<T>();
-                    }
+                    SetAtomicAdd<T>();
                     DataCopyPad(pdScaleGm[(startBatch + i) * selfTiling.col], scaleOut,
                                 DataCopyParams{1, (uint16_t)(selfTiling.col * sizeof(T)), 0, 0});
                     SetAtomicNone();
                     Cast(shiftOut, dShiftLocal[i * colAlignV], RoundMode::CAST_RINT, colAlignV);
                     PipeBarrier<PIPE_V>();
-                    PipeBarrier<PIPE_ALL>();
-                    if (!wholeBatchTile) {
-                        SetAtomicAdd<T>();
-                    }
+                    SetAtomicAdd<T>();
                     DataCopyPad(pdShiftGm[(startBatch + i) * selfTiling.col], shiftOut,
                                 DataCopyParams{1, (uint16_t)(selfTiling.col * sizeof(T)), 0, 0});
                     SetAtomicNone();
-                    PipeBarrier<PIPE_ALL>();
                 }
             }
         }
@@ -586,9 +568,6 @@ private:
 
     int64_t colAlignV = 0;
     int64_t colAlignM = 0;
-    float dxWeightFactor = 1.0f;
-    float dxRestoreFactor = 1.0f;
-    bool wholeBatchTile = false;
     int64_t workspaceNum = 0;
     int64_t scaleRowsMax = 0;
     uint32_t roundUp1Dtype = BLOCK_ALIGN_B / sizeof(float);

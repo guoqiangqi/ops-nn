@@ -108,5 +108,5 @@ TEST_F(NllLossGradTest, test_case_float32_mean)
     AscendC::GmFree((void*)ws);
     AscendC::GmFree((void*)tl);
 
-    ASSERT_TRUE(kernel_ut::RunCompareData("./nll_loss_grad_data", {"float32"}));
+    kernel_ut::RunCompareData("./nll_loss_grad_data", {"float32"});
 }

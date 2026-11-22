@@ -143,6 +143,7 @@ public:
             WaitFlag<HardEvent::V_MTE3>(V_MTE3_EVENT + bufferIdx);
 
             dyInQue_.FreeTensor(dy);
+            xInQue_.FreeTensor(x);
             rstdInQue_.FreeTensor(rstd);
             gammaInQue_.FreeTensor(gamma);
 
@@ -156,7 +157,6 @@ public:
 
             CopyOutDx(x, offset, a);
             SetFlag<HardEvent::MTE3_MTE2>(MTE3_MTE2_EVENT + bufferIdx);
-            xInQue_.FreeTensor(x);
         }
     }
 

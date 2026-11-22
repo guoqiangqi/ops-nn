@@ -30,10 +30,9 @@ enum class ActivationAlg : uint8_t {
     ERF = 1,
     SWIGLU = 2,
     SILU = 3,
-    SIGMOID = 4,
 };
 
-enum class MxQuantRoundMode : uint8_t {
+enum class MX_QUANT_ROUND_MODE : uint8_t {
     RINT = 0,
     FLOOR = 1,
     ROUND = 2,
@@ -76,7 +75,7 @@ struct alignas(8) QMMAQTilingData {
     uint8_t biasThreeDim = 0;
     ActivationAlg activationType = ActivationAlg::TANH;
     QuantAlg scaleAlg = QuantAlg::OCP;
-    MxQuantRoundMode roundMode = MxQuantRoundMode::RINT;
+    MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;
 };
 
 struct alignas(8) QMMAQWithoutBatchTilingData {
@@ -101,7 +100,7 @@ struct alignas(8) QMMAQWithoutBatchTilingData {
     uint8_t weightMustHitL2 = 1;
     ActivationAlg activationType = ActivationAlg::TANH;
     QuantAlg scaleAlg = QuantAlg::OCP;
-    MxQuantRoundMode roundMode = MxQuantRoundMode::RINT;
+    MX_QUANT_ROUND_MODE roundMode = MX_QUANT_ROUND_MODE::RINT;
 };
 #pragma pack(pop)
 

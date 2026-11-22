@@ -1,11 +1,12 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
  */
 
 #include <iostream>
@@ -101,7 +102,7 @@ int main()
     std::vector<int64_t> dhShape = {1, n, hiddenSize};
     std::vector<int64_t> dcShape = dhShape;
     std::vector<int64_t> iShape = hShape;
-    std::vector<int64_t> gShape = hShape;
+    std::vector<int64_t> jShape = hShape;
     std::vector<int64_t> fShape = hShape;
     std::vector<int64_t> oShape = hShape;
     std::vector<int64_t> tanhCtShape = hShape;
@@ -129,7 +130,7 @@ int main()
     void* dhDeviceAddr = nullptr;
     void* dcDeviceAddr = nullptr;
     void* iDeviceAddr = nullptr;
-    void* gDeviceAddr = nullptr;
+    void* jDeviceAddr = nullptr;
     void* fDeviceAddr = nullptr;
     void* oDeviceAddr = nullptr;
     void* tanhCtDeviceAddr = nullptr;
@@ -158,7 +159,7 @@ int main()
     aclTensor* dh = nullptr;
     aclTensor* dc = nullptr;
     aclTensor* i = nullptr;
-    aclTensor* g = nullptr;
+    aclTensor* j = nullptr;
     aclTensor* f = nullptr;
     aclTensor* o = nullptr;
     aclTensor* tanhCt = nullptr;
@@ -173,8 +174,8 @@ int main()
     aclTensor* dcPrev = nullptr;
 
     std::vector<float> xHostData(xShape[0] * xShape[1] * xShape[2], 1.0f);                 // 1*1*8 = 8个1
-    std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f);                          // 32*8 = 256个1
-    std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f);                          // 32*8 = 256个1
+    std::vector<float> wiHostData(wiShape[0] * wiShape[1], 1.0f);                          // (8+8)*32 = 16*32 = 512个1
+    std::vector<float> whHostData(whShape[0] * whShape[1], 1.0f);                          // (8+8)*32 = 16*32 = 512个1
     std::vector<float> biHostData(bShape[0], 1.0f);                                        // 32个1
     std::vector<float> bhHostData(bShape[0], 1.0f);                                        // 32个1
     std::vector<float> yHostData(yShape[0] * yShape[1] * yShape[2], 1.0f);                 // 1*1*8 = 8个1
@@ -186,7 +187,7 @@ int main()
     std::vector<float> dhHostData(dhShape[0] * dhShape[1] * dhShape[2], 1.0f);             // 1*8 = 8个1
     std::vector<float> dcHostData(dcShape[0] * dcShape[1] * dcShape[2], 1.0f);             // 1*8 = 8个1
     std::vector<float> iHostData(iShape[0] * iShape[1] * iShape[2], 1.0f);                 // 1*1*8 = 8个1
-    std::vector<float> gHostData(gShape[0] * gShape[1] * gShape[2], 1.0f);                 // 1*1*8 = 8个1
+    std::vector<float> jHostData(jShape[0] * jShape[1] * jShape[2], 1.0f);                 // 1*1*8 = 8个1
     std::vector<float> fHostData(fShape[0] * fShape[1] * fShape[2], 1.0f);                 // 1*1*8 = 8个1
     std::vector<float> oHostData(oShape[0] * oShape[1] * oShape[2], 1.0f);                 // 1*1*8 = 8个1
     std::vector<float> tanhCtHostData;
@@ -265,11 +266,11 @@ int main()
     aclTensor* iArray[] = {i};
     auto iList = aclCreateTensorList(iArray, 1);
 
-    // 创建 g aclTensor
-    ret = CreateAclTensor(gHostData, gShape, &gDeviceAddr, aclDataType::ACL_FLOAT, &g, aclFormat::ACL_FORMAT_NCL);
+    // 创建 j aclTensor
+    ret = CreateAclTensor(jHostData, jShape, &jDeviceAddr, aclDataType::ACL_FLOAT, &j, aclFormat::ACL_FORMAT_NCL);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    aclTensor* gArray[] = {g};
-    auto gList = aclCreateTensorList(gArray, 1);
+    aclTensor* jArray[] = {j};
+    auto jList = aclCreateTensorList(jArray, 1);
 
     // 创建 f aclTensor
     ret = CreateAclTensor(fHostData, fShape, &fDeviceAddr, aclDataType::ACL_FLOAT, &f, aclFormat::ACL_FORMAT_NCL);
@@ -322,7 +323,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnLstmBackward第一段接口
-    ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, gList, fList, oList, hList,
+    ret = aclnnLstmBackwardGetWorkspaceSize(x, initHcList, paramsList, dy, dh, dc, iList, jList, fList, oList, hList,
                                             cList, tanhCtList, nullptr, true, 1, 0, true, false, false, nullptr, dx,
                                             dhPrev, dcPrev, dparamsList, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLstmBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -430,7 +431,7 @@ int main()
     aclDestroyTensorList(hList);
     aclDestroyTensorList(cList);
     aclDestroyTensorList(iList);
-    aclDestroyTensorList(gList);
+    aclDestroyTensorList(jList);
     aclDestroyTensorList(fList);
     aclDestroyTensorList(oList);
     aclDestroyTensorList(tanhCtList);
@@ -451,7 +452,7 @@ int main()
     aclrtFree(dhDeviceAddr);
     aclrtFree(dcDeviceAddr);
     aclrtFree(iDeviceAddr);
-    aclrtFree(gDeviceAddr);
+    aclrtFree(jDeviceAddr);
     aclrtFree(fDeviceAddr);
     aclrtFree(oDeviceAddr);
     aclrtFree(tanhCtDeviceAddr);

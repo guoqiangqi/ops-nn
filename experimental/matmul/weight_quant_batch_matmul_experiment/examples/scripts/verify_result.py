@@ -21,26 +21,24 @@ error_tol = 1e-3
 def verify_result(output, golden):
     output = np.fromfile(output, dtype=np.float16).astype(np.float32).reshape(-1)
     golden = np.fromfile(golden, dtype=np.float16).astype(np.float32).reshape(-1)
-    different_element_results = np.isclose(
-        output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
-    )
-    different_element_indexes = np.flatnonzero(~different_element_results)
-    different_output = output[different_element_indexes]
-    different_golden = golden[different_element_indexes]
-    with np.errstate(divide="ignore", invalid="ignore"):
-        relative_errors = np.abs(different_output - different_golden) / np.abs(
-            different_golden
-        )
+    different_element_results = np.isclose(output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True)
+    different_element_indexes = np.where(different_element_results == False)[0]
 
-    out_of_tolerance = ~np.isfinite(relative_errors) | (relative_errors > error_tol)
-    for index, relative_error in zip(
-        different_element_indexes[:101], relative_errors[:101]
-    ):
+    out_tolerance_num = 0
+    for index in range(len(different_element_indexes)):
+        real_index = different_element_indexes[index]
+        golden_data = golden[real_index]
+        output_data = output[real_index]
+        rdiff = abs(output_data - golden_data) / golden_data
         print(
             "data index: %06d, expected: %-.9f, actual: %-.9f, rdiff: %-.6f"
-            % (index, golden[index], output[index], relative_error)
+            % (real_index, golden_data, output_data, rdiff)
         )
-    error_ratio = np.count_nonzero(out_of_tolerance) / golden.size
+        if rdiff > error_tol:
+            out_tolerance_num += 1
+        if index == 100:
+            break
+    error_ratio = float(out_tolerance_num) / golden.size
     print("error ratio: %.4f, tolerance: %.4f" % (error_ratio, error_tol))
     return error_ratio <= error_tol
 

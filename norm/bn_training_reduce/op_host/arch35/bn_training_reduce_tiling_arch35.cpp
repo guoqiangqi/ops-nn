@@ -185,7 +185,7 @@ bool NormalizeOutputShape(const gert::Shape& outputShape, const BNTrainingReduce
     return true;
 }
 
-static bool PopulateInputTensorInfo(const gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
+static bool PopulateInputTensorInfo(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs,
                                     ge::Format& storageFormat)
 {
     const auto* inputShape = context->GetInputShape(0);
@@ -197,10 +197,8 @@ static bool PopulateInputTensorInfo(const gert::TilingContext* context, BNTraini
     }
     inputs.rank = static_cast<int32_t>(inputRank);
     if (inputRank > inputs.shape.size()) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            context->GetNodeName(), "x", std::to_string(inputRank).c_str(),
-            ("Input rank must not exceed " + std::to_string(inputs.shape.size()) + " for this tiling implementation.")
-                .c_str());
+        OP_LOGE(context, "BNTrainingReduce input rank must not exceed %zu, but got %zu.", inputs.shape.size(),
+                inputRank);
         return false;
     }
     for (size_t i = 0; i < inputRank; ++i) {
@@ -214,9 +212,8 @@ static bool PopulateInputTensorInfo(const gert::TilingContext* context, BNTraini
     } else if (storageFormat == ge::FORMAT_NCDHW) {
         inputs.format = BNTrainingReducePublicFormat::NCDHW;
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x",
-                                               std::to_string(static_cast<int32_t>(storageFormat)).c_str(),
-                                               "Supported formats are NCHW, NHWC, and NCDHW.");
+        OP_LOGE(context, "BNTrainingReduce on Ascend 950 only supports NCHW, NHWC and NCDHW, but got format %d.",
+                static_cast<int32_t>(storageFormat));
         return false;
     }
     inputs.inputDtype = ConvertDType(inputDesc->GetDataType());

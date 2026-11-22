@@ -57,7 +57,6 @@ aclnnStatus aclnnMaxPoolingGradGetWorkspaceSize(
     uint64_t*         workspaceSize,
     aclOpExecutor**   executor)
 
-```
 ```Cpp
 aclnnStatus aclnnMaxPoolingGrad(
     void            *workspace,

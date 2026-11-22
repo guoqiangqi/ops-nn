@@ -20,36 +20,6 @@
 using Ops::NN::Optiling::TilingRegistry;
 using namespace ge;
 namespace optiling {
-namespace {
-template <typename T>
-const char* GetTilingNodeName(const T* context)
-{
-    return (context == nullptr || context->GetNodeName() == nullptr) ? "situ_glu_grad" : context->GetNodeName();
-}
-
-template <typename T>
-void ReportTilingError(const T* context, const std::string& msgReason)
-{
-    const std::string msgOpName = std::string(GetTilingNodeName(context));
-    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
-}
-
-void ReportTilingErrorOpInfo(const gert::TilingContext* context, const std::string& msgReason)
-{
-    const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context));
-    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
-    REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
-                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
-}
-
-void ReportInvalidInput(const gert::TilingContext* context, const char* paramName)
-{
-    OP_LOGE_WITH_INVALID_INPUT(GetTilingNodeName(context), paramName);
-}
-} // namespace
-
 constexpr int64_t GRADY_INDEX = 0;
 constexpr int64_t X_INDEX = 1;
 constexpr int64_t GRADX_INDEX = 0;
@@ -83,7 +53,10 @@ ge::graphStatus SituGluGradTiling::GetPlatformInfo()
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<SituGluGradCompileInfo>();
         if (compileInfoPtr == nullptr) {
-            ReportTilingErrorOpInfo(context_, "compile info is null");
+            const std::string msgOpName = std::string(Ops::Base::GetOpInfo(context_));
+            OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", "compile info is null");
+            REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                      (std::vector<const char*>{msgOpName.c_str(), "compile info is null"}));
             return ge::GRAPH_FAILED;
         };
         coreNumAll_ = compileInfoPtr->coreNum;
@@ -117,7 +90,7 @@ ge::graphStatus SituGluGradTiling::DoOpTiling()
     if (CountMaxPair() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    tilingKey_ = linearBeta_ > 0.0f ? 1 : 2;
+    tilingKey_ = 1;
     tilingData_.set_coreNumAll(coreNumAll_);
     tilingData_.set_dimBatchSize(dimBatchSize_);
     tilingData_.set_dim2H(dim2H_);
@@ -177,8 +150,22 @@ ge::graphStatus SituGluGradTiling::GetShapeAttrsInfoInner()
     return ge::GRAPH_SUCCESS;
 }
 
-void SituGluGradTiling::ParseAttrs(const gert::RuntimeAttrs* attrs)
+ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
 {
+    auto* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        const std::string msgOpName = std::string(((context_) == nullptr || (context_)->GetNodeName() == nullptr ?
+                                                       "situ_glu_grad" :
+                                                       (context_)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(
+            msgOpName.c_str(), "%s",
+            "Tiling framework object attrs is unavailable; check the operator registration and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object attrs is unavailable; check the "
+                                                         "operator registration and context construction."}));
+        return ge::GRAPH_FAILED;
+    };
     auto* attrDim = attrs->GetAttrPointer<int>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrBeta = attrs->GetAttrPointer<float>(BETA_INDEX);
@@ -188,21 +175,14 @@ void SituGluGradTiling::ParseAttrs(const gert::RuntimeAttrs* attrs)
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_INDEX);
     bool activateLeft = attrActivateLeft == nullptr ? ACTIVATE_LEFT_DEFAULT : *attrActivateLeft;
     activateLeft_ = activateLeft ? 1 : 0;
-}
-
-ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
-{
-    auto* attrs = context_->GetAttrs();
-    if (attrs == nullptr) {
-        ReportTilingError(context_,
-                          "Tiling framework object attrs is unavailable; check the operator registration and context "
-                          "construction.");
-        return ge::GRAPH_FAILED;
-    };
-    ParseAttrs(attrs);
 
     auto shapeX = context_->GetInputShape(X_INDEX);
-    OP_CHECK_IF(shapeX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(shapeX == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu_grad" :
+                                                                                     (context_)->GetNodeName()),
+                    "x"),
+                return ge::GRAPH_FAILED);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     xDims_ = inputShapeX.GetDimNum();
     OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
@@ -230,7 +210,12 @@ ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
                     ("x[dim] should be divisible by 2, but get " + std::to_string(cutDimSize_))),
                 return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_IF(descX == nullptr, ReportInvalidInput(context_, "x"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(descX == nullptr,
+                OP_LOGE_WITH_INVALID_INPUT(
+                    ((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "situ_glu_grad" :
+                                                                                     (context_)->GetNodeName()),
+                    "x"),
+                return ge::GRAPH_FAILED);
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x",
@@ -299,10 +284,16 @@ ge::graphStatus SituGluGradTiling::CountMaxPair()
     ubMaxPair_ = numerator / bytesPerPair;
     ubMaxPair_ = ubMaxPair_ / alignElem * alignElem;
     if ((numerator <= 0 || ubMaxPair_ <= 0)) {
-        ReportTilingError(context_, std::string(__func__) + ": " +
-                                        "Validated inputs leave no usable UB tile: UBBytes=" + std::to_string(ubSize_) +
-                                        ", remainingBytes=" + std::to_string(numerator) +
-                                        ", bytesPerPair=" + std::to_string(bytesPerPair));
+        const std::string msgOpName = (context_ == nullptr || context_->GetNodeName() == nullptr ?
+                                           "situ_glu_grad" :
+                                           context_->GetNodeName());
+        const std::string msgReason = (std::string(__func__) + ": " +
+                                       std::string("Validated inputs leave no usable UB tile: UBBytes=") +
+                                       std::to_string(ubSize_) + ", remainingBytes=" + std::to_string(numerator) +
+                                       ", bytesPerPair=" + std::to_string(bytesPerPair));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     };
     int64_t dimH = dim2H_ / SWI_FACTOR;
@@ -325,23 +316,41 @@ ge::graphStatus TilingPrepareForSituGluGrad(gert::TilingParseContext* context)
     OP_LOGD(context, "TilingPrepareForSituGluGrad enter.");
     auto compileInfo = context->GetCompiledInfo<SituGluGradCompileInfo>();
     if (compileInfo == nullptr) {
-        ReportTilingError(context,
-                          "Tiling framework object compileInfo is unavailable; check the operator registration and "
-                          "context construction.");
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu_grad" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object compileInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object compileInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        ReportTilingError(context,
-                          "Tiling framework object platformInfo is unavailable; check the operator registration and "
-                          "context construction.");
+        const std::string msgOpName = std::string(
+            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu_grad" : (context)->GetNodeName()));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
+                               "Tiling framework object platformInfo is unavailable; check the operator registration "
+                               "and context construction.");
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{msgOpName.c_str(), "Tiling framework object platformInfo is unavailable; check "
+                                                         "the operator registration and context construction."}));
         return ge::GRAPH_FAILED;
     };
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     if ((compileInfo->coreNum <= 0)) {
-        ReportTilingError(
-            context, "Get core num failed, core num: " + std::to_string(static_cast<uint32_t>(compileInfo->coreNum)));
+        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
+                                           "situ_glu_grad" :
+                                           context->GetNodeName());
+        const std::string msgReason = std::string(
+            ("Get core num failed, core num: " + std::to_string(static_cast<uint32_t>(compileInfo->coreNum))));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     };
 
@@ -349,8 +358,14 @@ ge::graphStatus TilingPrepareForSituGluGrad(gert::TilingParseContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
     if ((compileInfo->ubSize <= 0)) {
-        ReportTilingError(context,
-                          "Get ub size failed, ub size: " + std::to_string(static_cast<uint32_t>(compileInfo->ubSize)));
+        const std::string msgOpName = (context == nullptr || context->GetNodeName() == nullptr ?
+                                           "situ_glu_grad" :
+                                           context->GetNodeName());
+        const std::string msgReason = std::string(
+            ("Get ub size failed, ub size: " + std::to_string(static_cast<uint32_t>(compileInfo->ubSize))));
+        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
         return ge::GRAPH_FAILED;
     };
 

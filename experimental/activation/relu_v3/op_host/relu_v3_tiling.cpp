@@ -18,10 +18,7 @@ struct ReluV3CompileInfo {};
 
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("ReluV3", "context is nullptr."), return ge::GRAPH_FAILED);
-    auto xStorageShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xStorageShape);
-    auto& x = xStorageShape->GetStorageShape();
+    auto& x = context->GetInputShape(0)->GetStorageShape();
     OP_CHECK_IF(x.GetDimNum() > 0 && x[x.GetDimNum() - 1] % 8 != 0,
                 OP_LOGE(context->GetNodeName(), "the last dim of `x` must be multiple of 8."), return ge::GRAPH_FAILED);
     long size = 1;
@@ -30,17 +27,13 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(size > std::numeric_limits<int>::max() / 512 * 512,
                 OP_LOGE(context->GetNodeName(), "shape size is too big."), return ge::GRAPH_FAILED);
 
-    auto tilingPtr = context->GetTilingData<ReluV3TilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingPtr);
-    auto& tiling = *tilingPtr;
+    auto& tiling = *context->GetTilingData<ReluV3TilingData>();
     tiling.size = size;
 
     auto platform_info = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platform_info);
     auto plaform = platform_ascendc::PlatformAscendC(platform_info);
-    auto xDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    auto dtype = xDesc->GetDataType();
+    auto dtype = context->GetInputTensor(0)->GetDataType();
     auto data_size = ge::GetSizeInBytes(size, dtype);
     auto block_dim = plaform.GetCoreNumAiv();
     if (data_size < 1 << 15) {

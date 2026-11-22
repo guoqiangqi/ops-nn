@@ -15,7 +15,6 @@ import re
 import sys
 import logging
 from dependency_parser import OpDependenciesParser
-from changed_ops import resolve_changed_op
 
 
 OP_CATEGORY_LIST = []
@@ -240,7 +239,8 @@ if __name__ == "__main__":
     with open(changed_files_info_file) as or_f:
         changed_files = or_f.readlines()
     for changed_file in changed_files:
-        file_exists = os.path.exists(changed_file.strip())
+        if not os.path.exists(r"{}".format(changed_file.strip())):
+            continue
         changed_file = (
             str(os.path.relpath(changed_file, os.getenv("BASE_PATH")))
             .strip()
@@ -248,18 +248,6 @@ if __name__ == "__main__":
         )
         if file_filter(changed_file) is False:
             continue
-        if not file_exists:
-            resolved = resolve_changed_op(
-                changed_file.split("/"), set(OP_CATEGORY_LIST)
-            )
-            if resolved is None:
-                continue
-            prefix, second, is_common = resolved
-            op_name = f"{prefix.split('/')[-1]}.common" if is_common else second
-            if not os.path.isdir(os.path.join(os.getenv("BASE_PATH"), prefix, second)):
-                continue
-            if op_name not in parser.all_category_ops.get(prefix.split("/")[-1], []):
-                continue
         # 临时关闭：不强制 common 框架插件配套 framework UT（存量插件多含 protobuf 依赖，无法直接补 UT），
         # 需恢复门禁时取消下行注释即可
         # check_common_framework_ut(changed_file)
@@ -283,17 +271,17 @@ if __name__ == "__main__":
                 matcher.ops.update(default_matcher.ops)
             if matcher.ops:
                 (_, reverse_op_dependencies) = parser.get_dependencies_by_ops(
-                    sorted(matcher.ops)
+                    matcher.ops
                 )  # 获取反向依赖
                 (op_dependencies, _) = parser.get_dependencies_by_ops(
                     reverse_op_dependencies
                 )  # 根据反向依赖，获取编译依赖
-                compile_ops = ";".join(sorted(set(op_dependencies)))
+                compile_ops = ";".join(list(set(op_dependencies)))
                 print(
                     "%s:%s:%s:%s "
                     % (
                         key,
-                        ";".join(sorted(set(reverse_op_dependencies))),
+                        ";".join(reverse_op_dependencies),
                         compile_ops,
                         SOC_VERSION_MAP[soc],
                     )

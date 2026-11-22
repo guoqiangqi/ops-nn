@@ -46,26 +46,6 @@ struct HcclCombinOpParam {
     uint32_t rankDim;
 };
 
-static bool ReadBatchMatMulV3TestData(const std::string& path, size_t& shapeA, uint8_t* aGM, size_t& shapeB,
-                                      uint8_t* bGM, size_t& shapeOutput, uint8_t* output)
-{
-    return ReadFile(path + "/batch_mat_mul_v3_data/shape_a.bin", shapeA, aGM, shapeA) &&
-           ReadFile(path + "/batch_mat_mul_v3_data/shape_b.bin", shapeB, bGM, shapeB) &&
-           ReadFile(path + "/batch_mat_mul_v3_data/shape_output.bin", shapeOutput, output, shapeOutput);
-}
-
-static void FreeBatchMatMulV3TestData(uint8_t* workspace, uint8_t* tiling, uint8_t* aGM, uint8_t* bGM, uint8_t* output,
-                                      uint8_t* contextGM, char* path)
-{
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-    AscendC::GmFree((void*)aGM);
-    AscendC::GmFree((void*)bGM);
-    AscendC::GmFree((void*)output);
-    AscendC::GmFree((void*)contextGM);
-    free(path);
-}
-
 TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_0)
 {
     // {{1,1,1,1, 32, 128}, {1,1,1,1,128, 128}}
@@ -98,11 +78,9 @@ TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_0)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    if (!ReadBatchMatMulV3TestData(path, shape_a, aGM, shape_b, bGM, shape_output, output)) {
-        FreeBatchMatMulV3TestData(workspace, tiling, aGM, bGM, output, contextGM, path_);
-        ADD_FAILURE() << "Failed to read BatchMatMulV3 test inputs";
-        return;
-    }
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_a.bin", shape_a, aGM, shape_a);
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_b.bin", shape_b, bGM, shape_b);
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_output.bin", shape_output, output, shape_output);
 
     BatchMatmulTilingData* tiling_data = reinterpret_cast<BatchMatmulTilingData*>(tiling);
 
@@ -168,7 +146,12 @@ TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_0)
         ::batch_mat_mul_v3<0, 1, 0, 0, 1>(x, w, bias, contextGM, y, workspace, tiling);
     };
     ICPU_RUN_KF(batch_mat_mul_v3_wrapper, 24, aGM, bGM, nullptr, contextGM, output, workspace, tiling);
-    FreeBatchMatMulV3TestData(workspace, tiling, aGM, bGM, output, contextGM, path_);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)aGM);
+    AscendC::GmFree((void*)bGM);
+    AscendC::GmFree((void*)output);
+    free(path_);
 }
 
 TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_1)
@@ -203,11 +186,9 @@ TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_1)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    if (!ReadBatchMatMulV3TestData(path, shape_a, aGM, shape_b, bGM, shape_output, output)) {
-        FreeBatchMatMulV3TestData(workspace, tiling, aGM, bGM, output, contextGM, path_);
-        ADD_FAILURE() << "Failed to read BatchMatMulV3 test inputs";
-        return;
-    }
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_a.bin", shape_a, aGM, shape_a);
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_b.bin", shape_b, bGM, shape_b);
+    ReadFile(path + "/batch_mat_mul_v3_data/shape_output.bin", shape_output, output, shape_output);
 
     BatchMatmulTilingData* tiling_data = reinterpret_cast<BatchMatmulTilingData*>(tiling);
 
@@ -297,5 +278,10 @@ TEST_F(batch_mat_mul_v3_test, batch_mat_mul_v3_test_1)
         ::batch_mat_mul_v3<0, 0, 0, 0, 1>(x, w, bias, contextGM, y, workspace, tiling);
     };
     ICPU_RUN_KF(batch_mat_mul_v3_wrapper, 24, aGM, bGM, nullptr, contextGM, output, workspace, tiling);
-    FreeBatchMatMulV3TestData(workspace, tiling, aGM, bGM, output, contextGM, path_);
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)aGM);
+    AscendC::GmFree((void*)bGM);
+    AscendC::GmFree((void*)output);
+    free(path_);
 }

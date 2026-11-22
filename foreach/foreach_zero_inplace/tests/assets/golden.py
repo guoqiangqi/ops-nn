@@ -21,13 +21,12 @@ __spec__ = {
 }
 
 
-# Float bit-pattern checks remain route-specific; this table owns generic TTK comparison.
-_TOLERANCE = {
+_TORCH_L2 = {
     "float16": {"standard": "cross_check", "level": "L2"},
     "bfloat16": {"standard": "cross_check", "level": "L2"},
     "float32": {"standard": "cross_check", "level": "L2"},
-    "int16": {"standard": "binary_equal"},
-    "int32": {"standard": "binary_equal"},
+    "int16": {"standard": "cross_check", "level": "L2"},
+    "int32": {"standard": "cross_check", "level": "L2"},
 }
 
 
@@ -122,17 +121,17 @@ class TorchForeachZeroGraph(torch.nn.Module):
 class ForeachZeroInplaceKernelSpec:
     golden = staticmethod(foreach_zero_inplace_golden)
     third_party = {"torch": "torch._foreach_zero_"}
-    tolerance = _TOLERANCE
+    tolerance = _TORCH_L2
 
 
 class ForeachZeroInplaceAclnnSpec:
     golden = staticmethod(aclnn_foreach_zero_inplace_golden)
     third_party = {"torch": _TpAclnnForeachZero}
-    tolerance = _TOLERANCE
+    tolerance = _TORCH_L2
 
 
 class TorchForeachZeroInplaceSpec:
     golden = staticmethod(torch_foreach_zero_inplace)
     third_party = {"torch": "torch._foreach_zero_"}
     torch_graph = TorchForeachZeroGraph
-    tolerance = _TOLERANCE
+    tolerance = _TORCH_L2

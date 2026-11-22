@@ -10,5 +10,5 @@
 
 
 add_kernel_sources(
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS ascend950 ascend350
 )

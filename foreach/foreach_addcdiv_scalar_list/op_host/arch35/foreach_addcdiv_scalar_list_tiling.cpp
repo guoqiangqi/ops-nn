@@ -50,9 +50,7 @@ static ge::graphStatus GetTilingKeyByDtype(gert::TilingContext* context, ge::Dat
             tilingKey = 2;
             return ge::GRAPH_SUCCESS;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
-                                                  std::to_string(static_cast<int32_t>(dtype)).c_str(),
-                                                  "unsupported dtype");
+            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype));
             return ge::GRAPH_FAILED;
     }
 }
@@ -145,12 +143,10 @@ static ge::graphStatus CheckInputTensorListConsistency(gert::TilingContext* cont
         auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(inputIdx);
         OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
         OP_CHECK_IF((instanceInfoPtr->GetInstanceNum() != tensorNum),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        context->GetNodeName(), "x1",
-                        (std::to_string(inputIdx + 1) + ", " + std::to_string(tensorNum) + ", " +
-                         std::to_string(inputIdx + 1) + ", " + std::to_string(instanceInfoPtr->GetInstanceNum()))
-                            .c_str(),
-                        "The tensorNums of dynamic input tensor lists x1 and x must be the same"),
+                    OP_LOGE(context,
+                            "The tensorNums of dynamic input tensor lists x1 and x%ld must be the same; x1=%lu, "
+                            "x%ld=%lu.",
+                            inputIdx + 1, tensorNum, inputIdx + 1, instanceInfoPtr->GetInstanceNum()),
                     return ge::GRAPH_FAILED);
     }
     for (uint64_t i = 0; i < tensorNum; i++) {
@@ -163,19 +159,15 @@ static ge::graphStatus CheckInputTensorListConsistency(gert::TilingContext* cont
             OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
             OP_CHECK_IF(
                 (shapePtr->GetStorageShape() != x1ShapePtr->GetStorageShape()),
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                    context->GetNodeName(), "input",
-                    (std::to_string(i) + ", " + std::to_string(inputIdx) + ", " + std::to_string(INPUT_IDX_X1)).c_str(),
-                    "shapes of tensors in tensor list inputs and input must be the same"),
+                OP_LOGE(context, "The shapes of %luth tensor in tensor list input %ld and input %ld must be the same.",
+                        i, inputIdx, INPUT_IDX_X1),
                 return ge::GRAPH_FAILED);
             auto descPtr = context->GetDynamicInputDesc(inputIdx, i);
             OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
             OP_CHECK_IF(
                 (descPtr->GetDataType() != x1DescPtr->GetDataType()),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                    context->GetNodeName(), "input",
-                    (std::to_string(i) + ", " + std::to_string(inputIdx) + ", " + std::to_string(INPUT_IDX_X1)).c_str(),
-                    "dtypes of tensors in tensor list inputs and input must be the same"),
+                OP_LOGE(context, "The dtypes of %luth tensor in tensor list input %ld and input %ld must be the same.",
+                        i, inputIdx, INPUT_IDX_X1),
                 return ge::GRAPH_FAILED);
         }
     }
@@ -191,9 +183,7 @@ static ge::graphStatus CheckScalarsAndX1Uniformity(gert::TilingContext* context,
     OP_CHECK_NULL_WITH_CONTEXT(context, scalarsDescPtr);
     ge::DataType scalarsDtype = scalarsDescPtr->GetDataType();
     OP_CHECK_IF((scalarsDtype != ge::DT_FLOAT16 && scalarsDtype != ge::DT_FLOAT && scalarsDtype != ge::DT_BF16),
-                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
-                                                      std::to_string(static_cast<int32_t>(scalarsDtype)).c_str(),
-                                                      "unsupported scalars dtype:"),
+                OP_LOGE(context, "unsupported scalars dtype: %d", static_cast<int32_t>(scalarsDtype)),
                 return ge::GRAPH_FAILED);
     if (tensorNum == 0) {
         return ge::GRAPH_SUCCESS;
@@ -211,28 +201,18 @@ static ge::graphStatus CheckScalarsAndX1Uniformity(gert::TilingContext* context,
     ge::DataType x1FirstDtype = x1FirstDescPtr->GetDataType();
     OP_CHECK_IF(
         (scalarsDtype != x1FirstDtype),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x1",
-                                              (std::to_string(static_cast<int32_t>(scalarsDtype)) + ", " +
-                                               std::to_string(static_cast<int32_t>(x1FirstDtype)))
-                                                  .c_str(),
-                                              "The dtype of scalars must be the same as the dtype of tensors in x1"),
+        OP_LOGE(context, "The dtype of scalars must be the same as the dtype of tensors in x1; scalars=%d, x1=%d.",
+                static_cast<int32_t>(scalarsDtype), static_cast<int32_t>(x1FirstDtype)),
         return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto x1DescPtr = context->GetDynamicInputDesc(INPUT_IDX_X1, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, x1DescPtr);
         ge::DataType dtype = x1DescPtr->GetDataType();
         OP_CHECK_IF((dtype != ge::DT_FLOAT16 && dtype != ge::DT_FLOAT && dtype != ge::DT_BF16),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
-                                                          std::to_string(static_cast<int32_t>(dtype)).c_str(),
-                                                          "unsupported dtype"),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dtype)), return ge::GRAPH_FAILED);
         OP_CHECK_IF((dtype != x1FirstDtype),
-                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                        context->GetNodeName(), "x1",
-                        (std::to_string(static_cast<int32_t>(x1FirstDtype)) + ", " + std::to_string(i) + ", " +
-                         std::to_string(static_cast<int32_t>(dtype)))
-                            .c_str(),
-                        "The dtypes of tensors in x1 must be the same"),
+                    OP_LOGE(context, "The dtypes of tensors in x1 must be the same; first=%d, %luth=%d.",
+                            static_cast<int32_t>(x1FirstDtype), i, static_cast<int32_t>(dtype)),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -285,8 +265,7 @@ static ge::graphStatus ForeachAddcdivScalarListTilingFunc(gert::TilingContext* c
         OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
         auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
         OP_CHECK_IF((!IsShapeAllNonNegative(idxTensorShape)),
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dims", std::to_string(i).c_str(),
-                                                          "each dim of tensors in x1 must be non-negative"),
+                    OP_LOGE(context, "The dims of %luth tensor in x1 must be non-negative.", i),
                     return ge::GRAPH_FAILED);
         int64_t numel = idxTensorShape.GetShapeSize();
         OP_CHECK_IF((numel < 0 || numel > INT64_MAX - totalDataCount),
@@ -319,9 +298,7 @@ static ge::graphStatus ForeachAddcdivScalarListTilingFunc(gert::TilingContext* c
             dataTypeSize = 2;
             break;
         default:
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "input",
-                                                  std::to_string(static_cast<int32_t>(dataType)).c_str(),
-                                                  "unsupported dtype");
+            OP_LOGE(context, "unsupported dtype: %d", static_cast<int32_t>(dataType));
             return ge::GRAPH_FAILED;
     }
 

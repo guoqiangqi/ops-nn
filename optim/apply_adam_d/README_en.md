@@ -17,12 +17,10 @@ English | [简体中文](./README.md)
 
 - Operator function: Updates the variable "var" according to the Adam algorithm. This operator has the same computation logic as ApplyAdam, but additionally outputs the updated m and v.
 
-- Operator status: The operator IR definition ([apply_adam_d_proto.h](./op_graph/apply_adam_d_proto.h)) marks this operator as deprecated, inheriting the TensorFlow (TF) semantics that recommend ApplyAdam instead; in Ascend GE graph mode this operator is delivered as the separate-output variant generated from ApplyAdam by the fusion rule.
-
 - Formula:
 
   $$
-  lr\_t = lr \times \frac{\sqrt{1 - beta2\_power}}{1 - beta1\_power}
+  lr = learning\_rate \times \frac{\sqrt{1 - beta2\_power}}{1 - beta1\_power}
   $$
 
   $$
@@ -36,13 +34,13 @@ English | [简体中文](./README.md)
   - If use_nesterov = True:
 
     $$
-    var = var - lr\_t \times \frac{m \times beta1 + (1 - beta1) \times grad}{\epsilon + \sqrt{v}}
+    var = var - lr \times \frac{m \times beta1 + (1 - beta1) \times grad}{\epsilon + \sqrt{v}}
     $$
 
   - If use_nesterov = False:
 
     $$
-    var = var - lr\_t \times \frac{m}{\epsilon + \sqrt{v}}
+    var = var - lr \times \frac{m}{\epsilon + \sqrt{v}}
     $$
 
 ## Parameters
@@ -136,7 +134,7 @@ English | [简体中文](./README.md)
     <tr>
     <td>use_locking</td>
     <td>Attribute</td>
-    <td>Whether to lock during the update. Default: False. The current implementation does not enforce a mutex lock; it is only a semantic placeholder.</td>
+    <td>Specifies whether to use a locking mechanism to protect the update operation. Default: False.</td>
     <td>Bool</td>
     <td>-</td>
     </tr>
@@ -172,18 +170,10 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- The var, m, v, and grad input tensors must have the same shape; dynamic Shape (unknown dimension value as -1) and dynamic rank (unknown rank as -2) are supported. Apart from the shape consistency requirement, there is no additional constraint on rank or per-dimension values.
-- beta1_power, beta2_power, lr, beta1, beta2, and epsilon are scalar inputs (a scalar or a tensor with a shape size of 1).
-- The dtypes of all inputs and outputs must be the same as that of var.
-- Only contiguous tensors in ND format are supported for var, m, v, and grad.
-- Empty tensors are not supported (any input tensor with zero elements).
-- The var/m/v outputs are separate outputs; input tensors keep their original values after the invocation.
-- FP16/BF16 inputs are up-cast to FP32 for computation, and outputs are rounded (RINT) back to the original dtype.
-- When beta1_power=1, (1-beta1_power) equals 0 and the division produces Inf/NaN under the IEEE 754 floating-point standard; when v is negative, sqrt(v) produces NaN; NaN/Inf inputs propagate under the floating-point computation rules.
-- Inputs violating the constraints above (mixed dtypes, non-scalar scalar parameters, mismatched shapes, etc.) are rejected at the Tiling stage; the graph execution fails and the corresponding error log is output.
+The input tensors must have the same shape.
 
 ## Invocation Description
 
-| Invocation method | Sample code | Description |
+| Invocation method | Invocation sample                                                                   | Description                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| GE graph mode | [test_geir_apply_adam_d](./examples/test_geir_apply_adam_d.cpp) | Invokes the ApplyAdamD operator through graph construction with the [operator IR](./op_graph/apply_adam_d_proto.h). The sample is compiled and executed by `bash build.sh --run_example apply_adam_d graph`; no arguments are required at runtime. |
+| Graph-mode invocation | [test_geir_apply_adam_d](./examples/test_geir_apply_adam_d.cpp)   | Invokes the ApplyAdamD operator through graph construction with the [operator IR](./op_graph/apply_adam_d_proto.h). |

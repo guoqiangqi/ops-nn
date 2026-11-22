@@ -67,8 +67,7 @@ English | [简体中文](./README.md)
 
 ## Constraints
 
-- y_grad must have no more than eight dimensions.
-- repeats must be a non-empty 0D or 1D tensor.
+None
 
 ## Invocation Description
 

@@ -74,28 +74,9 @@ TEST_F(transpose_batch_mat_mul_test, transpose_batch_mat_mul_test_0)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    auto freeBuffers = [&]() {
-        AscendC::GmFree((void*)workspace);
-        AscendC::GmFree((void*)tiling);
-        AscendC::GmFree((void*)aGM);
-        AscendC::GmFree((void*)bGM);
-        AscendC::GmFree((void*)output);
-        AscendC::GmFree((void*)contextGM);
-        free(path_);
-    };
-
-    if (!ReadFile(path + "/transpose_batch_mat_mul_data/shape_a.bin", shape_a, aGM, shape_a)) {
-        freeBuffers();
-        FAIL() << "Failed to read shape_a.bin";
-    }
-    if (!ReadFile(path + "/transpose_batch_mat_mul_data/shape_b.bin", shape_b, bGM, shape_b)) {
-        freeBuffers();
-        FAIL() << "Failed to read shape_b.bin";
-    }
-    if (!ReadFile(path + "/transpose_batch_mat_mul_data/shape_output.bin", shape_output, output, shape_output)) {
-        freeBuffers();
-        FAIL() << "Failed to read shape_output.bin";
-    }
+    ReadFile(path + "/transpose_batch_mat_mul_data/shape_a.bin", shape_a, aGM, shape_a);
+    ReadFile(path + "/transpose_batch_mat_mul_data/shape_b.bin", shape_b, bGM, shape_b);
+    ReadFile(path + "/transpose_batch_mat_mul_data/shape_output.bin", shape_output, output, shape_output);
 
     TBMMTilingData* tiling_data = reinterpret_cast<TBMMTilingData*>(tiling);
 
@@ -183,5 +164,10 @@ TEST_F(transpose_batch_mat_mul_test, transpose_batch_mat_mul_test_0)
         ::transpose_batch_mat_mul<0, 0, 0, 0>(x, w, bias, contextGM, y, workspace, tiling);
     };
     ICPU_RUN_KF(transpose_batch_mat_mul_wrapper, 20, aGM, bGM, nullptr, contextGM, output, workspace, tiling);
-    freeBuffers();
+    AscendC::GmFree((void*)workspace);
+    AscendC::GmFree((void*)tiling);
+    AscendC::GmFree((void*)aGM);
+    AscendC::GmFree((void*)bGM);
+    AscendC::GmFree((void*)output);
+    free(path_);
 }

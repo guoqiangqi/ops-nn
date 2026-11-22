@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <ctime>
 #include <cstdint>
+#include <cstring>
 #include <cmath>
 #include <iostream>
 #include <map>
@@ -23,7 +24,6 @@
 #include <vector>
 
 #include "array_ops.h"
-#include "securec.h"
 #include "ge_api.h"
 #include "ge_api_types.h"
 #include "ge_error_codes.h"
@@ -36,11 +36,6 @@
 
 #define FAILED -1
 #define SUCCESS 0
-
-constexpr int32_t FP16_EXP_BIAS = 15;
-constexpr int32_t FP16_EXP_MAX = 31;
-constexpr uint32_t FP16_MANTISSA_BITS = 10;
-constexpr uint32_t FP16_TO_FP32_MANTISSA_SHIFT = 13;
 
 using namespace ge;
 using std::map;
@@ -71,38 +66,34 @@ uint32_t GetDataTypeSize(DataType dt)
 uint16_t FloatToHalfBits(float value)
 {
     uint32_t bits;
-    if (memcpy_s(&bits, sizeof(bits), &value, sizeof(value)) != EOK) {
-        return 0;
-    }
+    memcpy(&bits, &value, sizeof(bits));
     uint32_t sign = (bits >> 16) & 0x8000;
-    int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF) - 127 + FP16_EXP_BIAS;
-    uint32_t mant = (bits >> FP16_TO_FP32_MANTISSA_SHIFT) & 0x3FF;
+    int32_t exp = static_cast<int32_t>((bits >> 23) & 0xFF) - 127 + 15;
+    uint32_t mant = (bits >> 13) & 0x3FF;
     if (exp <= 0) {
         return static_cast<uint16_t>(sign);
     }
-    if (exp >= FP16_EXP_MAX) {
+    if (exp >= 31) {
         return static_cast<uint16_t>(sign | 0x7C00);
     }
-    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << FP16_MANTISSA_BITS) | mant);
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | mant);
 }
 
 float HalfBitsToFloat(uint16_t bits)
 {
     uint32_t sign = static_cast<uint32_t>((bits >> 15) & 0x1) << 31;
-    int32_t exp = (bits >> FP16_MANTISSA_BITS) & 0x1F;
+    int32_t exp = (bits >> 10) & 0x1F;
     uint32_t mant = bits & 0x3FF;
     uint32_t fBits;
     if (exp == 0) {
         fBits = sign;
-    } else if (exp == FP16_EXP_MAX) {
-        fBits = sign | 0x7F800000 | (mant << FP16_TO_FP32_MANTISSA_SHIFT);
+    } else if (exp == 31) {
+        fBits = sign | 0x7F800000 | (mant << 13);
     } else {
-        fBits = sign | (static_cast<uint32_t>(exp - FP16_EXP_BIAS + 127) << 23) | (mant << FP16_TO_FP32_MANTISSA_SHIFT);
+        fBits = sign | (static_cast<uint32_t>(exp - 15 + 127) << 23) | (mant << 13);
     }
     float value;
-    if (memcpy_s(&value, sizeof(value), &fBits, sizeof(fBits)) != EOK) {
-        return 0.0f;
-    }
+    memcpy(&value, &fBits, sizeof(value));
     return value;
 }
 
@@ -132,10 +123,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
             pHalf[i] = bits;
         }
     } else {
-        if (memset_s(pData, data_len, 0, data_len) != EOK) {
-            delete[] pData;
-            return FAILED;
-        }
+        memset(pData, 0, data_len);
     }
     input_tensor = Tensor(input_tensor_desc, pData, data_len);
     delete[] pData;
@@ -190,7 +178,7 @@ int32_t CompareWithGolden(const uint8_t* outData, int64_t outSize, ge::DataType 
     graph.AddOp(placeholder##inputIndex);                                                                              \
     tmpOp.set_input_##inputName(placeholder##inputIndex);                                                              \
     tmpOp.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                               \
-    inputOps.push_back(placeholder##inputIndex)
+    inputOps.push_back(placeholder##inputIndex);
 
 #define ADD_OUTPUT(outputName, outputDtype, outputShape)                                       \
     TensorDesc outputName##_desc = TensorDesc(ge::Shape(outputShape), FORMAT_ND, outputDtype); \

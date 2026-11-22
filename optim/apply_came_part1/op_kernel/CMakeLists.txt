@@ -10,5 +10,5 @@
 
 add_kernel_sources(
     KERNEL_SRC apply_came_part1.cpp
-    COMPUTE_UNITS dav_3510
+    COMPUTE_UNITS ascend950 ascend350
 )

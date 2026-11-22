@@ -32,8 +32,6 @@ $$
 out(x) = \begin{cases} value, & x \le threshold \\ x, & otherwise \end{cases}
 $$
 
-- For floating-point input, if `x` is NaN, `x <= threshold` is false, so `x` (NaN) is returned.
-
 ## Function Prototype
 
 - aclnnThreshold and aclnnInplaceThreshold implement the same function. The differences are as follows. Select the appropriate operator based on your actual scenario.
@@ -382,11 +380,10 @@ aclnnStatus aclnnInplaceThreshold(
 
 ## Constraints
 
-- Floating-point special values: `+∞` and `-∞` follow the comparison in the formula above. `-0.0` and `+0.0` compare equal; `value` is returned for `x = -0.0` only when `-0.0 <= threshold`.
-
 - Deterministic computation:
   - aclnnThreshold&aclnnInplaceThreshold default to a deterministic implementation.
-- Special values: If x or threshold is NaN, `x <= threshold` is false and the otherwise branch returns x unchanged. Positive and negative infinity follow the `<=` comparison. When threshold is +0.0 or -0.0, an input of -0.0 satisfies the `<=` branch.
+
+- When the input is of the INT32 type and the value is outside the range [-16777216, 16777216], precision errors may occur.
 
 ## Example
 

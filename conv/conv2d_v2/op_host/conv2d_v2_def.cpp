@@ -13,39 +13,40 @@
  * \brief
  */
 
+#include <cstring>
 #include "register/op_def_registry.h"
-#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2FmapDataType = {
-    {"dav3510",
+    {"ascend950",
      {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2WeightDataType = {
-    {"dav3510",
+    {"ascend950",
      {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2BiasDataType = {
-    {"dav3510", {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
+    {"ascend950",
+     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2OffsetWDataType = {
-    {"dav3510", {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8}}};
+    {"ascend950", {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2OutputDataType = {
-    {"dav3510",
+    {"ascend950",
      {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2FmapFormat = {
-    {"dav3510",
+    {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
       ge::FORMAT_NHWC}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2WeightFormat = {
-    {"dav3510",
+    {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
       ge::FORMAT_HWCN}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2BiasFormat = {
-    {"dav3510",
+    {"ascend950",
      {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2OffsetWFormat = {
-    {"dav3510",
+    {"ascend950",
      {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2OutputFormat = {
-    {"dav3510",
+    {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
       ge::FORMAT_NHWC}}};
 
@@ -99,15 +100,15 @@ public:
             .ExtendCfgInfo("opInterface.value", "conv2dv2")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        SetArchConfigInputs(aicoreConfig, "dav3510");
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9201, aicoreConfig);
-        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_9202, aicoreConfig);
+        SetAscendConfig(aicoreConfig, "ascend950");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend350");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend960dt");
+        SetAscendConfig(aicoreConfig, "ascend950", "ascend960pr");
         SetAscendConfig5162();
     }
 
 private:
-    void SetArchConfigInputs(OpAICoreConfig& aicoreConfig, const char* version) const
+    void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version, const char* dst_version = "default")
     {
         aicoreConfig.Input("x")
             .ParamType(REQUIRED)
@@ -134,6 +135,12 @@ private:
             .DataType(conv2dv2OutputDataType.find(version)->second)
             .Format(conv2dV2OutputFormat.find(version)->second)
             .UnknownShapeFormat(conv2dV2OutputFormat.find(version)->second);
+
+        if (strcmp(dst_version, "default") != 0) {
+            this->AICore().AddConfig(dst_version, aicoreConfig);
+        } else {
+            this->AICore().AddConfig(version, aicoreConfig);
+        }
     }
 
     void SetAscendConfig5162()
