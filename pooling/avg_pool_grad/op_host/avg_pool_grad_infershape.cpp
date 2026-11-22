@@ -15,6 +15,7 @@
 
 #include <string>
 #include "error_util.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -223,5 +224,13 @@ ge::graphStatus InferShape4AvgPoolGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AvgPoolGrad).InputsDataDependency({0}).InferShape(InferShape4AvgPoolGrad);
+ge::graphStatus InferDataType4AvgPoolGrad(gert::InferDataTypeContext* context)
+{
+        if (context == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+        return context->SetOutputDataType(IDX_OUTPUT, context->GetInputDataType(IDX_GRAD_INPUT));
+}
+
+IMPL_OP_INFERSHAPE(AvgPoolGrad).InputsDataDependency({0}).InferShape(InferShape4AvgPoolGrad).InferDataType(InferDataType4AvgPoolGrad);
 } // namespace ops
