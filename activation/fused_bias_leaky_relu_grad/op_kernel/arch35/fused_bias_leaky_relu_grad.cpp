@@ -15,6 +15,7 @@
  */
 
 #include "kernel_operator.h"
+#include "fused_bias_leaky_relu_grad_flat_simt.h"
 #include "fused_bias_leaky_relu_grad_kernel.h"
 #include "fused_bias_leaky_relu_grad_tiling_struct.h"
 
@@ -36,11 +37,19 @@ __global__ __aicore__ void fused_bias_leaky_relu_grad(
 
     if constexpr (RANK == 4) {
         GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
+        if (td.use_flat_simt) {
+            FusedBiasLeakyReluGradFlat::Launch<DTYPE_Y_GRAD, 4>(y_grad, features, x_grad, tiling, td);
+            return;
+        }
         FusedBiasLeakyReluGradKernel<DTYPE_Y_GRAD, 4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     } else {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
+        if (td.use_flat_simt) {
+            FusedBiasLeakyReluGradFlat::Launch<DTYPE_Y_GRAD, 8>(y_grad, features, x_grad, tiling, td);
+            return;
+        }
         FusedBiasLeakyReluGradKernel<DTYPE_Y_GRAD, 8> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();

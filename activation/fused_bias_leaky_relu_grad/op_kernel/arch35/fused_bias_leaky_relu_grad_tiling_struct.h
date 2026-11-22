@@ -52,6 +52,10 @@ struct FusedBiasLeakyReluGradTilingData {
     int64_t         output_strides[kMaxOutputSlots][kRank];
     float           negative_slope;  // LeakyReLU negative slope
     float           scale;           // scale factor
+    uint32_t        use_flat_simt;
+    uint32_t        flat_count;
+    uint32_t        grad_contiguous;
+    uint32_t        feature_contiguous;
 };
 
 #endif // FUSED_BIAS_LEAKY_RELU_GRAD_TILING_STRUCT_H_
