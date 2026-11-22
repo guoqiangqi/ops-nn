@@ -61,8 +61,8 @@
  *     映射口径见 [13] 节头注释（TEST.md §10 + §5 D 规则 + EXECUTION_LIST §4 既有约定）
  *
  * CPU golden 构造（TEST.md §5 / spec.yaml math_semantics，FP64 计算）：
- *   统一语义：
- *     U[i,j] = P[i,j]*grad[i] - 1{j == maskedTarget[i]} * (1 - targetMask_bit[i])
+ *   统一语义（乘序修订 iter-fix-onemul-order：先 one-hot 减法、后整行乘 grad）：
+ *     U[i,j] = (P[i,j] - 1{j == maskedTarget[i]} * (1 - targetMask_bit[i])) * grad[i]
  *     inputGradOut[i,h]  = Σ_j U[i,j] * weight[j,h]
  *     weightGradOut[j,h] = Σ_i U[i,j] * input[i,h]
  *   P 来源（两模式分别构造，SPEC_REVIEW 附加提示①承接）：
@@ -1305,7 +1305,7 @@ static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
         }
     }
 
-    // ---- 统一核心：U 更新 + 双 GEMM（FP64 累加）----
+    // ---- 统一核心：U 更新（先 one-hot 减、后行乘 grad——库上权威乘序）+ 双 GEMM（FP64 累加）----
     for (int64_t i = 0; i < BT; ++i) {
         const double gradI = static_cast<double>(d.grad[static_cast<size_t>(i)]);
         // TOPK-6：位图语义 LSB-first 解包取 bit i；bool per-element 语义按元素字节非零判真
@@ -1318,7 +1318,8 @@ static GoldenD ComputeGoldenDouble(const CaseSpec &spec, const HostData &d)
             jHit = std::min(std::max<int64_t>(mt, 0), V - 1);  // spec formula np.clip 语义
         }
         for (int64_t j = 0; j < V; ++j) {
-            const double u = P[static_cast<size_t>(i * V + j)] * gradI - (j == jHit ? 1.0 : 0.0);
+            // 先减后乘（iter-fix-onemul-order）：减项随行乘 grad；grad=1 时与旧序等价
+            const double u = (P[static_cast<size_t>(i * V + j)] - (j == jHit ? 1.0 : 0.0)) * gradI;
             if (u == 0.0) {
                 continue;
             }

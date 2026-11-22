@@ -362,7 +362,7 @@ def compute_golden(d: HostData) -> tuple[np.ndarray, np.ndarray]:
             d.sum_exp.astype(np.float64)[:, None]
     else:
         p = d.softmax.astype(np.float64).reshape(bt, v)
-    u = p * d.grad.astype(np.float64)[:, None]
+    # ---- one-hot 乘序（iter-fix-onemul-order，对齐库上权威语义）：先减、后行乘 grad ----
     if d.tm_form == "bool":
         bits = d.mask.astype(np.uint8)
     else:
@@ -371,7 +371,9 @@ def compute_golden(d: HostData) -> tuple[np.ndarray, np.ndarray]:
     hit = bits == 0
     mt = np.clip(d.mt, 0, max(v - 1, 0))
     rows = np.arange(bt)[hit]
-    u[rows, mt[hit]] -= 1.0
+    if rows.size > 0:
+        p[rows, mt[hit]] -= 1.0   # bit=0（范围内）-> 先减 1（减项随行乘 grad）
+    u = p * d.grad.astype(np.float64)[:, None]
     ig = u @ d.weight_d
     wg = u.T @ d.input_d
     return ig, wg

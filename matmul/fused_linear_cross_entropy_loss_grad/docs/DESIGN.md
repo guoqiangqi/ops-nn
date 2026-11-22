@@ -7,6 +7,7 @@
 | v1.0 | 基于 spec.yaml（11-stage PASS）生成初始方案设计：A5（Ascend 950PR/950DT，DAV_3510）独立重新开发，对外能力对齐 A2/3 基线 | 2026-11-20 | CANNBot |
 | v1.1 | 迭代二回写：8 TilingKey 全 dtype 矩阵（fp16/bf16 × int64/int32 × 两模式）、省显存 wave 级编排（KFC 约束下替代 §3.5 原 CrossCore flag 握手形态）、fwd transB 列切分闭合 | 2026-11-21 | CANNBot |
 | v1.2 | 迭代三性能实证回写：§3.4 tile 定稿 cb=1024（host `VEC_V_TILE_MAX` 256→1024，穿刺全工作量口径实证）；§3.4/§3.5 多核任务映射定稿为轮转分块（P-1 定稿 + 穿刺 GEMM 统一任务池连续分块劣化 +55.2% 定量）；§3.5 同步设计修订（wave 级编排替代 flag 握手）；§3.9/§3.10/§4.2 双缓冲流水假设修订（穿刺 DB 数据有效、SB 对照组缺拷贝无效——主线维持串行消费 + TQue 双槽形态，未采纳预取流水）；§3.5/§3.6 Vector 段路线定稿 MemBase（RegBase 同构无红利 +14~31%，融合形态 B2 备选不采纳） | 2026-11-21 | CANNBot |
+| v1.3 | one-hot 乘序语义修复回写（iter-fix-onemul-order，Design Contract 同步）：U 公式由 `P·grad − onehot·(1−maskBit)`（先乘后减）修正为 `(P − onehot·(1−maskBit))·grad`（先 one-hot 散射减、后整行乘 grad），对齐库上权威语义（origin/master executor golden / high_perf.h / mem_friendly.h / aclnn 文档公式 / 标准 CE 反传 `g·(P−Y)`）。§3.1 公式区、§3.5 步骤 4/5（减乘换序）、§2 高性能/省显存数据流表、§3.5 段2 头、§3.5 步骤 3 UB 计算链同步修订；Kernel 实现同步（flceg_stage_vector.h 两链调序），golden 全链同步（ST C++/PyTorch/白盒/UT/examples）。grad=1 时两序等价（历史测试未暴露根因）；grad≠1 时 one-hot 元素差 (g−1) | 2026-11-22 | CANNBot |
 
 ## 1. 概述
 
@@ -73,11 +74,11 @@ $$P[i,j] = \text{softmaxOptional}[i,j]$$
 
 $$P[i,j] = \frac{\exp\big((\text{input\_} \cdot \text{weight}^{T})[i,j] - \text{logitsMaxOptional}[i]\big)}{\text{sumExpLogitsOptional}[i]}$$
 
-**第二步：梯度更新量 U**（one-hot 散射减 + 行广播乘）
+**第二步：梯度更新量 U**（one-hot 散射减先行 + 行广播乘后行；乘序修订见修订记录 v1.3）
 
-$$U[i,j] = P[i,j] \cdot \text{grad}[i] - \mathbb{1}\{j = \text{maskedTarget}[i]\} \cdot \big(1 - \text{maskBit}[i]\big)$$
+$$U[i,j] = \big(P[i,j] - \mathbb{1}\{j = \text{maskedTarget}[i]\} \cdot \big(1 - \text{maskBit}[i]\big)\big) \cdot \text{grad}[i]$$
 
-即：bit=0（在本卡分片范围内）时在 `j = maskedTarget[i]` 位置减 1（标准交叉熵梯度的 one-hot 减法）；bit=1（越出本卡分片）时 `softmax_update = 1 − maskBit = 0`，本卡不减 1。
+即：bit=0（在本卡分片范围内）时先在 `j = maskedTarget[i]` 位置减 1（标准交叉熵梯度的 one-hot 减法），减后整行（含被减元素）再乘 `grad[i]`；bit=1（越出本卡分片）时 `softmax_update = 1 − maskBit = 0`，本卡不减 1（该行纯 `P·grad`）。乘序对齐库上权威语义（origin/master executor golden 先 `softmax[arange,mt] -= (1−mask)` 后 `softmax.mul_(grad.unsqueeze(-1))`，与 kernel high_perf.h/mem_friendly.h、aclnn 文档公式、标准 CE 反传 `dL/dlogits = g·(P−Y)` 同序）；`grad[i]=1` 时与旧式 `P·grad − onehot` 数值等价。
 
 **第三步：双反向 GEMM**
 
@@ -214,7 +215,7 @@ operators/fused_linear_cross_entropy_loss_grad/
 
 | 步骤 | 数据流 | 说明 |
 | --- | --- | --- |
-| 1. Vector 段 | GM `softmax[BT,V]`（FP32）→ UB（按 `[rb, cb]` 分块、TQue 双槽串行消费）；GM `grad[BT]`、`targetMask`（位图，仅读前 BT 个 bit）、`maskedTarget[BT]` → UB 行向量/标量辅助 buffer | UB 内完成：行广播乘 grad（`grad[i]` 广播至整行）→ one-hot 行散射减（`targetMask` bit=0 范围内样本：在 `maskedTarget[i]` 位置减 1；bit=1 越界样本：不减） |
+| 1. Vector 段 | GM `softmax[BT,V]`（FP32）→ UB（按 `[rb, cb]` 分块、TQue 双槽串行消费）；GM `grad[BT]`、`targetMask`（位图，仅读前 BT 个 bit）、`maskedTarget[BT]` → UB 行向量/标量辅助 buffer | UB 内完成：one-hot 行散射减先行（`targetMask` bit=0 范围内样本：在 `maskedTarget[i]` 位置减 1；bit=1 越界样本：不减）→ 行广播乘 grad 后行（乘序修订 v1.3：`U = (P − onehot·(1−maskBit))·grad`，减项随行乘 grad） |
 | 2. U 物化 | UB U tile（FP16/BF16，TQue 双槽串行消费）→ GM workspace `U[BT,V]` | U dtype = input dtype；全量物化一次，供双反向 GEMM 共用，避免 `[BT,V]` 二次物化 |
 | 3. dgradGemm（Cube） | GM `U[BT,V]` × GM `weight[V,H]`（K=V）→ L0C FP32 累加 → FP32→FP16/BF16 单次舍入 → GM `inputGradOut[BT,H]` | GEMM 由 `AscendC::Matmul` 承载（KFC 路径，用法组合 POC 待验证） |
 | 4. wgradGemm（Cube） | GM `U^T[V,BT]`（`SetTensorA(U, isTransposeA=true)` 直接表达转置，零额外转置搬运）× GM `input[BT,H]`（K=BT 大 K 规约）→ L0C FP32 固定序累加 → 单次舍入 → GM `weightGradOut[V,H]` | K 维不跨核切分、禁用原子归约，满足确定性要求 |
@@ -224,7 +225,7 @@ operators/fused_linear_cross_entropy_loss_grad/
 | 步骤 | 数据流 | 说明 |
 | --- | --- | --- |
 | 0a. fwdGemm prologue（Cube） | GM `input[BT,H]` × GM `weight^T[H,V]` → logits tile `[BT_tile, V]`（FP32）→ GM workspace tile 双缓冲 | 按 BT-tile 分块产出，**不物化全量 logits**；与 Vector 段 tile 级流水衔接 |
-| 0b. Vector 段前半 | workspace logits tile → UB → 减 `logitsMaxOptional[i]`（行广播）→ `Exp` → 除 `sumExpLogitsOptional[i]`（行广播） | softmax 重建为逐元素 + 行广播（max/sum 由上游 all-reduce 给定，禁止本地重算）；此后接行广播乘 grad → one-hot 散射减 → U 物化 → 双反向 GEMM（同高性能模式步骤 1~4） |
+| 0b. Vector 段前半 | workspace logits tile → UB → 减 `logitsMaxOptional[i]`（行广播）→ `Exp` → 除 `sumExpLogitsOptional[i]`（行广播） | softmax 重建为逐元素 + 行广播（max/sum 由上游 all-reduce 给定，禁止本地重算）；此后接 one-hot 散射减 → 行广播乘 grad → U 物化 → 双反向 GEMM（同高性能模式步骤 1~4；乘序修订 v1.3） |
 
 **段间编排**：三段之间全核同步（softsync/SyncAll 类机制，具体形式由 §3 结合 POC P-3 定稿）；fwdGemm→Vector 按 BT-tile 流水。
 
@@ -289,7 +290,7 @@ aclnnFusedLinearCrossEntropyLossGrad(workspace, workspaceSize, executor, stream)
 | 目标架构 | Ascend 950PR / Ascend 950DT（目标设备实测 `Ascend950PR_958b`），编译宏架构 **DAV_3510**（`__NPU_ARCH__=3510`，构建短名 `ascend950`） | DESIGN_PREP §1.1；REQUIREMENTS §2 |
 | 触发条件 | 目标架构为 DAV_3510 × 算子类型为 MatMul 类融合算子（Contraction 主导，非 vector 类）× 目标环境与构建体系均无 Blaze 源 | DESIGN_PREP §1.2/§1.3 |
 | **最终路线（GEMM 段）** | **标准 `AscendC::Matmul` 高阶 API（CANN 9.0.1，DAV_3510 路由 KFC 路径：`matmul_intf.h` L17-21 实测 `__NPU_ARCH__==3510 → impl/adv_api/detail/kfc/kernel_kfc.h`）承载全部 3 个 GEMM** | DESIGN_PREP §1.3 路线 C（证据 A-3/A-4/A-5） |
-| **最终路线（Vector 段，迭代三定稿）** | **经典 MemBase 兼容 API（`AscendC::Exp`/`Div`/`Mul`/`Sub`/`DataCopy` 族）承载非 GEMM 链路**（softmax 重建、广播乘、逐行 one-hot 散射减、U 舍入物化）。**迭代三实证定稿**（probe_regbase_vector NPU A/B）：RegBase 同构重写（`__VEC_SCOPE__` VF 链 + PipeV2S/S2V 事件对）同 tile 劣化 +14~31%（固定进出/事件开销），RegBase 融合形态（B2）与 MemBase 持平（+2.0%，one-hot 位至多 1 ULP 容差内）——3510 MemBase 兼容层已被编译器充分 VF 化，显式 MicroAPI 重写无红利；**MemBase 定稿，B2 列为备选**（启用条件：需 UB 空间换 tile 扩档或将 exp/div 重建链做多算子 VF 融合） | DESIGN_PREP §1.4（npu-arch：DAV_3510 兼容 MemBase 风格；V-7/V-8/V-9 已验证存在）；probe_regbase_vector §3.1（A/B1/B2 全 case bitwise/容差通过 + 3 轮性能均值） |
+| **最终路线（Vector 段，迭代三定稿）** | **经典 MemBase 兼容 API（`AscendC::Exp`/`Div`/`Mul`/`Sub`/`DataCopy` 族）承载非 GEMM 链路**（softmax 重建、逐行 one-hot 散射减、广播乘、U 舍入物化）。**迭代三实证定稿**（probe_regbase_vector NPU A/B）：RegBase 同构重写（`__VEC_SCOPE__` VF 链 + PipeV2S/S2V 事件对）同 tile 劣化 +14~31%（固定进出/事件开销），RegBase 融合形态（B2）与 MemBase 持平（+2.0%，one-hot 位至多 1 ULP 容差内）——3510 MemBase 兼容层已被编译器充分 VF 化，显式 MicroAPI 重写无红利；**MemBase 定稿，B2 列为备选**（启用条件：需 UB 空间换 tile 扩档或将 exp/div 重建链做多算子 VF 融合） | DESIGN_PREP §1.4（npu-arch：DAV_3510 兼容 MemBase 风格；V-7/V-8/V-9 已验证存在）；probe_regbase_vector §3.1（A/B1/B2 全 case bitwise/容差通过 + 3 轮性能均值） |
 | 编排形态 | 单一 kernel 入口（`__global__ __aicore__`），内部三段编排（省显存 prologue → Vector 段 → 双反向 GEMM），段间/stripe 间同步原语由 P-3 POC 定稿 | DESIGN_PREP §2.2 |
 | Host 侧 | `matmul_tiling::MatmulApiTiling` ×3 + 自研 vector/stripe tiling 组合，plain struct 输出 | DESIGN_PREP §2.4（V-4/V-5 已验证） |
 | 后备路线 | 直调 MMAD（`kernel_operator_mm_intf.h`，容器实测存在）：POC 失败或性能不达标时按迭代升级 | DESIGN_PREP §1.3 路线 B（V-11） |
@@ -471,7 +472,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 | 行系数侧 y | grad / logitsMaxOptional / sumExpLogitsOptional / (1−maskBit) | [BT, 1] | **[1, 0]** | 轴 1（stride=0） |
 | 输出 | logitsShifted / pRebuilt / u | [BT, V] | [V, 1] | 无 |
 
-该表即 §3.5 步骤 4 / §3.6 中「stride-0 广播形态」的推导来源（轴 1 stride=0 为合轴规则 ④ 的产物）；onehot 满维侧在实现中不物化构造（以逐行 1 元素散射减等价落地，见步骤 5），不改变本推导结论。
+该表即 §3.5 步骤 4/5 / §3.6 中「stride-0 广播形态」的推导来源（轴 1 stride=0 为合轴规则 ④ 的产物）；onehot 满维侧在实现中不物化构造（以逐行 1 元素散射减等价落地，见步骤 4），不改变本推导结论。
 
 **场景判定流程（BC-3 Step 0/Step 1）落地结论**：
 
@@ -492,7 +493,7 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 
 **决策链路由结论留痕**：基线 = 标量变体（下文段 2 步骤 3/4），逐级套用后**不触发任何硬件广播路径**——优先级 2/3 前置不满足（非 NLast、dtype FP32），优先级 4 的 NDDMA 与阶段判定（UB 内部）不符且无数据展开需求，基线按标量变体承载（标量访问频率符合 scalar-access 白名单：每 512 元素行 1 次、<2%）。优化候选启用时的决策链定位：若以 GM→UB 阶段 stride=0 广播搬入行系数 → 按链落**优先级 4 → NDDMA**（`MultiCopyParams`/`DataCopy<T,5,config>`，§3.7 待验证）；若在 UB 内部将行系数物化为广播数据 → **BC-3 阶段判定直接指向动态 UB Broadcast**（rank 1~9，不经决策链）。两者均维持「待验证/优化候选」状态，不改变基线实现选型。
 
-**段2：Vector 段（两模式共享，AIV 角色）**——产出 `U = P·grad[:,None] − (1−maskBit)[:,None]·onehot(maskedTarget)` 并物化到 GM workspace U（dtype = input dtype）：
+**段2：Vector 段（两模式共享，AIV 角色）**——产出 `U = (P − (1−maskBit)[:,None]·onehot(maskedTarget))·grad[:,None]`（one-hot 散射减先行、整行乘 grad 后行；乘序修订 v1.3）并物化到 GM workspace U（dtype = input dtype）：
 
 对组内本核的每个 vector tile（行块 `[r0, r0+rbe)`（rbe = rb 或行尾）、列块 `[c0, c0+cbe)`（cbe = cb 或 vecColTail））：
 
@@ -503,8 +504,8 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
 3. **P 来源**：
    - memSave（FP32 重建链，逐行执行）：`shifted_i = Sub(logits行_i, max_i)`（减**给定**全局行最大，AP-004）→ `e_i = Exp(shifted_i)`（max-shift 后 ≤0，结果 ∈ (0,1]）→ `p_i = Div(e_i, sum_i)`（除**给定**全局行和）。行系数（max_i/sum_i/grad_i）为每行一次的 UB 标量读取（`LocalTensor::GetValue`）：访问频率为每 512 元素行 1 次，占向量工作量 <2%，符合 scalar-access 白名单的频率判据（数据已批量搬入 UB，规避 GM 侧 GetValue 黑名单）——「标量读取后在 UB 内沿行广播」即 BC-3 场景判定的基线承载形态（见本节「行广播范式推导」）。
    - highPerf：`p_i = softmax行_i` **按值原样消费**（不再归一化/再稳定化，spec 消费语义注意）。
-4. **公共更新**：逐行 `u_i = Mul(p_i, grad_i)`（FP32；行系数侧合轴后 strides=[1,0]——「stride-0 广播形态」即合轴规则 ④ 广播轴 stride 置 0 的产物，推导见本节「行广播范式推导」；基线以标量变体向量算子承载，数据广播形态与 BC-4 决策链路由结论见 §3.6）。
-5. **one-hot 行散射减（每行 1 元素）**：逐行 i：`idx_i = clamp(GetValue(idxUB,i), 0, V−1)`（与 formula 的 `np.clip` 对齐；上游契约保证 ∈[0,V)）→ `bit_i = (GetValue(maskUB, i>>3) >> (i&7)) & 1`（LSB-first 解包，spec §11 位图口径）→ `upd_i = 1.0f − bit_i`（范围内 bit=0 → upd=1 在目标位减 1；越界 bit=1 → upd=0 本卡不减）→ 若 `idx_i ∈ [c0, c0+cbe)`：对 UB 上 FP32 u tile 的 `i×pitch + (idx_i−c0)` 位置做 1 元素减写（`SetValue`）。**1 元素定位写为结构性例外**：one-hot 位置由运行期索引决定，无等价向量化路径（构造 one-hot 需 arange+compare+select 全新 API 链，pass 数更多；同 api-scalar-access #16 的"无向量化路径"论证），每行仅 1 次、非逐元素。
+4. **one-hot 行散射减先行（每行 1 元素；乘序修订 v1.3——减法作用于 P，先于行乘 grad）**：逐行 i：`idx_i = clamp(GetValue(idxUB,i), 0, V−1)`（与 formula 的 `np.clip` 对齐；上游契约保证 ∈[0,V)）→ `bit_i = (GetValue(maskUB, i>>3) >> (i&7)) & 1`（LSB-first 解包，spec §11 位图口径）→ `upd_i = 1.0f − bit_i`（范围内 bit=0 → upd=1 在目标位减 1；越界 bit=1 → upd=0 本卡不减）→ 若 `idx_i ∈ [c0, c0+cbe)`：对 UB 上 FP32 P tile 的 `i×pitch + (idx_i−c0)` 位置做 1 元素减写（`SetValue`）。**1 元素定位写为结构性例外**：one-hot 位置由运行期索引决定，无等价向量化路径（构造 one-hot 需 arange+compare+select 全新 API 链，pass 数更多；同 api-scalar-access #16 的"无向量化路径"论证），每行仅 1 次、非逐元素。
+5. **行广播乘 grad 后行**：逐行 `u_i = Mul(p_i, grad_i)`（FP32；操作对象为步骤 4 已减过的行——减项随行乘 grad，对齐库上权威乘序 `U = (P − onehot·(1−maskBit))·grad`。行系数侧合轴后 strides=[1,0]——「stride-0 广播形态」即合轴规则 ④ 广播轴 stride 置 0 的产物，推导见本节「行广播范式推导」；基线以标量变体向量算子承载，数据广播形态与 BC-4 决策链路由结论见 §3.6）。
 6. **U 舍入物化**：整块向量 `Cast`（FP32→input dtype，就近舍入）→ out tile；2D `DataCopyPad` 写出 U 分片（GM dstStride=`(V−cbe)×2B` 字节，UB 侧 pad 差/32B 块；UB 写出侧起址 32B 对齐由行 pitch 保证）。
 7. （memSave）本 wave 组内全部 tile 完成、slot 数据读毕 → wave 尾 `SyncAll()` 放行槽复用（迭代二 wave 级编排，替代原回压 flag Set）。
 
@@ -589,7 +590,7 @@ workspace:
 
 1. （全部 AIV 并行）wave w：AIV client 轮转驱动段1 fwdGemm 块（两 stripe 的 `[R_tail, V]` FP32 分片 → 槽 2w%2 / (2w+1)%2，`IterateAll` sync=true 逐请求可见）→ `SyncAll()`（槽全量就绪）。
 2. 段2 AIV 按 `[rb, cb]` tile（轮转分块）从槽 s%2 读 logits 分片 → UB in tile（TQue 双槽串行消费）；同批搬入 grad/max/sum/idx/mask 行向量。两槽消费完毕 → `SyncAll()`（槽可复用；末 wave 兼作段2→段3 屏障）。
-3. UB 计算链（FP32）：减给定行 max → Exp → 除给定行和 → 乘 grad（行系数）→ one-hot 行散射减（LSB-first 位图解码）→ 向量 Cast 舍入为 input dtype → out tile。
+3. UB 计算链（FP32）：减给定行 max → Exp → 除给定行和 → one-hot 行散射减（LSB-first 位图解码，先减）→ 乘 grad（行系数，后乘）→ 向量 Cast 舍入为 input dtype → out tile。
 4. out tile → 2D `DataCopyPad` 写出 U 分片（GM）。
 5. （末 wave 尾 `SyncAll()` 即全参与屏障）。
 6. 段3 AIV client 统一任务映射（轮转分块，AIC 服务循环承载）：dgrad `U·weight`（K=V）写 `inputGradOut [BT,H]`；wgrad `U^T·input`（K=BT，isTransposeA）写 `weightGradOut [V,H]`；FP32 L0C 累加、fixpipe 单次舍入直写 GM 输出。
@@ -776,7 +777,7 @@ iteration_count = 3。依据：DESIGN_PREP 模板选型 TilingKey 基线 = 8（m
 | 约束类别 | DESIGN.md 来源 | 强制约束（逐条可追溯） |
 | --- | --- | --- |
 | Programming Model | §3.1 | ① GEMM 段走标准 `AscendC::Matmul` 高阶 API（CANN 9.0.1，DAV_3510 KFC 路径），Vector 段走经典 MemBase 兼容 API（Exp/Div/Mul/Sub/DataCopy），单 kernel 入口内部三段编排（DESIGN_PREP §1.5）；② 禁止引入 Blaze/tensor_api（目标环境无源，不可达）；直调 MMAD 仅作后备性能升级路线，首版不采用；③ A5 代码物理隔离：实现全部位于 `op_kernel/arch35/`、`op_host/arch35/` 新文件 + `config/ascend950/` 独立目录，禁止在 A2/3 现有文件添加 `#ifdef`，禁止参考/复制仓内已有实现（含历史分支）（REQUIREMENTS §9）；④ 对外能力与 A2/3 基线一致，不增不减不改 |
-| Compute Chain | §3.5, §3.6 | ① 计算分解以 spec `composition.primitives` 为唯一真值：省显存模式 7 primitive（fwdGemm→shiftSub→expOp→normDiv→updateScale→dgradGemm→wgradGemm）、高性能模式 3 primitive（updateScale→dgradGemm→wgradGemm）；中间量（logitsR/logitsShifted/expLogits/pRebuilt/u）不外漏（`no_leak`）；② P 来源分派：高性能模式 softmaxOptional 按值原样消费（不重新归一化/再稳定化）；省显存模式 P=exp(input·weight^T − logitsMaxOptional)/sumExpLogitsOptional，必须使用给定全局 max/sum，禁止本地重算（AP-004）；③ U 物化为 GM `[BT,V]`（dtype=input dtype）单一物化双 GEMM 复用；wgrad 经 `SetTensorA(U, isTransposeA=true)` 表达转置，不物化转置（DESIGN_PREP §2.2）；④ targetMask bit=1 ⟺ 越出本卡分片范围（softmax_update=0，不减 1），bit=0 在 maskedTarget 位置减 1；LSB-first 解包，仅读前 BT bit（spec formula 注释、REQUIREMENTS §11） |
+| Compute Chain | §3.5, §3.6 | ① 计算分解以 spec `composition.primitives` 为唯一真值：省显存模式 7 primitive（fwdGemm→shiftSub→expOp→normDiv→updateScale→dgradGemm→wgradGemm）、高性能模式 3 primitive（updateScale→dgradGemm→wgradGemm）；中间量（logitsR/logitsShifted/expLogits/pRebuilt/u）不外漏（`no_leak`）；② P 来源分派：高性能模式 softmaxOptional 按值原样消费（不重新归一化/再稳定化）；省显存模式 P=exp(input·weight^T − logitsMaxOptional)/sumExpLogitsOptional，必须使用给定全局 max/sum，禁止本地重算（AP-004）；③ U 物化为 GM `[BT,V]`（dtype=input dtype）单一物化双 GEMM 复用；wgrad 经 `SetTensorA(U, isTransposeA=true)` 表达转置，不物化转置（DESIGN_PREP §2.2）；④ targetMask bit=1 ⟺ 越出本卡分片范围（softmax_update=0，不减 1），bit=0 在 maskedTarget 位置减 1；LSB-first 解包，仅读前 BT bit（spec formula 注释、REQUIREMENTS §11）；⑤ **U 乘序（v1.3 修订，强制）**：one-hot 散射减作用于 P 之后整行（含被减元素）再乘 grad——`U = (P − onehot·(1−maskBit))·grad`，禁止先乘后减的旧序（spec formula / REQUIREMENTS §4.2.3 v1.1 / iter-fix-onemul-order） |
 | API Constraints | §3.6, §3.7 | ① API 结论只引用 §3.7 验证记录；「待验证」项（P-1 KFC 用法组合、P-2 def 950 `ExtendCfgInfo`、P-3 段间同步编排、V-3 细粒度 Iterate 尾块调用面）在 POC 闭合前不得当作已验证使用；② `Iterate`/`IterateAll` 的 `enAtomic` 原子归约参数一律禁用（spec `determinism`）；③ TilingKey 分发仅用模板参数 `ASCENDC_TPL_ARGS_DECL`/`ASCENDC_TPL_SEL_PARAM`（编译期 `if constexpr`），全文禁用废弃宏 `TILING_KEY_IS`/`BEGIN_TILING_DATA_DEF`；自研 tiling 数据一律 plain struct（`alignas(8)`），CANN 自有 `TCubeTiling` 仅作为被消费的库结构组合引用（DESIGN_PREP §2.3）；④ 核数/UB/L0C 等平台参数运行期经 `TilingContext::GetPlatformInfo() → PlatformAscendC` 动态获取，禁止硬编码（DESIGN_PREP §4.3） |
 | Precision Strategy | §4.2, §5.2 | ① `accumulator_dtype=FP32`：两 GEMM K 维与 grad_weight BT 规约 FP32 累加，logits 重算/softmax 重建/除法走 FP32 语义，输出前仅一次 FP32→FP16/BF16 舍入（AP-007）；② exp 前减给定的全局行最大值（all-reduce 结果），禁止本地重算 max/sum（AP-004）；③ determinism required：K 维不跨核切分、固定切分+固定序累加（tree 口径）、split-K 仅允许确定性两阶段固定顺序合并；同配置双跑必须一致，跨 tiling 配置不保证 bitwise（`bitwise_reproducible: false`）；④ 容差与判定：fp16 atol/rtol=2^-9、bf16=2^-6，required_matched_ratio=0.99，max_abs_error_limit=0.1/1.0；ST 必须覆盖万级 BT 验证线性累积不越限；⑤ BT=0：inputGradOut `[0,H]` 空、weightGradOut `[V,H]` 必须全 0；⑥ NaN 按 `nan_propagates` 语义传播，不得被吞没 |
 | Memory Strategy | §3.9, §3.10 | ① UB 248KB/核、L0C 256KB/核运行期动态获取；Vector 段 UB 预算逐项列表核算且 ≤ 可用 UB（§3.10），生命周期不重叠的 buffer 复用同一 TBuf 池、tile 在 UB 上限内扩满（DESIGN_PREP §4.1/§4.2）；② wgrad tile 累加面 ≤ L0C 256KB（tile 可缩，FP32 面 128×128=64KB 起）；③ workspace：U 全量 `2·BT·V` 字节 + logits tile 双缓冲（不物化全量 logits）+ 少量辅助，host `GetWorkspaceSize` 动态计算，不设固定上限假设（DESIGN_PREP §2.2）；④ 遵循 32 字节对齐惯例（REQUIREMENTS §8.2，CANN 通用约定） |

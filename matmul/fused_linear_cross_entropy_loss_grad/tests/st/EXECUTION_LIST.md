@@ -158,7 +158,8 @@
 
 ## 5. CPU golden 构造规则（TEST.md §5 承接，测试程序内置）
 
-- 统一语义（FP64）：`U[i,j] = P[i,j]*grad[i] − 1{j==maskedTarget[i]}·(1−targetMask_bit[i])`；
+- 统一语义（FP64，乘序修订 iter-fix-onemul-order：先 one-hot 减法、后整行乘 grad）：
+  `U[i,j] = (P[i,j] − 1{j==maskedTarget[i]}·(1−targetMask_bit[i]))*grad[i]`；
   `inputGradOut[i,h] = Σ_j U[i,j]·weight[j,h]`；`weightGradOut[j,h] = Σ_i U[i,j]·input[i,h]`。
 - **高性能模式**：P = softmaxOptional 按值直通（不再归一化/再稳定化）。
 - **省显存模式**：P = exp((input·weight^T − **给定** logitsMaxOptional[i]) / **给定** sumExpLogitsOptional[i]，

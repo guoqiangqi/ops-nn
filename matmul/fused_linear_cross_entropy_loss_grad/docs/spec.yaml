@@ -226,8 +226,9 @@ math_semantics:
   #   P ∈ R^{BT×V} 为每行合法概率分布，两模式同源：
   #     高性能模式：P = softmaxOptional 直接消费（无下方重算链；semantic_cases: highPerformance）
   #     省显存模式：P = exp(input_·weight^T − logitsMaxOptional) / sumExpLogitsOptional（本式）
-  #   U[i,j] = P[i,j]*grad[i] − 1{j == maskedTarget[i]} * (1 − target_mask_bit[i])
-  #   （bit=1 ⟺ 词 ID 越出本卡分片范围 → softmax_update = 1 − bit = 0，本卡不减 1）
+  #   U[i,j] = (P[i,j] − 1{j == maskedTarget[i]} * (1 − target_mask_bit[i])) * grad[i]
+  #   （先 one-hot 减法、后整行乘 grad——库上权威乘序，iter-fix-onemul-order；
+  #   bit=1 ⟺ 词 ID 越出本卡分片范围 → softmax_update = 1 − bit = 0，本卡不减 1）
   #   inputGradOut[i,h] = Σ_j U[i,j]*weight[j,h]；weightGradOut[j,h] = Σ_i U[i,j]*input_[i,h]
   # 消费语义注意：高性能模式对 softmaxOptional 按值原样消费（不做再归一化/再稳定化）；
   # 省显存模式必须使用给定的全局 max/sum（all-reduce 结果），不得本地重算行 max/sum。
@@ -240,7 +241,7 @@ math_semantics:
     maskedIdx = np.clip(maskedTarget.astype(np.int64), 0, V - 1)
     onehot = np.zeros((BT, V), dtype=np.float32)
     onehot[np.arange(BT), maskedIdx] = 1.0
-    u = p * grad.reshape(BT, 1) - onehot * (1.0 - maskBit).reshape(BT, 1)
+    u = (p - onehot * (1.0 - maskBit).reshape(BT, 1)) * grad.reshape(BT, 1)
     inputGradOut = np.matmul(u, weight.astype(np.float32)).astype(input_.dtype)
     weightGradOut = np.matmul(u.T, input_.astype(np.float32)).astype(input_.dtype)
 
@@ -290,7 +291,7 @@ math_semantics:
         outputs: [pRebuilt]
       # ── 高性能模式无 prologue：P := softmaxOptional 直通（semantic_cases: highPerformance）──
       # ── 公共核心（P 依模式取 softmaxOptional 或 pRebuilt；见 formula 注释）──
-      - id: updateScale      # U = P*grad[:,None] − (1−maskBit)[:,None]·onehot(maskedTarget)
+      - id: updateScale      # U = (P − (1−maskBit)[:,None]·onehot(maskedTarget))·grad[:,None]（先减后乘）
         op: elementwise_binary
         inputs: [softmaxOptional, pRebuilt, grad, targetMask, maskedTarget]
         outputs: [u]

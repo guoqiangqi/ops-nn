@@ -1,0 +1,10 @@
+# iter-fix-onemul-order 语义修复专项验证（NPU 实跑，grad=[2.0,0.5,-1.25,3.0,0.75,-0.5,1.5,0.25]，HP/MS 各 1 条）
+# 命令: python3 /home/w30038782/flceg/verify_onemul_order.py（tests/st/torch/ adapter 两段式 aclnn，2026-11-22）
+[W1122 17:24:49.578685458 NPUCachingAllocator.cpp:168] Warning: The current CANN and Soc versions require processing for 32 padding size, with memory allocation. (function operator())
+[highPerf] in_rows(范围内, one-hot 命中)=[2, 3, 4, 5, 6, 7]  grad=[2.0, 0.5, -1.25, 3.0, 0.75, -0.5, 1.5, 0.25]
+[highPerf] NPU vs 新golden(先减后乘): max_abs_diff=4.882812e-04 -> PASS
+[highPerf] NPU vs 旧golden(先乘后减): max_abs_diff=1.053223e+00 -> FAIL（差异 539x 容差，旧序可判死）
+[memSave] in_rows(范围内, one-hot 命中)=[2, 3, 4, 5, 6, 7]  grad=[2.0, 0.5, -1.25, 3.0, 0.75, -0.5, 1.5, 0.25]
+[memSave] NPU vs 新golden(先减后乘): max_abs_diff=4.882812e-04 -> PASS
+[memSave] NPU vs 旧golden(先乘后减): max_abs_diff=1.053223e+00 -> FAIL（差异 539x 容差，旧序可判死）
+SEMANTIC_VERIFY(NPU 新序 PASS 且旧序 FAIL): PASS

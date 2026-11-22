@@ -10,13 +10,14 @@
 
 /*!
  * \file flceg_stage_vector.h
- * \brief 段2：Vector 段（AIV 角色）——产出 U = P·grad[:,None] − onehot(maskedTarget)·(1−maskBit)[:,None]
- *        并物化到 GM workspace U（dtype = input dtype）。
+ * \brief 段2：Vector 段（AIV 角色）——产出 U = (P − onehot(maskedTarget)·(1−maskBit)[:,None])·grad[:,None]
+ *        （one-hot 散射减先行，再整行乘 grad——库上权威乘序，iter-fix-onemul-order）并物化到
+ *        GM workspace U（dtype = input dtype）。
  *
  * 高性能模式（MODE=highPerf）：P = softmaxOptional 按值原样消费（不重新归一化/再稳定化，spec 消费语义）。
  * 省显存模式（MODE=memSave，迭代二）：P 重建链——读 fwdGemm 产出的 logits stripe 槽（GM workspace
  * 双缓冲，slot = stripe%2）→ 减**给定的**全局行 max（AP-004 禁止本地重算）→ Exp（max-shift 后 ≤0，
- * 数值稳定）→ 除**给定的**全局行 sum → 行广播乘 grad → one-hot 散射减 → U 物化。数值链逐算子承袭
+ * 数值稳定）→ 除**给定的**全局行 sum → one-hot 散射减 → 行广播乘 grad → U 物化。数值链逐算子承袭
  * probe_memsave_fp16_int64（NPU 验证通过：Subs/Exp/Divs/Muls 标量变体族 + Cast CAST_RINT）。
  *
  * targetMask 双语义（TOPK-6）：maskIsBitmap=1 → uint8 LSB-first 位图解包（spec dtype_set=[uint8]
@@ -221,7 +222,7 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);
 
     inQue_.EnQue(inTile);
-    LocalTensor<float> uF32 = inQue_.DeQue<float>();  // 等 MTE2 就绪；FP32 链原位更新：u := p·g − onehot
+    LocalTensor<float> uF32 = inQue_.DeQue<float>();  // 等 MTE2 就绪；FP32 链原位更新：u := (p − onehot)·g
 
     // ── RED-5：填充区 [cols, pitch) 为拷入未写入区——本 tile 的所有后续读取一律限定
     //    [0, cols)：Mul 计数 cols、one-hot 定位写 [0, cols)、Cast 逐行 count=cols
@@ -231,13 +232,10 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
     const uint32_t scratchOff = maskOff + FLCEG_MASK_BUF_BYTES;
     LocalTensor<float> gRow = auxBuf_.GetWithOffset<float>(vecVTile_, scratchOff);
     for (uint32_t i = 0; i < rows; i++) {
-        // 行广播乘（BC-2~BC-4 基线：行系数 UB 内部标量展开，Duplicate+Mul 等价链，逐行 1 次）。
-        // RED-5：Mul 计数由 pitch 改 cols——填充区 [cols, pitch) 不参与计算链
-        const float g = gradUb.GetValue(i);
-        Duplicate(gRow, g, cols);
-        Mul(uF32[i * pitch], uF32[i * pitch], gRow, cols);
-
-        // one-hot 行散射减（每行 1 元素定位写，结构性例外；掩码双语义经 GetMaskUpdate，仅读前 BT 个样本位）
+        // one-hot 行散射减先行（每行 1 元素定位写，结构性例外；掩码双语义经 GetMaskUpdate，仅读前
+        // BT 个样本位）。乘序语义（iter-fix-onemul-order，对齐库上权威 high_perf.h/mem_friendly.h）：
+        // U = (P − onehot·(1−maskBit)[:,None])·grad[:,None]——先减后乘，减项随行乘 grad。
+        // S/V 混序可见性： SetValue→Mul(S→V) 与 Mul→Cast 同形态已在主线 NPU 全量验证
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
         idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(v_) ? static_cast<int64_t>(v_) - 1 : idx);  // np.clip
         const uint32_t globalBit = r0 + i;
@@ -246,6 +244,12 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessTile(uint32_t rowIdx,
             const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
             uF32.SetValue(off, uF32.GetValue(off) - upd);
         }
+
+        // 行广播乘 grad 后行（BC-2~BC-4 基线：行系数 UB 内部标量展开，Duplicate+Mul 等价链，
+        // 逐行 1 次；操作对象为已减过的 u）。RED-5：Mul 计数由 pitch 改 cols——填充区不参与计算链
+        const float g = gradUb.GetValue(i);
+        Duplicate(gRow, g, cols);
+        Mul(uF32[i * pitch], uF32[i * pitch], gRow, cols);
     }
     // ── U 舍入物化：逐行向量 Cast（FP32→input dtype，CAST_RINT 就近舍入；行起始 32B 对齐、
     //    count=cols——不读取填充区）→ 2D 写出 GM ──
@@ -334,23 +338,25 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
     DataCopyPad(maskUb, maskGm_[byteStart], maskParams, maskPad);
 
     inQue_.EnQue(inTile);
-    LocalTensor<float> uF32 = inQue_.DeQue<float>();  // 等 MTE2 就绪；FP32 链原位重建：u := exp(l−max)/sum·g − onehot
+    LocalTensor<float> uF32 = inQue_.DeQue<float>();  // 等 MTE2 就绪；FP32 链原位重建：u := (exp(l−max)/sum − onehot)·g
 
     // ── RED-5：填充区 [cols, pitch) 不被任何后续读取触碰——重建链 Subs/Exp/Divs/Muls
     //    计数均为 cols、Cast 逐行 count=cols（同 ProcessTile 的填充区纪律）──
 
     for (uint32_t i = 0; i < rows; i++) {
         // 省显存 softmax 重建链（FP32 语义，probe_memsave_fp16_int64 NPU 验证形态）：
-        // sub 给定全局 max（AP-004 禁本地重算）→ exp（max-shift 后 ≤0）→ div 给定全局 sum → 乘 grad
+        // sub 给定全局 max（AP-004 禁本地重算）→ exp（max-shift 后 ≤0）→ div 给定全局 sum → P
         const float mx = lmaxUb.GetValue(i);
         const float sm = lsumUb.GetValue(i);
         const float g = gradUb.GetValue(i);
         Subs(uF32[i * pitch], uF32[i * pitch], mx, cols);
         Exp(uF32[i * pitch], uF32[i * pitch], static_cast<int32_t>(cols));
         Divs(uF32[i * pitch], uF32[i * pitch], sm, cols);
-        Muls(uF32[i * pitch], uF32[i * pitch], g, cols);
 
-        // one-hot 行散射减（每行 1 元素定位写，结构性例外；掩码双语义经 GetMaskUpdate）
+        // one-hot 行散射减先行（每行 1 元素定位写，结构性例外；掩码双语义经 GetMaskUpdate）。
+        // 乘序语义（iter-fix-onemul-order，对齐库上权威 mem_friendly.h UpdateV1→MulV1）：
+        // U = (P − onehot·(1−maskBit)[:,None])·grad[:,None]——先减后乘，减项随行乘 grad。
+        // S/V 混序可见性：Divs→SetValue(V→S) 与 SetValue→Muls(S→V) 同形态已在主线 NPU 全量验证
         int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
         idx = idx < 0 ? 0 : (idx >= static_cast<int64_t>(v_) ? static_cast<int64_t>(v_) - 1 : idx);  // np.clip
         const uint32_t globalBit = r0 + i;
@@ -359,6 +365,9 @@ __aicore__ inline void FlcegVectorStage<TIn, TIdx>::ProcessMemSaveTile(uint32_t 
             const uint32_t off = i * pitch + static_cast<uint32_t>(idx - static_cast<int64_t>(c0));
             uF32.SetValue(off, uF32.GetValue(off) - upd);
         }
+
+        // 行乘 grad 后行（操作对象为已减过的 u——Muls 标量变体，probe 验证形态）
+        Muls(uF32[i * pitch], uF32[i * pitch], g, cols);
     }
 
     // ── U 舍入物化：逐行向量 Cast（count=cols，不读取填充区）→ 2D 写出 GM ──

@@ -46,7 +46,7 @@ struct alignas(8) FusedLinearCrossEntropyLossGradTilingData {
     //（每元素 1 字节，950 注册面继承 A2/3 的 8 签名同集含 bool——能力保持）
     uint32_t maskIsBitmap;
     uint32_t blockDim;        // 参与核组数（1 AIC + 1 AIV/组；运行期动态获取，禁硬编码）
-    // ── 段2：Vector（U = P·grad[:,None] − onehot·(1−maskBit)[:,None]）──
+    // ── 段2：Vector（U = (P − onehot·(1−maskBit)[:,None])·grad[:,None]，先减后乘）──
     uint32_t vecBtTile;       // rb：行方向 tile（16，≤32：DAV_3510 2D strided 搬运 blockCount 上限）
     uint32_t vecVTile;        // cb：列方向 tile（host 自适应，16 对齐）
     uint32_t vecRowCnt;       // ceil(BT / rb)

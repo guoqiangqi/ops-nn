@@ -5,6 +5,7 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 初始版本：A5（Ascend 950PR/950DT，DAV_3510）平台重新开发需求分析，能力基线对齐 A2/3（master 分支 aclnn 文档 + README） | 2026-11-20 | luzx66 |
+| v1.1 | §4.2.3 U 公式乘序修复（iter-fix-onemul-order）：事后差分发现 v1.0 转写顺序与库上权威语义不一致——`U = P·grad − onehot·(1−maskBit)`（先乘后减）修正为 `U = (P − onehot·(1−maskBit))·grad`（先 one-hot 减法、后整行乘 grad；对齐 origin/master executor golden（`softmax[arange,mt] -= (1−mask)` 先于 `softmax.mul_(grad.unsqueeze(-1))`）与 high_perf.h/mem_friendly.h kernel、aclnn 文档公式、标准 CE 反传数学 dL/dlogits = g·(P−Y)）。grad[i]≠1 时两序不等价（one-hot 元素差 (g−1)）；grad=1 时等价（历史测试未暴露的原因） | 2026-11-22 | CANNBot |
 
 > **信息来源声明**（本需求分析的证据链，全部只读，未读取任何 op_kernel/op_host 实现代码）：
 > - **[基线文档]** `docs/aclnnFusedLinearCrossEntropyLossGrad.md`（master 分支，A2/3 能力基线唯一权威：函数原型、参数、dtype、shape 约束、两种模式、错误码）
@@ -184,7 +185,7 @@ P[i,j] = \frac{\exp\big((\text{input}\cdot\text{weight}^T)[i,j] - \text{logits\_
 $$
 
 $$
-U[i,j] = P[i,j]\cdot\text{grad}[i] - \mathbb{1}\{j = \text{masked\_target}[i]\}\cdot\big(1 - \text{target\_mask\_bit}[i]\big)
+U[i,j] = \big(P[i,j] - \mathbb{1}\{j = \text{masked\_target}[i]\}\cdot(1 - \text{target\_mask\_bit}[i])\big)\cdot\text{grad}[i]
 $$
 
 $$
@@ -195,7 +196,7 @@ $$
 \text{grad\_weight}[j,h] = \sum_{i=0}^{BT-1} U[i,j] \cdot \text{input}[i,h] \qquad \in \mathbb{R}^{V \times H}
 $$
 
-其中 `target_mask_bit[i]` 为 targetMask 第 i 个 bit（语义见 §4.3 与 §11：bit=1 表示词 ID 越出本卡分片范围，此时 `softmax_update=0`，本卡不做减 1；bit=0 表示在范围内，在 `masked_target[i]` 位置减 1，即标准交叉熵梯度的 one-hot 减法）。`masked_target[i] = target[i] − vocabStartIndex`（范围内）或 0（越界，见 §11）。
+其中 `target_mask_bit[i]` 为 targetMask 第 i 个 bit（语义见 §4.3 与 §11：bit=1 表示词 ID 越出本卡分片范围，此时 `softmax_update=0`，本卡不做减 1；bit=0 表示在范围内，在 `masked_target[i]` 位置减 1，即标准交叉熵梯度的 one-hot 减法）。**乘序（v1.1 修订）**：one-hot 减法作用于 P 之后、整行（含被减元素）再乘 `grad[i]`——与库上权威实现（executor golden / kernel / aclnn 文档公式）及标准 CE 反传 `dL/dlogits = g·(P−Y)` 同序；`grad[i]=1` 时与旧式 `P·grad − onehot` 等价，`grad[i]≠1` 时不等价。`masked_target[i] = target[i] − vocabStartIndex`（范围内）或 0（越界，见 §11）。
 
 ### 4.3 输入输出规格
 

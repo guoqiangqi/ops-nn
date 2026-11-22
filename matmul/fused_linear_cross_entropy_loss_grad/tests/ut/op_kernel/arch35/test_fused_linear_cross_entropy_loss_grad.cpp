@@ -14,8 +14,9 @@
  *
  * 覆盖 PLAN.md iterations[1].wave2.a2 的 kernel 侧核心路径（CPU mock，无 NPU 依赖；
  * NPU 侧 MIX AIV 分区执行问题见 issues/issue_20261121，不影响本 mock 路径）：
- *   1. U 物化数据流（段2 Vector）：P 直通 softmaxOptional → 行广播乘 grad → one-hot LSB-first
- *      位图散射减（含越界掩码、np.clip）→ FP32→FP16 CAST_RINT 物化，逐元素 golden 比对；
+ *   1. U 物化数据流（段2 Vector）：P 直通 softmaxOptional → one-hot LSB-first
+ *      位图散射减（含越界掩码、np.clip；乘序修订 iter-fix-onemul-order：先减）→ 行广播乘
+ *      grad（后乘，减项随行乘 grad）→ FP32→FP16 CAST_RINT 物化，逐元素 golden 比对；
  *   2. 行/列尾块与位图 padding（BT=13 行尾 + V=272 列尾 + bit=1 越界行不更新）；
  *   3. BT=0 空 tensor 短路：主线 kernel 入口 AIV 分支 weightGradOut [V,H] 全 0 直写；
  *   4. H=0 空 hidden 短路：kernel 提前 return，两输出均不触碰；
@@ -153,7 +154,8 @@ class FlcegArch35KernelCpuSim : public testing::Test {
 };
 
 // U 物化 golden 比对（逐元素 fp16 位级一致）：
-//   U[i][j] = fp16(P[i][j]*grad[i] - (j==clip(idx[i]) && bit_i==0 ? 1 : 0))
+//   U[i][j] = fp16((P[i][j] - (j==clip(idx[i]) && bit_i==0 ? 1 : 0)) * grad[i])
+//   （乘序修订 iter-fix-onemul-order：先 one-hot 减、后行乘 grad——减项随行乘 grad）
 // maskIsBitmap：1=uint8 LSB-first 位图（mask 为位图字节段）；0=bool per-element（mask 每元素 1 字节）
 static void RunVectorStageCase(uint32_t bt, uint32_t v,
     const std::vector<float> &softmax,            // [bt][v]
@@ -206,10 +208,11 @@ static void RunVectorStageCase(uint32_t bt, uint32_t v,
                                                     : (mask[i] != 0);
         const float upd = 1.0f - (outOfRange ? 1.0f : 0.0f);  // bit=1（越界）→ 不更新
         for (uint32_t j = 0; j < v; j++) {
-            float u = softmax[(size_t)i * v + j] * grad[i];
+            float u = softmax[(size_t)i * v + j];
             if (j == (uint32_t)ci) {
-                u -= upd;
+                u -= upd;  // 先减（范围内减 1；bit=1 越界 upd=0 不减）
             }
+            u *= grad[i];  // 后行乘 grad（乘序修订 iter-fix-onemul-order）
             const uint16_t expect = Fp32ToFp16Bits(u);
             const uint16_t got = uBits[(size_t)i * v + j];
             ASSERT_EQ(got, expect) << "U[" << i << "][" << j << "] expect " << Fp16BitsToFp32(expect)
@@ -479,15 +482,16 @@ TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_highperf_dual_gemm_golden)
     ICPU_RUN_KF(kernFunc, 1, grad, in, weight, mk, idxGm, nullptr, nullptr, softGm,
                 inputGradOut, weightGradOut, workspace, tilingGm);
 
-    // golden：U（FP16 物化）→ dgrad = U·weight、wgrad = U^T·input（FP32 累加、单次舍入）
+    // golden：U（FP16 物化，先减后乘）→ dgrad = U·weight、wgrad = U^T·input（FP32 累加、单次舍入）
     std::vector<uint16_t> uExp((size_t)bt * v);
     for (uint32_t i = 0; i < bt; i++) {
         const uint32_t ci = (uint32_t)idx[i];
         for (uint32_t j = 0; j < v; j++) {
-            float u = soft[(size_t)i * v + j] * gradF[i];
+            float u = soft[(size_t)i * v + j];
             if (j == ci) {
-                u -= 1.0f;  // mask 全 0：范围内 one-hot 减 1
+                u -= 1.0f;  // mask 全 0：范围内 one-hot 先减 1
             }
+            u *= gradF[i];  // 后行乘 grad（乘序修订 iter-fix-onemul-order）
             uExp[(size_t)i * v + j] = Fp32ToFp16Bits(u);
         }
     }
@@ -557,7 +561,7 @@ TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_highperf_dual_gemm_golden)
 
 // ── 迭代二：省显存模式全链（wave 级双缓冲 + softmax 重建 + 双 GEMM）CPU 仿真 golden ──
 // 入口模板实参 <T_IDX=0, T_IN=0, MODE=1>（memSave × fp16 × int64，KEY=4）：
-// 覆盖 fwdGemm 产出 logits 槽 → 减给定 lmax → Exp → 除给定 lsum → 乘 grad → one-hot 减 →
+// 覆盖 fwdGemm 产出 logits 槽 → 减给定 lmax → Exp → 除给定 lsum → one-hot 减 → 乘 grad →
 // U 物化 → dgrad/wgrad 双 GEMM 全链数据流；bt=40、R=16 → 3 stripes（16+16+8，尾 stripe）→ 2 waves。
 TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_memsave_wave_golden)
 {
@@ -669,17 +673,18 @@ TEST_F(FlcegArch35KernelCpuSim, kernel_entry_full_memsave_wave_golden)
     ICPU_RUN_KF(kernFunc, 1, grad, in, weight, mk, idxGm, lmaxGm, lsumGm, nullptr,
                 inputGradOut, weightGradOut, workspace, tilingGm);
 
-    // golden：P=exp(l−mx)/sm → U=P·g−onehot（FP16 物化）→ 双 GEMM（FP32 累加单次舍入）
+    // golden：P=exp(l−mx)/sm → U=(P−onehot)·g（先减后乘，FP16 物化）→ 双 GEMM（FP32 累加单次舍入）
     std::vector<uint16_t> uExp((size_t)bt * v);
     for (uint32_t i = 0; i < bt; i++) {
         const uint32_t ci = (uint32_t)idx[i];
         const bool outOfRange = ((mask[i >> 3] >> (i & 7)) & 1) != 0;
         for (uint32_t j = 0; j < v; j++) {
             float p = (float)(std::exp((double)logits[(size_t)i * v + j] - (double)lmaxF[i]) / (double)lsumF[i]);
-            float u = p * gradF[i];
+            float u = p;
             if (j == ci && !outOfRange) {
-                u -= 1.0f;
+                u -= 1.0f;  // one-hot 先减（乘序修订 iter-fix-onemul-order）
             }
+            u *= gradF[i];  // 后行乘 grad
             uExp[(size_t)i * v + j] = Fp32ToFp16Bits(u);
         }
     }

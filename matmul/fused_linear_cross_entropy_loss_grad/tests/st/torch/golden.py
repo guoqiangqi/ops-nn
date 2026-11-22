@@ -14,8 +14,8 @@
 CPU Golden 计算模块 — fused_linear_cross_entropy_loss_grad
 
 golden 构造口径（TEST.md §5 / spec.yaml math_semantics，FP64 计算）：
-    统一语义：
-      U[i,j] = P[i,j]*grad[i] - 1{j == maskedTarget[i]} * (1 - targetMask_bit[i])
+    统一语义（乘序修订 iter-fix-onemul-order：先 one-hot 减法、后整行乘 grad）：
+      U[i,j] = (P[i,j] - 1{j == maskedTarget[i]} * (1 - targetMask_bit[i])) * grad[i]
       inputGradOut[i,h]  = Σ_j U[i,j] * weight[j,h]     （dgrad，K=V）
       weightGradOut[j,h] = Σ_i U[i,j] * input[i,h]      （wgrad，K=BT 规约）
     P 来源（两模式分别构造，SPEC_REVIEW 附加提示①承接 / TEST.md §5.3）：
@@ -281,13 +281,15 @@ def compute_golden(case: dict, d: dict):
         p = (logits - d['logitsMax'].double().unsqueeze(1)).exp() \
             / d['sumExp'].double().unsqueeze(1)
 
-    # ---- 统一核心：U 更新（one-hot 减法仅对范围内样本；D-5 极性）+ 双 GEMM（FP64）----
-    u = p * d['grad'].double().unsqueeze(1)
+    # ---- 统一核心：U 更新（先 one-hot 减、后行乘 grad——库上权威乘序）+ 双 GEMM（FP64）----
+    # 对齐 origin/master executor golden：softmax[arange, mt] -= (1-mask) 先于
+    # softmax.mul_(grad.unsqueeze(-1))——减项随行乘 grad（grad=1 时与旧序等价）
     bits = unpack_mask_bits(d['targetMask'], bt)
     in_rows = (~bits).nonzero().squeeze(1)     # bit=0（范围内）-> 减 1
     if in_rows.numel() > 0:
         mt = d['maskedTarget'].long().clamp(0, v - 1)  # spec formula np.clip 语义
-        u[in_rows, mt[in_rows]] -= 1.0
+        p[in_rows, mt[in_rows]] -= 1.0
+    u = p * d['grad'].double().unsqueeze(1)
     input_grad = u @ d['weight_d']              # [BT,H]（dgrad，K=V）
     weight_grad = u.t() @ d['input_d']         # [V,H]（wgrad，K=BT 规约）
     return input_grad.to(out_dtype), weight_grad.to(out_dtype)
@@ -446,7 +448,8 @@ def _golden_naive(case: dict, d: dict):
         if not ((mask[i >> 3] >> (i & 7)) & 1):
             j_hit = min(max(mt[i], 0), v - 1)
         for j in range(v):
-            u = p[i][j] * grad[i] - (1.0 if j == j_hit else 0.0)
+            # 先减后乘（iter-fix-onemul-order）：减项随行乘 grad
+            u = (p[i][j] - (1.0 if j == j_hit else 0.0)) * grad[i]
             if u == 0.0:
                 continue
             for k in range(h):

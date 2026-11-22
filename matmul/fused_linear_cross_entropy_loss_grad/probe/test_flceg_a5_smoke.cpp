@@ -173,7 +173,8 @@ struct CaseResult {
     int64_t mismatchWgrad;
 };
 
-// CPU golden 后段（spec formula，FP64 中间）：U = P*grad − onehot*(1−bit)；dgrad=U·W；wgrad=U^T·x
+// CPU golden 后段（spec formula，FP64 中间；乘序修订 iter-fix-onemul-order：先减后乘）：
+// U = (P − onehot*(1−bit))*grad；dgrad=U·W；wgrad=U^T·x
 // （P 由调用方按模式构造：高性能=softmaxOptional 直通；省显存=exp(logits−lmax)/lsum）
 static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<float> &prob,
     const std::vector<float> &grad, const std::vector<uint8_t> &maskBytes, const std::vector<int64_t> &target,
@@ -187,11 +188,11 @@ static void GoldenCompute(int64_t bt, int64_t v, int64_t h, const std::vector<fl
         const float bit = static_cast<float>((mbyte >> (i & 7)) & 1);
         const float upd = 1.0f - bit;
         for (int64_t j = 0; j < v; j++) {
-            double u = static_cast<double>(prob[static_cast<size_t>(i * v + j)]) *
-                       static_cast<double>(grad[static_cast<size_t>(i)]);
+            double u = static_cast<double>(prob[static_cast<size_t>(i * v + j)]);
             if (j == target[static_cast<size_t>(i)] && upd != 0.0f) {
-                u -= static_cast<double>(upd);
+                u -= static_cast<double>(upd);  // one-hot 先减（减项随行乘 grad）
             }
+            u *= static_cast<double>(grad[static_cast<size_t>(i)]);  // 后行乘 grad
             for (int64_t kk = 0; kk < h; kk++) {
                 dgradGolden[static_cast<size_t>(i * h + kk)] +=
                     u * static_cast<double>(weightFp32[static_cast<size_t>(j * h + kk)]);

@@ -7,6 +7,7 @@
 | v1.0 | 基于 spec.yaml（L0 数学契约）+ aclnn 基线文档完成 ST 黑盒测试设计：参数定义/测试因子/约束求解/L0-L1-L2 用例生成，spec 锚定用例（boundary 15 + extreme 7 + 补充 13） | 2026-11-20 | CANNBot |
 | v1.1 | 按 TEST_REVIEW.md 评审报告修复：①问题 1（HIGH）SPC-DTYPE-002/004/006/008 四条 MS 锚定行删除 shapes 中 softmax（省略=nullptr）+ §10 补锚定 CSV 可选 tensor 编码约定；②问题 2（MED）新增 SPC-ADD-006 给定 max 偏置锚定用例（D-2 落例，AP-004 暴露路径可观测）；③问题 3/4/5（LOW）因子计数口径 54↔51 对账说明、tolerance_dtype 统一为 spec 键名 float16/bfloat16（错误用例置空）、§6.3 补 L2 自动行命名口径 | 2026-11-20 | CANNBot |
 | v1.2 | 黑盒证据全量接入（工作流门禁 CSV 全量驱动）：①ST 工程扩展 CSV 驱动模式（run.sh --csv，TTK L0/L1/L2 逐行驱动 + 并行分片 + case_id 级 JSONL 结果）；②三张 spec 锚定 CSV 由 testcases/ 移至 design/（设计中间产物归位——testcases/ 仅保留 TTK 下游消费格式，黑盒门禁 CSV 行数口径对齐 8/500/6）；③新增 §11 blackbox_case_targets（机器可读目标数）与 tests/st/case_manifest.json 生成脚本；映射口径见 §10 与 EXECUTION_LIST §8 | 2026-11-21 | CANNBot |
+| v1.3 | one-hot 乘序语义修复（iter-fix-onemul-order）：§5.1 U 公式由 `P[i,j]·grad[i] − 1{...}`（先乘后减）改为 `(P[i,j] − 1{...}·(1−bit))·grad[i]`（先减后乘，对齐库上权威语义：origin/master executor golden / kernel / aclnn 文档公式 / 标准 CE 反传 `g·(P−Y)`）。golden 构造代码全链同步：ST C++ golden、PyTorch golden、白盒 golden、UT golden、examples CPU golden；历史手算解析解（T1/T4/T5，grad=1）两序等价无需改动 | 2026-11-22 | CANNBot |
 
 ## 1. 概述
 
@@ -151,7 +152,9 @@ tests/st/
 省显存模式：P[i,j] = exp((input·weight^T)[i,j] − logitsMax[i]) / sumExp[i]
                 # 必须使用给定的全局 max/sum（all-reduce 结果），不得本地重算行 max/sum
 
-U[i,j] = P[i,j]·grad[i] − 1{j == maskedTarget[i]}·(1 − targetMask_bit[i])
+U[i,j] = (P[i,j] − 1{j == maskedTarget[i]}·(1 − targetMask_bit[i]))·grad[i]
+                # 乘序（v1.3 修订，对齐库上权威语义）：先 one-hot 减法、后整行乘 grad——
+                # 减项随行乘 grad；grad[i]=1 时与旧式 P·grad − onehot 等价，≠1 时不等价
 inputGradOut[i,h]  = Σ_j U[i,j]·weight[j,h]        # dgrad，K=V
 weightGradOut[j,h] = Σ_i U[i,j]·input[i,h]         # wgrad，K=BT（大 K 规约）
 

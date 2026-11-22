@@ -285,15 +285,17 @@ void RunHighPerfFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, 
                     inputGradOut, weightGradOut, workspace, tilingGm);
     }
 
-    // golden：U（TIn 物化）→ dgrad = U·weight、wgrad = U^T·input（FP32 累加、单次舍入）
+    // golden：U（TIn 物化，先减后乘——乘序修订 iter-fix-onemul-order：减项随行乘 grad）
+    //        → dgrad = U·weight、wgrad = U^T·input（FP32 累加、单次舍入）
     std::vector<uint16_t> uExp((size_t)bt * v);
     for (uint32_t i = 0; i < bt; i++) {
         const uint32_t ci = (uint32_t)idx[i];
         for (uint32_t j = 0; j < v; j++) {
-            float u = soft[(size_t)i * v + j] * gradF[i];
+            float u = soft[(size_t)i * v + j];
             if (j == ci) {
-                u -= 1.0f;  // mask 全 0：范围内 one-hot 减 1
+                u -= 1.0f;  // mask 全 0：范围内 one-hot 先减 1
             }
+            u *= gradF[i];  // 后行乘 grad
             uExp[(size_t)i * v + j] = Bits::ToBits(u);
         }
     }
@@ -447,17 +449,19 @@ void RunMemSaveFullChain(KernFn kernFunc, uint32_t bt, uint32_t v, uint32_t h, u
                     inputGradOut, weightGradOut, workspace, tilingGm);
     }
 
-    // golden：P=exp(l−mx)/sm（double 中间态单次舍入）→ U=P·g−onehot（TIn 物化）→ 双 GEMM
+    // golden：P=exp(l−mx)/sm（double 中间态单次舍入）→ U=(P−onehot)·g（先减后乘，
+    //        乘序修订 iter-fix-onemul-order；TIn 物化）→ 双 GEMM
     std::vector<uint16_t> uExp((size_t)bt * v);
     for (uint32_t i = 0; i < bt; i++) {
         const uint32_t ci = (uint32_t)idx[i];
         const bool outOfRange = ((mask[i >> 3] >> (i & 7)) & 1) != 0;
         for (uint32_t j = 0; j < v; j++) {
             float p = (float)(std::exp((double)logits[(size_t)i * v + j] - (double)lmaxF[i]) / (double)lsumF[i]);
-            float u = p * gradF[i];
+            float u = p;
             if (j == ci && !outOfRange) {
-                u -= 1.0f;
+                u -= 1.0f;  // one-hot 先减
             }
+            u *= gradF[i];  // 后行乘 grad
             uExp[(size_t)i * v + j] = Bits::ToBits(u);
         }
     }

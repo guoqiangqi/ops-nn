@@ -13,7 +13,8 @@
  * 词汇表并行交叉熵损失反向算子，一次调用产出叶子节点 input 与 weight 的梯度：
  *   inputGradOut  = U · weight   （[BT,H]）
  *   weightGradOut = U^T · input  （[V,H]）
- *   U[i,j] = P[i,j]·grad[i] - 1{j==maskedTarget[i]}·(1-targetMaskBit[i])
+ *   U[i,j] = (P[i,j] - 1{j==maskedTarget[i]}·(1-targetMaskBit[i]))·grad[i]
+ *   （先 one-hot 减法、后整行乘 grad——库上权威乘序；减项随行乘 grad）
  *   P 为 softmax 中间量，来源由模式决定：
  *     - 高性能模式：softmaxOptional 非 nullptr，直接消费上游 softmax；
  *     - 省显存模式：softmaxOptional 为 nullptr，由 logitsMaxOptional /
@@ -143,9 +144,9 @@ struct HostInputs {
  *   target ∈ [0, 2V)：落在 [0, V) 内为范围内样本（bit=0，在 maskedTarget 位置减 1），
  *                     落在 [V, 2V) 为越界样本（bit=1，本卡不做减 1）。
  * golden 按统一语义以 FP64 计算（与 spec.yaml / 已验收 ST golden 一致；P 为 softmax 概率，
- * one-hot 减项不乘 grad）：
+ * one-hot 减法先行、减后整行乘 grad——减项随行乘 grad）：
  *   P[i,j] = exp(logits[i,j] - max_j) / sum_j，logits = input·weight^T
- *   U[i,j] = P[i,j]·grad[i] - (bit==0 且 j==maskedTarget[i] ? 1 : 0)
+ *   U[i,j] = (P[i,j] - (bit==0 且 j==maskedTarget[i] ? 1 : 0))·grad[i]
  *   inputGrad[i,h] = Σ_j U[i,j]·weight[j,h]
  *   weightGrad[j,h] = Σ_i U[i,j]·input[i,h]
  */
@@ -225,10 +226,12 @@ void BuildHostInputs(int64_t BT, int64_t V, int64_t H, HostInputs &io)
         for (int64_t j = 0; j < V; j++) {
             p[i * V + j] /= rowSum;
             io.softmax[i * V + j] = static_cast<float>(p[i * V + j]);
-            p[i * V + j] *= io.grad[i]; // U[i,j] = P·grad
         }
         if (!maskBit) {
-            p[i * V + maskedIdx] -= 1.0; // 范围内样本减 one-hot（减项不乘 grad，与实现语义一致）
+            p[i * V + maskedIdx] -= 1.0; // one-hot 先减（乘序修订：减项随行乘 grad，对齐库上权威语义）
+        }
+        for (int64_t j = 0; j < V; j++) {
+            p[i * V + j] *= io.grad[i]; // U[i,j] = (P - onehot·(1-bit))·grad，后行乘 grad
         }
     }
     for (int64_t i = 0; i < BT; i++) {

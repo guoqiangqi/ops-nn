@@ -183,8 +183,8 @@ __global__ __aicore__ void fused_linear_cross_entropy_loss_grad(
                 //      保证逐请求完成，末请求返回即本核全部块就绪）
                 gemmStage.ProcessFwdWave(w);
                 SyncAll();  // 槽全量就绪（全部 AIV 的 fwd 块完成且 GM 可见）
-                // 段2：消费两槽——减给定全局 max → Exp → 除给定全局 sum → 乘 grad → one-hot 减
-                //      → U 物化（P 重建链，AP-004）
+                // 段2：消费两槽——减给定全局 max → Exp → 除给定全局 sum → one-hot 减 → 乘 grad
+                //      → U 物化（P 重建链，AP-004；先减后乘乘序见 iter-fix-onemul-order）
                 vecStage.ProcessMemSaveWave(w);
                 SyncAll();  // 消费完毕、槽可复用；末 wave 兼作段2→段3 屏障（U 全量物化）
             }
