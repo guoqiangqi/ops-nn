@@ -11,9 +11,15 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
+
+
+def _clean_bin_files():
+    for bin_file in Path(".").glob("*.bin"):
+        if bin_file.is_file():
+            bin_file.unlink()
 
 
 def parse_str_to_shape_list(shape_str):
@@ -35,12 +41,19 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "uint8": np.uint8,
     }
     np_type = d_type_dict.get(d_type)
+    if d_type != "bfloat16_t" and np_type is None:
+        raise ValueError(f"Unsupported dtype: {d_type!r}")
     edge_value_dict = {
         "int16": [-32768, -32767, -1, 0, 1, 32767],
         "int8": [-128, -127, -1, 0, 1, 127],
         "uint8": [0, 1, 2, 127, 128, 255],
     }
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list or any(
+        not shape or any(dim <= 0 for dim in shape) for shape in shape_list
+    ):
+        raise ValueError(f"Invalid shape_str: {shape_str!r}")
+    _clean_bin_files()
     for index, shape in enumerate(shape_list):
         if d_type == "bfloat16_t":
             tmp_input = (np.random.rand(*shape) * 2 - 1).astype(np.float32)
@@ -73,6 +86,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
