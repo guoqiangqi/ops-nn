@@ -187,8 +187,7 @@ public:
                 xOutTmpLocal, xReduceLocal, xReduceTmpBuf_, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign_), static_cast<uint32_t>(baseN_),
                 static_cast<uint32_t>(powerSplit_), static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_,
-                                                             V_LENGTH);
+            ComputeRstdPerf(xReduceLocal, rstdLocal, static_cast<uint32_t>(realM));
 
             // y(RmsNorm 结果,量化前)= xOut * rstd * gamma,逐行(batch realM)计算并写回
             LocalTensor<T_X> yLocal = outQueueY_.AllocTensor<T_X>();
@@ -1306,10 +1305,27 @@ private:
                 Mul(rmScaled, scaleReg, preReg, maskRegAll);
                 // 分母 = (row_max*PRE)/qmax = scale*PRE
                 Div(rmScaled, rmScaled, qmaxReg, maskRegAll);
-                // row_max==0(整行 inp 恒为 0): 分母换 1, out = 0/1 = 0, 规避 0/0; 与算法公式一致
-                MaskReg isZero;
-                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), maskRegAll);
-                Select(denReg, oneReg, rmScaled, isZero);
+                // 次正规 scale 的舍入语义(与 PrepQuantRowScalarMicroN 同款, 详见该处注释):
+                // 规格用 fl32(row_max/127) 作除数, 次正规区网格为 2^-149; PRE_SCALE 域内为 2^-69。
+                {
+                    constexpr float GRID_UP = 590295810358705651712.0f;       // 2^69
+                    constexpr float GRID_DN = 1.6940658945086007e-21f;        // 2^-69
+                    constexpr float SUBNORM_DEN_LIM = 1.4210854715202004e-14f; // 2^-46 = 2^-126*2^80
+                    MaskReg isSubDen;
+                    CompareScalar<float, CMPMODE::LT>(isSubDen, rmScaled, SUBNORM_DEN_LIM, maskRegAll);
+                    And(isSubDen, isSubDen, isSmall, maskRegAll);
+                    RegTensor<float> gridReg;
+                    Muls(gridReg, rmScaled, GRID_UP, maskRegAll);
+                    Truncate<float, RoundMode::CAST_RINT>(gridReg, gridReg, maskRegAll);
+                    Muls(gridReg, gridReg, GRID_DN, maskRegAll);
+                    Select(rmScaled, gridReg, rmScaled, isSubDen);
+                }
+                // 零守卫判据必须是"整行 inp 恒为 0"(row_max==0), 不是"den==0": row_max>0 但 scale
+                // 被次正规网格舍成 0 时, 规格是 inp/0=±inf -> 饱和到 ±127/-128(_335 实证 11531
+                // 行 dev=0 而 golden=-128); row_max==0 时规格是 0/0=NaN -> int8 取 0, 仍用 den=1。
+                MaskReg isZeroRow;
+                CompareScalar<float, CMPMODE::EQ>(isZeroRow, scaleReg, static_cast<float>(0.0), maskRegAll);
+                Select(denReg, oneReg, rmScaled, isZeroRow);
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
                     DataCopy<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
@@ -1340,6 +1356,48 @@ private:
     // 动机: 逐行链每行发射一条全宽向量指令, N=2 时 64 条 lane 只有 2 条有效, 实测 _026
     // vec 发射占 95%(420/441us)。这里把"行标量"运算从逐行搬到一次 64 行, 元素级运算仍逐行。
     // 指令序与 legacy 逐行版逐字对应(同输入同次序), 故逐位等价, 不触动精度判据。
+
+    // rstd(本地版, 替代 NormCommon::ComputeRstdNewtonRaphson): 指令序与库版逐字相同,
+    // 只多了巨 var 的 2 的幂预缩放 —— 库版算式为 r = 1/var; y = sqrt(r), 中间量 1/var 在
+    // var > ~8.5e37 时落入 fp32 次正规区被向量单元 DAZ 冲成 0 -> rstd = 0 -> y 整行为 0,
+    // 而 rstd = 1/sqrt(var) 本身完全可表示(_520 实证: var=1.53e38 正解 8.08e-20, 设备给 0;
+    // 428 条错行的 var 全部落在 [8.6e37, 1.69e38], 恰是 1/var 次正规的窗口)。
+    // 做法: var' = var*2^-60 后调同一个 Reg 级函数, 再把结果乘回 2^-30(两次缩放都是 2 的幂,
+    // 精确无额外舍入)。未超限的行走 Select 原值并乘 1.0, 逐位与库版一致。
+    __aicore__ inline void ComputeRstdPerf(LocalTensor<float>& ssLocal, LocalTensor<float>& rstdLocal, uint32_t rows)
+    {
+        constexpr float HUGE_VAR_LIM = 8.5e37f;
+        constexpr float DN60 = 8.673617379884035e-19f; // 2^-60
+        constexpr float DN30 = 9.313225746154785e-10f; // 2^-30
+        __local_mem__ float* src = (__ubuf__ float*)ssLocal.GetPhyAddr();
+        __local_mem__ float* dst = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        uint16_t loopCount = static_cast<uint16_t>((rows + V_LENGTH - 1) / V_LENGTH);
+        uint32_t sregRows = rows;
+        float avg = avgFactor_;
+        float eps = epsilon_;
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> var, rstd, varScaled, corrReg, oneReg, dn30Reg;
+            MaskReg mAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregLoop, isHuge;
+            Duplicate(oneReg, static_cast<float>(1.0), mAll);
+            Duplicate(dn30Reg, DN30, mAll);
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                pregLoop = UpdateMask<float>(sregRows);
+                DataCopy<float>(var, src + i * V_LENGTH);
+                Muls(var, var, avg, pregLoop);
+                Adds(var, var, eps, pregLoop);
+                CompareScalar<float, CMPMODE::GT>(isHuge, var, HUGE_VAR_LIM, mAll);
+                Select(corrReg, dn30Reg, oneReg, isHuge);
+                Muls(varScaled, var, DN60, mAll);
+                Select(var, varScaled, var, isHuge);
+                NormCommon::ComputeRstdNewtonRaphsonReg<true>(var, rstd, pregLoop, static_cast<float>(0.0));
+                Mul(rstd, rstd, corrReg, pregLoop);
+                DataCopy<float>(dst + i * V_LENGTH, rstd, pregLoop);
+            }
+        }
+    }
 
     // 行标量链批量化: row_max -> (preBrc, denBrc) + scaleLocal 原地换成最终 scale。
     // 对应 legacy ComputeMutlY 内每行那 9 条(BRC/Compare×2/Select×2/Mul/Div×2/存)。
@@ -1379,9 +1437,32 @@ private:
                 Select(preReg, bigReg, oneReg, isSmall);
                 Mul(rmScaled, rmReg, preReg, maskRegAll);
                 Div(rmScaled, rmScaled, qmaxReg, maskRegAll);
-                MaskReg isZero;
-                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), maskRegAll);
-                Select(denReg, oneReg, rmScaled, isZero);
+                // 真 scale 落 fp32 次正规区时, 规格(golden: scale=fl32(row_max/127), 再 inp/scale)
+                // 会把 scale 舍到次正规网格 2^-149 的整数倍 —— 次正规只剩 1~3 位有效精度。
+                // 本内核用 PRE_SCALE 把分子分母同搬正规域(防 DAZ 除零), 结果精度"过高", 反而
+                // 与规格不符(_276 实证: 设备 y1=90 / golden=79, 复算证实 golden==fl32 舍入版 100%)。
+                // 故此处把 den 量化到同一网格: pre=2^80 域内网格为 2^-149*2^80 = 2^-69。
+                // 仅在"pre 已施加(row_max<SUBNORM_GUARD) 且 den < 2^-126*2^80 = 2^-46"时生效,
+                // 正规 scale 不受影响(Div 本身已是正确舍入, 且 2 的幂缩放无双舍入)。
+                {
+                    constexpr float GRID_UP = 590295810358705651712.0f;    // 2^69
+                    constexpr float GRID_DN = 1.6940658945086007e-21f;     // 2^-69
+                    constexpr float SUBNORM_DEN_LIM = 1.4210854715202004e-14f; // 2^-46
+                    MaskReg isSubDen;
+                    CompareScalar<float, CMPMODE::LT>(isSubDen, rmScaled, SUBNORM_DEN_LIM, maskRegAll);
+                    And(isSubDen, isSubDen, isSmall, maskRegAll); // 仅 pre=2^80 的行
+                    RegTensor<float> gridReg;
+                    Muls(gridReg, rmScaled, GRID_UP, maskRegAll);
+                    Truncate<float, RoundMode::CAST_RINT>(gridReg, gridReg, maskRegAll);
+                    Muls(gridReg, gridReg, GRID_DN, maskRegAll);
+                    Select(rmScaled, gridReg, rmScaled, isSubDen);
+                }
+                // 零守卫判据必须是"整行 inp 恒为 0"(row_max==0), 不是"den==0": row_max>0 但 scale
+                // 被次正规网格舍成 0 时, 规格是 inp/0=±inf -> 饱和到 ±127/-128(_335 实证 11531
+                // 行 dev=0 而 golden=-128); row_max==0 时规格是 0/0=NaN -> int8 取 0, 仍用 den=1。
+                MaskReg isZeroRow;
+                CompareScalar<float, CMPMODE::EQ>(isZeroRow, rmReg, static_cast<float>(0.0), maskRegAll);
+                Select(denReg, oneReg, rmScaled, isZeroRow);
                 DataCopy<float>(preAddr + i * V_LENGTH, preReg, pregLoop);
                 DataCopy<float>(denAddr + i * V_LENGTH, denReg, pregLoop);
                 Div(rmReg, rmReg, qmaxReg, maskRegAll); // 最终 scale = row_max/qmax

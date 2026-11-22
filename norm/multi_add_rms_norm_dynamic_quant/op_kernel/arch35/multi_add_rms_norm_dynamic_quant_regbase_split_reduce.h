@@ -941,13 +941,18 @@ private:
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
             SetOverflowMode<T_Y>(0);
+            // row_max 的规约元素数必须是真实 N(与 PERF 路径传 baseN_ 一致), 不能传 32B 对齐长度:
+            // 对齐段里 [realN, realNDtypeAlign) 是 padding —— x 的 padding 被 DataCopyPad 显式置 0,
+            // 但 gamma/smooth_scale 的搬入(CopyInQuant/CopyInGamma)不补零, padding 留着上一段残留值。
+            // 残留为有限值时 0*stale=0 无害, 残留为 ±inf 时 0*(±inf)=NaN, 再经 MergeMax 的 NaN
+            // 传播把整行 scale 变成 NaN(_180 实证: ss1 恒为 -inf, 设备 scale1=NaN 而 golden=+inf)。
             DispatchReduceMax<T_X, T_SMOOTH_SCALE, T_Y>(scale1Local, y1TmpLocal, xOutTmpLocal, rstdLocal, gammaLocal,
-                                                        betaLocal, smoothScale1Local, 0, realNDtypeAlign,
+                                                        betaLocal, smoothScale1Local, 0, realN,
                                                         hasSmoothScale1_, hasBeta_);
             if (hasY2Scale2_) {
                 DispatchReduceMax<T_X, T_SMOOTH_SCALE, T_Y>(scale2Local, y2TmpLocal, xOutTmpLocal, rstdLocal,
                                                             gammaLocal, betaLocal, smoothScale2Local, 0,
-                                                            realNDtypeAlign, hasSmoothScale2_, hasBeta_);
+                                                            realN, hasSmoothScale2_, hasBeta_);
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
