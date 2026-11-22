@@ -6,10 +6,10 @@
 - <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：不支持
+- <term>Atlas A3系列产品</term>：支持fusedOpType为relu的ND场景（FLOAT16、BFLOAT16、FLOAT32；FLOAT32支持KEEP_DTYPE与HF32）
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：不支持
+- <term>Atlas A2系列产品</term>：支持fusedOpType为relu的ND场景（FLOAT16、BFLOAT16、FLOAT32；FLOAT32支持KEEP_DTYPE与HF32）
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
@@ -264,6 +264,13 @@ aclnnStatus aclnnFusedMatmulV2(
       - x1、x2、x3三者的数据类型完全一致，且同为BFLOAT16或同为FLOAT16。
 
   <!-- end id7 -->
+  <!-- npu="A3,910b" id11 -->
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
+    - cubeMathType=0（KEEP_DTYPE），当输入数据类型为FLOAT32时按真FP32计算；
+    - cubeMathType=1，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不做处理；
+    - cubeMathType=3，当输入数据类型为FLOAT32时，会转换为HFLOAT32计算，当输入为其他数据类型时不支持该选项。
+
+  <!-- end id11 -->
 
 - **返回值**
 
@@ -377,13 +384,21 @@ aclnnStatus aclnnFusedMatmulV2(
 - GELU（gelu_erf、gelu_tanh）和 Sigmoid（sigmoid）的计算顺序为先计算矩阵乘并加 bias，再逐元素执行激活；未传入 bias 时不加偏置。
 - 当fusedOpType取值为"sigmoid"时，仅支持Ascend 950PR&950DT系列产品，x1、x2和y必须为二维，数据类型必须同为FLOAT16或同为BFLOAT16；x1的shape为(M, K)，x2的shape为(K, N)，y的shape为(M, N)，M、N和K均必须大于0，x3必须传入空指针。
 - 当fusedOpType取值为"sigmoid"时，alphaOptional和betaOptional只能传入空指针或值为1的FLOAT16、BFLOAT16、FLOAT32 Scalar。
+<!-- npu="A3,910b" id12 -->
+- <term>Atlas A2系列产品</term>和<term>Atlas A3系列产品</term>仅支持fusedOpType为"relu"。输入输出为ND，x1/x2/y的数据类型为FLOAT16、BFLOAT16或FLOAT32。FLOAT32支持cubeMathType=KEEP_DTYPE（真FP32）以及cubeMathType=3（HF32）。计算公式为y = relu(x1 @ x2 + bias)。二维走MatMulV3，三维到六维且batch维一致时走BatchMatMulV3。不支持alpha/beta非默认值。
+<!-- end id12 -->
 
 - 确定性说明：
 
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnFusedMatmulV2默认确定性实现。
-
   <!-- end id8 -->
+  <!-- npu="A3" id9 -->
+  - <term>Atlas A3系列产品</term>：fusedOpType为relu时默认确定性实现。
+  <!-- end id9 -->
+  <!-- npu="910b" id10 -->
+  - <term>Atlas A2系列产品</term>：fusedOpType为relu时默认确定性实现。
+  <!-- end id10 -->
 
 - 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16，且x1、x2、y仅支持二维；当fusedOpType为""、"relu"时，x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16，且x1、x2、y支持二维，或batch轴为1的三维；当fusedOpType为"add"、"mul"时，x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
 - 当fusedOpType取值为""、"relu"、"add"、"mul"时，在多维场景下不支持batch轴broadcast，batch维度需要一致；以下relu共享x2场景除外。
@@ -393,7 +408,7 @@ aclnnStatus aclnnFusedMatmulV2(
 - 当fusedOpType取值为"add"、"mul"时，在BMM（三维）场景下，x1、x2和y支持三维；x3支持2-3维，二维x3可按矩阵广播用于三维输出，三维x3的batch轴需要与y一致或为1。
 - 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
 - 当x1或x2为空Tensor时，fusedOpType取值为""、"relu"、"gelu_erf"、"gelu_tanh"、"add"、"mul"时支持，取值为"16cast32"、"sigmoid"时不支持。
-- aclnnFusedMatmulV2中，alphaOptional或betaOptional不等于1时，仅支持B、M、N、K均大于0的三维"add"场景。该场景不支持bias、转置和batch轴广播，x1、x2、x3和y的数据类型必须同为FLOAT16或BFLOAT16。
+- aclnnFusedMatmulV2中，alphaOptional或betaOptional不等于1时，仅支持B、M、N、K均大于0的三维"add"场景。该场景不支持bias、转置和batch轴广播，x1、x2、x3和y的数据类型必须同为FLOAT16、BFLOAT16或FLOAT32（FLOAT32时cubeMathType仅支持3，以HF32模式计算）。
 
 ## 调用示例
 

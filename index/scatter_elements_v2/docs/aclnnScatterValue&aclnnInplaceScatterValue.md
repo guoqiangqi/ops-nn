@@ -241,7 +241,7 @@
       <td>self和out的shape不一致。</td>
     </tr>
     <tr>
-      <td rowspan="2">self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim,有index.size(d) <= self.size(d)的限制。 </td>
+      <td>self、index的shape不符合以下限制：<br>对于每一个维度d，如果d != dim,有index.size(d) <= self.size(d)的限制。 </td>
     </tr>
     <tr>
     </tr>
@@ -331,7 +331,7 @@
         <td>输入/输出</td>
         <td>公式中的self。</td>
         <td>scatter的目标张量。selfRef的维度数量需要与index相同，支持空tensor。</td>
-        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。</td>
+        <td>UINT8、INT8、INT16、INT32、INT64、BOOL、FLOAT16、FLOAT32、DOUBLE、COMPLEX64、COMPLEX128、BFLOAT16。</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>

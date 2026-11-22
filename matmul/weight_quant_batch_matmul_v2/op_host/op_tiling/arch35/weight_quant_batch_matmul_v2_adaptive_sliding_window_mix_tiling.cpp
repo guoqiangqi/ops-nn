@@ -56,6 +56,7 @@ constexpr uint64_t PER_GROUP_WEIGHT_MIN_TILE_SIZE = 16 * 1024UL;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t HIF4_GROUP_SIZE = 64UL;
 constexpr uint64_t B4_C0_SIZE = 64UL;
+constexpr uint64_t B4_HALF_BYTES = 2;
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASWMix::DoOpTiling()
 {
@@ -535,8 +536,8 @@ bool WeightQuantBatchMatmulV2TilingASWMix::CheckBasicBlockL1BufferSize(uint64_t 
     // A16Fp4 perchannel 在L1上还需要占用一个全1的矩阵用于MX的计算
     if (matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 && matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL) {
         l1Size = baseM * baseK * DB_SIZE * MAX_PERF_STEPKB * aByteSize + scaleByteSize * DB_SIZE * baseN +
-                 baseN * baseK * DB_SIZE * MAX_PERF_STEPKB / 2 +
-                 MAX_PERF_STEPKB * baseN * baseK / MX_GROUP_SIZE; // 2：4 bit 位宽为 0.5，乘 0.5 即除以 2
+                 baseN * baseK * DB_SIZE * MAX_PERF_STEPKB / B4_HALF_BYTES +
+                 MAX_PERF_STEPKB * baseN * baseK / MX_GROUP_SIZE;
     } else if (matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 && matmulInfoPtr_->antiQuantType == QuantType::MX) {
         // 2：4 bit 位宽为 0.5，乘 0.5 即除以 2；sizeof(float8_e8m0) = 1
         l1Size = baseM * baseK * DB_SIZE * MAX_PERF_STEPKB * aByteSize + baseN * baseK * DB_SIZE * MAX_PERF_STEPKB / 2 +
@@ -779,15 +780,7 @@ void WeightQuantBatchMatmulV2TilingASWMix::CalL1Tiling()
     OP_LOGD(opName_, "coreNum: %u", basicTiling_.usedCoreNum);
     basicTiling_.baseM = adaptiveWin_.baseM;
     basicTiling_.baseN = adaptiveWin_.baseN;
-
-    bool isA16MxFp4 = (matmulInfoPtr_->aDtype == ge::DT_FLOAT16 || matmulInfoPtr_->aDtype == ge::DT_BF16) &&
-                      matmulInfoPtr_->bDtype == ge::DT_FLOAT4_E2M1 && matmulInfoPtr_->antiQuantType == QuantType::MX;
-    if (isA16MxFp4) {
-        basicTiling_.baseK = std::min(adaptiveWin_.baseK, ops::CeilAlign<uint64_t>(matmulInfoPtr_->kSize, B4_C0_SIZE));
-    } else {
-        basicTiling_.baseK = std::min(adaptiveWin_.baseK, matmulInfoPtr_->kSize);
-    }
-
+    basicTiling_.baseK = std::min(adaptiveWin_.baseK, ops::CeilAlign<uint64_t>(matmulInfoPtr_->kSize, B4_C0_SIZE));
     basicTiling_.stepM = 1;
     basicTiling_.stepN = 1;
     basicTiling_.singleCoreM = std::min(matmulInfoPtr_->mSize, static_cast<uint64_t>(basicTiling_.baseM));
@@ -940,7 +933,7 @@ uint8_t WeightQuantBatchMatmulV2TilingASWMix::GetPerGroupCustomConfig() const
 
 uint64_t WeightQuantBatchMatmulV2TilingASWMix::GetTilingKey() const
 {
-    uint64_t socVersionType = WQBMMV2_SOC_ASCEND960DT;
+    uint64_t socVersionType = WQBMMV2_SOC_DAV9201;
     uint64_t subSocVersionType = WQBMMV2_DEFAULT;
     uint64_t antiquantScenario = WQBMMV2_DEFAULT;
 
