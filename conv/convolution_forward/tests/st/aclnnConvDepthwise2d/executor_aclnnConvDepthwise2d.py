@@ -18,6 +18,25 @@ from atk.tasks.dataset.base_dataset import OpsDataset
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 
+
+def _resolve_api(api_name: str):
+    if not isinstance(api_name, str) or not api_name:
+        raise ValueError(f"Invalid api_name: {api_name!r}")
+    parts = api_name.split(".")
+    if any(not part.isidentifier() for part in parts):
+        raise ValueError(f"Unsafe api_name: {api_name!r}")
+    if parts[0] != "torch":
+        raise ValueError(f"Unsupported api_name root: {parts[0]!r}")
+    obj = torch
+    for attr in parts[1:]:
+        if attr.startswith("__"):
+            raise ValueError(f"Disallowed dunder attribute in api_name: {api_name!r}")
+        obj = getattr(obj, attr)
+    if not callable(obj):
+        raise ValueError(f"Resolved api_name is not callable: {api_name!r}")
+    return obj
+
+
 @register("golden_conv_depthwise_2d")
 class ConvDepthwise2dGolden(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -29,29 +48,32 @@ class ConvDepthwise2dGolden(BaseApi):
         if len(padding) == 2:
             return True
         return False
-    
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         output = None
 
-        if self.device == 'cpu':
-            padding = input_data.kwargs['padding']
-            fmap = input_data.kwargs['self'].to(torch.float32)
+        if self.device == "cpu":
+            padding = input_data.kwargs["padding"]
+            fmap = input_data.kwargs["self"].to(torch.float32)
             change_padding_flag = self.change_padding(padding)
-            output = eval(self.api_name)(torch.nn.functional.pad(fmap, pad=padding) if change_padding_flag else fmap,
-                                        input_data.kwargs['weight'].to(torch.float32), 
-                                        input_data.kwargs['bias'].to(torch.float32),
-                                        stride = input_data.kwargs['stride'],
-                                        padding = 0 if change_padding_flag else padding,
-                                        dilation = input_data.kwargs['dilation'],
-                                        groups = input_data.kwargs['self'].shape[1]
-                                        )
+            output = _resolve_api(self.api_name)(
+                torch.nn.functional.pad(fmap, pad=padding)
+                if change_padding_flag
+                else fmap,
+                input_data.kwargs["weight"].to(torch.float32),
+                input_data.kwargs["bias"].to(torch.float32),
+                stride=input_data.kwargs["stride"],
+                padding=0 if change_padding_flag else padding,
+                dilation=input_data.kwargs["dilation"],
+                groups=input_data.kwargs["self"].shape[1],
+            )
 
-        return output.cpu().to(input_data.kwargs['self'].dtype)
+        return output.cpu().to(input_data.kwargs["self"].dtype)
+
 
 @register("aclnn_conv_depthwise_2d")
 class exec_convDepthwise2d(AclnnBaseApi):
-
-    def get_format(self, input_data:InputDataset, index= None, name=None):
+    def get_format(self, input_data: InputDataset, index=None, name=None):
         return AclFormat.ACL_FORMAT_NCHW
 
     def init_by_input_data(self, input_data):
