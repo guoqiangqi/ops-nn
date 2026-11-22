@@ -105,7 +105,10 @@ bool BatchNormGradV3RARSplitCoreR1::IsCapable()
     }
 
     // 剔除全载场景
-    if (r1Dim * r0Dim * R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR < static_cast<int64_t>(ubSize)) {
+    // For positive integers, R * factor < UB iff R <= (UB - 1) / factor.
+    // Divide before multiplying so a large reduction cannot wrap into the full-load range.
+    if (ubSize > 0 && static_cast<uint64_t>(r1Dim) <=
+                          (ubSize - 1) / R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR / static_cast<uint64_t>(r0Dim)) {
         OP_LOGD(context_->GetNodeName(),
                 "RAR split core template not support shape: (%ld, %ld, %ld), r0Dim * r1Dim < %ld", r1Dim, aDim, r0Dim,
                 ubSize / R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR);
@@ -266,9 +269,14 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage1()
     int64_t weightBaseLen = weightDtype == ge::DT_FLOAT ? blockFp32Nums_ : blockFp16Nums_;
 
     // 计算公式: ubSize >= aInnerStg1 * sizeof(float) * usedCoreNums_ * DOUBLE_BUFFER * 2 +
-    // aInnerStg1 * DOUBLE_BUFFER * 2 * (sizeof(float) + sizeof(DTYPE_WEIGHT))
-    int64_t factorMax = ubSize / (DOUBLE_BUFFER * CONST_TWO * weightBaseLen *
-                                  (FLOAT32_BYTES * usedCoreNums_ + (FLOAT32_BYTES + weightDtypeSize)));
+    // aInnerStg1 * DOUBLE_BUFFER * (2 * sizeof(float) + 2 * sizeof(DTYPE_WEIGHT)) +
+    // aInnerStg1 * sizeof(float)
+    // (float-in×2·usedCores + float-out×2 + weight-out×2 各双缓冲; rstdInQue_ 单缓冲,
+    //  其 aInnerStg1 项不乘 DOUBLE_BUFFER, 与 kernel InitBuffer(rstdInQue_, 1, ...) 一致)
+    int64_t factorMax = ubSize / (DOUBLE_BUFFER * weightBaseLen *
+                                      (CONST_TWO * FLOAT32_BYTES * usedCoreNums_ + CONST_TWO * FLOAT32_BYTES +
+                                       CONST_TWO * weightDtypeSize) +
+                                  weightBaseLen * FLOAT32_BYTES);
 
     OP_TILING_CHECK(factorMax <= 0,
                     OP_LOGI(context_->GetNodeName(),

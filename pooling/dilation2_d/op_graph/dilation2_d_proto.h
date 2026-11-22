@@ -23,43 +23,39 @@
 namespace ge {
 
 /**
- *@brief Computes morphological dilation 2D.
- *@par Inputs:
- *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Must be float16.
- * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x (float16).
-
- *@par Outputs:
- *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x (float16).
- *
- *@par Attributes:
- * @li strides: Required. ListInt. 4 integers. NHWC: [stride_n, stride_h, stride_w, stride_c]; NCHW:
- * [stride_n, stride_c, stride_h, stride_w].
- * @li rates: Required. ListInt. 4 integers. NHWC: [rate_n, rate_h, rate_w, rate_c]; NCHW:
- * [rate_n, rate_c, rate_h, rate_w].
- * @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID", "CALCULATED".
- * @li pads: Optional. ListInt. Default {0,0,0,0}. Four non-negative integers
- * [H_top, H_bottom, W_left, W_right], used only in CALCULATED mode.
- * @li ceil_mode: Optional. Bool. Default false.
- * @li data_format: Optional. String. Default "NHWC". One of "NHWC", "NCHW".
- *
- *@par Third-party framework compatibility
- *Compatible with the TensorFlow operator Dilation2D.
- */
+*@brief Computes morphological dilation 2D.
+*@par Inputs:
+*Two inputs, including:
+* @li x: A 4D Tensor (NHWC or NCHW). Must be float16. Dtype declared as real number types (f16/f32/f64/i32/i64/u8/i16/i8/u16); only float16 is actually enabled (dtype is declared in op def and further checked in tiling).
+* @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x (float16).
+*@par Outputs:
+*y: A 4D Tensor (NHWC or NCHW). Must be the same type as x (float16).
+*@par Attributes:
+* @li strides: Required. ListInt. 4 integers. NHWC: [stride_n, stride_h, stride_w, stride_c]; NCHW:
+* [stride_n, stride_c, stride_h, stride_w].
+* @li rates: Required. ListInt. 4 integers. NHWC: [rate_n, rate_h, rate_w, rate_c]; NCHW:
+* [rate_n, rate_c, rate_h, rate_w].
+* @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID", "CALCULATED".
+* @li pads: Optional. ListInt. Default {0,0,0,0}. Four non-negative integers
+* [H_top, H_bottom, W_left, W_right], used only in CALCULATED mode.
+* @li ceil_mode: Optional. Bool. Default false.
+* @li data_format: Optional. String. Default "NHWC". One of "NHWC", "NCHW".
+*@par Third-party framework compatibility
+*Compatible with the TensorFlow operator Dilation2D.
+*/
 #ifndef OPS_PROTO_DEF_DILATION2D
 #define OPS_PROTO_DEF_DILATION2D
 REG_OP(Dilation2D)
-    .INPUT(x, TensorType({DT_FLOAT16}))
-    .INPUT(filter, TensorType({DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16}))
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(rates, ListInt)
-    .ATTR(padding_mode, String, "SAME")
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
-    .ATTR(ceil_mode, Bool, false)
-    .ATTR(data_format, String, "NHWC")
-    .OP_END_FACTORY_REG(Dilation2D)
+.INPUT(x, TensorType({DT_FLOAT16}))
+.INPUT(filter, TensorType({DT_FLOAT16}))
+.OUTPUT(y, TensorType({DT_FLOAT16}))
+.REQUIRED_ATTR(strides, ListInt)
+.REQUIRED_ATTR(rates, ListInt)
+.ATTR(padding_mode, String, "SAME")
+.ATTR(pads, ListInt, {0, 0, 0, 0})
+.ATTR(ceil_mode, Bool, false)
+.ATTR(data_format, String, "NHWC")
+.OP_END_FACTORY_REG(Dilation2D)
 #endif
 } // namespace ge
-
 #endif // OPS_OP_PROTO_INC_DILATION2D_H_

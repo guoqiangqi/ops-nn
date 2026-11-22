@@ -10,6 +10,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <unistd.h>
+
 #include "../../../op_graph/fusion_pass/conv2d_quant_process_fusion_pass.h"
 #include "../../../../common/tests/ut/op_graph/test_conv_fusion_pass_framework.h"
 #include "ge/compliant_node_builder.h"
@@ -34,12 +37,13 @@ const std::string NODE_CONV = "Conv2D";
 const std::string NODE_DEQUANT = "AscendDequant";
 const std::string NODE_WEIGHT_QUANT = "WeightQuant";
 
-void SetSoc(const std::string& socVersion, bool tinyL1 = false)
+void SetSoc(const std::string& socVersion, bool tinyL1 = false, int32_t archType = 3510)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiInfo;
     optiInfo.soc_version = socVersion.c_str();
     platformInfo.str_info.short_soc_version = socVersion.c_str();
+    platformInfo.soc_info.arch_type = archType;
     if (tinyL1) {
         platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_set_l1"] = {"f16"};
     } else {
@@ -49,7 +53,7 @@ void SetSoc(const std::string& socVersion, bool tinyL1 = false)
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiInfo);
 }
 
-void SetSocAscend950() { SetSoc("Ascend950"); }
+void SetSocDav3510() { SetSoc("dav3510"); }
 
 NodeConfig MakeWeightQuantNode(const std::string& name, const std::vector<int64_t>& filterShape)
 {
@@ -106,7 +110,7 @@ GraphPtr AttachDeqScaleConst(const GraphPtr& graph, const std::vector<int64_t>& 
 GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, bool withBias, bool caffeWeight = false)
 {
     TestGraph builder(tag);
-    builder.SetSocAscend950();
+    builder.SetSocDav3510();
     const std::vector<int64_t> fmapShape = {1, cDim, 8, 8};
     const std::vector<int64_t> padOutShape = {1, cDim, 10, 10};
     const std::vector<int64_t> convInShape = withPad ? padOutShape : fmapShape;
@@ -179,7 +183,7 @@ class Conv2DQuantProcessFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        SetSocAscend950();
+        SetSocDav3510();
         TestableConv2DQuantProcessFusionPass::isCubeSupported = true;
     }
     static void TearDownTestCase() {}
@@ -265,7 +269,7 @@ TEST_F(Conv2DQuantProcessFusionPassTest, BiasOptimizeMainPath)
 TEST_F(Conv2DQuantProcessFusionPassTest, RejectUnknownShapeC)
 {
     TestGraph builder("unknown_c");
-    builder.SetSocAscend950();
+    builder.SetSocDav3510();
     const std::vector<int64_t> unknownShape = {1, -1, 8, 8};
     const std::vector<int64_t> filterShape = {CO_OUT, C_SMALL, 1, 1};
     builder.AddAscendQuant(AscendQuantConfig::Basic(NODE_QUANT, DT_FLOAT, FORMAT_NCHW, unknownShape), true);
@@ -311,7 +315,7 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackCaffeWeightChain)
 TEST_F(Conv2DQuantProcessFusionPassTest, RollbackQuantMultiConsumer)
 {
     TestGraph builder("quant_multi");
-    builder.SetSocAscend950();
+    builder.SetSocDav3510();
     const std::vector<int64_t> fmapShape = {1, C_SMALL, 8, 8};
     const std::vector<int64_t> filterShape = {CO_OUT, C_SMALL, 1, 1};
     builder.AddAscendQuant(AscendQuantConfig::Basic(NODE_QUANT, DT_FLOAT, FORMAT_NCHW, fmapShape), true);
@@ -343,7 +347,7 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackQuantMultiConsumer)
 TEST_F(Conv2DQuantProcessFusionPassTest, RollbackDequantMultiConsumer)
 {
     TestGraph builder("dequant_multi");
-    builder.SetSocAscend950();
+    builder.SetSocDav3510();
     const std::vector<int64_t> fmapShape = {1, C_SMALL, 8, 8};
     const std::vector<int64_t> filterShape = {CO_OUT, C_SMALL, 1, 1};
     builder.AddAscendQuant(AscendQuantConfig::Basic(NODE_QUANT, DT_FLOAT, FORMAT_NCHW, fmapShape), true);
@@ -384,7 +388,7 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackNonSupportSoc)
 TEST_F(Conv2DQuantProcessFusionPassTest, RejectDeqScaleNot1D)
 {
     TestGraph builder("deq_scale_2d");
-    builder.SetSocAscend950();
+    builder.SetSocDav3510();
     const std::vector<int64_t> fmapShape = {1, C_LARGE, 8, 8};
     const std::vector<int64_t> filterShape = {CO_OUT, C_LARGE, 1, 1};
     builder.AddAscendQuant(AscendQuantConfig::Basic(NODE_QUANT, DT_FLOAT, FORMAT_NCHW, fmapShape), true);
@@ -435,12 +439,12 @@ TEST_F(Conv2DQuantProcessFusionPassTest, BiasOptimizeAttrVerify)
 TEST_F(Conv2DQuantProcessFusionPassTest, TinyProductForcesBiasOptimize)
 {
     auto graph = BuildQuantChain("tiny", C_SMALL, false, true);
-    SetSoc("Ascend950", true);
+    SetSoc("dav3510", true);
     RunPass(graph, ge::SUCCESS);
     EXPECT_NE(FindNodeByType(graph, "QuantBiasOptimization"), nullptr);
     EXPECT_NE(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_NE(FindNodeByType(graph, NODE_DEQUANT), nullptr);
-    SetSocAscend950();
+    SetSocDav3510();
 }
 
 // 属性断言：rollback 时 host op 透传 quant 的 scale（offset 移植仅 BIAS_OPTIMIZE 场景）
@@ -453,5 +457,60 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackHostOpScaleVerify)
     ge::float32_t hostScale = -1.0F;
     EXPECT_EQ(hostOp->GetAttr(ge::AscendString("scale"), hostScale), ge::GRAPH_SUCCESS);
     EXPECT_EQ(hostScale, 1.0F);
+}
+
+namespace {
+// 创建内容为 content 的临时配置文件，返回路径；失败返回空串
+std::string WriteTempConfFile(const std::string& content)
+{
+    char pathTmpl[] = "/tmp/conv2d_quant_conf_ut_XXXXXX";
+    const int fd = mkstemp(pathTmpl);
+    if (fd < 0) {
+        return std::string();
+    }
+    std::string path(pathTmpl);
+    if (write(fd, content.c_str(), content.size()) != static_cast<ssize_t>(content.size())) {
+        (void)close(fd);
+        (void)unlink(path.c_str());
+        return std::string();
+    }
+    (void)close(fd);
+    return path;
+}
+} // namespace
+
+// G.FIL.02 realpath 规范化与配置解析：不存在路径 → 规范化失败关闭；
+// 存在且开关 true → 开启；存在但开关非 true / 无冒号行 → 关闭
+TEST_F(Conv2DQuantProcessFusionPassTest, FirstLayerQuantConfFileParsing)
+{
+    const std::string notExist = "/nonexistent_dir_conv_ut/no_such_conf.json";
+    EXPECT_FALSE(Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(notExist.c_str()));
+
+    const std::string confOn = WriteTempConfFile("other_key: 1\nenable_first_layer_quantization: true\n");
+    ASSERT_FALSE(confOn.empty());
+    EXPECT_TRUE(Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(confOn.c_str()));
+    (void)unlink(confOn.c_str());
+
+    const std::string confOff = WriteTempConfFile("enable_first_layer_quantization: false\nno_colon_line\n");
+    ASSERT_FALSE(confOff.empty());
+    EXPECT_FALSE(Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(confOff.c_str()));
+    (void)unlink(confOff.c_str());
+}
+
+// realpath 规范化语义：相对路径解析成功；末级符号链接指向开关文件视为开关文件
+TEST_F(Conv2DQuantProcessFusionPassTest, FirstLayerQuantConfFileNormalize)
+{
+    const std::string confOn = WriteTempConfFile("enable_first_layer_quantization: true\n");
+    ASSERT_FALSE(confOn.empty());
+
+    const std::string relative = confOn;
+    EXPECT_TRUE(Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(relative.c_str()));
+
+    const std::string linkPath = confOn + "_link";
+    (void)unlink(linkPath.c_str());
+    ASSERT_EQ(symlink(confOn.c_str(), linkPath.c_str()), 0);
+    EXPECT_TRUE(Conv2DQuantProcessFusionPass::ParseFirstLayerQuantConfFile(linkPath.c_str()));
+    (void)unlink(linkPath.c_str());
+    (void)unlink(confOn.c_str());
 }
 } // namespace Ops

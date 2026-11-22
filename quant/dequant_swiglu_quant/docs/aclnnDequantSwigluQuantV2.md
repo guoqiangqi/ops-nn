@@ -318,7 +318,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
       <tr>
       <td>activateDim（int64_t）</td>
       <td>输入</td>
-      <td>表示进行swish计算时，选择的指定切分轴。</td>
+      <td>表示进行swish计算时，选择的切分轴。</td>
       <td><ul><li>activateDim的取值范围是：[-xDim, xDim - 1]（其中xDim指输入x的维度）。</li><li>当activateDim对应的不是x的尾轴时，不允许输入groupIndexOptional。</li><li>当activateDim对应的不是x的尾轴时，quantModeOptional仅支持dynamic。</li></ul></td>
       <td>-</td>
       <td>-</td>
@@ -560,7 +560,7 @@ aclnnStatus aclnnDequantSwigluQuantV2(
 - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：
   - 当groupIndexOptional输入时，算子支持的输入张量的内存大小有上限，x的尾轴不超过7232。
   - x的最后一维必须能被64整除。
-  - quant_mode为dynamic时，quant_offset必须为空。
+  - quantModeOptional为dynamic时，quantOffsetOptional必须为空。
 <!-- end id10 -->
 
 ## 调用示例
