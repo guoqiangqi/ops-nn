@@ -192,7 +192,7 @@ int main()
               return ret);
     LOG_PRINT("loss is: \n[");
     for (int64_t i = 0; i < size1; i++) {
-        LOG_PRINT("%f, ", i, resultData1[i]);
+        LOG_PRINT("%f, ", resultData1[i]);
     }
     LOG_PRINT("]\n");
 
@@ -202,7 +202,7 @@ int main()
               return ret);
     LOG_PRINT("logprob is: \n [");
     for (int64_t i = 0; i < size2; i++) {
-        LOG_PRINT("%f,", i, resultData2[i]);
+        LOG_PRINT("%f,", resultData2[i]);
     }
     LOG_PRINT("]\n");
 
