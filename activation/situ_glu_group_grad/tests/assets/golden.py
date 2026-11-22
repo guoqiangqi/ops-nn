@@ -68,7 +68,10 @@ def _compute_situ_glu_group_grad(
 
     grad_weight is a flat float32 array of `rows` elements when weight is provided, else empty [0].
     """
-    if x.shape == grad_y.shape:
+    d,rows = _rows_of(x,dim)
+    axis = d if d >=0 else d+x.dim
+    cut = x.shape[axis]
+    if x.shape == grad_y.shape and cut != 0:
         raise Exception(
             "SituGluGroupGrad grad_y and x must differ on the dim axis, got the same shape: {}".format(
                 x.shape
