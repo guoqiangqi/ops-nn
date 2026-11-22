@@ -29,7 +29,8 @@ extern "C" {
  * @param [in] x2Scale: x2量化参数，数据类型支持：float8_e8m0, float16，bfloat16, float32, int64, uint64。
  * @param [in] yScale: y量化参数，数据类型支持：int64, uint64。
  * @param [in] x1Offset: 预留参数，当前接口不支持该参数。
- * @param [in] x2Offset: 量化参数，数据类型支持：float32, float16。
+ * @param [in] x2Offset: 量化参数，数据类型支持：float32, float16。Atlas A2/A3上INT8输入和INT8输出且
+ *                     x2Scale为打包参数时必须传入nullptr，输出偏移需预先通过aclnnTransQuantParamV2打包进x2Scale。
  * @param [in] yOffset: 预留参数，当前接口不支持该参数。
  * @param [in] bias: 偏置，数据类型支持：int32, bfloat16, float16, float32。
  * @param [in] transposeX1: x1矩阵是否转置。

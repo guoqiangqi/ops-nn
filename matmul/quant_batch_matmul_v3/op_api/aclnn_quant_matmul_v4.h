@@ -24,7 +24,8 @@ extern "C" {
  * @param [in] x1: matmul左矩阵，数据类型支持：int8, int4, int32。
  * @param [in] x2: matmul右矩阵，数据类型支持：int8, int4, int32。
  * @param [in] scale: 量化参数，数据类型支持：uint64, float32, bfloat16, int64。
- * @param [in] offset: 量化参数，数据类型支持：float32。
+ * @param [in] offset: 量化参数，数据类型支持：float32。Atlas A2/A3上INT8输入和INT8输出时必须传入nullptr，
+ *                  输出偏移需预先通过aclnnTransQuantParamV2打包进scale。
  * @param [in] pertokenScaleOptional: 量化参数，数据类型支持：float32。
  * @param [in] bias: 偏置，数据类型支持：int32, bfloat16, float16, float32。
  * @param [in] transposeX1: x1矩阵是否转置。
