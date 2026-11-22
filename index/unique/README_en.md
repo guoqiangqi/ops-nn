@@ -6,7 +6,7 @@ This directory provides the global deduplication interfaces `aclnnUnique` and `a
 
 This module implements functions by combining existing operators and does not contain an independent kernel. The path supporting AI Core uses operators such as Sort and UniqueConsecutive; other scenarios call the UniqueWithCountsAndSorting AI CPU implementation. For specific support conditions, refer to the interface implementation and the interface documentation.
 
-`op_api/unique_common.cpp` and `op_api/unique_common.h` are the internal implementations shared by the two interfaces. The consecutive deduplication interface `aclnnUniqueConsecutive` and its underlying implementation are still located in [unique_consecutive](../unique_consecutive/README.md).
+`op_api/unique_common.cpp` and `op_api/unique_common.h` are the internal implementations shared by the two interfaces. The consecutive deduplication interface `aclnnUniqueConsecutive` and its underlying implementation are still located in [unique_consecutive](../unique_consecutive/README_en.md).
 
 | Interface | Documentation | Example |
 | :--- | :--- | :--- |
