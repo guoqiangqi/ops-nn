@@ -297,6 +297,12 @@ ge::graphStatus QuantMaxRegbase::CalcPerTensorBlockFactor(int64_t size)
     blockFactor_ = blockFactor_ * cacheLine_ / dtypeSize;
     blockTailFactor_ = shape - blockFactor_ * (actCoreNum_ - 1);
     blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
+    // The kernel selects the tail length by core index, so invalid factors would make it
+    // read beyond x or leave part of the tensor out of the amax reduction.
+    OP_CHECK_IF((blockFactor_ <= 0 || blockTailFactor_ <= 0 || blockTailFactor_ > blockFactor_),
+                OP_LOGE(context_->GetNodeName(), "Invalid block factors, blockFactor:%ld, blockTailFactor:%ld",
+                        blockFactor_, blockTailFactor_),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
