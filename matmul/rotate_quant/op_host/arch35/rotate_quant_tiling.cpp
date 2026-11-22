@@ -407,62 +407,89 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
 
     OP_TILING_CHECK(yDtype != ge::DT_FLOAT4_E2M1 && yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2 &&
                         yDtype != Ops::NN::DT_HIFLOAT4,
-                    OP_LOGE(inputParams_.opName,
-                            "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT4] for dav3510."),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                        inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                        "the dtype of y must be one of [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT4]"),
                     return ge::GRAPH_FAILED);
     OP_TILING_CHECK(yDtype == Ops::NN::DT_HIFLOAT4 && !IsDav920Series(compileInfo_.npuArch),
                     OP_LOGE(inputParams_.opName, "HIFLOAT4 output is only supported on DAV_9201/DAV_9202."),
                     return ge::GRAPH_FAILED);
     if (yDtype == ge::DT_FLOAT4_E2M1) {
         OP_TILING_CHECK(inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != MAX_SCALE_ALG,
-                        OP_LOGE(inputParams_.opName, "When y's data type is FLOAT4_E2M1, scaleAlg must be %d or %d.",
-                                MIN_SCALE_ALG, MAX_SCALE_ALG),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                            Ops::NN::FormatString("when the dtype of y is FLOAT4_E2M1, the value of scaleAlg must be "
+                                                  "%d or %d",
+                                                  MIN_SCALE_ALG, MAX_SCALE_ALG)
+                                .c_str()),
                         return ge::GRAPH_FAILED);
     } else if (yDtype == Ops::NN::DT_HIFLOAT4) {
-        OP_TILING_CHECK(
-            inputParams_.scaleAlg != MIN_SCALE_ALG,
-            OP_LOGE(inputParams_.opName, "When y's data type is HIFLOAT4, scaleAlg must be %d.", MIN_SCALE_ALG),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(inputParams_.scaleAlg != MIN_SCALE_ALG,
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                            Ops::NN::FormatString("when the dtype of y is HIFLOAT4, the value of scaleAlg must be %d",
+                                                  MIN_SCALE_ALG)
+                                .c_str()),
+                        return ge::GRAPH_FAILED);
         OP_TILING_CHECK(inputParams_.roundMode != static_cast<int32_t>(RoundModeList::MODE_RINT),
-                        OP_LOGE(inputParams_.opName, "When y's data type is HIFLOAT4, round_mode only support rint."),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "round_mode", std::to_string(inputParams_.roundMode).c_str(),
+                            "when the dtype of y is HIFLOAT4, the value of round_mode must be rint"),
                         return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(inputParams_.roundMode != static_cast<int32_t>(RoundModeList::MODE_RINT),
-                        OP_LOGE(inputParams_.opName,
-                                "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."),
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            inputParams_.opName, "round_mode", std::to_string(inputParams_.roundMode).c_str(),
+                            "when the dtype of y is FLOAT8_E4M3/FLOAT8_E5M2, the value of round_mode must be rint"),
                         return ge::GRAPH_FAILED);
 
         OP_TILING_CHECK(
             inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != SCALE_ALG_PER_CHANNEL,
-            OP_LOGE(inputParams_.opName, "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, scaleAlg must be %d or %d.",
-                    MIN_SCALE_ALG, SCALE_ALG_PER_CHANNEL),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                Ops::NN::FormatString("when the dtype of y is FLOAT8_E4M3/FLOAT8_E5M2, the value of scaleAlg must "
+                                      "be %d or %d",
+                                      MIN_SCALE_ALG, SCALE_ALG_PER_CHANNEL)
+                    .c_str()),
             return ge::GRAPH_FAILED);
     }
 
     if (yDtype == ge::DT_FLOAT4_E2M1 && inputParams_.scaleAlg == MAX_SCALE_ALG) {
         OP_TILING_CHECK(inputParams_.dstTypeMax < DST_TYPE_MAX_LOWER || inputParams_.dstTypeMax > DST_TYPE_MAX_UPPER,
-                        OP_LOGE(inputParams_.opName,
-                                "When y's data type is FLOAT4_E2M1 and scaleAlg is %d, dstTypeMax must be in [%f, %f].",
-                                MAX_SCALE_ALG, DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+                            Ops::NN::FormatString("when the dtype of y is FLOAT4_E2M1 and the value of scaleAlg is %d, "
+                                                  "the value of dstTypeMax must be in [%f, %f]",
+                                                  MAX_SCALE_ALG, DST_TYPE_MAX_LOWER, DST_TYPE_MAX_UPPER)
+                                .c_str()),
                         return ge::GRAPH_FAILED);
     } else {
-        OP_TILING_CHECK(inputParams_.dstTypeMax != DST_TYPE_MAX_DEFAULT,
-                        OP_LOGE(inputParams_.opName, "dstTypeMax must equal %f.", DST_TYPE_MAX_DEFAULT),
-                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            inputParams_.dstTypeMax != DST_TYPE_MAX_DEFAULT,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams_.opName, "dstTypeMax", std::to_string(inputParams_.dstTypeMax).c_str(),
+                Ops::NN::FormatString("the value of dstTypeMax must equal %f", DST_TYPE_MAX_DEFAULT).c_str()),
+            return ge::GRAPH_FAILED);
     }
 
     if (yDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(scaleDtype != Ops::NN::DT_HIFLOAT4_SCALE,
-                        OP_LOGE(inputParams_.opName, "scale dtype should be HIFLOAT4_SCALE for hif4 output."),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(scaleDtype).c_str(),
+                            "the dtype of scale must be HIFLOAT4_SCALE for hif4 output"),
                         return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(scaleDtype != ge::DT_FLOAT8_E8M0,
-                        OP_LOGE(inputParams_.opName, "scale dtype should be FLOAT8_E8M0 for dav3510."),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "scale",
+                                                              ge::TypeUtils::DataTypeToSerialString(scaleDtype).c_str(),
+                                                              "the dtype of scale must be FLOAT8_E8M0 for dav3510"),
                         return ge::GRAPH_FAILED);
     }
 
-    OP_TILING_CHECK(CheckAlphaInput() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid alpha input."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        CheckAlphaInput() != ge::GRAPH_SUCCESS,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "alpha", "invalid", "the alpha input is invalid"),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -474,19 +501,22 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
     const size_t maxRotRank = inputParams_.groupMode ? 4 : MAX_ROT_DIM_NUM;
     OP_TILING_CHECK(
         rotRank < minRotRank || rotRank > maxRotRank,
-        OP_LOGE(inputParams_.opName, "Input rot rank[%zu] should be in [%zu, %zu].", rotRank, minRotRank, maxRotRank),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            inputParams_.opName, "rotation", (std::to_string(rotRank) + "D").c_str(),
+            Ops::NN::FormatString("the shape dim of rotation must be in [%zu, %zu]", minRotRank, maxRotRank).c_str()),
         return ge::GRAPH_FAILED);
 
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
     if (inputParams_.yDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(rotShape.GetDimNum() != MIN_ROT_DIM_NUM,
-                        OP_LOGE(inputParams_.opName,
-                                "For hif4 output, rotation only supports 2D (per-axis=-1 quant), got rot rank[%zu].",
-                                rotShape.GetDimNum()),
+                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                            inputParams_.opName, "rotation", (std::to_string(rotShape.GetDimNum()) + "D").c_str(),
+                            "for hif4 output, the shape dim of rotation must be 2"),
                         return ge::GRAPH_FAILED);
         OP_TILING_CHECK(inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128,
-                        OP_LOGE(inputParams_.opName, "For hif4 output, rotation last dim size must be in [%ld, %ld].",
-                                ROT_K_SIZE_64, ROT_K_SIZE_128),
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                            inputParams_.opName, "rotation", std::to_string(inputParams_.K).c_str(),
+                            "for hif4 output, the last dim size of rotation must be 64 or 128"),
                         return ge::GRAPH_FAILED);
     }
     auto platformInfo = context_->GetPlatformInfo();
@@ -779,10 +809,11 @@ bool RotateQuantAptTiling::SetHiFloat4MatmulTiling()
 
     const uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
     const uint64_t totalEffectiveM = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
-    OP_TILING_CHECK(
-        totalEffectiveM > std::numeric_limits<uint32_t>::max(),
-        OP_LOGE(inputParams_.opName, "M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation."),
-        return false);
+    OP_TILING_CHECK(totalEffectiveM > std::numeric_limits<uint32_t>::max(),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        inputParams_.opName, "M * (N / K)", std::to_string(totalEffectiveM).c_str(),
+                        "the value of M * (N / K) must not exceed UINT32_MAX for ordinary shared rotation"),
+                    return false);
     const uint32_t mL1Max = static_cast<uint32_t>(
         (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /
         (tilingData_.kL1 * ELEMENT_BYTES_16BIT));
