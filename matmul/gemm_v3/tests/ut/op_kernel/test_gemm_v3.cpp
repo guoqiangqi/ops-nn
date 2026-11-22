@@ -84,10 +84,30 @@ TEST_F(gemm_v3_test, gemm_v3_test_1)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/gemm_v3_data/shape_a.bin", shape_a, aGM, shape_a);
-    ReadFile(path + "/gemm_v3_data/shape_b.bin", shape_b, bGM, shape_b);
-    ReadFile(path + "/gemm_v3_data/shape_c.bin", shape_c, cGM, shape_c);
-    ReadFile(path + "/gemm_v3_data/shape_y.bin", shape_y, yGM, shape_y);
+    const auto releaseBuffers = [&]() {
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        AscendC::GmFree((void*)aGM);
+        AscendC::GmFree((void*)bGM);
+        AscendC::GmFree((void*)cGM);
+        AscendC::GmFree((void*)yGM);
+        AscendC::GmFree((void*)contextGM);
+        free(path_);
+    };
+    const auto readInput = [&](const std::string& fileName, size_t expectedSize, uint8_t* buffer) {
+        const std::string filePath = path + "/gemm_v3_data/" + fileName;
+        size_t actualSize = expectedSize;
+        if (ReadFile(filePath, actualSize, buffer, expectedSize)) {
+            return true;
+        }
+        ADD_FAILURE() << "Failed to read input file: " << filePath;
+        return false;
+    };
+    if (!readInput("shape_a.bin", shape_a, aGM) || !readInput("shape_b.bin", shape_b, bGM) ||
+        !readInput("shape_c.bin", shape_c, cGM) || !readInput("shape_y.bin", shape_y, yGM)) {
+        releaseBuffers();
+        return;
+    }
 
     // mock tilingData
     MatmulTilingData* tiling_data = reinterpret_cast<MatmulTilingData*>(tiling);
@@ -134,13 +154,7 @@ TEST_F(gemm_v3_test, gemm_v3_test_1)
     };
     ICPU_RUN_KF(wrapper, 24, aGM, bGM, cGM, yGM, workspace, tiling);
 
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-    AscendC::GmFree((void*)aGM);
-    AscendC::GmFree((void*)bGM);
-    AscendC::GmFree((void*)cGM);
-    AscendC::GmFree((void*)yGM);
-    free(path_);
+    releaseBuffers();
 }
 
 TEST_F(gemm_v3_test, gemm_v3_test_2)
@@ -180,10 +194,30 @@ TEST_F(gemm_v3_test, gemm_v3_test_2)
 
     char* path_ = get_current_dir_name();
     string path(path_);
-    ReadFile(path + "/gemm_v3_data/shape_a.bin", shape_a, aGM, shape_a);
-    ReadFile(path + "/gemm_v3_data/shape_b.bin", shape_b, bGM, shape_b);
-    ReadFile(path + "/gemm_v3_data/shape_c.bin", shape_c, cGM, shape_c);
-    ReadFile(path + "/gemm_v3_data/shape_y.bin", shape_y, yGM, shape_y);
+    const auto releaseBuffers = [&]() {
+        AscendC::GmFree((void*)workspace);
+        AscendC::GmFree((void*)tiling);
+        AscendC::GmFree((void*)aGM);
+        AscendC::GmFree((void*)bGM);
+        AscendC::GmFree((void*)cGM);
+        AscendC::GmFree((void*)yGM);
+        AscendC::GmFree((void*)contextGM);
+        free(path_);
+    };
+    const auto readInput = [&](const std::string& fileName, size_t expectedSize, uint8_t* buffer) {
+        const std::string filePath = path + "/gemm_v3_data/" + fileName;
+        size_t actualSize = expectedSize;
+        if (ReadFile(filePath, actualSize, buffer, expectedSize)) {
+            return true;
+        }
+        ADD_FAILURE() << "Failed to read input file: " << filePath;
+        return false;
+    };
+    if (!readInput("shape_a.bin", shape_a, aGM) || !readInput("shape_b.bin", shape_b, bGM) ||
+        !readInput("shape_c.bin", shape_c, cGM) || !readInput("shape_y.bin", shape_y, yGM)) {
+        releaseBuffers();
+        return;
+    }
 
     // mock tilingData
     MatmulTilingData* tiling_data = reinterpret_cast<MatmulTilingData*>(tiling);
@@ -230,11 +264,5 @@ TEST_F(gemm_v3_test, gemm_v3_test_2)
     };
     ICPU_RUN_KF(wrapper, 24, aGM, bGM, cGM, yGM, workspace, tiling);
 
-    AscendC::GmFree((void*)workspace);
-    AscendC::GmFree((void*)tiling);
-    AscendC::GmFree((void*)aGM);
-    AscendC::GmFree((void*)bGM);
-    AscendC::GmFree((void*)cGM);
-    AscendC::GmFree((void*)yGM);
-    free(path_);
+    releaseBuffers();
 }
