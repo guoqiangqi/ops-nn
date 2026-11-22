@@ -31,7 +31,8 @@ struct DeepNormTilingData {
     float eps = 0.0f;         // epsilon
     float alpha = 0.0f;       // alpha scale for x
     float avgFactor = 0.0f;   // 1 / D
-    uint32_t tileLength = 0;  // partial-load tile, or output rows per loop for empty reduction
+    uint32_t tileLength = 0;  // partial-load columns, or row batch for empty or short reductions
+    uint32_t splitTilesPerCore = 0; // number of partial-load tiles in a split-row shard
 };
 
 #endif // _DEEP_NORM_TILING_DATA_H_
