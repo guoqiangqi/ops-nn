@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 
 ## Function
 
-- Operator function: the backward propagation of [LayerNormV4](../layer_norm_v4/README.md). It computes the gradients of the input tensors so that model parameters can be updated during backward propagation.
+- Operator function: the backward propagation of [LayerNormV4](../layer_norm_v4/README_en.md). It computes the gradients of the input tensors so that model parameters can be updated during backward propagation.
 - Computation formula:
 
   $$
