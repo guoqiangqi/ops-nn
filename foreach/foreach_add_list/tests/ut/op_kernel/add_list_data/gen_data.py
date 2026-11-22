@@ -10,10 +10,21 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import sys
-import os
+from pathlib import Path
 import numpy as np
 import re
-from ml_dtypes import bfloat16
+
+
+def _clean_bin_files():
+    for bin_file in Path(".").glob("*.bin"):
+        if bin_file.is_file():
+            bin_file.unlink()
+
+
+def _get_bfloat16_dtype():
+    from ml_dtypes import bfloat16
+
+    return bfloat16
 
 
 def parse_str_to_shape_list(shape_str):
@@ -27,17 +38,26 @@ def parse_str_to_shape_list(shape_str):
 
 def gen_data_and_golden(shape_str, scale_value=2.0, d_type="float32"):
     scale_value = float(scale_value)
-    d_type_dict = {
-        "float32": np.float32,
-        "float16": np.float16,
-        "int32": np.int32,
-        "int16": np.int16,
-        "int8": np.int8,
-        "uint8": np.uint8,
-        "bfloat16_t": bfloat16,
-    }
-    np_type = d_type_dict[d_type]
+    if d_type == "bfloat16_t":
+        np_type = _get_bfloat16_dtype()
+    else:
+        d_type_dict = {
+            "float32": np.float32,
+            "float16": np.float16,
+            "int32": np.int32,
+            "int16": np.int16,
+            "int8": np.int8,
+            "uint8": np.uint8,
+        }
+        if d_type not in d_type_dict:
+            raise ValueError(f"Unsupported dtype: {d_type!r}")
+        np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    if not shape_list or any(
+        not shape or any(dim <= 0 for dim in shape) for shape in shape_list
+    ):
+        raise ValueError(f"Invalid shape_str: {shape_str!r}")
+    _clean_bin_files()
     if d_type == "bfloat16_t":
         scalar = np.array(scale_value).astype(np.float32)
     else:
@@ -68,6 +88,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Param num must be 4.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
