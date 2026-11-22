@@ -70,9 +70,24 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     mm.ubDB = static_cast<uint8_t>(data.ubDB);
     mm.ubPitchGran = data.ubPitchGran;
 
-    params.groupParams.groupListGmAddr = groupListGM;
-    params.groupParams.groupNum = data.groupNum;
-    params.groupParams.groupListType = data.groupListType;
+    auto& scheduler = params.schedulerParams;
+    scheduler.baseM = data.mL1;
+    // One scheduler tile covers a level0 block, produced in rotK-wide Cube slices.
+    scheduler.baseN = data.level0BlockSize;
+    if constexpr (EnableGrouped) {
+        scheduler.groupType = 0;
+        scheduler.groupNum = data.groupNum;
+        scheduler.initialM = data.M;
+        scheduler.singleX = scheduler.singleWeight = scheduler.singleY = true;
+        scheduler.weightElementSize = sizeof(XType);
+        scheduler.groupListType = data.groupListType;
+        params.groupListGmAddr = groupListGM;
+    } else {
+        scheduler.mL1 = scheduler.baseM;
+        scheduler.nL1 = scheduler.baseN;
+        scheduler.kL1 = scheduler.baseK = data.rotK;
+        scheduler.mTailCnt = scheduler.nTailCnt = 1;
+    }
 
     auto& level0 = params.epilogueParams.level0;
     level0.scaleGmAddr = level0ScaleGM;
