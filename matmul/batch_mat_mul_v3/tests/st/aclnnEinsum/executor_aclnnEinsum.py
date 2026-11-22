@@ -18,6 +18,24 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
 
+def _resolve_api(api_name: str):
+    if not isinstance(api_name, str) or not api_name:
+        raise ValueError(f"Invalid api_name: {api_name!r}")
+    parts = api_name.split(".")
+    if any(not part.isidentifier() for part in parts):
+        raise ValueError(f"Unsafe api_name: {api_name!r}")
+    if parts[0] != "torch":
+        raise ValueError(f"Unsupported api_name root: {parts[0]!r}")
+    obj = torch
+    for attr in parts[1:]:
+        if attr.startswith("__"):
+            raise ValueError(f"Disallowed dunder attribute in api_name: {api_name!r}")
+        obj = getattr(obj, attr)
+    if not callable(obj):
+        raise ValueError(f"Resolved api_name is not callable: {api_name!r}")
+    return obj
+
+
 @register("function_einsum")
 class FunctionEinsumApi(BaseApi):
     def __init__(self, task_result: TaskResult):
@@ -36,24 +54,24 @@ class FunctionEinsumApi(BaseApi):
             )
 
         if not with_output:
-            output = eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            output = _resolve_api(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             return output
         if self.output is None:
-            output = eval(self.api_name)(
+            output = _resolve_api(self.api_name)(
                 input_data.kwargs["equation"], input_data.kwargs["tensors"]
             )
         else:
-            eval(self.api_name)(input_data.kwargs["equation"], input_data.kwargs["tensors"])
+            _resolve_api(self.api_name)(
+                input_data.kwargs["equation"], input_data.kwargs["tensors"]
+            )
             if isinstance(self.output, int):
                 output = input_data.args[self.output]
             elif isinstance(self.output, str):
                 output = input_data.kwargs[self.output]
             else:
-                raise ValueError(
-                    f"self.output {self.output} value is " f"error"
-                )
+                raise ValueError(f"self.output {self.output} value is error")
         if self.change_flag:
-            output = self.change_data_dtype(
-                output, torch.float32, torch.float16
-            )
+            output = self.change_data_dtype(output, torch.float32, torch.float16)
         return output
