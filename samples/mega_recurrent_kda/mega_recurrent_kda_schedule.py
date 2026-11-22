@@ -62,6 +62,29 @@ COMPACT_CORES_PER_MODEL_BATCH = 24
 DELAYED_GATE_TASK_COUNT = 4 * TP16_HEADS
 
 
+class S4ShortRowConcurrentProjection:
+    """Use one N256 wave and reserve two cores for Beta and fused Fa/Fb."""
+    def __init__(self):
+        self.bf16 = S4Projection(12, 256, short_row_buffers=True)
+        self.dequant = S4Projection(12, 256, short_row_buffers=True, packed_dequant=True)
+        self.auxiliary = TP8S4AuxiliarySchedule(12)
+
+    @jit
+    def execute(self,out,q,k,v,decay,gate,beta,fa,x,wqkv,wz,wa,wb,wbeta,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps):
+        rows = x.shape[0]
+        if const_expr(isinstance(wqkv, _MXQKVWeight)):
+            self.dequant.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,rows,4)
+        else:
+            self.bf16.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,rows,4)
+        if get_block_idx() == 30:
+            self.auxiliary.beta_panel(beta,x,wbeta,0,rows,4)
+        if get_block_idx() == 31:
+            self.auxiliary.decay_panel(decay,x,wa,wb,0,rows,4)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        _s4_head_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps)
+
+
 class S4TP8Stage:
     def __init__(self):
         self.main384 = S4Projection(12,384)
@@ -1573,6 +1596,9 @@ def _tp8_plan_s4(model_batch, tp, cores):
     if tp != TP8_TP_DEGREE or not 1 <= model_batch <= 32 or cores not in VALID_CORES:
         raise ValueError('S4 requires TP8, model batch 1..32, AIC 8/16/24/28/32')
     total_rows = model_batch * tp * S4_SEQUENCE_LENGTH
+    if cores == 32 and total_rows <= 128:
+        return dict(main_rows=total_rows, width=256, policy=4, template=4,
+                    auxiliary_rows=32, publish_rows=128)
     if cores == 32 and model_batch <= 16:
         m, n, auxiliary_rows, publish_rows, policy = _TP8_S4_SCALAR_PLANS[model_batch]
         return dict(main_rows=min(m,total_rows), width=n, policy=policy, template=1 if model_batch<=2 else 3,
@@ -1621,13 +1647,41 @@ class TP8S4OptimizedKernel:
             gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,
             main_rows,width,policy,auxiliary_rows,publish_rows)
 
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def short_device(self,out,q,k,v,decay,gate,beta,fa,norm,x,
+        wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+        replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+        u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+        main_rows,width,policy,selector,auxiliary_rows,publish_rows,mx_scale=0):
+        out = out.view((out.shape[0]*out.shape[1],HIDDEN_SIZE))
+        x = x.view((x.shape[0]*x.shape[1],HIDDEN_SIZE))
+        if const_expr(self.aiv_bf16):
+            wqkv = _AIVBF16QKVWeight(wqkv)
+        elif const_expr(self.fp8_type is not None):
+            wqkv = _MXQKVWeight(wqkv, mx_scale, self.fp8_type)
+        initial = _CheckpointPool(checkpoint,indices,checkpoint_stride0)
+        conv = _ConvPool(conv,conv_stride0,conv_length,3*TP8_HEADS*TILE)
+        u = ReplayPool(replay_u,indices,u_stride0,TP8_HEADS,record_s)
+        rk = ReplayPool(replay_k,indices,k_stride0,TP8_HEADS,record_s)
+        rd = ReplayPool(replay_decay,indices,decay_stride0,TP8_HEADS,record_s)
+        short_target = S4ShortRowConcurrentProjection()
+        short_target.execute(out,q,k,v,decay,gate,beta,fa,x,wqkv,wz,wa,wb,wbeta,
+            gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps)
+
     @host
     def run(self,out,q,k,v,decay,gate,beta,fa,norm,x,
         wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
         replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
         u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
         main_rows,width,policy,selector,auxiliary_rows,publish_rows,cores,raw_beta,mx_scale=0):
-        if selector != 3:
+        if selector == 4:
+            self.short_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,
+                wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
+                replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
+                u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
+                main_rows,width,policy,selector,auxiliary_rows,publish_rows,mx_scale)
+        elif selector != 3:
             raw_projection = TP8TPOptimizedKernel(S4_SEQUENCE_LENGTH, self.fp8_type, self.aiv_bf16)
             raw_projection.device[cores](out,q,k,v,decay,gate,raw_beta,fa,norm,x,
                 wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
@@ -2111,6 +2165,25 @@ class TP16S4ProjectionSchedule(S4ProjectionScheduleFrontendOperations, TP16Proje
         self.seq_len = S4_SEQUENCE_LENGTH
 
 
+class TP16S4ConcurrentShortRows:
+    """Keep a single N128 wave while spare cores compute Beta and fused Fa/Fb."""
+    def __init__(self):
+        self.main = TP16S4ProjectionSchedule(TP16_HEADS)
+        self.auxiliary = TP16S4AuxiliarySchedule(TP16_HEADS)
+        self.backend = TP16S4BackendSchedule(TP16_HEADS)
+
+    @jit
+    def execute(self,out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,rows,width,policy,output_rows):
+        self.main.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,rows,128,policy)
+        if get_block_idx() == 30:
+            self.auxiliary.beta_panel(beta,x,wbeta,0,rows,policy)
+        if get_block_idx() == 31:
+            self.auxiliary.decay_panel(decay,x,wa,wb,0,rows,policy)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self.backend.execute(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps,rows,policy)
+
+
 class TP16S4MultiCoreSchedule(_S4StagedPipeline):
     """通用 S4 融合，支持 TP4/8/16 和 8/16/24/28/32 AIC。"""
 
@@ -2209,6 +2282,39 @@ class _ResidentDelayedZSchedule(TP16GridSchedule):
             onchip_rewind(reset_sync_id=True)
 
 
+class TP16S8BalancedProjectionStage(TP16GridSchedule):
+    """Reduce repeated weight reads with exact M96/N384 groups and resident OProj."""
+    def __init__(self):
+        super().__init__(32, HIDDEN_SIZE, TP16_HEADS)
+        self.main = Core32ProjectionSchedule(TP16_HEADS, 128, 384)
+        self.main.fuse_final_gate_decay = True
+        self.auxiliary = TP16S4AuxiliarySchedule(TP16_HEADS)
+
+    @jit
+    def execute(self,out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,rows,width,policy,selector):
+        policy = dtypes.int32(policy)
+        self.batch_groups = x.shape[0] // 128
+        self.seq_len = 8
+        self.row_count = 128
+        self.projection_row_block = 64
+        self.recurrent_wave_rows = 64
+        self.main.fused_fa_weight = wa
+        self.main.fused_fb_weight = wb
+        self.main.fused_decay = decay
+        self.main.main_policy = policy
+        self.main.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,TP16_HEADS,rows)
+        cube_sync_all()
+        vec_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        main_tasks = x.shape[0] // rows * (4 * TP16_HEADS // 3)
+        auxiliary_slot = (get_block_idx() - main_tasks % get_block_num() + get_block_num()) % get_block_num()
+        for task in range(auxiliary_slot, self.batch_groups, get_block_num()):
+            self.auxiliary.beta_panel(beta,x,wbeta,task,128,policy)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self._run_backend_stream(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps)
+
+
 def _tp16_plan(model_batch, tp, cores):
     if tp != TP16_TP_DEGREE or not 1 <= model_batch <= 32 or cores not in VALID_CORES:
         raise ValueError("requires TP16, model batch 1..32, AIC 8/16/24/28/32")
@@ -2216,8 +2322,18 @@ def _tp16_plan(model_batch, tp, cores):
     heads = MODEL_HEAD_COUNT // tp
     compact = cores >= 24 and COMPACT_CORES_PER_MODEL_BATCH * model_batch <= cores
     width = 384 if not compact and model_batch * 32 >= cores * 3 else 128
-    return dict(model_batch=model_batch, tp=tp, cores=cores, rows=rows, heads=heads, main_m=128, main_n=width,
-        main_geometry=main_geometry(rows, heads, cores, 128, width), auxiliary_rows=128,
+    main_rows = 128
+    if cores == 32 and rows % 96 == 0:
+        balanced_groups, original_groups = rows // 96, rows // 128
+        balanced_jobs, original_jobs = balanced_groups * (4 * heads // 3), original_groups * (4 * heads // 3)
+        balanced_waves = (balanced_jobs + cores - 1) // cores
+        original_waves = (original_jobs + cores - 1) // cores
+        weight_bytes = 4 * heads * TILE * HIDDEN_SIZE * 2
+        if (balanced_waves == original_waves and balanced_waves * 96 < original_waves * 128
+                and balanced_jobs * 96 == original_jobs * 128 and weight_bytes < 224 * 1024 * 1024):
+            main_rows, width = 96, 384
+    return dict(model_batch=model_batch, tp=tp, cores=cores, rows=rows, heads=heads, main_m=main_rows, main_n=width,
+        main_geometry=main_geometry(rows, heads, cores, main_rows, width), auxiliary_rows=128,
         kda_waves=(MODEL_HEAD_COUNT * model_batch + 2 * cores - 1) // (2 * cores), output="tp16_grid_r64", weight_policy=4 if cores == 32 and model_batch == 1 else 1)
 
 
@@ -2289,7 +2405,7 @@ def _tp16_plan_s4(model_batch, tp, cores):
     total_rows = model_batch * tp * S4_SEQUENCE_LENGTH
     main_rows = math.gcd(total_rows, 128)
     width = 128 if total_rows <= 128 else 384
-    template = 0
+    template = int(total_rows <= 128 and 4 * (96 // tp) <= cores - 2 and cores == 32)
 
     return dict(main_rows=main_rows, width=width,
         policy=4 if total_rows <= 128 else 0, template=template)
@@ -2333,15 +2449,94 @@ class TP16TPOptimizedKernel:
                     gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
                     scale,lower,eps,main_rows,width,policy,output_rows)
 
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp16',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def short_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector):
+        sequence = self.sequence
+        if const_expr(sequence == S8_SEQUENCE_LENGTH):
+            norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
+            q = _QKWorkspace(q, norms, 0, 0, sequence, 0)
+            k = _QKWorkspace(k, norms, 0, 0, sequence, 8)
+            norm = norm[0:D * D,].view((D, D))
+        initial = _CheckpointPool(checkpoint, indices, checkpoint_stride0)
+        conv = _ConvPool(conv, conv_stride0, conv_length, 3 * TP16_HEADS * TILE)
+        u = ReplayPool(replay_u, indices, u_stride0, TP16_HEADS, record_s)
+        rk = ReplayPool(replay_k, indices, k_stride0, TP16_HEADS, record_s)
+        rd = ReplayPool(replay_decay, indices, decay_stride0, TP16_HEADS, record_s)
+        if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
+            self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                scale,lower,eps,main_rows,width,policy,selector)
+        else:
+            output_rows = main_rows if main_rows <= 128 else 128
+            stage = TP16S4ConcurrentShortRows()
+            stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,main_rows,width,policy,output_rows)
+
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp16',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def balanced_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector):
+        sequence = self.sequence
+        if const_expr(sequence == S8_SEQUENCE_LENGTH):
+            norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
+            q = _QKWorkspace(q, norms, 0, 0, sequence, 0)
+            k = _QKWorkspace(k, norms, 0, 0, sequence, 8)
+            norm = norm[0:D * D,].view((D, D))
+        initial = _CheckpointPool(checkpoint, indices, checkpoint_stride0)
+        conv = _ConvPool(conv, conv_stride0, conv_length, 3 * TP16_HEADS * TILE)
+        u = ReplayPool(replay_u, indices, u_stride0, TP16_HEADS, record_s)
+        rk = ReplayPool(replay_k, indices, k_stride0, TP16_HEADS, record_s)
+        rd = ReplayPool(replay_decay, indices, decay_stride0, TP16_HEADS, record_s)
+        if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
+            balanced = TP16S8BalancedProjectionStage()
+            balanced.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                scale,lower,eps,main_rows,width,policy,selector)
+        else:
+            output_rows = main_rows if main_rows <= 128 else 128
+            self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,main_rows,width,policy,output_rows)
+
     @host
     def run(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
         alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
         checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
         record_s,scale,lower,eps,main_rows,width,policy,selector,cores):
-        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
-            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
-            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
-            record_s,scale,lower,eps,main_rows,width,policy,selector)
+        if const_expr(self.sequence == S4_SEQUENCE_LENGTH):
+            if selector == 1:
+                self.short_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector)
+
+
+            else:
+                self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector)
+
+
+        elif main_rows == 96 and width == 384 and cores == 32:
+            self.balanced_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector)
+        else:
+            self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector)
 
 
 class TP16VariableLengthKDAKernel:

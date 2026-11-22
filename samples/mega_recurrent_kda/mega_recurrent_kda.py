@@ -501,6 +501,11 @@ class _TPImplementation:
             geometry = (main_m, main_n, selected.get('weight_policy', 4), prefer_stream)
         else:
             selected = self.plan_s4(model_batch, self.tp, cores)
+            if (self.tp == TP8_TP_DEGREE and cores == 32 and a.get('mx_scale') is not None
+                    and 128 < rows <= 192):
+                # Keep decoded-weight reuse within the M192 panel; larger rows retain balanced waves.
+                selected = dict(selected, main_rows=rows, width=256, policy=4)
+
             geometry = (selected['main_rows'], selected['width'], selected['policy'], selected['template'])
             if self.tp == TP8_TP_DEGREE:
                 geometry += (selected.get('auxiliary_rows', 64), selected.get('publish_rows',128))

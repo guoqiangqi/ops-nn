@@ -823,14 +823,20 @@ class _Projection384Operations:
 
     @jit
     def acquire_result0(self):
+        if const_expr(getattr(self, "sequential_results", False)):
+            mem_copy(self.projection_half0, self.l0c0.partition(dim=0))
         self.projection_fp32 = self.projection_half0
 
     @jit
     def acquire_result1(self):
+        if const_expr(getattr(self, "sequential_results", False)):
+            mem_copy(self.projection_half1, self.l0c1.partition(dim=0))
         self.projection_fp32 = self.projection_half1
 
     @jit
     def acquire_result2(self):
+        if const_expr(getattr(self, "sequential_results", False)):
+            mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
         self.projection_fp32 = self.projection_half2
 
     @jit
@@ -872,6 +878,7 @@ class _Projection384Operations:
 class _Core32ProjectionOperations(_Projection384Operations):
     """为缓冲区布局各异的计算阶段提供共用投影操作。"""
 
+    sequential_results = False
     row_capacity = 2 * TILE
     projection_k_slice = 64
     mx_panel_rows = 32
@@ -896,7 +903,7 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 packed_output=self.mxfp8_packed_output,
                 decoded_workspace=getattr(self, "mxfp8_decoded_workspace", None),
                 raw_workspace=self.mxfp8_raw_workspace if cache_override else None,
-                prefetch_distance=2 if cache_override and self.mx_panel_rows == 64
+                prefetch_distance=getattr(self, "mxfp8_prefetch_distance", 2) if cache_override and self.mx_panel_rows == 64
                     and self.mxfp8_packed_output else 1)
                 if isinstance(weight_gm, _MXQKVWeight) else producer(3 * TILE))
             if const_expr(cache_override):
@@ -928,21 +935,24 @@ class _Core32ProjectionOperations(_Projection384Operations):
                 mem_copy(l0b_slot, l0b_slot_source_11)
                 matmul(self.l0c0, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
                 if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
-                    mem_copy(self.projection_half0, self.l0c0.partition(dim=0))
+                    if const_expr(not self.sequential_results):
+                        mem_copy(self.projection_half0, self.l0c0.partition(dim=0))
                 l0b_slot = self.l0b.next_write()
                 l0b_slot_source_12 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (1, ks_idx))
                 l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_12.shape))]
                 mem_copy(l0b_slot, l0b_slot_source_12)
                 matmul(self.l0c1, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
                 if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
-                    mem_copy(self.projection_half1, self.l0c1.partition(dim=0))
+                    if const_expr(not self.sequential_results):
+                        mem_copy(self.projection_half1, self.l0c1.partition(dim=0))
                 l0b_slot = self.l0b.next_write()
                 l0b_slot_source_13 = tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (2, ks_idx))
                 l0b_slot = l0b_slot[tuple(map(slice, l0b_slot_source_13.shape))]
                 mem_copy(l0b_slot, l0b_slot_source_13)
                 matmul(self.l0c2, l0a_slot, l0b_slot, init=kc_idx == 0 and ks_idx == 0)
                 if kc_idx == k_tiles * TILE // PROJECTION_KC - 1 and ks_idx == PROJECTION_KC // PROJECTION_KS - 1:
-                    mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
+                    if const_expr(not self.sequential_results):
+                        mem_copy(self.projection_half2, self.l0c2.partition(dim=0))
 
 
     def publish_full(self, workspace_gm, m_group, output_head, subblock_idx, source, norm_source=None):
