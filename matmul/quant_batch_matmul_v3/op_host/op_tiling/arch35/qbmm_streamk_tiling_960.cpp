@@ -10,7 +10,7 @@
 
 /*!
  * \file qbmm_streamk_tiling_960.cpp
- * \brief Ascend960DT/PR(DAV_9201/9202) StreamK tiling,
+ * \brief DAV_9201/DAV_9202 StreamK tiling,
  *        与3510版qbmm_streamk_tiling的差异：面向CMCT BasicAPI StreamK kernel，
  *        tiling data复用QuantBatchMatmulV3StreamKBasicAPITilingData（与3510 Blaze
  * StreamK共用布局），按NpuArch注册调度。
@@ -20,10 +20,10 @@
 #include "op_host/tiling_templates_registry.h"
 #include "error_util.h"
 #include "log/log.h"
-#include "op_cache_tiling.h"
 #include "quant_batch_matmul_v3_checker_arch_9201.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "base_block_calculator.h"
+#include "../quant_batch_matmul_v3_compile_info.h"
 #include "l1_tiling_data_calculator.h"
 #include "tiling_cost_evaluator.h"
 
@@ -36,8 +36,8 @@ constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
 constexpr uint64_t EXTRA_WORKSPACE = 16UL;
 constexpr float SK_VALID_THRESHOLD = 0.3; // 所估计出的SK耗时比ASWT小0.3us及以上才走入SK模板
 
-const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_9201),
-                                                      static_cast<int32_t>(NpuArch::DAV_9202)};
+const static std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_9201),
+                                                      static_cast<int32_t>(Ops::Base::DAV_9202)};
 } // namespace
 
 using Ops::NN::MathUtil;
@@ -67,7 +67,7 @@ QBMMV3StreamKTiling960::QBMMV3StreamKTiling960(gert::TilingContext* context,
 bool QBMMV3StreamKTiling960::IsCapable()
 {
     // 量化场景分流：9201/9202 可走 SK 的量化场景一致（MX per-group + 非MX per-tensor + HIF4 per-group），均走 Blaze。
-    bool isQuantCapable = inputParams_.isMxPerGroup || IsPertensorStreamKInput();
+    bool isQuantCapable = inputParams_.isMxPerGroup || inputParams_.isHif4PerGroup || IsPertensorStreamKInput();
     if (compileInfo_.aicNum != compileInfo_.aivNum || !isQuantCapable || inputParams_.batchC > 1) {
         return false;
     }
@@ -165,7 +165,7 @@ ge::graphStatus QBMMV3StreamKTiling960::DoOpTiling()
 
 bool QBMMV3StreamKTiling960::CalcBasicBlockV2()
 {
-    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
+    BaseBlockCalculator baseBlockSk(inputParams_, compileInfo_, 1UL);
     bool isValid = baseBlockSk.Compute(BaseBlockMode::STREAMK);
     if (!isValid) {
         return false;
@@ -197,7 +197,7 @@ bool QBMMV3StreamKTiling960::IsProfilingBetter()
         return false;
     }
 
-    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL, context_->GetPlatformInfo());
+    BaseBlockCalculator baseBlockDatabalance(inputParams_, compileInfo_, 1UL);
     bool isLoadBalanceValid = baseBlockDatabalance.Compute(BaseBlockMode::LOAD_BALANCE);
     if (!isLoadBalanceValid) {
         return true;
@@ -275,7 +275,7 @@ uint64_t QBMMV3StreamKTiling960::GetKernelType() const { return TPL_VEC_EPILOGUE
 
 uint64_t QBMMV3StreamKTiling960::GetApiLevel(NpuArch npuArch) const
 {
-    // 960DT/960PR(9201/9202)所有StreamK量化场景统一走Blaze路径：直接复用3510的
+    // DAV_9201/DAV_9202所有StreamK量化场景统一走Blaze路径：直接复用3510的
     // QbmmMxStreamKBasicApiKernel（tiling data已统一）。
     return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
 }
@@ -355,6 +355,7 @@ ge::graphStatus QBMMV3StreamKTiling960::PostTiling()
         return ge::GRAPH_PARAM_INVALID;
     }
     context_->SetBlockDim(tilingData_.streamKTiling.usedCoreNum);
+    context_->SetScheduleMode(1); // StreamK kernel uses cross-core synchronization and requires batch mode.
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(1); // set workspace
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);

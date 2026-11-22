@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <string>
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -33,6 +34,7 @@ constexpr size_t OUTPUT_IDX_Y_ORIGIN = 2;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 constexpr size_t ATTR_INDEX_OUTPUT_ORIGIN = 6;
+constexpr size_t ATTR_INDEX_GROUP_LIST_TYPE = 9;
 constexpr int64_t UNKNOWN_DIM_VALUE = -1;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t PER_BLOCK_FP16 = 128;
@@ -86,14 +88,16 @@ graphStatus CheckMxQuantV2InputShape(gert::InferShapeContext* context, const ger
         return ge::GRAPH_SUCCESS;
     }
     OP_CHECK_IF(xRank != 2,
-                OP_LOGE(context->GetNodeName(), "The rank of x should be 2 when quant_mode is 5, but is %ld.", xRank),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank),
+                                                         "The shape dim of input x must be 2 when quant_mode is 5"),
                 return ge::GRAPH_FAILED);
     const gert::Shape* weightShape = context->GetOptionalInputShape(INPUT_IDX_WEIGHT);
     if (weightShape != nullptr) {
         const size_t weightRank = weightShape->GetDimNum();
         OP_CHECK_IF(weightRank < 1 || weightRank > 8,
-                    OP_LOGE(context->GetNodeName(),
-                            "The rank of weight should be in [1, 8] when quant_mode is 5, but is %zu.", weightRank),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "weight", std::to_string(weightRank),
+                        "The shape dim of input weight must be in the range [1, 8] when quant_mode is 5"),
                     return ge::GRAPH_FAILED);
     }
     int64_t rows = 1;
@@ -104,10 +108,11 @@ graphStatus CheckMxQuantV2InputShape(gert::InferShapeContext* context, const ger
         }
         int64_t next = 0;
         OP_CHECK_IF(!CheckedMul(rows, extent, next),
-                    OP_LOGE(context->GetNodeName(),
-                            "The shape of x exceeds int64 range or contains a non-positive dim[%ld] %ld with "
-                            "accumulated product %ld when quant_mode is 5.",
-                            i, extent, rows),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context->GetNodeName(), "x", Ops::Base::ToString(xShape),
+                        "The shape of input x exceeds the int64 range or contains a non-positive dim[" +
+                            std::to_string(i) + "] " + std::to_string(extent) +
+                            " when quant_mode is 5, accumulated product is " + std::to_string(rows)),
                     return ge::GRAPH_FAILED);
         rows = next;
     }
@@ -120,10 +125,9 @@ graphStatus CheckMxQuantV2LastDim(gert::InferShapeContext* context, int64_t last
         return ge::GRAPH_SUCCESS;
     }
     OP_CHECK_IF(lastDim < 64 || lastDim % 64 != 0,
-                OP_LOGE(context->GetNodeName(),
-                        "The last dimension of x should be at least 64 and divisible by 64 when quant_mode is 5, "
-                        "but got %ld.",
-                        lastDim),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(lastDim),
+                    "The last dim of input x must be at least 64 and divisible by 64 when quant_mode is 5"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -151,6 +155,24 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
+    const auto* groupListTypeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_LIST_TYPE);
+    const int64_t groupListType = groupListTypeAttr == nullptr ? 1 : *groupListTypeAttr;
+    OP_CHECK_IF(groupListType != 1 && groupListType != 2,
+                OP_LOGE(context->GetNodeName(), "group_list_type only supports 1 or 2, got %ld.", groupListType),
+                return ge::GRAPH_FAILED);
+    const auto* groupShape = context->GetOptionalInputShape(INPUT_IDX_GROUP_INDEX);
+    OP_CHECK_IF(groupListType == 2 && groupShape == nullptr,
+                OP_LOGE(context->GetNodeName(), "group_index is required when group_list_type is 2."),
+                return ge::GRAPH_FAILED);
+    if (groupShape != nullptr && !Ops::Base::IsUnknownRank(*groupShape)) {
+        const size_t rank = groupShape->GetDimNum();
+        const bool badShape = groupListType == 1 ? rank != 1 :
+                                                   (rank != 2 || (groupShape->GetDim(1) != 2 &&
+                                                                  groupShape->GetDim(1) != UNKNOWN_DIM_VALUE));
+        OP_CHECK_IF(badShape,
+                    OP_LOGE(context->GetNodeName(), "group_index must be [G] for type 1 or [E, 2] for type 2."),
+                    return ge::GRAPH_FAILED);
+    }
     const bool isMxQuantV2 = IsMxQuantV2Mode(quantModeAttr);
     const bool* outputOriginAttr = attrsPtr->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
 
@@ -167,7 +189,8 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
 
     int64_t xRank = static_cast<int64_t>(xShape->GetDimNum());
     OP_CHECK_IF(xRank < 1,
-                OP_LOGE(context->GetNodeName(), "The rank of x should be greater than 0, but is %ld.", xRank),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank),
+                                                         "The shape dim of input x must be greater than 0"),
                 return ge::GRAPH_FAILED);
     if (CheckMxQuantV2InputShape(context, *xShape, xRank, isMxQuantV2) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -191,9 +214,9 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     }
 
     OP_CHECK_IF(xShape->GetDim(splitDim) < 0 || xShape->GetDim(splitDim) % NUM_TWO != 0,
-                OP_LOGE(context->GetNodeName(),
-                        "The last dimension of x should be non-negative and divisible by 2, but got %ld.",
-                        xShape->GetDim(splitDim)),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "x", Ops::Base::ToString(*xShape),
+                    "The last dim of input x must be non-negative and divisible by " + std::to_string(NUM_TWO)),
                 return ge::GRAPH_FAILED);
     if (CheckMxQuantV2LastDim(context, xShape->GetDim(splitDim), isMxQuantV2) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -263,13 +286,12 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
                                (isHif4Quant ? Ops::NN::DT_HIFLOAT4 :
                                               (dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN :
                                                                        static_cast<ge::DataType>(*dstTypePtr)));
-    OP_CHECK_IF(
-        std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), dstType) == Y_SUPPORT_DTYPE_SET.end(),
-        OP_LOGE(context->GetNodeName(),
-                "dst_type is illegal, only supports FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1, FLOAT4_E1M2, HIFLOAT8 or "
-                "HIFLOAT4, but got %d(%s).",
-                static_cast<int32_t>(dstType), ge::TypeUtils::DataTypeToAscendString(dstType).GetString()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), dstType) == Y_SUPPORT_DTYPE_SET.end(),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context->GetNodeName(), "dst_type", std::to_string(static_cast<int32_t>(dstType)),
+                    "The value of attr dst_type must be one of FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1, FLOAT4_E1M2, "
+                    "HIFLOAT8 or HIFLOAT4"),
+                return ge::GRAPH_FAILED);
     if (context->SetOutputDataType(OUTPUT_IDX_Y, dstType) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }

@@ -14,6 +14,7 @@
  *        num blocks decision, tiling cache and tbe tiling api.
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <gtest/gtest.h>
 #include <map>
 #include <string>
@@ -24,6 +25,7 @@
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
+#include "conv/common/op_host/op_tiling/arch35/conv_api_tiling_util.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_cache_tiling.h"
 #include "conv/common/op_host/op_tiling/arch35/conv_basic_block.h"
 #include "conv/common/op_host/op_tiling/arch35/conv2d_basic_block_strategy.h"
@@ -103,7 +105,7 @@ ConvAscendcTilingInfo BuildTilingInfo(ge::DataType dtype, ge::Format fmapFormat 
     tilingInfo.platformInfo.l0cSize = UT_L0C_SIZE;
     tilingInfo.platformInfo.ubSize = UT_UB_SIZE;
     tilingInfo.platformInfo.btSize = UT_BT_SIZE;
-    tilingInfo.platformInfo.npuArch = NpuArch::DAV_3510;
+    tilingInfo.platformInfo.npuArch = Ops::Base::DAV_3510;
     tilingInfo.nodeInfo.nodeType = "Conv2DV2";
     return tilingInfo;
 }
@@ -321,8 +323,8 @@ TEST_F(ConvCommonUtilsTest, NumBlocksDecisionInstructionLimits)
 
 TEST_F(ConvCommonUtilsTest, NumBlocksUtilFunctions)
 {
-    EXPECT_EQ(Gcd(12, 18), 6);
-    EXPECT_EQ(Gcd(0, 7), 7);
+    EXPECT_EQ(conv_tiling::Gcd(12, 18), 6);
+    EXPECT_EQ(conv_tiling::Gcd(0, 7), 0);
     EXPECT_EQ(ConvCeilDiv(10, 3), 4);
     EXPECT_EQ(ConvCeilDiv(10, 0), 0);
     EXPECT_EQ(ConvAlignB(10, 16), 16);
@@ -404,9 +406,9 @@ TEST_F(ConvCommonUtilsTest, ConvTilingCacheBasic)
     EXPECT_EQ(cache.GetCacheSize(), 1u);
     ConvTilingParseInfo parseInfo;
     parseInfo.aicoreNum = UT_AICORE_NUM;
-    cache.SetSocVersion(NpuArch::DAV_3510, parseInfo);
-    EXPECT_EQ(cache.GetSocVersion(), NpuArch::DAV_3510);
-    EXPECT_EQ(cache.GetPlatFormInfo()->aicoreNum, UT_AICORE_NUM);
+    cache.SetSocVersion(Ops::Base::DAV_3510, parseInfo);
+    EXPECT_EQ(cache.GetSocVersion(), Ops::Base::DAV_3510);
+    EXPECT_EQ(cache.GetPlatFormInfo().aicoreNum, UT_AICORE_NUM);
 }
 
 TEST_F(ConvCommonUtilsTest, ConvTilingCacheFull)
@@ -462,7 +464,7 @@ struct BBTestEnv {
                  innerBatch},
           strategy(std::make_shared<Conv2DBasicBlockStrategy>())
     {
-        platformInfo.npuArch = NpuArch::DAV_9201;
+        platformInfo.npuArch = Ops::Base::DAV_9201;
         shapeInfo.batch = 1;
         shapeInfo.ci = 16;
         shapeInfo.hi = 16;
