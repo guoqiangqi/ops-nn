@@ -84,8 +84,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_half_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -125,8 +125,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_half_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -166,8 +166,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_half_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -207,8 +207,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_interleaved_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -248,8 +248,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_interleaved_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -289,8 +289,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_interleaved_ungrouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_ungrouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -331,8 +331,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_half_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -376,8 +376,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_half_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -421,8 +421,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_half_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -466,8 +466,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_interleaved_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -511,8 +511,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_interleaved_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -556,8 +556,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_interleaved_grouped_shortH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_shortH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_shortH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -601,8 +601,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_half_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -646,8 +646,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_half_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -691,8 +691,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_half_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_half_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -736,8 +736,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_bf16_interleaved_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_bf16_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -781,8 +781,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp16_interleaved_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp16_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -826,8 +826,8 @@ TEST_F(clipped_swiglu_grad_test, test_case_fp32_interleaved_grouped_longH)
     system("cp -r ../../../../activation/clipped_swiglu_grad/tests/ut/op_kernel/clipped_swiglu_grad_data ./");
     system("chmod -R 755 ./clipped_swiglu_grad_data/");
     system("cd ./clipped_swiglu_grad_data/ && rm -rf ./*bin");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_longH");
-    system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH");
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_data.py test_case_fp32_longH"), 0);
+    ASSERT_EQ(system("cd ./clipped_swiglu_grad_data/ && python3 gen_tiling.py case_interleaved_grouped_longH"), 0);
 
     char* path_ = get_current_dir_name();
     string path(path_);
