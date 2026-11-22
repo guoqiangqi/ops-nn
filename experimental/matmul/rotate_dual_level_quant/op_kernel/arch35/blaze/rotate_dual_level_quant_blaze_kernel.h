@@ -40,7 +40,7 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     using BlockScheduler = AscendC::Std::conditional_t<EnableGrouped, Blaze::Gemm::Block::BlockSchedulerGmmNoQuant,
                                                        Blaze::Gemm::Block::BlockSchedulerMatmulBasic<SchedulerShape>>;
     // The common Block produces K-wide Split-M results and owns the Fixpipe slots.
-    // The dual-level kernel collects each slice before returning its input credit.
+    // The epilogue collects each slice before returning its input credit.
     using Policy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<
         Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, Blaze::Gemm::OP_TYPE_FIXPIPE, Blaze::Gemm::KernelMmadRotateDualLevelQuant, 0>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<Policy, XType, Layout, XType, Layout, bfloat16_t, Layout, XType,
@@ -94,6 +94,10 @@ __aicore__ inline void RotateDualLevelQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rota
     level0.scalesPerRow = data.level0ScalesPerRow;
     level0.tileRows = data.maxRowsPerAiv;
     level0.rotK = data.rotK;
+    level0.workspaceBase = data.fixpipeReceiveBytes;
+    const uint32_t pitchGran = mm.ubPitchGran == 0 ? static_cast<uint32_t>(asc::te::c0_element<bfloat16_t>) :
+                                                     mm.ubPitchGran;
+    level0.inputPitch = Blaze::Gemm::CeilAlign<uint32_t>(mm.nL0, pitchGran);
     level0.collectUbOffset = data.collectUbOffset;
     level0.level0ScaleUbOffset = data.level0ScaleUbOffset;
     if (data.hasAlpha != 0) {
