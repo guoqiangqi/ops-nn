@@ -134,10 +134,10 @@ GraphUniqPtr QuantizeAddLayerNormPass::Replacement(const std::unique_ptr<MatchRe
     nodes.norm.GetAttr("additional_output", additional);
     auto x1 = in.Get(nodes.norm, 0), x2 = in.Get(nodes.norm, 1), gamma = in.Get(nodes.norm, 2);
     auto beta = in.Get(nodes.norm, 3), bias = in.Get(nodes.norm, 4);
+    const bool dual_quant = nodes.quant.size() == 2;
     auto fused = ge::es::AddLayerNormQuant(x1, x2, gamma, beta, bias, scales[0], scales[1], zeros[0], zeros[1],
                                            "static", epsilon, additional, type == "Quantize");
-    if (!SetQuantInputDescs(fused)) {
-        OPS_LOG_E(kPass.c_str(), "replacement_rejected : cannot set input descriptors.");
+    if (!SetQuantInputDescs(fused, dual_quant, kPass)) {
         return nullptr;
     }
     if (!SeedQuantOutputs(fused)) {
@@ -145,7 +145,7 @@ GraphUniqPtr QuantizeAddLayerNormPass::Replacement(const std::unique_ptr<MatchRe
         return nullptr;
     }
     std::vector<EsTensorHolder> outputs{fused.y1};
-    if (nodes.quant.size() == 2) {
+    if (dual_quant) {
         outputs.push_back(fused.y2);
     }
     outputs.push_back(fused.x);
