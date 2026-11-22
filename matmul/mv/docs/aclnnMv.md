@@ -194,8 +194,8 @@ aclnnStatus aclnnMv(
       <td>传入的self、vec或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self,vec和out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -256,7 +256,7 @@ aclnnStatus aclnnMv(
 - 确定性说明：
 
   <!-- npu="910,310p" id9 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：aclnnMv默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id9 -->
   <!-- npu="950" id10 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnMv默认确定性实现。

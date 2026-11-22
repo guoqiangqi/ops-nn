@@ -17,10 +17,23 @@
 #include "platform/platform_infos_def.h"
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
+#include <vector>
 #include "embedding_dense_grad_v2_tiling.h"
 #include "embedding_dense_grad_v2_regbase_tiling.h"
 
 namespace optiling {
+
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {
+        opName, "Operator tiling execution failed. Preserve the execution logs and contact operator support."};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 
 const static size_t EMBEDDING_DENSE_GRAD_IN_GRAD = 0;
 const static size_t EMBEDDING_DENSE_GRAD_IN_INDICES = 1;
@@ -39,6 +52,7 @@ const static uint32_t FOUR_BUFFER = 4;
 const static int64_t EXTRA_BYTE_FOR_COUNT = 64;
 const static uint32_t MIN_CACHE_LINE_SIZE = 256;
 const static uint32_t MAX_CACHE_LINE_LIMIT = 512;
+const static uint32_t MAX_CACHE_LINE_BYTES = 8192; // 单次列搬运字节数上限，实际值在 UB 约束下自适应选取
 
 static uint64_t ComputeTilingKey(const std::vector<uint32_t>& args)
 {
@@ -58,11 +72,15 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetPlatformInfo()
 {
     OP_LOGD(opName_, "EmbeddingDenseGradV2ForRegBase GetPlatformInfo.");
     auto compileInfo = static_cast<const EmbeddingDenseGradV2CompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+    if (compileInfo == nullptr) {
+        return ReportTilingFailure(opName_.c_str(), "compiled info is null");
+    }
 
     totalCoreNum_ = static_cast<int64_t>(compileInfo->totalCoreNum);
     ubSize_ = compileInfo->ubSizePlatForm;
-    OP_CHECK_IF((ubSize_ <= 0), OP_LOGE(opName_, "ub size is invalid."), return ge::GRAPH_FAILED);
+    if (ubSize_ <= 0) {
+        return ReportTilingFailure(opName_.c_str(), "UB size must be positive");
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -70,10 +88,10 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetPlatformInfo()
 ge::graphStatus EmbeddingDenseGradV2ForRegBase::VerifyIndicesAndPosIdx()
 {
     auto indicesDesc = context_->GetInputDesc(EMBEDDING_DENSE_GRAD_IN_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
+    OP_CHECK_IF(indicesDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "sort_indices"), return ge::GRAPH_FAILED);
 
     auto posIdxDesc = context_->GetInputDesc(EMBEDDING_DENSE_GRAD_IN_POSIDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, posIdxDesc);
+    OP_CHECK_IF(posIdxDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "pos_idx"), return ge::GRAPH_FAILED);
     auto posIdxDtype = posIdxDesc->GetDataType();
 
     indicesDtype_ = indicesDesc->GetDataType();
@@ -92,11 +110,11 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::VerifyIndicesAndPosIdx()
                 return ge::GRAPH_FAILED);
 
     auto indicesTensor = context_->GetInputShape(EMBEDDING_DENSE_GRAD_IN_INDICES);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, indicesTensor);
+    OP_CHECK_IF(indicesTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "sort_indices"), return ge::GRAPH_FAILED);
     const gert::Shape& indicesShape = indicesTensor->GetStorageShape();
 
     auto posIdxTensor = context_->GetInputShape(EMBEDDING_DENSE_GRAD_IN_POSIDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, posIdxTensor);
+    OP_CHECK_IF(posIdxTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "pos_idx"), return ge::GRAPH_FAILED);
     const gert::Shape& posIdxShape = posIdxTensor->GetStorageShape();
     if (indicesShape.GetShapeSize() != posIdxShape.GetShapeSize()) {
         std::string sizeMsg = std::to_string(indicesShape.GetShapeSize()) + " and " +
@@ -117,7 +135,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetShapeAttrsInfo()
     OP_LOGD(opName_, "EmbeddingDenseGradV2ForRegBase GetShapeAttrsInfo.");
     // 获取grad_out的shape和datatype，获取scatter轴大小和A轴大小
     auto gradOutTensor = context_->GetInputShape(EMBEDDING_DENSE_GRAD_IN_GRAD);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradOutTensor);
+    OP_CHECK_IF(gradOutTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "grad"), return ge::GRAPH_FAILED);
 
     const gert::Shape& gradOutShape = gradOutTensor->GetStorageShape();
     int64_t gradOutDimNum = gradOutShape.GetDimNum();
@@ -129,7 +147,7 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetShapeAttrsInfo()
     elewiseAxis_ = gradOutShape.GetDim(gradOutDimNum - 1);
 
     auto gradOutDesc = context_->GetInputDesc(EMBEDDING_DENSE_GRAD_IN_GRAD);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradOutDesc);
+    OP_CHECK_IF(gradOutDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "grad"), return ge::GRAPH_FAILED);
     gradDType_ = gradOutDesc->GetDataType();
     gradDtypeSize_ = ge::GetSizeByDataType(gradDType_);
     OP_CHECK_IF(gradDtypeSize_ <= 0,
@@ -154,13 +172,17 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::GetShapeAttrsInfo()
     }
 
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        return ReportTilingFailure(opName_.c_str(), "attributes are null");
+    }
     numWeights_ = *(attrs->GetAttrPointer<int64_t>)(EMBEDDING_DENSE_GRAD_ATTR_NUM_WEIGHTS);
     paddingIdx_ = *(attrs->GetAttrPointer<int64_t>)(EMBEDDING_DENSE_GRAD_ATTR_PADDING_IDX);
     scaleGrad_ = *(attrs->GetAttrPointer<bool>)(EMBEDDING_DENSE_GRAD_ATTR_SCALE_GRAD_BY_FREQ);
 
     auto gradWeightTensor = context_->GetOutputShape(EMBEDDING_DENSE_GRAD_IN_GRAD);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, gradWeightTensor);
+    if (gradWeightTensor == nullptr) {
+        return ReportTilingFailure(opName_.c_str(), "output grad_weight shape is null");
+    }
     const gert::Shape& gradWeightShape = gradWeightTensor->GetStorageShape();
     int64_t gradWeightDimNum = gradWeightShape.GetDimNum();
     if (gradWeightDimNum != DOUBLE || static_cast<int64_t>(gradWeightShape.GetDim(0)) != numWeights_) {
@@ -261,23 +283,59 @@ void EmbeddingDenseGradV2ForRegBase::FinalizeProcessOpTiling()
                         (static_cast<uint32_t>(elewiseLoopNum) - 1U) * elewiseNormalCount_;
 }
 
+uint32_t EmbeddingDenseGradV2ForRegBase::ChooseElewiseFactor(int64_t resBufSize)
+{
+    const uint32_t ubBlockSize = static_cast<uint32_t>(Ops::Base::GetUbBlockSize(context_));
+    const uint32_t alignElems = ubBlockSize / gradDtypeSize_;
+    const int64_t elewiseTotalBytes = elewiseAxis_ * static_cast<int64_t>(gradDtypeSize_);
+    const int64_t chunkUpper = elewiseTotalBytes > static_cast<int64_t>(MAX_CACHE_LINE_BYTES) ?
+                                   static_cast<int64_t>(MAX_CACHE_LINE_BYTES) :
+                                   elewiseTotalBytes;
+
+    // 从大到小试探单次列搬运字节数：取 UB 仍能容纳、且每块能保留超过 SCATTER_FACTOR_LIMIT 行的最大值。
+    // 行内地址连续，放大单次搬运可显著减少 CopyGrad 的 MTE2 指令数。
+    uint32_t chosenFactor = 0;
+    for (int64_t chunkBytes = chunkUpper; chunkBytes >= static_cast<int64_t>(MAX_CACHE_LINE_LIMIT);
+         chunkBytes = chunkBytes >> 1) {
+        uint32_t factor = static_cast<uint32_t>(chunkBytes / gradDtypeSize_);
+        if (factor == 0) {
+            continue;
+        }
+        factor = Ops::Base::CeilAlign(factor, alignElems);
+        if (factor > static_cast<uint32_t>(elewiseAxis_)) {
+            continue;
+        }
+        uint32_t aligned = factor;
+        uint32_t savedScatterFactor = scatterFactor_;
+        bool isMeetUbSize = DoUBTilingSingle(static_cast<int64_t>(ubSize_), aligned, resBufSize);
+        scatterFactor_ = savedScatterFactor;
+        if (isMeetUbSize) {
+            chosenFactor = factor;
+            break;
+        }
+    }
+
+    // 回退到原最小搬运粒度，保证大 elewise / 小 UB 场景仍可得到合法 tiling。
+    if (chosenFactor == 0) {
+        chosenFactor = elewiseTotalBytes > static_cast<int64_t>(MAX_CACHE_LINE_LIMIT) ?
+                           MAX_CACHE_LINE_LIMIT / gradDtypeSize_ :
+                           static_cast<uint32_t>(elewiseAxis_);
+    }
+    elewiseFactor_ = chosenFactor;
+    return Ops::Base::CeilAlign(elewiseFactor_, alignElems);
+}
+
 // 3、计算数据切分TilingData
 ge::graphStatus EmbeddingDenseGradV2ForRegBase::DoOpTiling()
 {
     OP_LOGD(opName_, "EmbeddingDenseGradV2ForRegBase DoOpTiling.");
-    elewiseFactor_ = static_cast<uint32_t>(elewiseAxis_);
-    if (elewiseAxis_ * static_cast<int64_t>(gradDtypeSize_) > static_cast<int64_t>(MAX_CACHE_LINE_LIMIT)) {
-        elewiseFactor_ = MAX_CACHE_LINE_LIMIT / gradDtypeSize_;
-    }
-
-    uint32_t elewiseAligned = Ops::Base::CeilAlign(
-        elewiseFactor_,
-        static_cast<uint32_t>(Ops::Base::GetUbBlockSize(context_) / gradDtypeSize_)); // ub内列方向基本块大小
-    int64_t avaliableUbSize = static_cast<int64_t>(ubSize_);
-    int64_t scatterDimLoopNum = 0;
-
     int64_t elewiseTotalSize = elewiseAxis_ * static_cast<int64_t>(sizeof(float));
     int64_t resBufSize = elewiseTotalSize > MAX_ELEWISE_AXIS_LIMIT ? MAX_ELEWISE_AXIS_LIMIT : elewiseTotalSize;
+
+    uint32_t elewiseAligned = ChooseElewiseFactor(resBufSize);
+
+    int64_t avaliableUbSize = static_cast<int64_t>(ubSize_);
+    int64_t scatterDimLoopNum = 0;
 
     do {
         if (!DoUBTilingSingle(avaliableUbSize, elewiseAligned, resBufSize)) {
@@ -339,15 +397,21 @@ ge::graphStatus EmbeddingDenseGradV2ForRegBase::PostTiling()
 
     // 设置workspace大小
     auto workspaces = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    if (workspaces == nullptr) {
+        return ReportTilingFailure(opName_.c_str(), "GetWorkspaceSizes(1) returned null");
+    }
     workspaces[0] = workspaceSize_;
 
     auto res = context_->SetBlockDim(static_cast<uint32_t>(blockDim_));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetBlockDim failed."), return ge::GRAPH_FAILED);
+    if (res != ge::GRAPH_SUCCESS) {
+        return ReportTilingFailure(opName_.c_str(), "SetBlockDim failed");
+    }
 
     context_->SetScheduleMode(1);
     res = context_->SetLocalMemorySize(ubSize_);
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(opName_, "SetLocalMemorySize failed."), return ge::GRAPH_FAILED);
+    if (res != ge::GRAPH_SUCCESS) {
+        return ReportTilingFailure(opName_.c_str(), "SetLocalMemorySize failed");
+    }
 
     return ge::GRAPH_SUCCESS;
 }

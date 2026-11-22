@@ -40,7 +40,7 @@ const aclTensor* AdaptiveAvgPool2dGrad(const aclTensor* gradOutput, const aclTen
 {
     L0_DFX(AdaptiveAvgPool2dGrad, gradOutput, self);
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AdaptiveAvgPool2dGrad only support in Ascend950.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "AdaptiveAvgPool2dGrad only support in Ascend950, ascend960dt, ascend960pr.");
         return nullptr;
     }
     op::Shape selfShape = self->GetViewShape();
@@ -62,7 +62,7 @@ const aclTensor* AdaptiveAvgPool2dGrad(const aclTensor* gradOutput, const aclTen
     }
     auto out = executor->AllocTensor(selfShape, self->GetDataType(), self->GetStorageFormat());
     if (out == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
         return nullptr;
     }
     return AdaptiveAvgPool2dGradAiCore(gradOutput, inputShape, out, executor);

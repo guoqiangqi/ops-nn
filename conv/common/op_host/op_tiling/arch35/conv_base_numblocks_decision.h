@@ -23,8 +23,6 @@ namespace optiling {
 namespace conv_ops_tiling {
 using namespace std;
 
-uint32_t Gcd(uint32_t i, uint32_t j);
-
 uint64_t ConvCeilDiv(uint64_t a, uint64_t b);
 void ConvCalcCommFactor(const uint64_t num, const uint32_t numMax, vector<uint32_t>& reslist);
 uint32_t ConvAlignB(uint32_t a, uint32_t b);
@@ -91,13 +89,13 @@ inline std::string FormatString(const char* fmt, ...)
 
 class __attribute__((visibility("default"))) ConvBaseDeci {
 public:
-    ConvBaseDeci(){};
+    ConvBaseDeci() {};
     void SetMKN(uint32_t m0, uint32_t k0, uint32_t n0);
     void SetAiCoreNum(uint32_t aicoreNum);
     ge::graphStatus GetNumBlocksInfo(ConvAscendcTilingInfo& tilingInfo);
     void ConvBaseInitAttrInfo(const ConvAscendcAttrInfo& attrInfo);
     void GetConvBaseCoreInfo(ConvOpsConstParams& convOpsConstParams);
-    void ConvBaseInitNodeInfo(const string& nodeName, const string& nodeType);
+    void ConvBaseInitNodeInfo(const string& nodeType);
     void InitNumBlocksConstParas();
     bool CheckInstrLimitsHWmode();
     bool CheckInstrLimitsMmode();

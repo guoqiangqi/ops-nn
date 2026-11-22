@@ -12,6 +12,7 @@
  * \file add_layer_norm_quant_tiling_arch35.cpp
  * \brief
  */
+#include "../../norm_common/op_host/norm_error_report.h"
 #include "add_layer_norm_quant_tiling.h"
 
 namespace optiling {
@@ -38,7 +39,7 @@ constexpr uint32_t TILING_DYN_MODE = 20;
 
 constexpr int64_t QUANT_OUT_NUMS_SOLE = 1;
 constexpr int64_t QUANT_OUT_NUMS_DUAL = 2;
-constexpr size_t DEFAULT_WORKSPACE_SIZE = 32;
+constexpr size_t DEFAULT_WORKSPACE_SIZE = 0;
 
 static int64_t inline FindFloorPowerTwo(int64_t num)
 {
@@ -139,6 +140,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
 
     size_t usrWorkspaceSize = DEFAULT_WORKSPACE_SIZE;
     if (isDynamicQuant_) {
+        usrWorkspaceSize = this->sysWorkspaceSize_;
         tilingKey += TILING_DYN_MODE;
         if (this->ubTilingPolicy_ == UB_TILING_POLICY::WELFORD) {
             usrWorkspaceSize = this->sysWorkspaceSize_ + this->usedCoreNum_ * this->bufferNum_ * this->outQuantNums_ *
@@ -152,9 +154,6 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     if (1 == rowsPerCore_ && isDynamicQuant_) {
         // every core need 128 Bytes
         usrWorkspaceSize += static_cast<size_t>(usedCoreNum_ * 128U * 2U);
-        if (this->ubTilingPolicy_ != UB_TILING_POLICY::WELFORD) {
-            usrWorkspaceSize += this->sysWorkspaceSize_;
-        }
     }
 
     context_->SetTilingKey(tilingKey);
@@ -187,9 +186,11 @@ bool AddLayerNormQuantRegbaseTiling::DoTiling()
 {
     OP_CHECK_IF((nullptr == context_),
                 OP_LOGE("AddLayerNormQuantRegbaseTiling", "Helper context_ get nullptr, return failed."), return false);
-    OP_CHECK_IF(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo failed, return false"), return false);
+    OP_CHECK_IF(!GetBaseInfo(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetBaseInfo failed, return false"),
+                return false);
     OP_CHECK_IF(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed, return false"), return false);
-    OP_CHECK_IF(!CheckDtype(), OP_LOGE(context_->GetNodeName(), "CheckDtype failed, return false"), return false);
+    OP_CHECK_IF(!CheckDtype(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "CheckDtype failed, return false"),
+                return false);
     OP_CHECK_IF(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed, return false"), return false);
     OP_CHECK_IF(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling failed, return false"), return false);
     OP_LOGW(context_->GetNodeName(), "Finish DoTiling");
@@ -210,6 +211,9 @@ bool AddLayerNormQuantRegbaseTiling::DoBlockTiling()
 
 bool AddLayerNormQuantRegbaseTiling::GetPlatformInfo()
 {
+    auto platformInfo = this->context_->GetPlatformInfo();
+    OP_CHECK_IF(nullptr == platformInfo, OP_LOGE(context_->GetNodeName(), "platform info is null"), return false);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto compileInfo = reinterpret_cast<const AddLayerNormQuantCompileInfo*>(context_->GetCompileInfo());
     if (compileInfo != nullptr) {
         this->ubSize_ = compileInfo->ubSize_;
@@ -218,15 +222,13 @@ bool AddLayerNormQuantRegbaseTiling::GetPlatformInfo()
         this->vecRegSize_ = compileInfo->vecRegSize_;
         this->sysWorkspaceSize_ = compileInfo->sysWorkspaceSize_;
     } else {
-        auto platformInfo = this->context_->GetPlatformInfo();
-        OP_CHECK_IF(nullptr == platformInfo, OP_LOGE(context_->GetNodeName(), "platform info is null"), return false);
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, this->ubSize_);
         this->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
         this->blockSize_ = Ops::Base::GetUbBlockSize(this->context_);
         this->vecRegSize_ = Ops::Base::GetVRegSize(this->context_);
         this->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     }
+    this->arch = ascendcPlatform.GetCurNpuArch();
     this->vlFp32_ = this->vecRegSize_ / sizeof(float);
 
     OP_CHECK_IF((this->ubSize_ <= 0),
@@ -242,10 +244,14 @@ bool AddLayerNormQuantRegbaseTiling::GetPlatformInfo()
 bool AddLayerNormQuantRegbaseTiling::GetAttrs()
 {
     auto attrs = context_->GetAttrs();
-    OP_CHECK_IF(attrs == nullptr, OP_LOGE(context_->GetNodeName(), "Get attrs nullptr, return false."), return false);
+    OP_CHECK_IF(attrs == nullptr,
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "Get attrs nullptr, return false."),
+                return false);
 
     const char* qms = attrs->GetAttrPointer<char>(QUANT_MODE_IDX);
-    OP_CHECK_IF(nullptr == qms, OP_LOGE(context_->GetNodeName(), "Get required attr quantMode failed, tiling failed"),
+    OP_CHECK_IF(nullptr == qms,
+                Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(),
+                                                    "Get required attr quantMode failed, tiling failed"),
                 return false);
     std::string quantModeStr = qms;
     this->isDynamicQuant_ = (quantModeStr == "dynamic");
@@ -272,7 +278,8 @@ bool AddLayerNormQuantRegbaseTiling::GetBaseInfo()
 {
     OP_CHECK_IF(!GetPlatformInfo(), OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed, return false"),
                 return false);
-    OP_CHECK_IF(!GetAttrs(), OP_LOGE(context_->GetNodeName(), "GetAttrs failed, return false"), return false);
+    OP_CHECK_IF(!GetAttrs(), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "GetAttrs failed, return false"),
+                return false);
     return true;
 }
 
@@ -282,7 +289,9 @@ bool AddLayerNormQuantRegbaseTiling::GetShapeInfo()
                 return false);
     OP_CHECK_IF((!CheckOptionalTensor()), OP_LOGE(context_->GetNodeName(), "Check optional tensor shape failed."),
                 return false);
-    this->dataTypeX1_ = context_->GetInputTensor(X1_IDX)->GetDataType();
+    const gert::Tensor* x1Tensor = context_->GetInputTensor(X1_IDX);
+    OP_CHECK_IF(x1Tensor == nullptr, OP_LOGE(context_->GetNodeName(), "x1Tensor is nullptr!"), return false);
+    this->dataTypeX1_ = x1Tensor->GetDataType();
     this->dtSizeX1_ = GetSizeByDataType(this->dataTypeX1_);
     auto xShape = context_->GetInputShape(X1_IDX)->GetStorageShape();
     auto gammaShape = context_->GetInputShape(GAMMA_IDX)->GetStorageShape();
@@ -422,8 +431,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
     int64_t quantBufSize = this->colsAligned_ * this->quantTensorNums_ * this->dtSizeScale_;
     int64_t weightBufSize = this->colsAligned_ * this->weightTensorNums_ * this->dtSizeX1_;
 
-    int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) -
-                          (binaryAddUbSize + quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+    int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_);
 
     // ele queues
     int64_t x1x2InCols = this->dtSizeX1_ * 1 + this->dtSizeX1_ * 1;
@@ -436,9 +444,16 @@ bool AddLayerNormQuantRegbaseTiling::CheckDynQuantFullLoadTiling()
     // Tbufs
     int64_t tmpXBufCols = sizeof(float) * this->colsAligned_ * this->outQuantNums_;
     int64_t tmpMeanRstdPoints = sizeof(float) * 1 + sizeof(float) * 1;
+    int64_t rowFactor = inOutCols + outScalePoints + tmpXBufCols + tmpMeanRstdPoints;
+
+    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+        ubAvaliable -= (quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+        rowFactor += binaryAddUbSize;
+    } else {
+        ubAvaliable -= (binaryAddUbSize + quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+    }
 
     // meanBuf and rstdBuf
-    int64_t rowFactor = inOutCols + outScalePoints + tmpXBufCols + tmpMeanRstdPoints;
     int64_t rowStep = ubAvaliable / rowFactor;
 
     bool ret = (rowStep >= 1);
@@ -505,8 +520,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
     int64_t quantBufSize = this->colsAligned_ * this->quantTensorNums_ * this->dtSizeScale_;
     int64_t weightBufSize = this->colsAligned_ * this->weightTensorNums_ * this->dtSizeX1_;
 
-    int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_) -
-                          (binaryAddUbSize + quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+    int64_t ubAvaliable = static_cast<int64_t>(this->ubSize_);
     // COUNT(x1,x2) = 2, COUNT(y1,y2) = 2, COUNT(x,) = 1
     int64_t inOutCols = (this->dtSizeX1_ * 2 + sizeof(int8_t) * 2 + this->dtSizeX1_ * 1) * this->bufferNum_ *
                         this->colsAligned_;
@@ -515,6 +529,13 @@ bool AddLayerNormQuantRegbaseTiling::CheckStcQuantFullLoadTiling()
                      0;
     int64_t tmpBufsCols = sizeof(float) * this->colsAligned_ + sizeof(float) * 1 + sizeof(float) * 1;
     int64_t rowFactor = inOutCols + tmpBufsCols;
+
+    if (arch == NpuArch::DAV_9201 || arch == NpuArch::DAV_9202) {
+        ubAvaliable -= (quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+        rowFactor += binaryAddUbSize;
+    } else {
+        ubAvaliable -= (binaryAddUbSize + quantBufSize + weightBufSize + UB_RESERVED_BYTE);
+    }
     int64_t rowStep = ubAvaliable / rowFactor;
 
     bool ret = (rowStep >= 1);
@@ -741,7 +762,10 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalInputDtype(ge::DataType x1Dtyp
             return true;
         }
         auto desc = context_->GetOptionalInputDesc(idx);
-        OP_CHECK_IF(desc == nullptr, OP_LOGE(context_->GetNodeName(), "%s desc is nullptr", name), return false);
+        OP_CHECK_IF(
+            desc == nullptr,
+            Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), std::string(name) + " desc is nullptr"),
+            return false);
         auto dt = desc->GetDataType();
         // 四个可选输入各自 dtype 要么和 x1 一致，要么是 fp32
         if (dt != x1Dtype && dt != ge::DT_FLOAT) {
@@ -788,7 +812,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDtype()
 
     // 校验 x1 支持的 dtype
     if (x1Dtype != ge::DT_FLOAT16 && x1Dtype != ge::DT_BF16 && x1Dtype != ge::DT_FLOAT) {
-        OP_LOGE(context_->GetNodeName(), "Unsupported x1 dtype: %s", Ops::Base::ToString(x1Dtype).c_str());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x1", Ops::Base::ToString(x1Dtype).c_str(),
+                                              "Supported dtypes are float16, bfloat16 and float32");
         return false;
     }
 
@@ -806,7 +831,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDtype()
     // 校验 bias（如果存在，必须和 x1 相同）
     if (this->biasType_ != BIAS_TYPE::NO_BIAS) {
         auto biasDesc = context_->GetOptionalInputDesc(BIAS_IDX);
-        OP_CHECK_IF(biasDesc == nullptr, OP_LOGE(context_->GetNodeName(), "bias desc is nullptr"), return false);
+        OP_CHECK_IF(biasDesc == nullptr,
+                    Ops::NN::ErrorReport::TilingFailure(context_->GetNodeName(), "bias desc is nullptr"), return false);
         ge::DataType biasDtype = biasDesc->GetDataType();
         if (biasDtype != x1Dtype) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(

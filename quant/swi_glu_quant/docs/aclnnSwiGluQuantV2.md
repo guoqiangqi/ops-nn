@@ -1,7 +1,5 @@
 # aclnnSwiGluQuantV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/swi_glu_quant)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -276,11 +274,13 @@ aclnnStatus aclnnSwiGluQuantV2(
       <td>传入的x或yOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>输入或输出的数据类型不在支持的范围内。</td>
     </tr>
     <tr>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>输入或输出的参数维度不在支持的范围内。</td>
     </tr>
       <tr>

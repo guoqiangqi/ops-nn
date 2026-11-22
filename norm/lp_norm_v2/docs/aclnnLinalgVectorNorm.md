@@ -188,10 +188,8 @@ aclnnStatus aclnnLinalgVectorNorm(
       <td>传入的self、ord、dims或out参数是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
-    </tr>
-    <tr>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>dims超过[-N, N-1] (N表示self的维度)。</td>
     </tr>
     <tr>
@@ -259,7 +257,7 @@ aclnnStatus aclnnLinalgVectorNorm(
 - 确定性计算
 
   <!-- npu="A3,910b,910,310b" id7 -->
-  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas训练系列产品</term>：aclnnLinalgVectorNorm默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：aclnnLinalgVectorNorm默认确定性实现。

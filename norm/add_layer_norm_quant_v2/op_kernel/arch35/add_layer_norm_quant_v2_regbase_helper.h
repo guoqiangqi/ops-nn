@@ -21,6 +21,8 @@
 #include "kernel_operator.h"
 #include "../../add_layer_norm/arch35/add_layer_norm_regbase_common.h"
 #include "../../norm_common/reduce_common_regbase.h"
+// 本算子本地 x 加法结合序修正（(x1+x2)+bias，对齐 910 系与冻结 golden），不改共享 loader
+#include "add_layer_norm_quant_v2_regbase_residual.h"
 
 namespace AddLayerNormQuantRegbase {
 using namespace AddLayerNorm;
@@ -41,6 +43,8 @@ using AscendC::Reg::Truncate;
 #define IS_LAYERNORM_RES_EXIST ((OPT_CODE & LAYERNORM_RES_CODE) > 0)
 
 #define IS_DIV_SCALE (((TILING_KEY / 10) % 10) == 1)
+// static per-tensor
+#define IS_PER_TENSOR_SCALE (((TILING_KEY / 1000) % 10) == 9)
 
 #define CONST_CONDITIONAL_EXPR(_cond, _expr) \
     if constexpr (_cond) {                   \
@@ -108,6 +112,20 @@ __aicore__ inline void LoadQuantParams(__ubuf__ T* ubAddr, RegTensor<float>& dst
     } else {
         RegTensor<T> dstB16;
         LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstB16, (__ubuf__ T*)ubAddr + offset);
+        Cast<float, T, castTraitB162B32>(dstTensor, dstB16, preg);
+    }
+}
+
+// static per-tensor：scales/zero_points 在 GM 中只有 1 个元素（UB 也只搬入了首元素），
+// 用 DIST_BRC 把首元素广播到整个寄存器，供后续所有 col 分块复用。
+template <typename T>
+__aicore__ inline void LoadScalarQuantParam(__ubuf__ T* ubAddr, RegTensor<float>& dstTensor, MaskReg& preg)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dstTensor, (__ubuf__ float*)ubAddr);
+    } else {
+        RegTensor<T> dstB16;
+        LoadAlign<T, LoadDist::DIST_BRC_B16>(dstB16, (__ubuf__ T*)ubAddr);
         Cast<float, T, castTraitB162B32>(dstTensor, dstB16, preg);
     }
 }
@@ -241,11 +259,11 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
         Duplicate(colsNum, colsNumFp, pregMain);
         for (uint16_t i = 0; i < rowsCount; i++) {
             if constexpr (IS_BIAS_BROADCAST) {
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
-                                                                       localAddr.biasAddr, x, pregLoop,
-                                                                       i * colsPerLoopAlign, i * colsPerLoopAlign, 0);
+                LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop, i * colsPerLoopAlign,
+                    i * colsPerLoopAlign, 0);
             } else {
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop, i * colsPerLoopAlign,
                     i * colsPerLoopAlign, i * colsPerLoopAlign);
             }
@@ -330,19 +348,19 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
             for (uint16_t i = 0; i < (uint16_t)(binaryAddRemainderLoop - 1); i++) {
                 pregLoop = UpdateMask<float>(sreg0);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
                         i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
                         i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                         i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset, i * vlFp32 + binaryAddOffset);
                 } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
                         i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign,
                         i * vlFp32 + k * colsPerLoopAlign);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
                         i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                         i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
@@ -367,23 +385,23 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
             {
                 pregLoop = UpdateMask<float>(sreg0);
                 if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                         (binaryAddRemainderLoop - 1) * vlFp32);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                         (binaryAddRemainderLoop - 1) * vlFp32 + binaryAddOffset);
                 } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                         (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
@@ -410,13 +428,13 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
             }
             for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                 if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
                         (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                         (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                         (i + binaryAddRemainderLoop) * vlFp32);
                 } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                    LoadInputsToRegX1X2First<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                         localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
                         (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
                         (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
@@ -547,7 +565,8 @@ __aicore__ inline void VFWelfordParallelUpdateCommon(LocalTensor<X1_TYPE>& x1Loc
         biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
     }
 
-    AddLayerNorm::VFWelfordParallelUpdateCommon<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+    // 本地副本：x 的加法结合序改为 (x1+x2)+bias，其余指令序列与共享实现一致
+    VFWelfordParallelUpdateX1X2First<INIT, X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
         x1Addr, x2Addr, biasAddr, xOutAddr, tmpMeanAddr, tmpVarAddr, calLen, loopCount, scale);
 }
 

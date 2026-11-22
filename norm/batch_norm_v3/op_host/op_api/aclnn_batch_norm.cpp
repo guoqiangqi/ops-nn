@@ -28,6 +28,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn_batch_norm.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -54,10 +55,9 @@ static const std::initializer_list<op::DataType>& GetSupportDtypeList(NpuArch np
     static const std::initializer_list<op::DataType> DTYPE_SUPPORT_310P_910_LIST = {op::DataType::DT_FLOAT,
                                                                                     op::DataType::DT_FLOAT16};
     static const std::map<NpuArch, std::initializer_list<op::DataType>> dataTypeSupportedMap = {
-        {NpuArch::DAV_2002, DTYPE_SUPPORT_310P_910_LIST},
-        {NpuArch::DAV_1001, DTYPE_SUPPORT_310P_910_LIST},
-        {NpuArch::DAV_2201, DTYPE_SUPPORT_910BCD_LIST},
-        {NpuArch::DAV_3510, DTYPE_SUPPORT_910BCD_LIST}};
+        {Ops::Base::DAV_2002, DTYPE_SUPPORT_310P_910_LIST}, {Ops::Base::DAV_1001, DTYPE_SUPPORT_310P_910_LIST},
+        {Ops::Base::DAV_2201, DTYPE_SUPPORT_910BCD_LIST},   {Ops::Base::DAV_3510, DTYPE_SUPPORT_910BCD_LIST},
+        {Ops::Base::DAV_9201, DTYPE_SUPPORT_910BCD_LIST},   {Ops::Base::DAV_9202, DTYPE_SUPPORT_910BCD_LIST}};
 
     auto found = dataTypeSupportedMap.find(npuArch);
     if (found == dataTypeSupportedMap.end()) {
@@ -82,7 +82,7 @@ static bool CheckNotNull(const aclTensor* input, const aclTensor* out, const acl
 static inline bool isBatchNormSupportNcdhw(void)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return ((curArch == NpuArch::DAV_2201) || (curArch == NpuArch::DAV_2002));
+    return ((curArch == Ops::Base::DAV_2201) || (curArch == Ops::Base::DAV_2002));
 }
 
 static bool isBNV3Supported(const aclTensor* input)
@@ -91,7 +91,7 @@ static bool isBNV3Supported(const aclTensor* input)
     auto inputFormat = input->GetStorageFormat();
     const size_t inputDim = inputShape.GetDimNum();
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSocSupport = curArch == NpuArch::DAV_2201;
+    bool isSocSupport = curArch == Ops::Base::DAV_2201;
     bool isFormatSupport = ((inputFormat == Format::FORMAT_NCDHW) || (inputFormat == Format::FORMAT_NCHW));
     int64_t patternR1 = 1;
     int64_t patternA = 1;
@@ -176,13 +176,16 @@ static bool CheckFormat(const aclTensor* input, const aclTensor* out)
             return false;
         }
     } else {
-        if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (input->GetStorageFormat() != Format::FORMAT_NCDHW)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDHW, when input dim is 5.");
+        // 5维ND放行，由主流程ReFormat为NCDHW自动处理（issue#7146）；其余非NCDHW格式维持原有校验
+        if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (inputFormat != Format::FORMAT_NCDHW) &&
+            (inputFormat != Format::FORMAT_ND)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDHW or ND, when input dim is 5.");
             return false;
         }
 
-        if ((out->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (out->GetStorageFormat() != Format::FORMAT_NCDHW)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCDHW, when input dim is 5.");
+        if ((out->GetViewShape().GetDimNum() == MAX_BN_DIMS) && (outputFormat != Format::FORMAT_NCDHW) &&
+            (outputFormat != Format::FORMAT_ND)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCDHW or ND, when input dim is 5.");
             return false;
         }
     }
@@ -206,7 +209,7 @@ static bool CheckShape(const aclTensor* input, const aclTensor* out)
     return true;
 }
 
-static bool CheckOtherShape(int dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* runningMean,
+static bool CheckOtherShape(int64_t dimC, const aclTensor* weight, const aclTensor* bias, const aclTensor* runningMean,
                             const aclTensor* runningVar)
 {
     if (weight != nullptr && (weight->GetViewShape().GetDimNum() != 1 || weight->GetViewShape()[0] != dimC)) {
@@ -296,6 +299,7 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
                                            double momentum, double eps, aclTensor* output, aclTensor* saveMean,
                                            aclTensor* saveInvstd, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnBatchNorm, DFX_IN(input, weight, bias, runningMean, runningVar, training, momentum, eps),
                    DFX_OUT(output, saveMean, saveInvstd));
     // 固定写法，创建OpExecutor
@@ -328,6 +332,14 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
         CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCDHW);
         CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if ((inputDims == BN2D_INPUT_DIMS) && (input->GetStorageFormat() == Format::FORMAT_ND)) {
+        // 4D ND与NCHW布局等价，ReFormat为物理格式，避免ND流入内置tiling崩溃（issue#7146）
+        inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCHW);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    } else if ((inputDims == MAX_BN_DIMS) && (input->GetStorageFormat() == Format::FORMAT_ND)) {
+        // 5D ND与NCDHW布局等价，ReFormat为物理格式统一走NCDHW路径
+        inputContiguous = l0op::ReFormat(inputContiguous, Format::FORMAT_NCDHW);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     aclTensor* bnOutput = nullptr;
@@ -346,7 +358,14 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
         auto viewCopyResult = l0op::ViewCopy(bnOutputReformat, output, uniqueExecutor.get());
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     } else {
-        auto viewCopyResult = l0op::ViewCopy(bnOutput, output, uniqueExecutor.get());
+        // 4D/5D ND输入经ReFormat为NCHW/NCDHW计算后，写回前需对齐回用户的原始格式，
+        // ViewCopy要求源与目标格式一致（issue#7146）
+        auto bnOutputAligned = (const aclTensor*)bnOutput;
+        if (bnOutput->GetStorageFormat() != output->GetStorageFormat()) {
+            bnOutputAligned = l0op::ReFormat(bnOutput, output->GetStorageFormat());
+            CHECK_RET(bnOutputAligned != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        auto viewCopyResult = l0op::ViewCopy(bnOutputAligned, output, uniqueExecutor.get());
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

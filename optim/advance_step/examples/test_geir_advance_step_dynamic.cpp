@@ -65,8 +65,7 @@ namespace {
 
 constexpr int kSuccess = 0;
 constexpr int kFailed = -1;
-constexpr int kBlocked = 2;              // all runs rejected by framework forward-compatibility check
-constexpr int64_t kV1PaddingStride = 64; // mirrors golden plugin padding stride
+constexpr int kBlocked = 2; // all runs rejected by framework forward-compatibility check
 
 using ShapeVector = std::vector<int64_t>;
 
@@ -251,12 +250,11 @@ GoldenOutputs ComputeV1Golden(const V1Feeds& feeds)
         out.seqLens[static_cast<size_t>(i)] = pos + 1;
         const int64_t blockIndex = pos / blockSize;
         const int64_t blockOffset = pos % blockSize;
-        out.slotMapping[static_cast<size_t>(i)] = (feeds.blockTables[static_cast<size_t>(blockIndex)] + stride * i) *
-                                                      blockSize +
-                                                  blockOffset;
+        const int64_t physicalBlock = feeds.blockTables[static_cast<size_t>(i * stride + blockIndex)];
+        out.slotMapping[static_cast<size_t>(i)] = physicalBlock * blockSize + blockOffset;
     }
     const int64_t nPad = numSeqs - numQueries;
-    for (int64_t k = 0; k < nPad; k += kV1PaddingStride) {
+    for (int64_t k = 0; k < nPad; ++k) {
         const int64_t idx = numQueries + k;
         out.tokens[static_cast<size_t>(idx)] = 0;
         out.positions[static_cast<size_t>(idx)] = 0;
@@ -651,14 +649,18 @@ int main()
     // construction with unknown (-1/-2) declared shapes (see file header).
     (void)setenv("IGNORE_INFER_ERROR", "1", 1);
 
-    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", "6"}, {"ge.graphRunMode", "1"}};
+    // 按实际环境填写 deviceId（亦可通过环境变量 ADVANCE_STEP_DEVICE_ID 覆盖，默认 0）
+    const char* deviceIdEnv = getenv("ADVANCE_STEP_DEVICE_ID");
+    const std::string deviceId = (deviceIdEnv != nullptr && deviceIdEnv[0] != '\0') ? deviceIdEnv : "0";
+    std::map<ge::AscendString, ge::AscendString> globalOptions = {{"ge.exec.deviceId", deviceId.c_str()},
+                                                                  {"ge.graphRunMode", "1"}};
     if (ge::GEInitialize(globalOptions) != kSuccess) {
         std::cerr << "ERROR: GEInitialize failed: " << ge::GEGetErrorMsgV2().GetString() << std::endl;
         return kFailed;
     }
 
     std::map<ge::AscendString, ge::AscendString> buildOptions = {
-        {"ge.exec.deviceId", "6"}, {"ge.jit_compile", "1"}, {"ge.compile_dynamic_mode", "1"}};
+        {"ge.exec.deviceId", deviceId.c_str()}, {"ge.jit_compile", "1"}, {"ge.compile_dynamic_mode", "1"}};
     ge::Session* session = new (std::nothrow) ge::Session(buildOptions);
     if (session == nullptr) {
         std::cerr << "ERROR: unable to create GE Session" << std::endl;

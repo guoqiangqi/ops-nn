@@ -15,6 +15,7 @@
 
 #include "quant_batch_matmul_v4_basic_block_tiling.h"
 #include "../../../../common/op_host/math_util_nn.h"
+#include "../../../../common/op_host/op_tiling/weight_quant_batch_matmul_tiling_tool.h"
 
 namespace optiling {
 using namespace matmul_v4;
@@ -121,7 +122,7 @@ void QuantBatchMatmulV4BasicBlockTiling::SetShape(int64_t mSize, int64_t nSize, 
     basicBlockParam_.mSize = mSize;
     basicBlockParam_.nSize = nSize;
     basicBlockParam_.kSize = kSize;
-    basicBlockParam_.singleK = ops::CeilAlign(kSize, ONE_BLOCK_SIZE); // k方向单核处理粒度需32对齐
+    basicBlockParam_.singleK = ops::CeilAlign(kSize, MX_GROUP_SIZE);
     basicBlockParam_.groupSize = groupSize;
     OP_LOGI(opName_, "Init shape param, mSize: %ld, nSize: %ld, kSize: %ld, groupSize: %ld", basicBlockParam_.mSize,
             basicBlockParam_.nSize, basicBlockParam_.kSize, basicBlockParam_.groupSize);
@@ -149,6 +150,17 @@ void QuantBatchMatmulV4BasicBlockTiling::SetQuantType(bool isMxType)
     vFRate_ = isMxType_ ? VF_RATE_MXA8W4 : VF_RATE_FPA8W4;
     basicBlockParam_.mxType = static_cast<int64_t>(isMxType);
     OP_LOGI(opName_, "isMxType_: %d, vFRate_: %ld", isMxType_, vFRate_);
+}
+
+void QuantBatchMatmulV4BasicBlockTiling::SetScaleDtypeBits(const int64_t aScaleDtypeBits, const int64_t bScaleDtypeBits)
+{
+    aScaleDtypeBits_ = aScaleDtypeBits;
+    bScaleDtypeBits_ = bScaleDtypeBits;
+
+    aScaleByteSize_ = aScaleDtypeBits / BYTE_BITS;
+    bScaleByteSize_ = bScaleDtypeBits / BYTE_BITS;
+
+    OP_LOGI(opName_, "Init byteSize, aScaleByteSize_: %lf, bScaleByteSize_: %lf", aScaleByteSize_, bScaleByteSize_);
 }
 
 void QuantBatchMatmulV4BasicBlockTiling::SetDtypeBits(const int64_t aDtypeBits, const int64_t bDtypeBits,
@@ -206,7 +218,7 @@ int64_t QuantBatchMatmulV4BasicBlockTiling::GetCycleBMte2(const BasicBlockParam&
                                     1 :
                                     CeilDiv(basicBlockParam.singleM, basicBlockParam.basicBlock.baseM);
     const int64_t aivParallel = min(BUFF_NUM_2, basicBlockParam.l1Param.B1BufferNum);
-    return basicBlockParam.singleN * basicBlockParam.singleK * static_cast<int64_t>(bByteSize_) / aivParallel *
+    return static_cast<int64_t>(basicBlockParam.singleN * basicBlockParam.singleK * bByteSize_) / aivParallel *
            singleMLoop / MTE2_AIV_RATE;
 }
 
@@ -317,22 +329,22 @@ void QuantBatchMatmulV4BasicBlockTiling::GetMte2DataSizeMx(BasicBlockParam& basi
         basicBlockParam.singleK,
         basicBlockParam.basicBlock.baseK * basicBlockParam.l1Param.stepKa * basicBlockParam.l1Param.scaleFactor);
     // 每行搬运量都小于cacheline, 按照cacheline大小计算
-    int64_t scaleSingleK = CeilDiv(basicBlockParam.singleK, basicBlockParam.groupSize);
+    int64_t scaleSingleK = CeilDiv(basicBlockParam.singleK, MX_GROUP_SIZE);
     int64_t scaleKLoopNumHbm = min(CeilDiv(scaleSingleK, platformParam_.cacheLine), scaleKloopNumTotal);
     int64_t scaleKLoopNumL2 = scaleKloopNumTotal - scaleKLoopNumHbm;
-    int64_t scaleASizeHbm = basicBlockParam.singleM * platformParam_.cacheLine * scaleKLoopNumHbm;
-    int64_t scaleASizeL2 = basicBlockParam.singleM * platformParam_.cacheLine * scaleKLoopNumL2 /
-                           CeilDiv(platformParam_.cacheLine, scaleSingleK);
-    int64_t scaleBSizeHbm = basicBlockParam.singleN * platformParam_.cacheLine * scaleKLoopNumHbm;
-    int64_t scaleBSizeL2 = basicBlockParam.singleN * platformParam_.cacheLine * scaleKLoopNumL2 /
-                           CeilDiv(platformParam_.cacheLine, scaleSingleK);
+    int64_t scaleASizeHbm = basicBlockParam.singleM * scaleSingleK * scaleKLoopNumHbm * aScaleDtypeBits_ / BYTE_SIZE;
+    int64_t scaleASizeL2 = basicBlockParam.singleM * scaleSingleK * scaleKLoopNumL2 /
+                           CeilDiv(platformParam_.cacheLine, scaleSingleK) * aScaleDtypeBits_ / BYTE_SIZE;
+    int64_t scaleBSizeHbm = basicBlockParam.singleN * scaleSingleK * scaleKLoopNumHbm * bScaleDtypeBits_ / BYTE_SIZE;
+    int64_t scaleBSizeL2 = basicBlockParam.singleN * scaleSingleK * scaleKLoopNumL2 /
+                           CeilDiv(platformParam_.cacheLine, scaleSingleK) * bScaleDtypeBits_ / BYTE_SIZE;
     int64_t sizeX1 = basicBlockParam.singleM * basicBlockParam.singleK * aDtypeBits_ / BYTE_SIZE;
     int64_t sizeX2 = basicBlockParam.singleN * basicBlockParam.singleK * bDtypeBits_ / BYTE_SIZE;
 
     int64_t mte2DataSizeHbm = (sizeX1 + scaleASizeHbm) * basicBlockParam.mDim +
                               (sizeX2 + scaleBSizeHbm) * basicBlockParam.nDim;
-    int64_t mte2DataSizeL2 = (scaleASizeHbm + sizeX1) * (platformParam_.blockNum - basicBlockParam.mDim) +
-                             (scaleBSizeHbm + sizeX2) * (platformParam_.blockNum - basicBlockParam.nDim) +
+    int64_t mte2DataSizeL2 = (scaleASizeHbm + sizeX1) * (basicBlockParam.mDim * (basicBlockParam.nDim - 1)) +
+                             (scaleBSizeHbm + sizeX2) * (basicBlockParam.nDim * (basicBlockParam.mDim - 1)) +
                              (scaleASizeL2 + scaleBSizeL2 + (scaleASizeHbm + sizeX1) * (singleNLoop - 1) +
                               (scaleBSizeHbm + sizeX2) * (singleMLoop - 1)) *
                                  basicBlockParam.nDim * basicBlockParam.mDim;
@@ -489,7 +501,7 @@ void QuantBatchMatmulV4BasicBlockTiling::GetNzBasicBlockBaseKSolution(const int6
     }
     baseK = min(ops::CeilAlign(basicBlockParam_.kSize, BLOCK_CUBE), baseK);
     if ((baseM * baseK * BUFF_NUM_2 > platformParam_.l0aSize) ||
-        (baseN * baseK * BUFF_NUM_2 > platformParam_.l0bSize)) {
+        (baseN * baseK * BUFF_NUM_2 * aByteSize_ > platformParam_.l0bSize)) {
         return;
     }
     if (transB_) {
@@ -560,14 +572,14 @@ void QuantBatchMatmulV4BasicBlockTiling::PrintFinalResult(const BasicBlockParam&
                 "singleK: %ld, mDim: %ld, nDim: %ld, kDim: %ld, mte2DataSize: %ld, fixpDataSize: %ld, iterateOrder: "
                 "%ld, stepM: %ld, stepN: %ld, stepKa: %ld, stepKb: %ld, A1BufferNum: %ld, B1BufferNum: %ld, baseM: "
                 "%ld, baseN: %ld, baseK: %ld, mte2BW: %lf, mte2MinBW: %lf, mte2BWRatio: %lf, mte2TailBWRatio: %lf, "
-                "cycleVF: %ld, cycleBMte2: %ld, cycleAMte2: %ld, cycleCube: %ld",
+                "cycleVF: %ld, cycleBMte2: %ld, cycleAMte2: %ld, cycleCube: %ld, mxType: %ld",
                 param.mSize, param.nSize, param.kSize, basicBlockParam_.groupSize, param.singleM, param.singleN,
                 param.singleK, param.mDim, param.nDim, param.kDim, param.mte2DataSize, param.fixpDataSize,
                 param.l1Param.iterateOrder, param.l1Param.stepM, param.l1Param.stepN, param.l1Param.stepKa,
                 param.l1Param.stepKb, param.l1Param.A1BufferNum, param.l1Param.B1BufferNum, param.basicBlock.baseM,
                 param.basicBlock.baseN, param.basicBlock.baseK, param.basicBlock.mte2BW, param.basicBlock.mte2MinBW,
                 param.basicBlock.mte2BWRatio, param.basicBlock.mte2TailBWRatio, param.cycleVF, param.cycleBMte2,
-                param.cycleAMte2, param.cycleCube);
+                param.cycleAMte2, param.cycleCube, param.mxType);
     }
 }
 
