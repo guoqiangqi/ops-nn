@@ -429,22 +429,26 @@ private:
                         NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                     Mul(xRegFp32One, xRegFp32One, rstdReg1, maskReg);
-                    Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
-                    if constexpr (Y3_MODE) {
-                        StoreRegForDtype<float>(y3Addr + curA * NUM_TWO * m32Stride, xRegFp32, maskReg, idx * V_LENGTH);
-                        StoreRegForDtype<float>(y3Addr + (curA * NUM_TWO + NUM_ONE) * m32Stride, xRegFp32One, maskReg,
-                                                idx * V_LENGTH);
-                    }
-                    if constexpr (Y4_MODE) {
-                        StoreRegForDtype<T_X>(y4Addr + curA * NUM_TWO * mStride, xRegFp32, maskReg, idx * V_LENGTH);
-                        StoreRegForDtype<T_X>(y4Addr + (curA * NUM_TWO + NUM_ONE) * mStride, xRegFp32One, maskReg,
-                                              idx * V_LENGTH);
-                    }
-                    if constexpr (HAS_BETA) {
-                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                        Add(xRegFp32One, xRegFp32One, betaRegFp32, maskReg);
+                    {
+                        // Round the gamma product before adding beta; quantization can amplify cancellation residuals.
+                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                        Mul(xRegFp32One, xRegFp32One, gammaRegFp32, maskReg);
+                        if constexpr (Y3_MODE) {
+                            StoreRegForDtype<float>(y3Addr + curA * NUM_TWO * m32Stride, xRegFp32, maskReg,
+                                                    idx * V_LENGTH);
+                            StoreRegForDtype<float>(y3Addr + (curA * NUM_TWO + NUM_ONE) * m32Stride, xRegFp32One,
+                                                    maskReg, idx * V_LENGTH);
+                        }
+                        if constexpr (Y4_MODE) {
+                            StoreRegForDtype<T_X>(y4Addr + curA * NUM_TWO * mStride, xRegFp32, maskReg, idx * V_LENGTH);
+                            StoreRegForDtype<T_X>(y4Addr + (curA * NUM_TWO + NUM_ONE) * mStride, xRegFp32One, maskReg,
+                                                  idx * V_LENGTH);
+                        }
+                        if constexpr (HAS_BETA) {
+                            Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                            Add(xRegFp32One, xRegFp32One, betaRegFp32, maskReg);
+                        }
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
@@ -503,15 +507,17 @@ private:
                         NormCommon::LoadCastRegVF(smoothScaleRegFp32, smoothScaleAddr, idx, maskReg);
                     }
                     Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    if constexpr (Y3_MODE) {
-                        StoreRegForDtype<float>(y3Addr + remainderM * m32Stride, xRegFp32, maskReg, idx * V_LENGTH);
-                    }
-                    if constexpr (Y4_MODE) {
-                        StoreRegForDtype<T_X>(y4Addr + remainderM * mStride, xRegFp32, maskReg, idx * V_LENGTH);
-                    }
-                    if constexpr (HAS_BETA) {
-                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                    {
+                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                        if constexpr (Y3_MODE) {
+                            StoreRegForDtype<float>(y3Addr + remainderM * m32Stride, xRegFp32, maskReg, idx * V_LENGTH);
+                        }
+                        if constexpr (Y4_MODE) {
+                            StoreRegForDtype<T_X>(y4Addr + remainderM * mStride, xRegFp32, maskReg, idx * V_LENGTH);
+                        }
+                        if constexpr (HAS_BETA) {
+                            Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
+                        }
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);

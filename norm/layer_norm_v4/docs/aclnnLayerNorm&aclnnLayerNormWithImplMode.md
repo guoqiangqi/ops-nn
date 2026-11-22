@@ -1,7 +1,5 @@
 # aclnnLayerNorm&aclnnLayerNormWithImplMode
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/layer_norm_v4)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -17,7 +15,7 @@
 - <term>Atlas 200I/500 A2推理产品</term>：支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：支持
@@ -142,7 +140,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>weightOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的权重。对应公式中的`weightOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为1的Tensor。<ul><li>当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>当`biasOptional`不存在时，`weightOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`weightOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT32类型，且当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`weightOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为1的Tensor。<ul><li>当`biasOptional`存在时，`weightOptional`与`biasOptional`的数据类型相同。</li><li>当`biasOptional`不存在时，`weightOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -152,7 +150,7 @@ aclnnStatus aclnnLayerNormWithImplMode(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示进行归一化计算的偏移量。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为0的Tensor。<ul><li>当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>当`weightOptional`不存在时，`biasOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当`biasOptional`非空时：<ul><li>数据类型与输入`input`一致或为FLOAT32类型，且当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>shape与`normalizedShape`相等，为[R1,...,Rj]。</li></ul></li><li>当`biasOptional`为空时，接口内部会构造一个shape为[R1,...,Rj]，数据全为0的Tensor。<ul><li>当`weightOptional`存在时，`biasOptional`与`weightOptional`的数据类型相同。</li><li>当`weightOptional`不存在时，`biasOptional`与输入`input`的数据类型相同。</li></ul></li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -221,8 +219,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
   </tbody>
   </table>
 
-  <!-- npu="910,310b" id7 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：参数`input`、`weightOptional`、`biasOptional`、`out`、`meanOutOptional`、`rstdOutOptional`的数据类型不支持BFLOAT16。
+  <!-- npu="910,310p,310b" id7 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：参数`input`、`weightOptional`、`biasOptional`、`out`、`meanOutOptional`、`rstdOutOptional`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
 
 - **返回值**
@@ -459,8 +457,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
   </tbody>
   </table>
 
-  <!-- npu="910,310b" id8 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：参数`input`、`weightOptional`、`biasOptional`、`out`、`meanOutOptional`、`rstdOutOptional`的数据类型不支持BFLOAT16。
+  <!-- npu="910,310p,310b" id8 -->
+  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：参数`input`、`weightOptional`、`biasOptional`、`out`、`meanOutOptional`、`rstdOutOptional`的数据类型不支持BFLOAT16。
   <!-- end id8 -->
 
 - **返回值**
@@ -818,9 +816,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       ret = aclrtSetDevice(deviceId);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); aclFinalize(); return ret);
       ret = aclrtCreateStream(stream);
-      CHECK_RET(ret == ACL_SUCCESS,
-          LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
-          aclrtResetDevice(deviceId); aclFinalize(); return ret);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); aclrtResetDevice(deviceId);
+                aclFinalize(); return ret);
       return 0;
   }
 
@@ -847,9 +844,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       }
 
       // 调用aclCreateTensor接口创建aclTensor
-      *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-          *deviceAddr);
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                shape.data(), shape.size(), *deviceAddr);
   }
 
   template <typename T>
@@ -926,8 +922,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
       // 调用aclnnLayerNormWithImplMode第一段接口
-      ret = aclnnLayerNormWithImplModeGetWorkspaceSize(
-          x, norm, weight, bias, eps, out, mean, rstd, implMode, &workspaceSize, &executor);
+      ret = aclnnLayerNormWithImplModeGetWorkspaceSize(x, norm, weight, bias, eps, out, mean, rstd, implMode,
+                                                       &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLayerNormWithImplModeGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
@@ -947,9 +943,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
       // 5. 获取输出的值，将device侧内存上结果拷贝至host侧，根据具体API修改
       auto size = GetShapeSize(xShape);
       std::vector<float> resultData(size, 0);
-      ret = aclrtMemcpy(
-          resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                        size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy first result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size; i++) {
@@ -958,9 +953,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
 
       auto size1 = GetShapeSize(meanShape);
       std::vector<float> resultData1(size1, 0);
-      ret = aclrtMemcpy(
-          resultData1.data(), resultData1.size() * sizeof(resultData1[0]), meanDeviceAddr, size1 * sizeof(resultData1[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), meanDeviceAddr,
+                        size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy second result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size1; i++) {
@@ -969,9 +963,8 @@ aclnnStatus aclnnLayerNormWithImplMode(
 
       auto size2 = GetShapeSize(meanShape);
       std::vector<float> resultData2(size2, 0);
-      ret = aclrtMemcpy(
-          resultData2.data(), resultData2.size() * sizeof(resultData2[0]), rstdDeviceAddr, size2 * sizeof(resultData2[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), rstdDeviceAddr,
+                        size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy last result from device to host failed. ERROR: %d\n", ret);
                 return ret);
       for (int64_t i = 0; i < size2; i++) {

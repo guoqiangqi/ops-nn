@@ -1,26 +1,24 @@
 # aclnnBinaryCrossEntropyBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/binary_cross_entropy_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -106,7 +104,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>网络反向传播前一步的梯度值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>网络反向传播前一步的梯度值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -117,7 +115,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>网络正向前一层的计算结果。</td>
-      <td>数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -126,7 +124,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <tr>
       <td>target（aclTensor*）</td>
       <td>输入</td>
-      <td>样本的标签值。数据类型需要与其它参数一起转换到promotion类型。</td>
+      <td>样本的标签值。数据类型需要与其他参数一起转换到promotion类型。</td>
       <td>shape可以<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast</a>到self的shape。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>需要与self保持一致。</td>
@@ -187,7 +185,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
   </table>
 
     <!-- npu="910,310p" id7 -->
-    - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16。
+    - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型不支持BFLOAT16。
 
     <!-- end id7 -->
 
@@ -214,8 +212,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
       <td>传入的gradOutput、self、target、out为空指针。</td>
       </tr>
       <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>gradOutput、self、target、weightOptional的数据类型不在支持的范围内。</td>
       </tr>
       <tr>

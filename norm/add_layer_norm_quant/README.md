@@ -144,28 +144,28 @@
     <tr>
       <td>scales1</td>
       <td>可选输入</td>
-      <td>表示第一个被融合的量化计算子中的scale/smooth输入，对应公式中的`scales1`。</td>
+      <td>表示第一个被融合的量化算子中的scale/smooth输入，对应公式中的`scales1`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scales2</td>
       <td>可选输入</td>
-      <td>表示第二个被融合的量化计算子中的scale/smooth输入，对应公式中的`scales2`。</td>
+      <td>表示第二个被融合的量化算子中的scale/smooth输入，对应公式中的`scales2`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points1</td>
       <td>可选输入</td>
-      <td>表示第一个被融合的量化计算子中的zeroPoints输入，对应公式中的`zeroPoints1`。</td>
+      <td>表示第一个被融合的量化算子中的zeroPoints输入，对应公式中的`zeroPoints1`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>zero_points2</td>
       <td>可选输入</td>
-      <td>表示第二个被融合的量化计算子中的zeroPoints输入，对应公式中的`zeroPoints2`。</td>
+      <td>表示第二个被融合的量化算子中的zeroPoints输入，对应公式中的`zeroPoints2`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -246,3 +246,4 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | - | 通过[aclnnAddLayerNormQuant](docs/aclnnAddLayerNormQuant.md)接口方式调用AddLayerNormQuant算子。 |
 | 图模式 | [test_geir_add_layer_norm_quant](examples/test_geir_add_layer_norm_quant.cpp)  | 通过[算子IR](op_graph/add_layer_norm_quant_proto.h)构图方式调用AddLayerNormQuant算子。         |
+| aclnn调用 | [test_aclnn_add_layer_norm_quant.cpp](./examples/test_aclnn_add_layer_norm_quant.cpp) | 通过[aclnnAddLayerNormQuant](./docs/aclnnAddLayerNormQuant.md)接口方式调用add_layer_norm_quant算子。 |

@@ -12,6 +12,9 @@
  * \brief
  */
 #include "log/log.h"
+#include <algorithm>
+#include <cctype>
+#include <string>
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
 
@@ -21,6 +24,7 @@ namespace {
 constexpr uint64_t INPUT_PRED_IDX = 0;
 constexpr uint64_t INPUT_TARGET_IDX = 1;
 constexpr uint64_t OUTPUT_Y_IDX = 0;
+constexpr size_t ATTR_REDUCTION_IDX = 2; // gamma(0), alpha(1), reduction(2) —— 与 def.cpp 声明序一致
 } // namespace
 
 namespace ops {
@@ -42,8 +46,19 @@ static graphStatus InferShape4SoftmaxFocalLoss(gert::InferShapeContext* context)
             return ge::GRAPH_FAILED);
     }
 
-    // 计算侧不做 reduce, 输出恒与 pred 同形(逐行的 loss 广播回整行), 与 A2 计算语义一致
-    *yShape = *predShape;
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const char* reduction = (attrs->GetAttrNum() > ATTR_REDUCTION_IDX) ?
+                                attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX) :
+                                nullptr;
+    std::string red = (reduction == nullptr) ? std::string("mean") : std::string(reduction);
+    std::transform(red.begin(), red.end(), red.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (red == "none") {
+        *yShape = *predShape;
+    } else {
+        yShape->SetDimNum(0);
+    }
     OP_LOGD(context, "InferShape4SoftmaxFocalLoss End.");
     return ge::GRAPH_SUCCESS;
 }

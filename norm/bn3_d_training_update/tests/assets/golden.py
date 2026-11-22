@@ -11,14 +11,15 @@
 # ----------------------------------------------------------------------------
 """bn3d_training_update golden(竞品算子拼接实现,torch 张量算子)+ 多通路 TestSpec.
 
-- 上库件(随算子工程):`__golden__` / `__input__`(TTK kernel 模式,签名照 def.cpp)。
-- 验证件(同文件):`__spec__` —— kernel 与 geir 共用同一注册键与 Spec 类;aclnn/e2e 不存在
-  (依据见文件末尾)。
+- 上库件:`__golden__` / `__input__`(TTK kernel 模式,签名照 def.cpp)。
+- 验证件:`__spec__` —— kernel 与 geir 共用同一注册键与 Spec 类;aclnn/e2e 不存在
+  (见文件末尾)。
 - 计算核只写一遍:`_compute()` torch 进出;KernelSpec.golden 只做 numpy↔torch 容器转换。
+- 三方腿(`_Bn3dThirdPartyCompose`):乘倒数求矩、先减后乘的方差、
+  `(x−bm)·mult+offset`、展开式 EMA。
 
-golden 采用竞品算子拼接(torch 张量算子:mul/sub/div/sqrt 等),不手写 numpy 纯公式。
-计算顺序与算子契约(01/03)一致:FMA 形式 y = x*mult + addend(mult/addend 由逐通道
-统计量预算而来),中间精度 fp32,y 回 cast 到 x 的 dtype(fp16/bf16/fp32)。
+y = (x − batch_mean)·mult + offset(Sub → Mul → Add 三次舍入),中间精度 fp32,
+y 回 cast 到 x 的 dtype(fp16/bf16/fp32)。
 """
 
 import numpy as np
@@ -31,10 +32,27 @@ except ImportError:
 
 _FORMAT_CH_AXIS = {"NCHW": 1, "NCDHW": 1, "NHWC": 3, "NDHWC": 4}
 
+# ---------------------------------------------------------------------------
+# C 轴置于 dim1 的规范布局,三方腿与计算核 `_compute` 不共享实现。
+# ---------------------------------------------------------------------------
+_C1_PERM = {
+    "NCHW": (0, 1, 2, 3),
+    "NCDHW": (0, 1, 2, 3, 4),
+    "NHWC": (0, 3, 1, 2),
+    "NDHWC": (0, 4, 1, 2, 3),
+}
+
+
+def _inv_perm(perm):
+    """permute 的逆置换(把规范布局还原回下发布局)。"""
+    inv = [0] * len(perm)
+    for i, p in enumerate(perm):
+        inv[p] = i
+    return tuple(inv)
+
 
 # ---------------------------------------------------------------------------
-# numpy(ml_dtypes bf16)↔ torch 位保真转换:torch.from_numpy 不认 ml_dtypes
-# bfloat16 ndarray,经 uint16 view 逐位搬运,无任何舍入。
+# numpy(ml_dtypes bf16)↔ torch 位保真转换:经 uint16 view 搬运,无舍入。
 # ---------------------------------------------------------------------------
 def _to_torch(a):
     a = np.asarray(a)
@@ -57,9 +75,8 @@ __spec__ = {"bn3_d_training_update": "Bn3dKernelSpec"}
 
 
 # ---------------------------------------------------------------------------
-# 工具:channel 轴解析 —— 纯 format 驱动
-# format 在 TTK 场景恒有(input_formats 经 X-Input-Schema 内嵌传给 golden/compose),
-# NCHW/NHWC 且空间维等于 C 的歧义 shape 由 format 唯一确定;拿不到 format 直接报错。
+# 工具:channel 轴解析 —— 纯 format 驱动(TTK 恒有 input_formats),
+# 歧义 shape 由 format 唯一确定;拿不到 format 直接报错。
 # ---------------------------------------------------------------------------
 def _resolve_ch_axis(x_shape, C, kwargs):
     fmt = kwargs.get("input_formats", None)
@@ -72,8 +89,7 @@ def _resolve_ch_axis(x_shape, C, kwargs):
 
 
 # ---------------------------------------------------------------------------
-# 输入生成器:sum/square_sum 由 x 重算,保证与前驱 BN3DTrainingReduce 的语义一致。
-# (输入生成属数据准备,非 golden 计算,保持 numpy。)
+# 输入生成器:sum/square_sum 由 x 重算(numpy),与前驱 BN3DTrainingReduce 语义一致。
 # ---------------------------------------------------------------------------
 def bn3_d_training_update_input_gen(*input_arrays, **kwargs):
     if len(input_arrays) < 7:
@@ -92,7 +108,7 @@ def bn3_d_training_update_input_gen(*input_arrays, **kwargs):
 
 
 # ---------------------------------------------------------------------------
-# 计算核(全算子只写这一份,torch 进出)——算法语义照 01 §2 / 03 spec。
+# 计算核(全算子只写这一份,torch 进出)——算法语义见下。
 # ---------------------------------------------------------------------------
 def _compute(
     x, sum_t, square_sum, scale, offset, mean, variance, factor, epsilon, ch_axis
@@ -105,21 +121,20 @@ def _compute(
     # 空 tensor 守卫:C=0 时 num 无定义(python 整除零直接抛 ZeroDivisionError)。
     num = (numel // C) if C > 0 else 0
 
-    # 与算子实现同序:乘倒数(num_rec),非除法(除法与倒数乘在 fp32 下差 1ULP)。
-    # 空 batch 契约(tiling num_rec=0 同款):num=0 时零统计——bm/bv=0、
-    # mean_out=mean·(1-f)、var_out=var·(1-f)。竞品佐证:torch CUDA native 对空
-    # 归约域 save_mean=0(非 nan),CPU/拼接原版则直接拒绝/崩溃,无 nan 语义。
+    # 与算子实现同序:乘倒数 num_rec(非除法,fp32 下差 1ULP)。
+    # num=0 时零统计:bm/bv=0、mean_out=mean·(1-f)、var_out=var·(1-f)。
     num_rec = (1.0 / num) if num > 0 else 0.0
     batch_mean = sum_t * num_rec
     save_variance = square_sum * num_rec - batch_mean * batch_mean
 
     inv_std = 1.0 / torch.sqrt(save_variance + epsilon)
     multiplier = scale * inv_std
-    addend = offset - multiplier * batch_mean
 
     stat_shape = [1] * x.dim()
     stat_shape[ch_axis] = C
-    y = x_w * multiplier.reshape(stat_shape) + addend.reshape(stat_shape)
+    y = (x_w - batch_mean.reshape(stat_shape)) * multiplier.reshape(
+        stat_shape
+    ) + offset.reshape(stat_shape)
     y = y.to(x_dt)
 
     # Bessel 修正:num==1 时分母为 0 → 无偏 batch variance 置 0(running variance 不更新)。
@@ -137,54 +152,159 @@ def _compute(
 # ---------------------------------------------------------------------------
 
 
+def _pin_eager_fp32_numerics():
+    """把 `torch.compile` 钉在「eager fp32 逐步舍入」精度档(禁 FMA 收缩)。
+
+    Inductor 的 Triton 后端默认把 `a * b ± c` 融合成单次舍入的 FMA,而内核刻意走
+    三步非融合 `Sub + Mul + Add`;置 `emulate_precision_casts=True` 即关闭 Triton 的
+    `contract` 标志,使竞品与内核同精度档。只关 fp 融合,融合图 / 单 kernel 形态不变。
+    该配置参与 Inductor 缓存键,不会复用带 FMA 的旧产物;且必须在进程内首次编译前
+    置位(先编译过再置位不会重编)。
+
+    返回旋钮是否已生效;不可用 → False,由 `__call__` 直接报错。
+    """
+    try:
+        from torch._inductor import config as _inductor_config
+    except Exception:
+        return False
+    try:
+        if not getattr(_inductor_config, "emulate_precision_casts", False):
+            _inductor_config.emulate_precision_casts = True
+    except Exception:
+        return False
+    return bool(getattr(_inductor_config, "emulate_precision_casts", False))
+
+
+def _fp32_pin_unavailable_error():
+    """`_pin_eager_fp32_numerics()` 失败时的报错(原因 + 实际环境 + 处置)。"""
+    try:
+        from torch._inductor import config as _inductor_config
+
+        where = "torch._inductor.config 可导入"
+        has_attr = hasattr(_inductor_config, "emulate_precision_casts")
+    except Exception as exc:
+        where = "torch._inductor.config 不可导入(%s: %s)" % (
+            type(exc).__name__,
+            exc,
+        )
+        has_attr = False
+    return RuntimeError(
+        "三方腿需要 torch._inductor.config.emulate_precision_casts=True"
+        "(禁 Inductor/Triton 的 FMA 收缩,与内核三步非融合 Sub/Mul/Add 同精度档),"
+        "当前环境不可用。实际环境:torch.__version__=%s;%s;"
+        "emulate_precision_casts 属性存在=%s。"
+        "处置:升级 torch >=2.12,或在进程内首次 torch.compile 前显式置位。"
+        % (torch.__version__, where, has_attr)
+    )
+
+
 class _Bn3dThirdPartyCompose:
+    """三方腿:竞品(torch)独立实现(框架固定 torch)。
+
+    算术步骤与内核同序:
+      1. 逐通道矩:乘倒数 `bm = Σx·num_rec`,先减后乘 `(Σx² − Σx·bm)·num_rec`;
+      2. 元素级仿射:`(x − bm)·mult + offset`(Sub → Mul → Add),`mult = scale/sqrt(var+eps)`;
+      3. running 统计:展开式 `bm·f + mean·(1−f)`(非 lerp)。
+    入口按内核加宽行为 cast(f16/bf16 → f32),出口窄回输入 dtype(与 CAST_RINT
+    round-half-even 同口径);x 仅 f16/f32/bf16,无整型分支。
+
+    形态:同一 compose 同时驱动精度腿与性能腿(TTK 不透传腿别)——保留
+    `torch.compile(mode="reduce-overhead")` 融合形态,融合图内禁 FMA 收缩,
+    逐步舍入与 eager fp32 / 内核同档。环境不满足或 `torch.compile` 失败直接报错。
+    """
+
     def __init__(self, **kwargs):
         self.factor = float(kwargs.get("factor", 0.1))
         self.epsilon = float(kwargs.get("epsilon", 1.0e-5))
         # 输入 format(内嵌在 X-Input-Schema 传入):有则 format-aware 定通道轴
         self.input_formats = kwargs.get("input_formats") or None
 
-    def _update_eager(self, x, sum_t, square_sum, scale, offset, mean, variance):
-        x_dt = x.dtype
-        x_f32 = x.float()
-        C = sum_t.shape[0]
-        numel = x.numel()
-        # 空 tensor 守卫:与 _compute 对齐,C==0 时 num 置 0 走零统计契约,避免整除零。
-        num = (numel // C) if C > 0 else 0
-
-        num_rec = (1.0 / num) if num > 0 else 0.0  # 空 batch 契约,与 _compute 同款
-        batch_mean = sum_t * num_rec
-        save_variance = square_sum * num_rec - batch_mean * batch_mean
-        inv_std = 1.0 / torch.sqrt(save_variance + self.epsilon)
-        multiplier = scale * inv_std
-        addend = offset - multiplier * batch_mean
-
-        # 通道轴:纯 format 驱动(与 _resolve_ch_axis 同源);无 format 直接报错,不猜轴。
-        ch = None
-        if self.input_formats:
-            fmt = str(self.input_formats[0]).upper()
-            ch = _FORMAT_CH_AXIS.get(fmt)
-        if ch is None:
+    def _perm(self, x):
+        """format 驱动定「C 轴在 dim1」的重排元组;拿不到直接报错。
+        `input_formats` 的序列与裸字符串形态都收。
+        """
+        fmts = self.input_formats
+        if not fmts:
             raise ValueError(
                 "compose: no input format for channel axis (need input_formats): "
-                "x.shape=%s C=%s" % (tuple(x.shape), C)
+                "x.shape=%s" % (tuple(x.shape),)
             )
-        view = [1] * x.dim()
-        view[ch] = C
-        y = x_f32 * multiplier.view(view) + addend.view(view)
+        fmt = str(fmts[0] if isinstance(fmts, (list, tuple)) else fmts).upper()
+        perm = _C1_PERM.get(fmt)
+        if perm is None or len(perm) != x.dim():
+            raise ValueError(
+                "compose: unsupported format/rank: format=%r x.shape=%s"
+                % (fmt, tuple(x.shape))
+            )
+        return perm
 
+    def _update_eager(self, x, sum_t, square_sum, scale, offset, mean, variance):
+        out_dt = x.dtype
+        perm = self._perm(x)
+        identity = perm == tuple(range(x.dim()))
+        C = int(sum_t.shape[0])
+        numel = x.numel()
+        # 空 batch 契约(与契约一致):num=0 ⇒ 零统计量,不抛除零。
+        num = (numel // C) if C > 0 else 0
+
+        # 入口:按 NPU 的加宽行为同步 cast(内核 Cast(CAST_NONE) 只作用于 f16/bf16)。
+        if out_dt in (torch.float16, torch.bfloat16):
+            xn = x.to(torch.float32)
+        else:
+            xn = x
+
+        # 乘倒数(num_rec)、先减后乘的二阶中心矩、scale/sqrt(var+eps)。
+        if num > 0:
+            num_rec = 1.0 / num
+            batch_mean = sum_t * num_rec
+            save_variance = (square_sum - sum_t * batch_mean) * num_rec
+        else:
+            batch_mean = torch.zeros_like(sum_t)
+            save_variance = torch.zeros_like(square_sum)
+
+        if numel > 0:
+            x_c1 = xn if identity else xn.permute(*perm)
+            # elementwise,与布局无关;Sub → Mul → Add。
+            stat_shape = [1] * x_c1.dim()
+            stat_shape[1] = C
+            multiplier = scale / torch.sqrt(save_variance + self.epsilon)
+            y = (x_c1 - batch_mean.reshape(stat_shape)) * multiplier.reshape(
+                stat_shape
+            ) + offset.reshape(stat_shape)
+            if not identity:
+                y = y.permute(*_inv_perm(perm))
+        else:
+            # C==0:infershape 只拷贝 shape、tiling 支持 ⇒ 产出空 y。
+            y = torch.empty_like(xn)
+        # 出口:窄回下发输入 dtype,与内核 CAST_RINT(round-half-even)同口径。
+        y = y.to(out_dt)
+
+        # Bessel 修正:num==1 时分母为 0 → 无偏 batch variance 置 0(running variance 不更新)。
         scaler = 0.0 if num == 1 else float(num) / float(num - 1)
         unbiased_batch_var = save_variance * scaler
-        mean_out = mean * (1.0 - self.factor) + batch_mean * self.factor
-        variance_out = variance * (1.0 - self.factor) + unbiased_batch_var * self.factor
-        return [y.to(x_dt), mean_out, variance_out, batch_mean, save_variance]
+        # running 统计:展开式 bm·f + mean·(1−f)(非 lerp)。
+        mean_out = batch_mean * self.factor + mean * (1.0 - self.factor)
+        variance_out = unbiased_batch_var * self.factor + variance * (1.0 - self.factor)
+        return [y, mean_out, variance_out, batch_mean, save_variance]
 
     def __call__(self, x, sum, square_sum, scale, offset, mean, variance):
+        args = (x, sum, square_sum, scale, offset, mean, variance)
+        # 融合形态(性能腿)+ 禁 FMA 收缩(精度腿,同内核三步非融合)。环境不满足直接报错。
+        if not _pin_eager_fp32_numerics():
+            raise _fp32_pin_unavailable_error()
         try:
             fn = torch.compile(self._update_eager, mode="reduce-overhead")
-            return fn(x, sum, square_sum, scale, offset, mean, variance)
-        except Exception:
-            return self._update_eager(x, sum, square_sum, scale, offset, mean, variance)
+            return fn(*args)
+        except ValueError:
+            # `_perm` 的契约校验原样抛出。
+            raise
+        except Exception as exc:
+            # 编译/首执行失败:包装成 RuntimeError 并保留异常链。
+            raise RuntimeError(
+                "三方腿 torch.compile(mode='reduce-overhead') 编译或首执行失败"
+                "(%s: %s);torch.__version__=%s"
+                % (type(exc).__name__, exc, torch.__version__)
+            ) from exc
 
 
 class Bn3dKernelSpec:
@@ -216,8 +336,8 @@ class Bn3dKernelSpec:
         )
         return [_to_numpy(o) for o in outs]
 
-    # 三方标杆(远端 GPU 执行):与算子实现同算法(FMA 形式),torch.compile 融合为最优形态,
-    # 编译失败回落 eager。
+    # 三方标杆(远端 GPU 执行):竞品原生原语拼接的独立实现(见类 docstring);
+    # torch.compile 融合为最优形态,融合图内禁 FMA 收缩(`_pin_eager_fp32_numerics`)。
     third_party = {"torch": _Bn3dThirdPartyCompose}
 
     tolerance = {
@@ -257,14 +377,14 @@ def bn3d_training_update_golden(
 
 
 # ---------------------------------------------------------------------------
-# 三方 compose(远端 GPU 上执行):类形式,属性喂 __init__、输入喂 __call__;
-# 参数名与 proto REG_OP 注册名逐字一致(x, sum, square_sum, scale, offset,
-# mean, variance, factor, epsilon)。torch.compile 包一层拿最优形态,失败回落 eager。
-# 输出必须 cast 到 NPU 输出 dtype(y 回 x dtype;统计量 fp32),保证 cross_check 同精度对等。
+# 三方 compose(远端 GPU 上执行):属性喂 __init__、输入喂 __call__,参数名与 proto
+# REG_OP 注册名逐字一致。输出 cast 到 NPU 输出 dtype(y 回 x dtype;统计量 fp32)。
+# `_compute` 为 golden 腿独立参考;`_Bn3dThirdPartyCompose` 按被测实现的运算序列拼接,
+# 避免等价写法凭空更准而把实现差异误判成内核缺陷。
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# 通路支持面(照 01_requirement.md §3.3):
+# 通路支持面:
 #   kernel = ✅(op_kernel/arch35 实现)
 #   geir   = ✅(op_graph/bn3_d_training_update_proto.h REG_OP)
 #   aclnn  = ❌(op_host/CMakeLists.txt ACLNNTYPE aclnn_exclude;无 op_api 实现)

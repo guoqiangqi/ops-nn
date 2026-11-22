@@ -15,6 +15,8 @@
 
 ## 🔥Latest News
 
+- [2026/08] 新增torch_extension框架，通过JIT编译桥接PyTorch接口与ACLNN算子库，支持单算子独立编译与打包（[!5910](https://gitcode.com/cann/ops-nn/pull/5910)）。
+- [2026/08] 新支持算子[SituGlu](activation/situ_glu/)、[SituGluGrad](activation/situ_glu_grad/)与[SituMxQuant](quant/situ_mx_quant/)。
 - [2026/05] 优化kernel编译配置项，减少simplified_key和ascendc_config配置文件（[!3330](https://gitcode.com/cann/ops-nn/pull/3330)）。
 - [2026/05] 引入ops-tensor，基于分层结构优化Cube类算子，减少偏移量计算和简化指令参数（[!5036](https://gitcode.com/cann/ops-nn/pull/5036)）。
 - [2026/05] 发布生态算子的精度验收标准（[!4572](https://gitcode.com/cann/ops-nn/pull/4572)）。
@@ -23,7 +25,7 @@
 - [2026/03] 低bit类算子和融合算子支持更多数据类型：fp8/mxfp8/hifp8/mxfp4等，并支持pertensor/perchannel/pertoken/pergroup/perblock等不同量化和组合方式：[全量化融合算子:quant_batch_matmul_v4](https://gitcode.com/cann/ops-nn/blob/9.0.0-beta.1/matmul/quant_batch_matmul_v4/README.md)，[伪量化融合算子:weight_quant_batch_matmul_v2](https://gitcode.com/cann/ops-nn/blob/9.0.0-beta.1/matmul/weight_quant_batch_matmul_v2/README.md)。
 - [2026/03] 支持SIMD/SIMT新同构编程算子实现：[MapIndex]（[#660](https://gitcode.com/cann/ops-nn/issues/660)），[ScatterSub]（[#710](https://gitcode.com/cann/ops-nn/issues/710)）。
 - [2026/01] 新增[QuickStart](docs/QUICKSTART.md)，指导新手零基础入门算子项目部署（支持Docker环境）、算子开发和贡献流程。
-- [2025/12] 开源算子支持Ascend 950PR/Ascend 950DT/KirinX90，可以通过[NPU Simulator](./docs/zh/debug/npu_sim.md)仿真工具开发调试；优化指南类文档，聚焦[算子开发指南](docs/zh/develop/aicore_develop_guide.md)，明确最小交付件和关键示例代码，针对Ascend/samples仓算子提供迁移本项目的指导；新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵开启硬件加速能力。
+- [2025/12] 开源算子支持Ascend 950PR&950DT系列产品/KirinX90，可以通过[NPU Simulator](./docs/zh/debug/npu_sim.md)仿真工具开发调试；优化指南类文档，聚焦[算子开发指南](docs/zh/develop/aicore_develop_guide.md)，明确最小交付件和关键示例代码，针对Ascend/samples仓算子提供迁移本项目的指导；新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵开启硬件加速能力。
 - [2025/11] 新支持算子[index_fill](index/index_fill/)、[masked_scatter](index/masked_scatter/)、[scatter](index/scatter/)、[tf_scatter_add](index/tf_scatter_add/)、[fused_cross_entropy_loss_with_max_sum](loss/fused_cross_entropy_loss_with_max_sum/)。
 - [2025/10] 新增experimental目录，完善[贡献指南](CONTRIBUTING.md)，支持开发者调试并贡献自定义算子。
 - [2025/09] ops-nn项目首次上线，开源算子支持Atlas A2/A3系列产品。

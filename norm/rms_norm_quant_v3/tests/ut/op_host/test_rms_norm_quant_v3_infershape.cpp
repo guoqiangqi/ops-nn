@@ -61,6 +61,51 @@ protected:
     }
 };
 
+TEST_F(RmsNormQuantV3Test, empty_input_validates_dtype_combinations_before_ge_skips_tiling)
+{
+    gert::StorageShape x = {{0, 64}, {0, 64}};
+    gert::StorageShape gamma = {{64}, {64}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape y1;
+    gert::StorageShape y2;
+    gert::StorageShape rstd;
+    auto check = [&](const std::vector<ge::DataType>& types) {
+        gert::InferShapeContextFaker faker;
+        faker.SetOpType("RmsNormQuantV3")
+            .NodeIoNum(7, 3)
+            .IrInstanceNum({1, 1, 1, 1, 1, 1, 1}, {1, 1, 1})
+            .InputShapes({&x, &gamma, &scale, &scale, &scale, &scale, &gamma})
+            .OutputShapes({&y1, &y2, &rstd});
+        for (size_t index = 0; index < types.size(); ++index) {
+            faker.NodeInputTd(index, types[index], ge::FORMAT_ND, ge::FORMAT_ND);
+        }
+        auto holder = faker.Build();
+        const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("RmsNormQuantV3");
+        EXPECT_NE(impl, nullptr);
+        return impl == nullptr ? ge::GRAPH_FAILED : impl->infer_shape(holder.GetContext<gert::InferShapeContext>());
+    };
+    for (auto xType : {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT}) {
+        const std::vector<ge::DataType> types = {xType,        xType,        ge::DT_FLOAT, ge::DT_FLOAT,
+                                                 ge::DT_FLOAT, ge::DT_FLOAT, xType};
+        EXPECT_EQ(check(types), ge::GRAPH_SUCCESS);
+    }
+    for (auto xType : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        const std::vector<ge::DataType> types = {xType, xType, xType, xType, ge::DT_INT8, ge::DT_INT8, xType};
+        EXPECT_EQ(check(types), ge::GRAPH_SUCCESS);
+    }
+    const std::vector<ge::DataType> validTypes = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT,  ge::DT_FLOAT,
+                                                  ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT16};
+    for (size_t index : {1U, 2U, 3U, 4U, 5U, 6U}) {
+        SCOPED_TRACE(index);
+        auto types = validTypes;
+        types[index] = (index == 4 || index == 5) ? ge::DT_INT8 : ge::DT_BF16;
+        EXPECT_EQ(check(types), ge::GRAPH_FAILED);
+    }
+    auto types = validTypes;
+    types[4] = ge::DT_INT32;
+    EXPECT_EQ(check(types), ge::GRAPH_FAILED);
+}
+
 TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_case1)
 {
     ge::op::RmsNormQuantV3 op;
@@ -138,81 +183,6 @@ TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_output_rstd_false)
 }
 
 TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_dtype_default_attrs) { CheckInferDataType(ge::DT_INT8, false, true); }
-
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_not0_n_0_true)
-{
-    ge::op::RmsNormQuantV3 op;
-    op.UpdateInputDesc("x", create_desc({176, 0}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({0}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("scales1", create_desc({0}, ge::DT_FLOAT));
-
-    op.SetAttr("epsilon", static_cast<float>(1e-6));
-    op.SetAttr("div_mode", true);
-    op.SetAttr("dst_type", 2);
-    op.SetAttr("output_rstd", true);
-    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type", "output_rstd"}, {}, {}};
-    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-
-    auto output_y1_desc = op.GetOutputDesc(0);
-    auto output_y2_desc = op.GetOutputDesc(1);
-    auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y1_shape = {176, 0};
-    std::vector<int64_t> expected_y2_shape = {1};
-    std::vector<int64_t> expected_rstd_shape = {176, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
-    EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
-}
-
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_shape_m_0_n_not0_true)
-{
-    ge::op::RmsNormQuantV3 op;
-    op.UpdateInputDesc("x", create_desc({0, 100}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({100}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("scales1", create_desc({100}, ge::DT_FLOAT));
-
-    op.SetAttr("epsilon", static_cast<float>(1e-6));
-    op.SetAttr("div_mode", true);
-    op.SetAttr("dst_type", 2);
-    op.SetAttr("output_rstd", true);
-    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type", "output_rstd"}, {}, {}};
-    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-
-    auto output_y1_desc = op.GetOutputDesc(0);
-    auto output_y2_desc = op.GetOutputDesc(1);
-    auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y1_shape = {0, 100};
-    std::vector<int64_t> expected_y2_shape = {1};
-    std::vector<int64_t> expected_rstd_shape = {0, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
-    EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
-}
-
-TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_infer_m_0_n_0_true)
-{
-    ge::op::RmsNormQuantV3 op;
-    op.UpdateInputDesc("x", create_desc({0, 0}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("gamma", create_desc({0}, ge::DT_FLOAT16));
-    op.UpdateInputDesc("scales1", create_desc({0}, ge::DT_FLOAT));
-
-    op.SetAttr("epsilon", static_cast<float>(1e-6));
-    op.SetAttr("div_mode", true);
-    op.SetAttr("dst_type", 2);
-    op.SetAttr("output_rstd", true);
-    Runtime2TestParam param{{"epsilon", "div_mode", "dst_type", "output_rstd"}, {}, {}};
-    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
-
-    auto output_y1_desc = op.GetOutputDesc(0);
-    auto output_y2_desc = op.GetOutputDesc(1);
-    auto output_rstd_desc = op.GetOutputDesc(2);
-    std::vector<int64_t> expected_y1_shape = {0, 0};
-    std::vector<int64_t> expected_y2_shape = {1};
-    std::vector<int64_t> expected_rstd_shape = {0, 1};
-    EXPECT_EQ(output_y1_desc.GetShape().GetDims(), expected_y1_shape);
-    EXPECT_EQ(output_y2_desc.GetShape().GetDims(), expected_y2_shape);
-    EXPECT_EQ(output_rstd_desc.GetShape().GetDims(), expected_rstd_shape);
-}
 
 TEST_F(RmsNormQuantV3Test, RmsNormQuantV3_unknown_rank_without_scales2_keeps_dummy_y2)
 {

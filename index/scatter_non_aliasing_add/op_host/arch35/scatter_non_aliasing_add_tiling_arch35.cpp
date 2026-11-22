@@ -15,10 +15,12 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "util/shape_util.h"
 #include "../../op_kernel/arch35/scatter_non_aliasing_add_tiling_data.h"
 #include "../../op_kernel/arch35/scatter_non_aliasing_add_tiling_key.h"
 
 #include <cstring>
+#include <limits>
 
 namespace optiling {
 
@@ -28,7 +30,6 @@ constexpr int64_t SLOT_ALIGN = 32;
 struct ScatterNonAliasingAddCompileInfo {
     int64_t coreNum;
     uint64_t ubSize;
-    uint64_t sysWorkspaceSize;
 };
 
 static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, int64_t coreNum, int64_t& totalElements,
@@ -42,32 +43,58 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
     auto xShape = xInput->GetStorageShape();
     auto indicesShape = indicesInput->GetStorageShape();
+    auto updatesInput = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updatesInput);
+    auto updatesShape = updatesInput->GetStorageShape();
+
+    // GE compile-time tiling can see unknown rank/shape; runtime tiling will run
+    // again with concrete shapes. Skip shape-dependent checks for that placeholder.
+    if (Ops::Base::IsUnknownRank(xShape) || Ops::Base::IsUnknownRank(indicesShape) ||
+        Ops::Base::IsUnknownRank(updatesShape) || Ops::Base::IsUnknownShape(xShape) ||
+        Ops::Base::IsUnknownShape(indicesShape) || Ops::Base::IsUnknownShape(updatesShape)) {
+        totalElements = 0;
+        totalScatters = 0;
+        updateDataNum = 0;
+        K = 0;
+        maxIndice = 0;
+        perCoreSlots = 0;
+        needCoreNum = 1;
+        perCoreElements = 0;
+        auto indicesDesc = context->GetInputDesc(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+        context->SetTilingKey(indicesDesc->GetDataType() == ge::DT_INT32 ? GET_TPL_TILING_KEY(SCATTER_IDX_INT32) :
+                                                                           GET_TPL_TILING_KEY(SCATTER_IDX_INT64));
+        return ge::GRAPH_SUCCESS;
+    }
+
     int32_t xRank = static_cast<int32_t>(xShape.GetDimNum());
     int32_t indicesRank = static_cast<int32_t>(indicesShape.GetDimNum());
 
     OP_CHECK_IF(
-        indicesRank < 2,
+        indicesRank < 1,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(indicesRank).c_str(),
-                                                 "The rank of indices must be >= 2"),
+                                                 "The rank of indices must be >= 1"),
         return ge::GRAPH_FAILED);
 
-    K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1));
+    int64_t kDim = indicesShape.GetDim(indicesRank - 1);
+    OP_CHECK_IF(
+        kDim < 0 || kDim > static_cast<int64_t>(xRank),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(kDim).c_str(),
+                                                 "The last dim of indices (K) must be in [0, rank of x]"),
+        return ge::GRAPH_FAILED);
+    K = static_cast<int32_t>(kDim);
 
     OP_CHECK_IF(xRank > MAX_STRIDES,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank).c_str(),
                                                          "The rank of x must be <= 8"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(K > xRank,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "indices", std::to_string(K).c_str(),
-                                                         "The last dim of indices (K) must be <= rank of x"),
-                return ge::GRAPH_FAILED);
-
-    auto updatesInput = context->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesInput);
-    auto updatesShape = updatesInput->GetStorageShape();
+    updatesShape = Ops::NN::OpTiling::EnsureNotScalar(updatesShape);
     int32_t updatesRank = static_cast<int32_t>(updatesShape.GetDimNum());
     int32_t expectedRank = (indicesRank - 1) + (xRank - K);
+    if (expectedRank == 0) {
+        expectedRank = 1;
+    }
     bool updatesShapeMismatch = (updatesRank != expectedRank);
     for (int32_t i = 0; !updatesShapeMismatch && i < indicesRank - 1; i++) {
         updatesShapeMismatch = (updatesShape.GetDim(i) != indicesShape.GetDim(i));
@@ -105,6 +132,9 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
     perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
     needCoreNum = (perCoreSlots > 0) ? ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
     needCoreNum = (needCoreNum < 1) ? 1 : needCoreNum;
+    OP_CHECK_IF(updateDataNum > 0 && perCoreSlots > std::numeric_limits<int64_t>::max() / updateDataNum,
+                OP_LOGE(context, "perCoreSlots %ld * updateDataNum %ld overflows int64", perCoreSlots, updateDataNum),
+                return ge::GRAPH_FAILED);
     perCoreElements = perCoreSlots * updateDataNum;
     auto indicesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
@@ -129,7 +159,6 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     int64_t totalElements, totalScatters, updateDataNum, maxIndice;
     int64_t perCoreSlots, needCoreNum, perCoreElements;
     int32_t K;
@@ -155,7 +184,7 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
-    ws[0] = static_cast<size_t>(sysWorkspaceSize);
+    ws[0] = 0;
     constexpr uint32_t DCACHE_SIZE = 128 * 1024;
     constexpr uint32_t STATIC_UB_ESTIMATE = 0;
     if (ubSize > static_cast<uint64_t>(DCACHE_SIZE) + static_cast<uint64_t>(STATIC_UB_ESTIMATE)) {
@@ -178,7 +207,6 @@ static ge::graphStatus TilingParseForScatterNonAliasingAdd(gert::TilingParseCont
     OP_CHECK_IF(compileInfo->coreNum <= 0, OP_LOGE(context, "Failed to get core num"), return ge::GRAPH_FAILED);
 
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-    compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }

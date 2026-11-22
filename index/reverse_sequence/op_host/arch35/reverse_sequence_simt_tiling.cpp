@@ -17,8 +17,10 @@
 #include <array>
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "error_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "../../op_kernel/arch35/reverse_sequence_struct.h"
 #include "../../op_kernel/arch35/reverse_sequence_tiling_key.h"
 
@@ -34,6 +36,17 @@ static constexpr int64_t MIN_UB_SIZE = 128;
 static constexpr int64_t TEMPLATE_MODE = 9;
 static constexpr int64_t DCACHE_SIZE = 131072; // 128k
 
+static constexpr int64_t SIMT_THREAD_MAX = 512;
+static constexpr int64_t SIMT_THREAD_HALF = 256;
+static constexpr int64_t SIMT_THREAD_QUARTER = 128;
+static constexpr int64_t SIMT_THREAD_MIN = 64;
+static constexpr int64_t SIMT_PACK_BYTES_2 = 2;
+static constexpr int64_t SIMT_PACK_BYTES_4 = 4;
+static constexpr int64_t SIMT_PACK_BYTES_8 = 8;
+static constexpr int64_t SIMT_PACK_BYTES_16 = 16;
+
+static constexpr int64_t SIMT_MIN_ELEM_PER_THREAD = 8;
+
 template <typename T>
 static std::string ToString(const T* value, size_t size)
 {
@@ -47,22 +60,47 @@ static std::string ToString(const T* value, size_t size)
 
 bool ReverseSequenceSimtTiling::IsCapable() { return true; }
 
+static int64_t CalcThreadNum(int64_t perCoreHandleNums)
+{
+    const int64_t candidates[] = {SIMT_THREAD_MAX, SIMT_THREAD_HALF, SIMT_THREAD_QUARTER, SIMT_THREAD_MIN};
+    for (auto t : candidates) {
+        if (perCoreHandleNums / t >= SIMT_MIN_ELEM_PER_THREAD) {
+            return t;
+        }
+    }
+    return SIMT_THREAD_MIN;
+}
+
+static int64_t CalcMergeFactor(int64_t reverseSize, int64_t batchSize, int64_t dtypeSize,
+                               const ReverseSequenceSimtTiling* tiling)
+{
+    if (dtypeSize <= 0 || dtypeSize >= SIMT_PACK_BYTES_16) {
+        return 1;
+    }
+    const int64_t targets[] = {SIMT_PACK_BYTES_16, SIMT_PACK_BYTES_8, SIMT_PACK_BYTES_4, SIMT_PACK_BYTES_2};
+    for (auto target : targets) {
+        if (dtypeSize >= target) {
+            continue;
+        }
+        int64_t mf = target / dtypeSize;
+        if (reverseSize % mf != 0 || batchSize % mf != 0) {
+            continue;
+        }
+        if (tiling->perCoreHandleNums_ % mf != 0 || tiling->tailCoreHandleNums_ % mf != 0) {
+            continue;
+        }
+        if (tiling->xUbFactor_ % mf != 0 || tiling->xTailUbLoopSize_ % mf != 0 ||
+            tiling->xTailCoreTailLoopSize_ % mf != 0) {
+            continue;
+        }
+        return mf;
+    }
+    return 1;
+}
+
 ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling begin");
-    if (inputData.xShapeSize == 0) {
-        perCoreHandleNums_ = 0;
-        usedCoreNums_ = 0;
-        tailCoreHandleNums_ = 0;
-        // Keep the no-op kernel's queue allocation valid; usedCoreNums_ == 0
-        // prevents Process() from touching the buffer.
-        xUbFactor_ = 1;
-        xUbLoop_ = 0;
-        xTailUbLoopSize_ = 0;
-        xTailCoreLoop_ = 0;
-        xTailCoreTailLoopSize_ = 0;
-        return ge::GRAPH_SUCCESS;
-    }
     perCoreHandleNums_ = Ops::Base::CeilDiv(inputData.xShapeSize, static_cast<int64_t>(coreNum));
     perCoreHandleNums_ = std::max(perCoreHandleNums_, MIN_UB_SIZE);
     if (inputData.xShapeSize < MIN_UB_SIZE) {
@@ -85,6 +123,14 @@ ge::graphStatus ReverseSequenceSimtTiling::DoReverseSequenceSimtTiling()
     xTailUbLoopSize_ = perCoreHandleNums_ - (xUbLoop_ - 1) * ubFactorAlign;
     xTailCoreLoop_ = Ops::Base::CeilDiv(tailCoreHandleNums_, ubFactorAlign);
     xTailCoreTailLoopSize_ = tailCoreHandleNums_ - (xTailCoreLoop_ - 1) * ubFactorAlign;
+
+    threadNum_ = CalcThreadNum(perCoreHandleNums_);
+
+    if (isDv121_) {
+        mergeFactor_ = CalcMergeFactor(inputData.reverseSize, inputData.batchSize, inputData.xDtypeSize, this);
+    } else {
+        mergeFactor_ = 1;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -124,9 +170,7 @@ uint64_t ReverseSequenceSimtTiling::GetTilingKey() const
 ge::graphStatus ReverseSequenceSimtTiling::PostTiling()
 {
     OP_LOGD("ReverseSequenceSimtTiling::PostTiling begin");
-    // Keep the launch valid while the kernel exits immediately on an empty
-    // tensor (usedCoreNums remains zero in the tiling data).
-    context_->SetBlockDim(usedCoreNums_ == 0 ? 1 : usedCoreNums_);
+    context_->SetBlockDim(usedCoreNums_);
     context_->SetScheduleMode(1);
     if (inputData.xShapeSize >= INT32_MAX) {
         addrRange_ = 1;
@@ -156,6 +200,8 @@ void ReverseSequenceSimtTiling::SetTilingData() const
     tilingData->xTailUbLoopSize = xTailUbLoopSize_;
     tilingData->xTailCoreLoop = xTailCoreLoop_;
     tilingData->xTailCoreTailLoopSize = xTailCoreTailLoopSize_;
+    tilingData->threadNum = threadNum_;
+    tilingData->mergeFactor = mergeFactor_;
     OP_LOGD(context_, "ReverseSequenceSimtTiling::SetTilingData tilingData->batchDim=%ld", tilingData->batchDim);
 }
 
@@ -175,6 +221,8 @@ void ReverseSequenceSimtTiling::DumpTilingInfo()
     str += " xTailUbLoopSize:" + std::to_string(tilingData->xTailUbLoopSize);
     str += " xTailCoreLoop:" + std::to_string(tilingData->xTailCoreLoop);
     str += " xTailCoreTailLoopSize:" + std::to_string(tilingData->xTailCoreTailLoopSize);
+    str += " threadNum:" + std::to_string(tilingData->threadNum);
+    str += " mergeFactor:" + std::to_string(tilingData->mergeFactor);
     str += " inputDims:" + ToString(inputData.inputDim, allDims);
     OP_LOGI(context_, "%s", str.c_str());
 }
@@ -182,6 +230,11 @@ void ReverseSequenceSimtTiling::DumpTilingInfo()
 //////////////////////////////// ReverseSequenceSimtTiling /////////////////////////////////
 ge::graphStatus ReverseSequenceSimtTiling::GetPlatformInfo()
 {
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    isDv121_ = (ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9201 ||
+                ascendcPlatform.GetCurNpuArch() == Ops::Base::DAV_9202);
     return GetReverseSequencePlatformInfo(context_, ubSize, coreNum);
 }
 

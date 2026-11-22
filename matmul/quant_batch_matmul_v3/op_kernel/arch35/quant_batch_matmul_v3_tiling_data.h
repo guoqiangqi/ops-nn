@@ -20,6 +20,8 @@
 
 namespace DequantBmm {
 
+constexpr uint32_t TILING_DATA_ALIGNMENT = 8U;
+
 enum class L2CacheMode : uint32_t {
     L2_CACHE_DEFAULT = 0x00,
     A_L2_CACHE_DISABLE = 0x01,
@@ -86,6 +88,15 @@ struct SlidingWindowParams {
     uint32_t nBaseTailSplitCnt = 1;
     uint32_t mTailMain = 0;
     uint32_t nTailMain = 0;
+    // ASW block scheduler window length (non-DAV_9201/9202: 4; DAV_9201/9202: derived from the AI core
+    // count), computed by tiling via GetAswWindowLen(npuArch, aicNum) and delivered to the kernel,
+    // replacing the kernel-side __NPU_ARCH__ based WINDOW_LEN derivation
+    // (qbmm_asw_block.h / cmct/block_scheduler_qbmm.h).
+    // Default 4 is the common-window fallback so hand-built tiling data stays valid.
+    uint32_t windowLen = 4;
+    // Use the reserved word so every existing batch tiling field keeps its offset.
+    uint16_t mL0 = 0;
+    uint16_t nL0 = 0;
 };
 #pragma pack(pop)
 
@@ -158,8 +169,10 @@ static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
 struct StreamKBasicAPIParams {
     uint32_t singleCoreK = 0;
     uint32_t kL1 = 0;
-    uint32_t reserved0 = 0;
-    uint32_t reserved1 = 0;
+    // DAV_9201/DAV_9202 CMCT StreamK scheduler使用；3510 Blaze StreamK不消费该字段。
+    uint32_t usedCoreNum = 0;
+    // K轴切分数，host侧收益评估与核数计算使用；当前kernel不消费。
+    uint32_t kCnt = 0;
 };
 #pragma pack(pop)
 
@@ -176,7 +189,7 @@ static_assert(sizeof(QuantBatchMatmulV3StreamKBasicAPITilingData) % 8U == 0U,
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
+struct alignas(TILING_DATA_ALIGNMENT) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;
@@ -202,6 +215,10 @@ struct alignas(8) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint8_t nBufferNum = 0;
     uint8_t dbL0C = 0;
     uint8_t weightMustHitL2 = 1U;
+    uint32_t windowLen = 4U;
+    // Zero means legacy execution; nonzero M/N use the Host plan with the existing baseK.
+    uint16_t mL0 = 0;
+    uint16_t nL0 = 0;
 };
 #pragma pack(pop)
 } // namespace DequantBmm

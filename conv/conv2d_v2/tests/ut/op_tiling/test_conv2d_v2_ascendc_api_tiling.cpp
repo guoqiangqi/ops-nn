@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "op_common/op_host/util/op_const_def.h"
 #include <gtest/gtest.h>
 
 #include "../../../op_host/op_tiling/conv2d_v2_tiling.h"
@@ -30,7 +31,7 @@ namespace {
 PlatformInfo SetPlatFormInfo()
 {
     PlatformInfo platformInfo;
-    platformInfo.npuArch = NpuArch::DAV_3510;
+    platformInfo.npuArch = Ops::Base::DAV_3510;
     platformInfo.l1Size = MEM_SIZE_512K;
     platformInfo.l0ASize = MEM_SIZE_64K;
     platformInfo.l0BSize = MEM_SIZE_64K;
@@ -39,6 +40,20 @@ PlatformInfo SetPlatFormInfo()
     platformInfo.btSize = MEM_SIZE_4K;
     platformInfo.fbSize = MEM_SIZE_4K;
     platformInfo.aivPerAic = NUM_2;
+    return platformInfo;
+}
+
+PlatformInfo SetPlatFormInfo_960DT()
+{
+    PlatformInfo platformInfo;
+    platformInfo.npuArch = Ops::Base::DAV_9201;
+    platformInfo.l1Size = MEM_SIZE_512K;
+    platformInfo.l0ASize = MEM_SIZE_64K;
+    platformInfo.l0BSize = MEM_SIZE_64K;
+    platformInfo.l0CSize = MEM_SIZE_256K;
+    platformInfo.ubSize = MEM_SIZE_256K;
+    platformInfo.btSize = MEM_SIZE_4K;
+    platformInfo.fbSize = MEM_SIZE_4K;
     return platformInfo;
 }
 
@@ -148,7 +163,7 @@ TEST_F(TestConv2dTiling, test_algo_HW_InitPingPong)
 TEST_F(TestConv2dTiling, test_algo_M_CoreL1TilingDecision_FULL_LOAD_AL1)
 {
     PlatformInfo platformInfo;
-    platformInfo.npuArch = NpuArch::DAV_3510;
+    platformInfo.npuArch = Ops::Base::DAV_3510;
     platformInfo.l1Size = MEM_SIZE_512K;
     platformInfo.l0ASize = MEM_SIZE_64K;
     platformInfo.l0BSize = MEM_SIZE_64K;
@@ -171,7 +186,7 @@ TEST_F(TestConv2dTiling, test_algo_M_CoreL1TilingDecision_FULL_LOAD_AL1)
 TEST_F(TestConv2dTiling, test_algo_M_CoreL1TilingDecision_NoneKABL1FullLoadIter)
 {
     PlatformInfo platformInfo;
-    platformInfo.npuArch = NpuArch::DAV_3510;
+    platformInfo.npuArch = Ops::Base::DAV_3510;
     platformInfo.l1Size = MEM_SIZE_512K;
     platformInfo.l0ASize = MEM_SIZE_64K;
     platformInfo.l0BSize = MEM_SIZE_64K;
@@ -526,8 +541,21 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcWeightCoeff_groupOpt)
     testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
     testTiling.InferCubeInfo();
     testTiling.optGroupFlag = true;
+    testTiling.shapeInfo.orgkH = 3;
+    testTiling.shapeInfo.orgkW = 3;
     Conv2DBasicBlockInfo conv2DBasicBlockInfo;
     ConvTilingAlgorithmBBmode algo(&testTiling, conv2DBasicBlockInfo);
+
+    // optGroup uses NDDMA, weight coeff is 1 and the kernel size policy is bypassed
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 1);
+
+    // optGroup with Nz format weight, direct load, weight coeff equal to 1
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z, ConvDtype::FLOAT16);
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 1);
+
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z_C04, ConvDtype::FLOAT16);
     algo.CalcWeightCoeff();
     EXPECT_EQ(algo.weightCoeff, 1);
 }
@@ -558,6 +586,19 @@ TEST_F(TestConv2dTiling, test_algo_BB_CalcWeightCoeff)
     testTiling.shapeInfo.orgkW = 4;
     algo.CalcWeightCoeff();
     EXPECT_EQ(algo.weightCoeff, 6);
+
+    // Nz format weight is loaded directly, weight coeff is 1 whatever the kernel size is
+    testTiling.shapeInfo.orgkH = 3;
+    testTiling.shapeInfo.orgkW = 3;
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z, ConvDtype::FLOAT16);
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 1);
+
+    testTiling.shapeInfo.orgkH = 4;
+    testTiling.shapeInfo.orgkW = 4;
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::FRACTAL_Z_C04, ConvDtype::FLOAT16);
+    algo.CalcWeightCoeff();
+    EXPECT_EQ(algo.weightCoeff, 1);
 }
 
 TEST_F(TestConv2dTiling, test_algo_BB_CalcL1LoadScore)
@@ -1951,26 +1992,26 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetTiling)
 
     bool ret = false;
     optiling::Conv2DTilingData tilingData;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, false);
 
     testTiling.shapeInfo.singleM = 256 * 256 / 4;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, false);
 
     testTiling.shapeInfo.singleCo = 64;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, true);
 
     conv2DBasicBlockInfo.nBl1FullLoad = true;
     testTiling.shapeInfo.singleM = 256;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, true);
 
     conv2DBasicBlockInfo.mAl1FullLoad = true;
     testTiling.shapeInfo.singleCo = 256;
     conv2DBasicBlockInfo.iterateMNOrder = conv_tiling::IterateMNOrder::ITER_N_FST;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, true);
 
     delete algo;
@@ -2030,7 +2071,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetTilingPartTwo)
     conv2DBasicBlockInfo.kBl1FullLoad = true;
     conv2DBasicBlockInfo.kAl1FullLoad = false;
     conv2DBasicBlockInfo.nBl1FullLoad = true;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, false);
 }
 
@@ -2085,7 +2126,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetTilingPartThree)
     conv2DBasicBlockInfo.kAl1FullLoad = true;
     conv2DBasicBlockInfo.mAl1FullLoad = true;
     conv2DBasicBlockInfo.nBl1FullLoad = false;
-    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData);
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, std::make_shared<conv_tiling::ConvAPIStrategy>());
     EXPECT_EQ(ret, false);
 }
 
@@ -2127,7 +2168,7 @@ TEST_F(TestConv2dTiling, test_algo_BB_GetCoreBindingDecisionFactor)
     conv2DBasicBlockInfo.iterateMNOrder = conv_tiling::IterateMNOrder::ITER_M_FST;
 
     optiling::Conv2DTilingData tilingData;
-    bool ret = testTiling.GetCoreBindingDecisionFactor(conv2DBasicBlockInfo);
+    bool ret = testTiling.EvalCandidateCoreBinding(conv2DBasicBlockInfo);
     EXPECT_EQ(ret, true);
 
     delete algo;
@@ -2231,7 +2272,7 @@ TEST_F(TestConv2dTiling, test_algo_HW_UpdateHoL0WoL0_2)
 TEST_F(TestConv2dTiling, test_algo_HW_UpdateHoL0WoL0_3)
 {
     PlatformInfo platformInfo;
-    platformInfo.npuArch = NpuArch::DAV_3510;
+    platformInfo.npuArch = Ops::Base::DAV_3510;
     platformInfo.l1Size = MEM_SIZE_512K;
     platformInfo.l0ASize = 1;
     platformInfo.l0BSize = MEM_SIZE_64K;
@@ -2304,4 +2345,128 @@ TEST_F(TestConv2dTiling, test_CheckL0DoubleBuffer)
     algo.l1TilingCalc.kBL1MaxSize = testTiling.l0TilingInfo.kL0;
     algo.l1Flags.iterateMNOrder = IterateMNOrder::ITER_N_FST;
     algo.CheckL0DoubleBuffer();
+}
+
+TEST_F(TestConv2dTiling, test_conv2d_GetBandWidthCof_soc_960DT)
+{
+    PlatformInfo platformInfo = SetPlatFormInfo_960DT();
+    Conv2dTiling testTiling(platformInfo);
+    testTiling.descInfo.weightType.format = ConvFormat::NCHW;
+    auto res = testTiling.GetBandWidthCof();
+    EXPECT_EQ(res, 1);
+}
+
+TEST_F(TestConv2dTiling, test_conv2d_hwmode_weight_nchw_soc_960DT)
+{
+    uint64_t orgCi = 16;
+    uint64_t orgHi = 1;
+    uint64_t orgWi = 1;
+    uint64_t orgCo = 16;
+    uint64_t orgKh = 1;
+    uint64_t orgKw = 1;
+    uint64_t orgHo = orgHi;
+    uint64_t orgWo = orgWi;
+    Conv2dTiling testTiling(SetPlatFormInfo_960DT());
+
+    testTiling.SetOrgWeightShape(orgCo, orgKh, orgKw);
+    testTiling.SetOrgFmapShape(orgCi, orgHi, orgWi);
+    testTiling.SetSingleWeightShape(orgCi, orgKh, orgKw);
+    testTiling.SetSingleOutputShape(orgCo, orgHo, orgWo, 1);
+    testTiling.SetOutputOrder(0);
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
+    testTiling.SetGroups(1);
+
+    optiling::Conv2DTilingData tilingData;
+    int64_t ret = testTiling.GetTiling(tilingData);
+    EXPECT_EQ(ret, 0);
+}
+
+TEST_F(TestConv2dTiling, test_conv2d_mmode_weight_nchw_soc_960DT)
+{
+    uint64_t orgCi = 16;
+    uint64_t orgHi = 2;
+    uint64_t orgWi = 2;
+    uint64_t orgCo = 16;
+    uint64_t orgKh = 1;
+    uint64_t orgKw = 1;
+    uint64_t orgHo = orgHi;
+    uint64_t orgWo = orgWi;
+    Conv2dTiling testTiling(SetPlatFormInfo_960DT());
+
+    testTiling.SetOrgWeightShape(orgCo, orgKh, orgKw);
+    testTiling.SetOrgFmapShape(orgCi, orgHi, orgWi);
+    testTiling.SetSingleWeightShape(orgCi, orgKh, orgKw);
+    testTiling.SetSingleOutputShape(orgCo, orgHo * orgWo, 1);
+    testTiling.SetOutputOrder(1);
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
+    testTiling.SetGroups(1);
+
+    optiling::Conv2DTilingData tilingData;
+    int64_t ret = testTiling.GetTiling(tilingData);
+    EXPECT_EQ(ret, 0);
+}
+
+TEST_F(TestConv2dTiling, test_algo_BB_GetTiling_weight_nchw_960DT)
+{
+    Conv2dTiling testTiling(SetPlatFormInfo_960DT());
+    testTiling.SetWeightType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetFmapType(TPosition::GM, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetOutputType(TPosition::CO1, ConvFormat::NCHW, ConvDtype::FLOAT16);
+    testTiling.SetBiasType(TPosition::GM, ConvFormat::ND, ConvDtype::FLOAT16);
+    testTiling.InferCubeInfo();
+    testTiling.shapeInfo.orgCo = 128;
+    testTiling.shapeInfo.orgHi = 256;
+    testTiling.shapeInfo.orgWi = 256;
+    testTiling.shapeInfo.orgCi = 32;
+    testTiling.shapeInfo.singleCi = 32;
+    testTiling.shapeInfo.orgkH = 3;
+    testTiling.shapeInfo.orgkW = 3;
+    testTiling.shapeInfo.enlarge = 2;
+    testTiling.shapeInfo.orgHo = 16;
+    testTiling.shapeInfo.orgWo = 16;
+    testTiling.shapeInfo.singleCi = 32;
+    testTiling.shapeInfo.singlekH = 3;
+    testTiling.shapeInfo.singlekW = 3;
+    testTiling.attrInfo.dilationH = 1;
+    testTiling.attrInfo.dilationW = 1;
+    testTiling.attrInfo.padLeft = 1;
+    testTiling.attrInfo.padRight = 1;
+    testTiling.attrInfo.padTop = 1;
+    testTiling.attrInfo.padBottom = 1;
+    testTiling.attrInfo.strideH = 1;
+    testTiling.attrInfo.strideW = 1;
+    testTiling.attrInfo.groups = 1;
+    testTiling.optGroupFlag = false;
+    Conv2DBasicBlockInfo conv2DBasicBlockInfo;
+    std::unique_ptr<ConvTilingAlgorithmBBmode> algo = std::make_unique<ConvTilingAlgorithmBBmode>(&testTiling,
+                                                                                                  conv2DBasicBlockInfo);
+    algo->availableL1Size = 512 * 1024;
+
+    conv2DBasicBlockInfo.fDim = 8;
+    conv2DBasicBlockInfo.mDim = 4;
+    conv2DBasicBlockInfo.nDim = 2;
+    conv2DBasicBlockInfo.batchDim = 1;
+    conv2DBasicBlockInfo.groupDim = 1;
+    conv2DBasicBlockInfo.aicoreNum = 32;
+    conv2DBasicBlockInfo.mIn = 3 * 1024;
+    conv2DBasicBlockInfo.mTile = 256;
+    conv2DBasicBlockInfo.nTile = 256;
+    conv2DBasicBlockInfo.mCut = 1;
+    conv2DBasicBlockInfo.nCut = 1;
+    conv2DBasicBlockInfo.batch = 4;
+    conv2DBasicBlockInfo.iterateMNOrder = conv_tiling::IterateMNOrder::ITER_M_FST;
+
+    bool ret = false;
+    optiling::Conv2DTilingData tilingData;
+    testTiling.shapeInfo.singleM = 256 * 256 / 4;
+    testTiling.shapeInfo.singleCo = 64;
+    auto apiStrategy = std::make_shared<conv_tiling::ConvAPIStrategy>();
+    ret = testTiling.GetTiling(conv2DBasicBlockInfo, tilingData, apiStrategy);
+    EXPECT_EQ(ret, true);
 }

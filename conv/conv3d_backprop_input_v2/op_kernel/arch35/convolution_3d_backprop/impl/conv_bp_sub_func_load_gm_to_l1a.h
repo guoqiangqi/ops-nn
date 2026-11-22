@@ -76,7 +76,7 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf* self, uint32_t fmapH, u
             self->ctx.load3d_.padList[2] = 0;
         }
 
-        if (UseLocalWWindow<Intf>(self)) {
+        if (unlikely(UseLocalWWindow<Intf>(self))) {
             self->ctx.load3d_.padList[0] = self->ctx.localPadLeft_;
             self->ctx.load3d_.padList[1] = self->ctx.localPadRight_;
             self->ctx.load3d_.padList[2] = 0;
@@ -259,7 +259,7 @@ static __aicore__ inline void CalcOutToA1DstAddr(Intf* self, const uint32_t stri
         out2A1DstAddrOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << self->ctx.tiling_->c0BitsA;
     }
 
-    if (UseLocalWWindow<Intf>(self)) {
+    if (unlikely(UseLocalWWindow<Intf>(self))) {
         loadToA1HLoop = 1;
         out2A1DstAddrOffset = 0;
         woExpand = self->ctx.localL1W_;
@@ -305,11 +305,14 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
-    bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
-    uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ?
+    // Local W paths already carry their own window bounds and sample count.
+    const bool useGlobalW = !UseLocalWWindow<Intf>(self) && Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_NO_HK_WK;
+    bool resetWoExpand = useGlobalW &&
+                         (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0);
+    uint32_t woStart = useGlobalW && self->ctx.tiling_->backpropPadLeft < 0 ?
                            DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) :
                            0;
-    uint32_t woEnd = self->ctx.tiling_->backpropPadRight < 0 ?
+    uint32_t woEnd = useGlobalW && self->ctx.tiling_->backpropPadRight < 0 ?
                          DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW) :
                          DivCeil(woExpand, self->ctx.tiling_->strideW);
 
@@ -321,7 +324,9 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
     if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo ||
                  resetWoExpand)) {
         dn2NzParams.dnNum = loadToA1HLoop;
-        if (resetWoExpand) {
+        // TILING_HK_WK(loadB1=NO_HK_WK)模式: realWoSize_已在ComputeForWkLoop按当前(hk,wk)窗口计算,
+        // 不得被全局wo区间(woEnd-woStart)覆盖, 否则dn2nz写入远超A1缓冲导致MTE3写L1越界
+        if (resetWoExpand && Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_NO_HK_WK) {
             self->ctx.realWoSize_ = woEnd - woStart;
         }
         dn2NzParams.nValue = self->ctx.realWoSize_;
@@ -359,14 +364,16 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    // Local W paths already carry their own window bounds and sample count.
+    const bool useGlobalW = !UseLocalWWindow<Intf>(self) && Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_NO_HK_WK;
     uint32_t woStart = 0;
     uint32_t woEnd = DivCeil(woExpand, self->ctx.tiling_->strideW);
     bool resetWoExpand = false;
-    if (self->ctx.tiling_->backpropPadLeft < 0) {
+    if (useGlobalW && self->ctx.tiling_->backpropPadLeft < 0) {
         resetWoExpand = true;
         woStart = DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
     }
-    if (self->ctx.tiling_->backpropPadRight < 0) {
+    if (useGlobalW && self->ctx.tiling_->backpropPadRight < 0) {
         resetWoExpand = true;
         woEnd = DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW);
     }
@@ -379,7 +386,9 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo ||
                  resetWoExpand)) {
         nd2NzParams.ndNum = loadToA1HLoop;
-        if (resetWoExpand) {
+        // TILING_HK_WK(loadB1=NO_HK_WK)模式: realWoSize_已在ComputeForWkLoop按当前(hk,wk)窗口计算,
+        // 不得被全局wo区间(woEnd-woStart)覆盖, 否则nd2nz写入远超A1缓冲导致MTE3写L1越界
+        if (resetWoExpand && Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1_NO_HK_WK) {
             self->ctx.realWoSize_ = woEnd - woStart;
         }
         nd2NzParams.nValue = self->ctx.realWoSize_;
@@ -443,7 +452,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo;
-    if (UseLocalWWindow<Intf>(self)) {
+    if (unlikely(UseLocalWWindow<Intf>(self))) {
         woOffset += self->ctx.localWoStart_;
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
@@ -504,7 +513,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
     uint64_t woOffset = 0;
-    if (UseLocalWWindow<Intf>(self)) {
+    if (unlikely(UseLocalWWindow<Intf>(self))) {
         woOffset = static_cast<uint64_t>(self->ctx.localWoStart_) * self->ctx.tiling_->cout;
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset = (self->ctx.curWoLeftIdx_ <= 0 ?

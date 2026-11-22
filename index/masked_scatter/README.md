@@ -4,12 +4,12 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √  |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×   |
+| <term>Ascend 950PR&950DT系列产品</term>                          |    √  |
+| <term>Atlas A3系列产品</term>    |    √     |
+| <term>Atlas A2系列产品</term>     |    √     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                             |    ×     |
+| <term>Atlas训练系列产品</term>                              |    ×   |
 
 ## 功能说明
 
@@ -76,7 +76,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>输入</td>
         <td>输入Tensor。</td>
         <td>shape不能大于selfRef，且需要和selfRef满足<a href="../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</td>
-        <td>BOOL、UINT8</td>
+        <td>BOOL</td>
         <td>ND</td>
         <td>-</td>
         <td>-</td>
@@ -85,7 +85,7 @@ aclnnStatus aclnnInplaceMaskedScatter(
         <td>source</td>
         <td>输入</td>
         <td>输入Tensor。</td>
-        <td>元素数量需要大于等于mask中元素为true的数量。</td>
+        <td>source元素数量需要由调用方保证大于等于mask广播到selfRef的shape后值为true的元素数量，接口不校验该约束；不满足时不保证计算结果的正确性，也不保证返回错误码。</td>
         <td>与selfRef相同</td>
         <td>ND</td>
         <td>-</td>

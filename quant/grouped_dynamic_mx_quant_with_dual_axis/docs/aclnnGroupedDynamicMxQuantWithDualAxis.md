@@ -1,7 +1,5 @@
 # aclnnGroupedDynamicMxQuantWithDualAxis
 
-[查看源码](https://gitcode.com/cann/ops-nn/tree/9.2.0/quant/grouped_dynamic_mx_quant_with_dual_axis)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -172,7 +170,7 @@ aclnnStatus aclnnGroupedDynamicMxQuantWithDualAxis(
     <tr>
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
-      <td>y1ScaleOut和y2ScaleOut的scale计算算法。</td>
+      <td>y1ScaleOut和y2ScaleOut的scale计算方法。</td>
       <td><ul><li>仅支持取值为1。</li></ul></td>
       <td>INT64</td>
       <td>-</td>

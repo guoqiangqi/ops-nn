@@ -1,26 +1,24 @@
 # aclnnConvTbc
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/conv/convolution_forward)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -110,7 +108,7 @@ aclnnStatus aclnnConvTbc(
   <td>公式中的bias，表示卷积偏置。</td>
   <td><ul>
   <li>数据类型与self、weight一致。</li>
-  <li>一维且与weight第一维相等，不允许传入空指针。</li>
+  <li>一维，长度等于输出通道数C<sub>out</sub>(即weight的第三个维度)，不允许传入空指针。</li>
   </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND</td>
@@ -135,7 +133,7 @@ aclnnStatus aclnnConvTbc(
   <li>支持空Tensor。</li>
   <li>数据类型与self一致。</li>
   <li>shape为（H<sub>out</sub>,N,C<sub>out</sub>）。</li>
-  <li>通道数等于weight第一维，其他维度≥0。</li>
+  <li>通道数等于输出通道数C<sub>out</sub>(即weight的第三个维度)，其他维度≥0。</li>
   </ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16、HIFLOAT8</td>
   <td>ND、NCL</td>
@@ -213,7 +211,7 @@ aclnnStatus aclnnConvTbc(
   <tr><td align="left">weight的dim不为3。</td></tr>
   <tr><td align="left">bias的dim不为1。</td></tr>
   <tr><td align="left">self的第二个维度值不等于weight的第二个维度值。</td></tr>
-  <tr><td align="left">bias的值不等于weight的第一个维度。</td></tr>
+  <tr><td align="left">bias的长度不等于weight的输出通道数C<sub>out</sub>(即weight的第三个维度)。</td></tr>
   <tr>
   <td align="left">ACLNN_ERR_INNER_NULLPTR</td>
   <td align="left">561103</td>
@@ -276,10 +274,10 @@ aclnnStatus aclnnConvTbc(
     <tr>
      <th>约束类型</th>
      <!-- npu="A3,910b" id7 -->
-     <th><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></th>
+     <th><term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term></th>
      <!-- end id7 -->
      <!-- npu="950" id8 -->
-     <th><term>Ascend 950PR/Ascend 950DT</term></th>
+     <th><term>Ascend 950PR&950DT系列产品</term></th>
      <!-- end id8 -->
    </tr>
    </thead>

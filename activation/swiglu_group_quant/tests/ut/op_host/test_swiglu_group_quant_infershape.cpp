@@ -17,11 +17,12 @@
 #include "ut_op_common.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "../../../op_graph/swiglu_group_quant_proto.h"
 
 namespace {
 const Runtime2TestParam kRuntimeParam{{"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit",
-                                       "dst_type_max", "output_origin", "alpha", "bias"}};
+                                       "dst_type_max", "output_origin", "alpha", "bias", "group_list_type"}};
 
 void UpdateInputX(ge::op::SwigluGroupQuant& op, const std::vector<int64_t>& dims, ge::DataType dtype)
 {
@@ -81,6 +82,30 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_fp4)
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({2, 8, 512}));
 }
 
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_hif4)
+{
+    ge::op::SwigluGroupQuant op;
+    UpdateInputX(op, {2, 4, 512}, ge::DT_FLOAT16);
+    op.SetAttr("quant_mode", static_cast<int64_t>(4));
+
+    EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({2, 4, 256}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({2, 4, 4, 1}));
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({2, 4, 256}));
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_hif4_bf16_tail_group)
+{
+    ge::op::SwigluGroupQuant op;
+    UpdateInputX(op, {3, 768}, ge::DT_BF16);
+    op.SetAttr("quant_mode", static_cast<int64_t>(4));
+
+    EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({3, 384}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({3, 6, 1}));
+    EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({3, 384}));
+}
+
 TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_unknown_rank)
 {
     ge::op::SwigluGroupQuant op;
@@ -124,6 +149,31 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_mx_fp4)
     EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), ge::DT_FLOAT4_E1M2);
     EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), ge::DT_FLOAT8_E8M0);
+    EXPECT_EQ(op.GetOutputDesc(2).GetDataType(), ge::DT_BF16);
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_hif4)
+{
+    ge::op::SwigluGroupQuant op;
+    UpdateInputX(op, {2, 4, 512}, ge::DT_FLOAT16);
+    op.SetAttr("quant_mode", static_cast<int64_t>(4));
+
+    EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), Ops::NN::DT_HIFLOAT4);
+    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), Ops::NN::DT_HIFLOAT4_SCALE);
+    EXPECT_EQ(op.GetOutputDesc(2).GetDataType(), ge::DT_FLOAT16);
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_dtype_hif4_ignores_dst_type)
+{
+    ge::op::SwigluGroupQuant op;
+    UpdateInputX(op, {2, 4, 512}, ge::DT_BF16);
+    op.SetAttr("dst_type", static_cast<int64_t>(ge::DT_FLOAT8_E4M3FN));
+    op.SetAttr("quant_mode", static_cast<int64_t>(4));
+
+    EXPECT_EQ(InferDataTypeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), Ops::NN::DT_HIFLOAT4);
+    EXPECT_EQ(op.GetOutputDesc(1).GetDataType(), Ops::NN::DT_HIFLOAT4_SCALE);
     EXPECT_EQ(op.GetOutputDesc(2).GetDataType(), ge::DT_BF16);
 }
 
@@ -214,4 +264,58 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_legacy_float_weight_origin)
     EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(), std::vector<int64_t>({8, 64}));
 }
+
+void CheckPairInferShape(gert::StorageShape groupShape, ge::graphStatus expected)
+{
+    gert::StorageShape xShape = {{8, 256}, {8, 256}};
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("SwigluGroupQuant")
+                      .NodeIoNum(2, 3)
+                      .IrInstanceNum({1, 0, 1, 0}, {1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapes({&xShape, &groupShape})
+                      .Attr("dst_type", static_cast<int64_t>(ge::DT_HIFLOAT8))
+                      .Attr("quant_mode", static_cast<int64_t>(3))
+                      .Attr("block_size", static_cast<int64_t>(0))
+                      .Attr("round_scale", false)
+                      .Attr("clamp_limit", -1.0f)
+                      .Attr("dst_type_max", 15.0f)
+                      .Attr("output_origin", false)
+                      .Attr("alpha", 1.0f)
+                      .Attr("bias", 0.0f)
+                      .Attr("group_list_type", static_cast<int64_t>(2))
+                      .Build();
+    auto* funcs = gert::OpImplRegistry::GetInstance().GetOpImpl("SwigluGroupQuant");
+    ASSERT_NE(funcs, nullptr);
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(funcs->infer_shape(context), expected);
+    if (expected == ge::GRAPH_SUCCESS) {
+        const auto* scaleShape = context->GetOutputShape(1);
+        ASSERT_NE(scaleShape, nullptr);
+        ASSERT_EQ(scaleShape->GetDimNum(), 1U);
+        EXPECT_EQ(scaleShape->GetDim(0), 3);
+    }
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_group_list_type_pair)
+{
+    CheckPairInferShape({{3, 2}, {3, 2}}, ge::GRAPH_SUCCESS);
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_invalid_group_list_type)
+{
+    for (int64_t type : {0, 3}) {
+        ge::op::SwigluGroupQuant op;
+        UpdateInputX(op, {8, 256}, ge::DT_FLOAT16);
+        op.SetAttr("group_list_type", type);
+        EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_FAILED);
+    }
+}
+
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_pair_rejects_count_list)
+{
+    CheckPairInferShape({{3}, {3}}, ge::GRAPH_FAILED);
+}
+
 } // namespace

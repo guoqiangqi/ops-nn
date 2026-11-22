@@ -32,8 +32,7 @@ bool Conv2dBaseTiling::GetTilingFromCache()
     }
 
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is %zu.", paramInfo_.nodeType.c_str(),
-            tilingCache.GetCacheSize());
+    OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: current cache size is %zu.", tilingCache.GetCacheSize());
     GetCacheTilingInputArgs();
     if (tilingCache.GetCachedTiling(cacheInputArgs_, cachedTilingData_)) {
         TranslateCachedTilingData();
@@ -51,8 +50,7 @@ bool Conv2dBaseTiling::AddTilingToCache()
 
     Conv2dTilingCache& tilingCache = Conv2dTilingCache::GetInstance();
     if (tilingCache.GetCacheSize() == MAX_CACHE_SIZE) {
-        OP_LOGD(context_->GetNodeName(), "%s AscendC: current cache size is 4096, do not add tiling to cache.",
-                paramInfo_.nodeType.c_str());
+        OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: current cache size is 4096, do not add tiling to cache.");
         return false;
     }
 
@@ -84,6 +82,7 @@ void Conv2dBaseTiling::GetCachedTilingDataAux()
     cachedTilingData_.enableC04Flag = flagInfo_.enableC04Flag;
     cachedTilingData_.mSplitModeFlag = flagInfo_.mSplitModeFlag;
     cachedTilingData_.unionDataXt = tilingData_.get_unionDataXt();
+    cachedTilingData_.khConv = tilingData_.get_khConv();
 }
 
 void Conv2dBaseTiling::GetCachedTilingData()
@@ -223,6 +222,7 @@ void Conv2dBaseTiling::TranslateCachedApiTilingPartTwo()
     tilingData_.set_fixpParamsFullLoadFlag(cachedTilingData_.fixpParamsFullLoadFlag);
     tilingData_.set_hf32Enable(cachedTilingData_.hf32Enable);
     tilingData_.set_hf32TransMode(cachedTilingData_.hf32TransMode);
+    tilingData_.set_disContinuous(flagInfo_.disContinuousFlag);
     tilingData_.set_hasBias(cacheInputArgs_.biasFlag);
     tilingData_.set_hasScale(static_cast<uint8_t>(flagInfo_.quantFlag || flagInfo_.extendConvFlag));
     tilingData_.set_offsetx(attrInfo_.offsetx);
@@ -236,6 +236,7 @@ void Conv2dBaseTiling::TranslateCachedApiTilingPartTwo()
     tilingData_.set_clipMode1(fixpipeInfo_.clipMode1);
     tilingData_.set_innerBatch(cachedTilingData_.innerBatch);
     tilingData_.set_unionDataXt(cachedTilingData_.unionDataXt);
+    RestoreKhConvTiling(cachedTilingData_.khConv);
 }
 
 void Conv2dBaseTiling::TranslateCachedApiTilingPartOne()

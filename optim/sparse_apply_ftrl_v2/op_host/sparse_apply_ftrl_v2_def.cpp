@@ -19,13 +19,14 @@
  *   2: float16/int32    3: float16/int64
  *   4: bfloat16/int32   5: bfloat16/int64
  *
- * TilingKey uses schMode (0=int32, 1=int64).
- * DTYPE_VAR macro auto-instantiates data dtype.
+ * TilingKey uses a single template mode (schMode=0); indices dtype is
+ * auto-instantiated by the DTYPE_INDICES macro, not selected by schMode.
  *
  * 仅适配 Ascend950 (arch35)。
  */
 
 #include "register/op_def_registry.h"
+#include "op_common/op_host/util/op_arch_helper.h"
 
 namespace ops {
 class SparseApplyFtrlV2 : public OpDef {
@@ -136,7 +137,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        opbase::ArchConfigHelper::AddConfigByArch(this->AICore(), Ops::Base::DAV_3510, aicoreConfig);
     }
 };
 OP_ADD(SparseApplyFtrlV2);

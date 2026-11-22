@@ -1,26 +1,24 @@
 # aclnnNLLLoss
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/loss/nll_loss)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+- <term>Ascend 950PR&950DT系列产品</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas 推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas 训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -107,7 +105,7 @@ aclnnStatus aclnnNLLLoss(
       <td>输入</td>
       <td>表示输入张量。</td>
       <td>-</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(N,C)或者(C)<br>其中N表示batch size，C表示类别数。</td>
       <td>√</td>
@@ -127,7 +125,7 @@ aclnnStatus aclnnNLLLoss(
       <td>输入</td>
       <td>表示每个类别的缩放权重。</td>
       <td>-</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(C)</td>
       <td>√</td>
@@ -158,17 +156,17 @@ aclnnStatus aclnnNLLLoss(
       <td>输出</td>
       <td>公式中的out。</td>
       <td>当reduction为0（none）且self的shape为2维时，out shape为(N,),否则为(1,)。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
-      <td>-</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>totalWeightOut（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的totalWeightOut。</td>
       <td>在reduction为非0(非none)下输出值有效，shape为(1,)。</td>
-      <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>-</td>
@@ -284,10 +282,10 @@ aclnnStatus aclnnNLLLoss(
 - 确定性计算
 
   <!-- npu="A3,910b,910,310p,310b" id7 -->
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：aclnnNLLLoss默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：aclnnNLLLoss默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
   <!-- end id7 -->
   <!-- npu="950" id8 -->
-  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnNLLLoss默认确定性实现。
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnNLLLoss默认确定性实现。
   <!-- end id8 -->
 
 ## 调用示例

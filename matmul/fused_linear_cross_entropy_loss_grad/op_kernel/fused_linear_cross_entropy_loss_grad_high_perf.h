@@ -186,8 +186,12 @@ private:
                 targetMask = targetMaskForUpdateGM.GetValue(btIdx);
             }
             if (!targetMask) {
-                auto maskedTarget1d = maskedTarget1dForUpdateGM.GetValue(i);
-                auto idx = tilingData.V * i + maskedTarget1d;
+                int64_t maskedTarget1d = static_cast<int64_t>(maskedTarget1dForUpdateGM.GetValue(i));
+                // Defensive skip only: an invalid target must never form a softmax address.
+                if (maskedTarget1d < 0 || maskedTarget1d >= static_cast<int64_t>(tilingData.V)) {
+                    continue;
+                }
+                auto idx = tilingData.V * i + static_cast<uint64_t>(maskedTarget1d);
                 SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
                 WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
                 updateUB.SetValue(0, softmaxForUpdateGM.GetValue(idx) - 1.0f);
@@ -445,7 +449,8 @@ private:
         auto softmaxHalfUB = queBindSoftmax.DeQue<TPosition::VECOUT, TPosition::GM, HalfType>();
         DataCopyExtParams copyParams{rowCnt, (uint32_t)(tilingData.V * OUT_BYTE_SIZE), 0, tilingData.copyOutDstStride,
                                      0};
-        DataCopyPad(softmaxHalfGM[startRow * tilingData.VOut512BAlignedSize], softmaxHalfUB, copyParams);
+        // 大 BT 场景下 startRow * VOut512BAlignedSize 可超出 int32 范围, 显式按 uint64 计算偏移
+        DataCopyPad(softmaxHalfGM[(uint64_t)startRow * tilingData.VOut512BAlignedSize], softmaxHalfUB, copyParams);
 
         // 转nz搬出到workspace，用于启动第一个mm
         DataCopyParams repeatParams{C0BlockCnt, 1, 0, (uint16_t)(tilingData.mm1Tiling.baseM - 1)};

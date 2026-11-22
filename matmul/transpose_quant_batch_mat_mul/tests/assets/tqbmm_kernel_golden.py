@@ -9,7 +9,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""Kernel-level golden for TransposeQuantBatchMatMul (Ascend 950).
+"""Kernel-level golden for TransposeQuantBatchMatMul (DAV_3510).
 
 op: transpose_quant_batch_mat_mul
 formula:
@@ -29,7 +29,7 @@ Precision modes follow the tiling decision tree
     3. otherwise -> FP8 (K-C): fp32 vector dequant on AIV, y = (acc * x2_scale)
        * x1_scale (see VFDoDequant).
 
-Ascend 950 constraints (tiling checks, documented for test-case reference):
+DAV_3510 constraints (tiling checks, documented for test-case reference):
     - perm_x1: [1, 0, 2] only; perm_y: [1, 0, 2] only;
     - perm_x2: [0, 1, 2] for every mode, [0, 2, 1] only for MXFP8 / HIFP8;
     - FP8 mode: K == 512 and N == 128; MXFP8: K % 64 == 0, x2 may be FRACTAL_NZ
@@ -48,7 +48,6 @@ sys.path.insert(
 )
 
 import matmul_golden_util as _util
-from matmul_quant_util import pack_u64_scale, u64_to_deq_scale
 
 # CANN dtype enum -> numpy dtype for the "dtype" attribute (DT_FLOAT16 / DT_BF16).
 _DTYPE_ATTR_MAP = {1: np.float16, 27: _util.np_bfloat16}
@@ -57,25 +56,29 @@ _DTYPE_ATTR_MAP = {1: np.float16, 27: _util.np_bfloat16}
 _MX_GROUP_SIZE = 32
 
 
-def _is_mxfp8_mode(x1_scale, x2_scale):
+def _is_mxfp8_mode(x1_scale, x2_scale, group_size=0):
     """tiling IsMicroScaling: both scales must exist and be float8_e8m0.
 
-    dtype matching is name-based because test frameworks may supply their own
-    float8_e8m0 dtype class (the old golden also matched via "e8m0" substring).
+    dtype 口径经 matmul_dtype_util.dtype_to_str 统一（e8m0fnu / en float8_e8m0
+    均归一为 "float8_e8m0"），此处按规范名精确比较。
     """
+    if group_size > 0:
+        return True
     if x1_scale is None or x2_scale is None:
         return False
-    return "e8m0" in _util.dtype_to_str(
-        x1_scale.dtype
-    ) and "e8m0" in _util.dtype_to_str(x2_scale.dtype)
-
-
-def _e8m0_to_float(arr):
-    """Decode float8_e8m0 to float32: 2^(raw - 127), raw == 255 stays NaN."""
-    raw = np.ascontiguousarray(arr).view(np.uint8).astype(np.float32)
-    result = np.power(2.0, raw - 127.0)
-    result[raw == 255.0] = np.nan
-    return result
+    if (
+        _util.dtype_to_str(x1_scale.dtype) == "float8_e8m0"
+        and _util.dtype_to_str(x2_scale.dtype) == "float8_e8m0"
+    ):
+        return True
+    if (
+        x1_scale.ndim == 4
+        and x2_scale.ndim == 4
+        and x1_scale.shape[-1] == 2
+        and x2_scale.shape[-1] == 2
+    ):
+        return True
+    return False
 
 
 def _kc_matmul(x1, x2, x1_scale, x2_scale, is_hifp8_mode):
@@ -85,7 +88,7 @@ def _kc_matmul(x1, x2, x1_scale, x2_scale, is_hifp8_mode):
     if is_hifp8_mode:
         if x2_scale is not None:
             if x2_scale.dtype in (np.int64, np.uint64):
-                x2_scale = u64_to_deq_scale(x2_scale)
+                x2_scale = _util.u64_to_deq_scale(x2_scale)
             mm_out = mm_out * x2_scale.astype(np.float32).reshape(1, 1, -1)
         return mm_out
 
@@ -114,7 +117,7 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale, perm_x2):
         x2_scale = np.transpose(x2_scale, (0, 2, 1, 3))  # [b, n, G, 2] -> [b, G, n, 2]
 
     # [m, b, G, 2] -> [b, m, K]: one scale per 32 K elements, broadcast to K.
-    x1_scale_f = _e8m0_to_float(x1_scale).reshape(M, B, num_group * 2)
+    x1_scale_f = _util.e8m0_to_float(x1_scale).reshape(M, B, num_group * 2)
     s1 = np.transpose(x1_scale_f, (1, 0, 2))
     s1 = np.repeat(s1, _MX_GROUP_SIZE, axis=-1)[..., :K]
 
@@ -122,7 +125,7 @@ def _mxfp8_matmul(x1, x2, x1_scale, x2_scale, perm_x2):
     # so the pair dim must sit next to G before flattening into sequential
     # 32-element groups (verified against the device on multiple N values).
     x2_scale_f = (
-        _e8m0_to_float(x2_scale).transpose(0, 1, 3, 2).reshape(B, num_group * 2, N)
+        _util.e8m0_to_float(x2_scale).transpose(0, 1, 3, 2).reshape(B, num_group * 2, N)
     )
     s2 = np.repeat(x2_scale_f, _MX_GROUP_SIZE, axis=-2)[..., :K, :]
 
@@ -144,15 +147,22 @@ def _kernel_compute(
     batch_split_factor=1,
     **kwargs,
 ):
-    """Core numpy simulation of transpose_quant_batch_mat_mul on Ascend 950.
+    """Core numpy simulation of transpose_quant_batch_mat_mul on DAV_3510.
 
     bias / group_size / batch_split_factor are accepted but not used, matching
     the kernel: bias is never read, group_size only matters for the MXFP8
     tiling check, and batch_split_factor must be 1.
     """
-    is_hifp8_mode = "hifloat8" in _util.dtype_to_str(
-        x1.dtype
-    ) and "hifloat8" in _util.dtype_to_str(x2.dtype)
+    is_hifp8_mode = (
+        _util.dtype_to_str(x1.dtype) == "hifloat8"
+        and _util.dtype_to_str(x2.dtype) == "hifloat8"
+    )
+    if not is_hifp8_mode:
+        if x2_scale is not None and getattr(x2_scale, "dtype", None) in (
+            np.uint64,
+            np.int64,
+        ):
+            is_hifp8_mode = True
 
     x1_f32 = x1.astype(np.float32)
     x2_f32 = x2.astype(np.float32)
@@ -163,7 +173,7 @@ def _kernel_compute(
     else:
         x2_t = x2_f32
 
-    if _is_mxfp8_mode(x1_scale, x2_scale):
+    if _is_mxfp8_mode(x1_scale, x2_scale, group_size):
         mm_out = _mxfp8_matmul(x1_t, x2_t, x1_scale, x2_scale, perm_x2)
     else:
         mm_out = _kc_matmul(x1_t, x2_t, x1_scale, x2_scale, is_hifp8_mode)
@@ -253,7 +263,7 @@ class TransposeQuantBatchMatMulTestSpec:
                 .uniform(-5, 5, x2_scale.shape)
                 .astype(np.float32)
             )
-            x2_scale = pack_u64_scale(fp32_scale).astype(x2_scale.dtype)
+            x2_scale = _util.pack_u64_scale(fp32_scale).astype(x2_scale.dtype)
 
         return x1, x2, bias, x1_scale, x2_scale
 
