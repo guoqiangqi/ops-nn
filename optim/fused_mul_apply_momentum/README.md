@@ -16,27 +16,27 @@
 - 算子功能：实现 SGD with Momentum 优化器的参数更新，融合梯度乘法（`grad = x1 * x2`），用于深度学习训练中反向传播后的参数更新阶段，适用于混合精度训练场景下的梯度缩放（Loss Scaling）。
 - 计算公式：
 
-**标准模式**（use_nesterov = false）：
+  **标准模式**（use_nesterov = false）：
 
-$$
-\text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
-$$
+  $$
+  \text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
+  $$
 
-$$
-\text{var}_{t} = \text{var}_{t-1} - \text{accum}_{t} \cdot \eta
-$$
+  $$
+  \text{var}_{t} = \text{var}_{t-1} - \text{accum}_{t} \cdot \eta
+  $$
 
-**Nesterov 模式**（use_nesterov = true）：
+  **Nesterov 模式**（use_nesterov = true）：
 
-$$
-\text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
-$$
+  $$
+  \text{accum}_{t} = \text{accum}_{t-1} \cdot m + x_1 \cdot x_2
+  $$
 
-$$
-\text{var}_{t} = \text{var}_{t-1} - x_1 \cdot x_2 \cdot \eta - \text{accum}_{t} \cdot m \cdot \eta
-$$
+  $$
+  \text{var}_{t} = \text{var}_{t-1} - x_1 \cdot x_2 \cdot \eta - \text{accum}_{t} \cdot m \cdot \eta
+  $$
 
-其中 $var$ 为模型参数，$accum$ 为动量累积器，$x_1$ 为梯度张量，$x_2$ 为梯度缩放因子，$m$ 为动量系数，$\eta$ 为学习率。
+  其中 $var$ 为模型参数，$accum$ 为动量累积器，$x_1$ 为梯度张量，$x_2$ 为梯度缩放因子，$m$ 为动量系数，$\eta$ 为学习率。
 
 ## 参数说明
 
