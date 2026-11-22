@@ -54,10 +54,10 @@ TEST_F(linear_index_v2_test, test_case_0)
     size_t output_size = 3 * sizeof(int);
     size_t tiling_size = sizeof(LinearIndexV2TilingData);
 
-    kernel_ut::SetupTestEnvironment("index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_data",
-                                    "linear_index_v2_data");
-    kernel_ut::RunGenData("./linear_index_v2_data", {});
-    kernel_ut::RunGenTiling("./linear_index_v2_data", {"test_case_continuous"});
+    ASSERT_TRUE(kernel_ut::SetupTestEnvironment("index/linear_index_v2/tests/ut/op_kernel/linear_index_v2_data",
+                                                "linear_index_v2_data"));
+    ASSERT_TRUE(kernel_ut::RunGenData("./linear_index_v2_data", {}));
+    ASSERT_TRUE(kernel_ut::RunGenTiling("./linear_index_v2_data", {"test_case_continuous"}));
 
     uint8_t* idx_list = CreateTensorList<int32_t>(idx_shape);
     uint8_t* stride = (uint8_t*)AscendC::GmAlloc(stride_size);
