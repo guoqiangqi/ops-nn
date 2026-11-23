@@ -199,9 +199,18 @@ inline aclnnStatus CopyPublic(const aclTensor* value, const aclTensor* output, a
 inline aclnnStatus BuildSingleLayerLstm(const DenseInputs& in, const DenseOutputs& out, aclOpExecutor* executor)
 {
     CHECK_RET(executor != nullptr && in.input != nullptr && in.params != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_CHECK(!in.bidirectional && IsDropoutZero(in.dropout),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 LSTM currently requires unidirectional and dropout=0; "
-                                              "no DynamicRNN fallback is used."),
+    // An invariant, not a user-facing rule: the caller sends bidirectional calls to the generic
+    // per-(layer, direction) path, because this adapter describes one direction only.
+    OP_CHECK(!in.bidirectional,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ascend950 single-direction LSTM path reached with bidirectional set."),
+             return ACLNN_ERR_PARAM_INVALID);
+    // torch applies dropout to the output of every layer but the last, and only while training, so
+    // a nonzero value is inert unless both hold. This path does not implement dropout, so refuse
+    // only the combination where honouring it would change the result.
+    OP_CHECK(!(in.train && in.layers > 1 && !IsDropoutZero(in.dropout)),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "ascend950 LSTM does not implement dropout; it must be zero when train is true and "
+                     "numLayers is greater than 1."),
              return ACLNN_ERR_PARAM_INVALID);
     const auto& shape = in.input->GetViewShape();
     const int64_t t = shape.GetDim(in.batchFirst ? 1 : 0);

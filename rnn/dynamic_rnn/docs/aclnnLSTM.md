@@ -218,7 +218,7 @@ aclnnStatus aclnnLSTM(
       <td>dropout</td>
       <td>输入</td>
       <td>表示随机掩码的概率。</td>
-      <td>当前不支持dropout计算；取值要求见约束说明。</td>
+      <td>当前不支持dropout计算；仅在该参数实际生效（train=True且numLayers&gt;1）时限制取值，详见约束说明。</td>
       <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
@@ -478,8 +478,10 @@ aclnnStatus aclnnLSTM(
 
 <!-- npu="950" id7 -->
 - <term>Ascend 950PR&950DT系列产品</term>，非packed输入（batchSizes=nullptr）：
-  - 支持多层、hasBias=True/False、batchFirst=True/False和train=True/False；要求bidirectional=False、dropout=0，否则返回ACLNN_ERR_PARAM_INVALID。
-  - time_step必须大于0；batch_size、input_size、hidden_size允许为0。batch_size=0或hidden_size=0时公共输出为空，不启动SingleLayerLstm；input_size=0但batch_size和hidden_size非零时仍计算循环状态和bias贡献。
+  - 支持多层、双向、hasBias=True/False、batchFirst=True/False和train=True/False。
+  - dropout仅在它实际生效时受限：train=True且numLayers&gt;1时必须为0，否则返回ACLNN_ERR_PARAM_INVALID；train=False或numLayers=1时该参数不参与计算，取值不受限。
+  - 双向时，每层的正向方向由SingleLayerLstm承担，反向方向由DynamicRNN承担，两个方向的数值实现因此不同。单向路径不受影响。
+  - time_step必须大于0；batch_size、input_size、hidden_size允许为0。batch_size=0或hidden_size=0时公共输出为空，不启动SingleLayerLstm；input_size=0但batch_size和hidden_size非零时仍计算循环状态和bias贡献。上述空形状与补齐规则描述的是单向路径；双向路径按其它产品的通用语义处理。
   - 调用方按逻辑shape提供张量，不要求input_size/hidden_size为8的倍数；物理补齐及输出裁剪由ACLNN完成。补齐后的维度、存储大小或片上资源需求超出支持范围时，会返回错误。
   - train=True时，七类保存状态须与input使用相同dtype，并传给对应的反向调用。
   - 支持FLOAT32、FLOAT16、BFLOAT16，由SingleLayerLstm逐层计算。
