@@ -45,7 +45,7 @@ static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int6
         return false;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    const uint64_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
+    uint64_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
     uint64_t ubBytes = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubBytes);
     if (aivCoreNum == 0 || ubBytes == 0 || aivCoreNum > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
@@ -222,7 +222,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     if (ws != nullptr) {
         ws[0] = 0;
     }
-    context->SetBlockDim(static_cast<uint32_t>(tilingData->coreNum));
+    context->SetBlockDim(tilingData->coreNum);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -38,8 +38,7 @@ public:
 
         int64_t coreId = AscendC::GetBlockIdx();
         coreOffset_ = coreId * elemsPerCore_;
-        coreLength_ = (coreId + 1 == coreNum_) ? (static_cast<int64_t>(totalLength_) - (coreNum_ - 1) * elemsPerCore_) :
-                                                 elemsPerCore_;
+        coreLength_ = (coreId + 1 == coreNum_) ? (totalLength_ - (coreNum_ - 1) * elemsPerCore_) : elemsPerCore_;
         loopNum_ = (coreLength_ + elemsPerTile_ - 1) / elemsPerTile_;
 
         uint32_t tileSize = static_cast<uint32_t>(elemsPerTile_);
@@ -149,7 +148,7 @@ private:
         outQueue_.FreeTensor(outLocal);
     }
 
-    uint64_t totalLength_ = 0;
+    int64_t totalLength_ = 0;
     int64_t coreNum_ = 0;
     int64_t elemsPerCore_ = 0;
     int64_t elemsPerTile_ = 0;
