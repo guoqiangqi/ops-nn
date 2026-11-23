@@ -25,7 +25,7 @@
 
 ## Function
 
-Description: Implements backward propagation of [aclnnGeGluV3](../../ge_glu_v2/docs/aclnnGeGluV3.md).
+Description: Implements backward propagation of [aclnnGeGluV3](../../ge_glu_v2/docs/aclnnGeGluV3_en.md).
 
 ## Function Prototype
 
