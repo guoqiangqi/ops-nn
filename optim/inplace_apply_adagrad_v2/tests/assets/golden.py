@@ -486,7 +486,7 @@ class InplaceApplyAdagradV2Spec:
 
     golden = staticmethod(_inplace_apply_adagrad_v2_golden)
     third_party = {"torch": _TorchThirdParty}
-    tolerance = {"float32": {"standard": "cross_check", "level": "L2"}}
+    tolerance = {"float32": {"standard": "cross_check", "level": "L1"}}
 
 
 class InplaceApplyAdagradV2TfSpec:
@@ -494,4 +494,4 @@ class InplaceApplyAdagradV2TfSpec:
 
     golden = staticmethod(tensorflow_apply_adagrad_v2_golden)
     third_party = {"torch": _TorchThirdParty}
-    tolerance = {"float32": {"standard": "cross_check", "level": "L2"}}
+    tolerance = {"float32": {"standard": "cross_check", "level": "L1"}}
