@@ -1410,7 +1410,7 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
                                     v[0, first_head, None, None], g[0, first_head, None, None],
                                     beta[0, first_head, None, None], 0, preprocessing.ub_v_raw, first_chunk=True)
     gate = preprocessing.compute_norms_and_activations(lower_bound, norm_exchange, block_idx, 0)
-    next_head = first_head + head_stride
+    next_head = first_head + (1 % heads) * head_stride
     prime_chunk = 1 // heads
     prefetch_first = True
     if const_expr(heads == 1):
@@ -1516,6 +1516,27 @@ def run_interleaved_head_group(preprocessing, recurrent_state, matmul_stage, sco
 
 
 @jit
+def _run_interleaved_metadata_group(preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                                    group_q, group_k, group_v, group_g, group_beta, initial, final,
+                                    group_out, packed_identity, norm_exchange, block_idx, head,
+                                    head_stride, length, lower_bound, split_scores, *, heads: int):
+    if length % CHUNK_SIZE == 0:
+        run_interleaved_head_group(
+            preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+            group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
+            packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, False,
+            early_gate=split_scores, gate_after_qk_front=split_scores,
+            inverse_ahead=split_scores, heads=heads)
+    else:
+        run_interleaved_head_group(
+            preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+            group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
+            packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, True,
+            early_gate=split_scores, gate_after_qk_front=split_scores,
+            inverse_ahead=split_scores, heads=heads)
+
+
+@jit
 def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchange,
                                 out, state_out, metadata, scale, lower_bound, split_scores=False):
     block_idx = get_block_idx()
@@ -1532,7 +1553,8 @@ def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchan
     packed_identity = matmul_stage.prepare_packed64_identity_l1(identity)
     matmul_stage.zero_fp16_l1(matmul_stage.zero_l1)
     task = metadata[HEADER_WORDS + block_idx]
-    if q.shape[1] == 12:
+    contiguous_triples = q.shape[1] == 12 and metadata[HEADER_BATCH] * 4 <= head_stride
+    if contiguous_triples:
         # Four AICs own consecutive triples in each packed sequence. Read the
         # batch from the record below because metadata orders sequences by cost.
         head_stride = 1
@@ -1546,13 +1568,26 @@ def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchan
         start = metadata[task + CHUNK_TASK_TOKEN_START]
         length = dtypes.int64(metadata[task + CHUNK_TASK_LENGTH])
         head = metadata[task + CHUNK_TASK_VALUE_HEAD]
-        # The 96-head route starts each sequence with equal core costs. Each wave
-        # assigns one head to every core, producing three consecutive tasks per core.
+        heads = INTERLEAVED_HEADS_PER_CORE
+        stride = head_stride
         next_group = dtypes.int32(0)
-        if q.shape[1] != 12:
-            next_group = task
-            for _ in range_constexpr(INTERLEAVED_HEADS_PER_CORE):
-                next_group = metadata[next_group + CHUNK_TASK_NEXT]
+        if not contiguous_triples:
+            # Follow the actual metadata assignment. A resident group may contain
+            # up to three heads from one sequence with a regular head stride.
+            heads = 1
+            next_group = metadata[task + CHUNK_TASK_NEXT]
+            if next_group != 0:
+                if metadata[next_group + CHUNK_TASK_BATCH] == batch:
+                    second_head = metadata[next_group + CHUNK_TASK_VALUE_HEAD]
+                    stride = second_head - head
+                    if stride > 0:
+                        heads = 2
+                        next_group = metadata[next_group + CHUNK_TASK_NEXT]
+                        if next_group != 0:
+                            if (metadata[next_group + CHUNK_TASK_BATCH] == batch
+                                    and metadata[next_group + CHUNK_TASK_VALUE_HEAD] == second_head + stride):
+                                heads = INTERLEAVED_HEADS_PER_CORE
+                                next_group = metadata[next_group + CHUNK_TASK_NEXT]
 
         stop = start + length
         group_q = q[storage, None, start:stop, None]
@@ -1564,20 +1599,24 @@ def run_persistent_interleaved(q, k, v, g, beta, state_in, identity, norm_exchan
         initial = state_in[batch, None, None, None]
         final = state_out[batch, None, None, None]
 
-        if length % CHUNK_SIZE == 0:
-            run_interleaved_head_group(
+        if heads == 1:
+            _run_interleaved_metadata_group(
                 preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
                 group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
-                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, False,
-                early_gate=split_scores, gate_after_qk_front=split_scores,
-                inverse_ahead=split_scores)
+                packed_identity, norm_exchange, block_idx, head, stride, length, lower_bound,
+                split_scores, heads=1)
+        elif heads == 2:
+            _run_interleaved_metadata_group(
+                preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
+                group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
+                packed_identity, norm_exchange, block_idx, head, stride, length, lower_bound,
+                split_scores, heads=2)
         else:
-            run_interleaved_head_group(
+            _run_interleaved_metadata_group(
                 preprocessing, recurrent_state, matmul_stage, scores_and_inverse,
                 group_q, group_k, group_v, group_g, group_beta, initial, final, group_out,
-                packed_identity, norm_exchange, block_idx, head, head_stride, length, lower_bound, True,
-                early_gate=split_scores, gate_after_qk_front=split_scores,
-                inverse_ahead=split_scores)
+                packed_identity, norm_exchange, block_idx, head, stride, length, lower_bound,
+                split_scores, heads=INTERLEAVED_HEADS_PER_CORE)
         task = next_group
     cube_sync_all()
     vec_sync_all()

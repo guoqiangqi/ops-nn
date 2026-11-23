@@ -88,15 +88,17 @@ def flash_kda_dev(q_normalized, k_normalized, v, gate_prefix, beta_plus,
     workspace_slots = WORKSPACE_SLOTS
     if compiled_provider is None:
         # Select the compiled schedule without reading device metadata on the host.
-        specialized = (prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT
-                       and core_num == 32 and v_logical.shape[0] == 1
-                       and length in (8192, 16384, 32768) and abs(float(scale)) <= 0.125)
+        eligible = (prepared_template(metadata, core_num) == TEMPLATE_PERSISTENT
+                    and v_logical.shape[0] == 1
+                    and length in (8192, 16384, 32768) and abs(float(scale)) <= 0.125)
+        # The separately compiled tail and balanced routes still require their original plan.
+        specialized = eligible and core_num == 32
         if specialized and nk == nv == 12 and layout_qkv == 'TND' and batch == 3:
             tail_batch = 3
         balanced_batch = int(batch) if (specialized and nk == nv == 12
                                        and batch in (2, 4, 5, 7) and layout_qkv == 'TND') else 0
-        interleave = specialized and (nk == nv == 96
-                                      or nk == nv == 12 and batch in (6, 8) and layout_qkv == 'TND')
+        interleave = eligible and (nk == nv == 96
+                                   or nk == nv == 12 and batch in (6, 8) and layout_qkv == 'TND')
         if interleave:
             # Compact scores and two MQK slots overlap the next inverse with Cube output.
             compiled_provider = _compile_flash_kda_dev(interleave=True, split_scores=True)
