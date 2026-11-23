@@ -1755,15 +1755,15 @@ class GridScheduleBackendOperations:
         output_gate_stage = OutputGateStage()
         if const_expr(self.block_num == 8):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=True, resident_weight=False,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=True, resident_weight=False,
                 tile_stride=1, l0c_depth=2)
         elif const_expr(self.block_num == 16 or self.block_num == 24):
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=False,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=False,
                 resident_weight=False, tile_stride=self.block_num, l0c_depth=2)
         else:
             output_projection_stage = _TiledOutputProjectionStage(self.output_tile_width, chunk_rows, kc=384,
-                tiles_per_core=self.output_tiles_per_core, row_capacity=64, resident_input=False, resident_weight=True,
+                tiles_per_core=self.output_tiles_per_core, row_capacity=getattr(self,'output_row_capacity',64), resident_input=False, resident_weight=True,
                 tile_stride=1, l0c_depth=1)
         output_projection_stage.prefetch_weight(o_proj_weight_gm)
         recurrent_stage.load_gate_params(a_log_gm, dt_bias_gm)
