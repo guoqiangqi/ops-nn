@@ -2863,4 +2863,3 @@ class TP8ProjectionPipelineKernel:
                     alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
                     checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
                     record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
-

@@ -17,6 +17,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,12 +116,56 @@ def test_native_two_workers_share_expensive_cube_mixed_recompute_variants():
     assert [len(expensive.intersection(shards)) for shards in schedule] == [3, 3]
 
 
-def _fake_kdag_native_part(path, indices):
+def test_native_package_count_matches_actual_full_and_sharded_export():
+    """Execute the real export loops, substituting only device compilation."""
+    source = builder.OPS_ROOT / "flash_kda_grad/flash_kda_grad.py"
+    names = {
+        "_backward_variants", "_scalar_replay_variants",
+        "_export_recompute_programs", "export_flash_kda_grad",
+    }
+    nodes = [n for n in ast.parse(source.read_text()).body
+             if isinstance(n, ast.FunctionDef) and n.name in names]
+    assert len(nodes) == len(names)
+    for node in nodes:
+        node.decorator_list = []
+    requests = []
+    program = SimpleNamespace(close=lambda: None)
+
+    def compile_saved(*variant, deterministic=False, plan_parts=0):
+        requests.append(("saved", variant, plan_parts, deterministic))
+        return program
+
+    def compile_other(function, *args):
+        requests.append((function, *args))
+        return program
+
+    namespace = {
+        "_compile_backward_program": compile_saved,
+        "_close_backward_program": lambda entry: None,
+        "_RecomputeBackward": lambda: SimpleNamespace(run="recompute"),
+        "_recompute_dynamic_compile_request": lambda *v, deterministic=False, plan_parts=0: ((v, plan_parts, deterministic), ()),
+        "_scalar_replay_compile_request": lambda *v: ((v,), ()),
+        "_run_scalar_gradient_replay": "scalar",
+        "cannbotdsl": SimpleNamespace(compile=compile_other),
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
+    namespace["_backward_export_shard"] = lambda: (0, 1)
+    namespace["export_flash_kda_grad"]()
+    complete = list(requests)
+    assert len(set(complete)) == len(complete) == builder.FLASH_KDA_NATIVE_PROVIDER_COUNT
+    requests.clear()
+    for shard in range(72):
+        namespace["_backward_export_shard"] = lambda shard=shard: (shard, 72)
+        namespace["export_flash_kda_grad"]()
+    assert sorted(requests) == sorted(complete)
+
+
+def _fake_kdag_native_part(path, indices, flat=False):
     path.mkdir()
     index = {}
     for number in indices:
         key = f"key{number:03d}"
-        base = f"operators/flash_kda_grad/variants/{key}"
+        base = f"variants/{key}" if flat else f"operators/flash_kda_grad/variants/{key}"
         (path / base).mkdir(parents=True)
         (path / base / "provider.so").write_bytes(f"provider {number}".encode())
         (path / base / "provider.so.meta.json").write_text("{}")
@@ -140,7 +185,9 @@ def _fake_kdag_native_part(path, indices):
         artifacts=list(index),
         sources=[dict(function="export")],
     )
-    (path / "operators/flash_kda_grad/operator.json").write_text(json.dumps(inventory))
+    inventory_path = path / "operators/flash_kda_grad/operator.json"
+    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+    inventory_path.write_text(json.dumps(inventory))
     manifest = dict(
         schema_version=1,
         target="dav-3510",
@@ -157,10 +204,11 @@ def _fake_kdag_native_part(path, indices):
     return path
 
 
-def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path):
+@pytest.mark.parametrize("flat", [False, True])
+def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path, flat):
     parts = [
-        _fake_kdag_native_part(tmp_path / "a", range(40)),
-        _fake_kdag_native_part(tmp_path / "b", range(40, 78)),
+        _fake_kdag_native_part(tmp_path / "a", range(40), flat=flat),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 222), flat=flat),
     ]
     output = builder.merge_flash_kda_native(parts, tmp_path / "merged")
     manifest = json.loads((output / "manifest.json").read_text())
@@ -168,7 +216,7 @@ def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path):
         assert hashlib.sha256((output / relative).read_bytes()).hexdigest() == digest
     index = json.loads((output / "index.json").read_text())
     task = json.loads((output / "operators/flash_kda_grad/operator.json").read_text())
-    assert len(index) == task["requests"] == len(task["artifacts"]) == 78
+    assert len(index) == task["requests"] == len(task["artifacts"]) == 222
     assert task["variants"] == index
 
 
@@ -176,7 +224,7 @@ def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path):
 def test_native_merge_rejects_incomplete_or_inconsistent_artifacts(tmp_path, problem):
     parts = [
         _fake_kdag_native_part(tmp_path / "a", range(40)),
-        _fake_kdag_native_part(tmp_path / "b", range(40, 78)),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 222)),
     ]
     manifest_file = parts[0] / "manifest.json"
     manifest = json.loads(manifest_file.read_text())
@@ -195,6 +243,14 @@ def test_native_merge_rejects_incomplete_or_inconsistent_artifacts(tmp_path, pro
     manifest_file.write_text(json.dumps(manifest))
     with pytest.raises(ValueError):
         builder.merge_flash_kda_native(parts, tmp_path / "merged")
+    assert not (tmp_path / "merged").exists()
+
+
+@pytest.mark.parametrize("count", [78, 114, 221, 223])
+def test_native_merge_rejects_wrong_provider_count(tmp_path, count):
+    part = _fake_kdag_native_part(tmp_path / "part", range(count))
+    with pytest.raises(ValueError, match=rf"requests={count}, providers={count}; expected 222"):
+        builder.merge_flash_kda_native([part], tmp_path / "merged")
     assert not (tmp_path / "merged").exists()
 
 
@@ -479,6 +535,14 @@ def test_build_wheel_contains_sources_and_native_resources(tmp_path, monkeypatch
         return output
 
     monkeypatch.setattr(aot, "build", compile_native)
+
+    def compile_metadata(selected, output, work, target):
+        root = output / "flash_kda_grad_metadata"
+        root.mkdir(parents=True)
+        (root / "metadata.so").write_bytes(b"test metadata binary")
+        (root / "manifest.json").write_text('{"schema": 1}')
+
+    monkeypatch.setattr(builder, "build_aicpu_metadata", compile_metadata)
     assert (
         builder.main(
             [
@@ -500,6 +564,8 @@ def test_build_wheel_contains_sources_and_native_resources(tmp_path, monkeypatch
             == b"test binary"
         )
         assert archive.read("ops/_native/manifest.json") == b"{}"
+        assert archive.read("ops/_aicpu/flash_kda_grad_metadata/metadata.so") == b"test metadata binary"
+        assert archive.read("ops/_aicpu/flash_kda_grad_metadata/manifest.json") == b'{"schema": 1}'
         assert b"from cannbotdsl.aot import register_directory" in archive.read(
             "ops/__init__.py"
         )
@@ -732,6 +798,21 @@ def test_aicpu_metadata_resources_do_not_collide(tmp_path, monkeypatch):
         "metadata_kernel.so": "qli",
         "qsli_metadata_kernel.so": "qsli",
     }
+
+
+def test_kdag_builds_packaged_metadata_with_its_manifest(tmp_path, monkeypatch):
+    calls = []
+    module = SimpleNamespace(
+        build_packaged_aicpu=lambda output, target: calls.append((output, target))
+    )
+    original_import = builder.importlib.import_module
+    monkeypatch.setattr(
+        builder.importlib, "import_module",
+        lambda name: module if name == "flash_kda_grad_metadata" else original_import(name),
+    )
+    output = tmp_path / "aicpu"
+    builder.build_aicpu_metadata(["flash_kda_grad"], output, tmp_path / "work", "dav-3510")
+    assert calls == [(output / "flash_kda_grad_metadata", "dav-3510")]
 
 
 def test_list_without_frameworks(runner):

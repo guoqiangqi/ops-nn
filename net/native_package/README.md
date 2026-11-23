@@ -69,13 +69,18 @@ cgroup v1/v2 的当前及父级 CPU 配额、主机可用内存和容器剩余�
 降低并发，`--jobs 1` 可用于小规格服务器或需要明确保留串行行为的场合。
 内存预算用于限制并发，单次编译仍需要足够内存。
 
-KDAG 并行构建沿用已有的 72 个导出分片，覆盖 72 个主计算 provider 和 6 个
-参数梯度重放 provider，优先分配预计耗时较长的分支。各进程隔离临时目录，
+KDAG 并行构建沿用已有的 72 个导出分片，同时覆盖普通和确定性计算模式：
+每种模式各有 54 个保存缓存计算 provider、54 个重计算 provider，加上共用的
+6 个参数梯度重放 provider，共 222 个。Stage 变体在各自分片内导出
+`plan_parts=0/1/2/4`，分片数不变。优先分配预计耗时较长的分支。
+各进程隔离临时目录，
 共享 SDK 的内容寻址编译缓存；使用空 `--work-root` 即可测量不复用缓存的冷编译。
-所有分片完成后核对文件哈希、目标架构、provider 索引和 78 个请求的完整性，
+所有分片完成后核对文件哈希、目标架构、provider 索引和 222 个请求的完整性，
 重新生成标准 Native manifest，再执行原有 wheel 打包和发布。worker 失败时
 停止本轮其他 worker 及其编译子进程，保留日志，不替换上一版成功产物。
 日志和调度分配位于 `--work-root` 下对应算子的 `native-workers/`。
+KDAG 还会预编译形状无关的 AICPU metadata，将二进制及校验清单一并收录到
+wheel 的 `ops/_aicpu/flash_kda_grad_metadata/`，供安装后严格 Native 模式加载。
 其他算子、组构建及显式设置 `CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD` 的部分
 导出继续沿用原有路径。
 

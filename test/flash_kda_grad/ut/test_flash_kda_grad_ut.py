@@ -2133,6 +2133,72 @@ def _register_npu_before_autograd(request):
 
 
 @pytest.mark.whitebox
+@pytest.mark.parametrize("compact_stage", [False, True])
+@pytest.mark.parametrize("split_fp32", [False, True])
+@pytest.mark.parametrize("value_partition", [False, True])
+def test_fused_base_norm_views_fit_storage(
+    monkeypatch, compact_stage, split_fp32, value_partition
+):
+    """Check every emitted view, including views overwritten before use."""
+    width = integration.SUPPORTED_HEAD_DIM
+    chunk = integration.CHUNK_SIZE
+    rows = chunk if compact_stage or value_partition else 3 * chunk // 2
+    gradient = torch.empty((rows, width), dtype=torch.float32)
+    output = torch.empty(
+        (chunk if compact_stage else 2 * chunk, width), dtype=torch.bfloat16
+    )
+    row_pool = torch.empty((15, width), dtype=torch.float32)
+    norm_std = torch.empty((4, width), dtype=torch.float32)
+    shared = SimpleNamespace(
+        batch_fp32=[torch.empty((chunk // 2, width)) for _ in range(3)],
+        batch_bf16=[
+            torch.empty((chunk // 2, width), dtype=torch.bfloat16)
+            for _ in range(2)
+        ],
+        wy_diagonal_residual=[torch.empty((chunk // 2, width)) for _ in range(2)],
+        value_gradient=SimpleNamespace(next_read=lambda: gradient),
+        value_output=SimpleNamespace(next_read=lambda: output),
+        resident_dkg=None,
+        compact_memory=compact_stage,
+        compact_stage=compact_stage,
+        split_fp32=split_fp32,
+        value_partition=value_partition,
+        norm_std=norm_std,
+        fp32_rows=[row_pool[index:index + 1] for index in range(15)],
+    )
+
+    def checked_reinterpret(tensor, *, layout, offset=0):
+        element_bytes = tensor.element_size()
+        begin = tensor.storage_offset() * element_bytes + offset
+        end = begin + math.prod(layout) * element_bytes
+        assert end <= tensor.untyped_storage().nbytes(), (
+            f"typed window at byte offset {begin} requires {end - begin} bytes, "
+            f"exceeding root storage capacity {tensor.untyped_storage().nbytes()} bytes"
+        )
+        return tensor.as_strided(
+            layout, (layout[1], 1), storage_offset=begin // element_bytes
+        )
+
+    def tile(tensor, shape, coord):
+        row, col = (size * index for size, index in zip(shape, coord))
+        return tensor[row:row + shape[0], col:col + shape[1]]
+
+    monkeypatch.setattr(integration, "make_layout", lambda shape: shape)
+    monkeypatch.setattr(integration, "tile_slice", tile)
+    monkeypatch.setattr(integration, "reinterpret", checked_reinterpret)
+    vector = integration.FusedBaseNorm(shared)
+    if compact_stage:
+        expected = [shared.fp32_rows[index].data_ptr() for index in (8, 10)]
+    elif split_fp32:
+        expected = [norm_std[index].data_ptr() for index in (0, 2)]
+    else:
+        offset = 16384 if value_partition else 32768
+        expected = [gradient.data_ptr() + offset + delta for delta in (0, 1024)]
+    assert [vector.qstd.data_ptr(), vector.kstd.data_ptr()] == expected
+    assert vector.qstd.shape == vector.kstd.shape == (chunk // 2, 8)
+
+
+@pytest.mark.whitebox
 def test_vf_branches_are_compile_time_only():
     """Runtime switches belong outside VF; row boundaries use vector masks."""
     source = ast.parse(inspect.getsource(integration))
@@ -9024,21 +9090,22 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     assert len(variants) == 36
     assert set(variants) == expected_variants
     saved_variants = [
-        (variant, parts)
+        (variant, parts, deterministic)
         for variant in variants
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ]
-    assert len(saved_variants) == 54
-    assert len(calls) == len(closed) == 114
-    for args, (variant, parts) in zip(calls[:54], saved_variants):
-        specs, scalars = integration.backward_dynamic_compile_request(*variant, plan_parts=parts)
+    assert len(saved_variants) == 108
+    assert len(calls) == len(closed) == 222
+    for args, (variant, parts, deterministic) in zip(calls[:108], saved_variants):
+        specs, scalars = integration.backward_dynamic_compile_request(*variant, deterministic=deterministic, plan_parts=parts)
         inspect.signature(integration.FlashKDAGrad.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, (variant, parts) in zip(calls[54:108], saved_variants):
-        specs, scalars = integration._recompute_dynamic_compile_request(*variant, plan_parts=parts)
+    for args, (variant, parts, deterministic) in zip(calls[108:216], saved_variants):
+        specs, scalars = integration._recompute_dynamic_compile_request(*variant, deterministic=deterministic, plan_parts=parts)
         inspect.signature(integration._RecomputeBackward.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[108:], integration._scalar_replay_variants()):
+    for args, variant in zip(calls[216:], integration._scalar_replay_variants()):
         specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
@@ -9105,21 +9172,23 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     """Worker partitions must preserve both cache modes and every dtype/path."""
     variants = list(integration._backward_variants())
     expected = [
-        (index, (False, variant, parts))
+        (index, (False, variant, parts, deterministic))
         for index, variant in enumerate(variants)
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ] + [
-        (index, (True, variant, parts))
+        (index, (True, variant, parts, deterministic))
         for index, variant in enumerate(variants, start=36)
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ] + [
-        (index, ("scalar", variant, None))
+        (index, ("scalar", variant, None, None))
         for index, variant in enumerate(integration._scalar_replay_variants(), start=72)
     ]
-    assert len(expected) == 114
+    assert len(expected) == 222
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
-        integration, "_recompute_dynamic_compile_request", lambda *v, plan_parts=0: ((v, plan_parts), ())
+        integration, "_recompute_dynamic_compile_request", lambda *v, deterministic=False, plan_parts=0: ((v, plan_parts, deterministic), ())
     )
     monkeypatch.setattr(
         integration, "_scalar_replay_compile_request", lambda *v: (v, ())
@@ -9133,13 +9202,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
         monkeypatch.setattr(
             integration,
             "_compile_backward_program",
-            lambda *v, plan_parts=0: calls.append((False, v, plan_parts)),
+            lambda *v, deterministic=False, plan_parts=0: calls.append((False, v, plan_parts, deterministic)),
         )
         monkeypatch.setattr(
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append(("scalar", args, None) if fn is integration._run_scalar_gradient_replay else (True, args[0], args[1])) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar", args, None, None) if fn is integration._run_scalar_gradient_replay else (True, args[0], args[1], args[2])) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
@@ -9147,7 +9216,7 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
                     if index % shards == shard]
         assert calls == [call for _, call in assigned]
         seen.extend(position for position, _ in assigned)
-    assert sorted(seen) == list(range(114))
+    assert sorted(seen) == list(range(222))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9582,7 +9651,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """Publish 48 saved, 36 recompute and 6 parameter-replay providers."""
+    """Publish both determinism modes: 108 saved, 108 recompute, 6 replay."""
     import subprocess
     import sys
 
@@ -9606,7 +9675,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 90
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 222
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))
