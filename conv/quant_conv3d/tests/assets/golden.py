@@ -80,19 +80,27 @@ def process_formats(x, filter, input_formats):
     return x, filter
 
 
-def process_output_format(out, output_format, input_format):
+def process_output_format(out, output_format, input_format=None):
     """
     Process output format conversion for Ascend 950PR/950DT.
+
+    计算（torch conv3d）始终在 NCDHW 上进行，因此输出布局**只由 output_format 决定**：
+    目标 NDHWC 做一次 NCDHW->NDHWC 转置，目标 NCDHW 保持不动。
+    （原实现还把 input_format 作为条件：output=NDHWC 且 input=NDHWC 时不转置、
+     output=NCDHW 且 input=NDHWC 时反而多转一次，两种组合都会算错。）
 
     Constraints:
     - y supports: NCDHW, NDHWC
     - when x is NCDHW, y is NCDHW
     - when x is NDHWC, y is NDHWC
+
+    Args:
+        out: 计算格式（NCDHW）下的输出
+        output_format: 目标布局（"NCDHW" 或 "NDHWC"）
+        input_format: 保留参数（兼容调用方），不再参与判断
     """
-    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
+    if output_format == NDHWC_FORMAT:
         out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
-        out = out.transpose((0, 4, 1, 2, 3))
 
     return out
 

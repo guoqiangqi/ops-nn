@@ -112,3 +112,18 @@ def test_fp16_output_dtype_is_applied():
     actual = _G.QuantConv3DSpec.golden(x, w, scale_bits, None, None, **kwargs)
     assert actual.dtype == np.float16
     assert actual.shape == (1, 8, 2, 4, 4)
+
+
+def test_output_format_only_depends_on_target():
+    """输出布局只由 output_format 决定：NDHWC 必转置，NCDHW 必不转（与输入布局无关）。"""
+    base = np.arange(1 * 2 * 3 * 2 * 2, dtype=np.float32).reshape(1, 2, 3, 2, 2)
+
+    for input_fmt in ("NCDHW", "NDHWC"):
+        out = _G.process_output_format(base.copy(), "NDHWC", input_fmt)
+        assert out.shape == (1, 3, 2, 2, 2)
+        np.testing.assert_array_equal(out, base.transpose(0, 2, 3, 4, 1))
+
+    for input_fmt in ("NCDHW", "NDHWC"):
+        out = _G.process_output_format(base.copy(), "NCDHW", input_fmt)
+        assert out.shape == (1, 2, 3, 2, 2)
+        np.testing.assert_array_equal(out, base)
