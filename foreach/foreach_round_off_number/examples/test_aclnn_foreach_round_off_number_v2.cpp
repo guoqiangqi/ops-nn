@@ -97,7 +97,7 @@ int main()
     std::vector<float> input2HostData = {7.45, 8.87, 9.54};
     std::vector<float> out1HostData(6, 0);
     std::vector<float> out2HostData(3, 0);
-    int64_t alphaValue = 3;
+    int8_t alphaValue = 3;
     // 创建input1 aclTensor
     ret = CreateAclTensor(input1HostData, selfShape1, &input1DeviceAddr, aclDataType::ACL_FLOAT, &input1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);

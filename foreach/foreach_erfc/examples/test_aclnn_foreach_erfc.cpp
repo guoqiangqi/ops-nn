@@ -120,7 +120,7 @@ int ForeachErfcExample(int32_t deviceId, const aclrtStream stream)
     std::unique_ptr<aclTensorList, aclnnStatus (*)(const aclTensorList*)> tensorListOutputPtr(tensorListOutput,
                                                                                               aclDestroyTensorList);
 
-    // 3. 调用CANN算子库API，需要修改为具体的API名称
+    // 3. 调用CANN算子库API aclnnForeachErfc
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnForeachErfc第一段接口
