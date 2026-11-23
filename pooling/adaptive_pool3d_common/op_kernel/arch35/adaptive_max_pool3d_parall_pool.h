@@ -136,10 +136,10 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::TransInput(uint32_t ncNu
     maxQue.EnQue(xLocalTransVL);
 }
 template <typename T, typename U>
-__simd_vf__ void Round2_R2_002_CustomSelect_simd_vf_1(uint16_t repeatTimes, uint16_t srcStride, int64_t vfLen,
+__simd_vf__ void Round2_R2_002_CustomSelect_simd_vf_1(uint16_t repeatTimes, uint16_t srcStride, int32_t vfLen,
                                                       __ubuf__ T* inputAddr, __ubuf__ int32_t* inputIndexAddr,
                                                       __ubuf__ T* outAddr, __ubuf__ int32_t* outIndexAddr,
-                                                      int64_t vfLenInt, uint16_t kernelSize)
+                                                      int32_t vfLenInt, uint16_t kernelSize)
 {
     Reg::RegTensor<T> inputReg;
     Reg::RegTensor<T> maxReg;
@@ -154,8 +154,8 @@ __simd_vf__ void Round2_R2_002_CustomSelect_simd_vf_1(uint16_t repeatTimes, uint
     Reg::MaskReg cmpIndexMask = Reg::CreateMask<int32_t>();
 
     for (uint16_t i = 0; i < repeatTimes; i++) {
-        auto srcStrideOfset = i * srcStride * vfLen;
-        auto dstStrideOfset = i * vfLen;
+        int32_t srcStrideOfset = i * srcStride * vfLen;
+        int32_t dstStrideOfset = i * vfLen;
         auto srcOfset = inputAddr + srcStrideOfset;
         auto srcIdxOfset = inputIndexAddr + srcStrideOfset;
         auto dstOfset = outAddr + dstStrideOfset;
@@ -208,15 +208,16 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelect(
     int64_t vfLen = platform::GetVRegSize() / sizeof(T);
     int64_t vfLenInt = platform::GetVRegSize() / sizeof(int32_t);
 
-    Round2_R2_002_CustomSelect_simd_vf_1<T, U>(repeatTimes, srcStride, vfLen, inputAddr, inputIndexAddr, outAddr,
-                                               outIndexAddr, vfLenInt, kernelSize);
+    Round2_R2_002_CustomSelect_simd_vf_1<T, U>(repeatTimes, srcStride, static_cast<int32_t>(vfLen), inputAddr,
+                                               inputIndexAddr, outAddr, outIndexAddr, static_cast<int32_t>(vfLenInt),
+                                               kernelSize);
 }
-template <typename T, typename U, typename R2CaptureType0, typename R2CaptureType1>
+template <typename T, typename U>
 __simd_vf__ void Round2_R2_003_CustomSelectOnW_simd_vf_2(uint16_t diDataLen, __ubuf__ T* inputAddr, uint16_t hiDataLen,
-                                                         uint16_t srcStride, int64_t vfLen, __ubuf__ T* outAddr,
+                                                         uint16_t srcStride, int32_t vfLen, __ubuf__ T* outAddr,
                                                          __ubuf__ int32_t* outIndexAddr, uint32_t indexOfset,
-                                                         uint16_t kernelSize, int64_t vfLenInt,
-                                                         R2CaptureType0 r2_capture_0, R2CaptureType1 r2_capture_1)
+                                                         uint16_t kernelSize, int32_t vfLenInt, int32_t r2_capture_0,
+                                                         int32_t r2_capture_1)
 {
     Reg::RegTensor<T> inputReg;
     Reg::RegTensor<int32_t> inputIndexReg;
@@ -234,13 +235,13 @@ __simd_vf__ void Round2_R2_003_CustomSelectOnW_simd_vf_2(uint16_t diDataLen, __u
         auto srcOfsetOnD = inputAddr + dIdx * hiDataLen * srcStride * vfLen;
         auto dstOfsetOnD = outAddr + dIdx * hiDataLen * vfLen;
         auto dstIdxOfsetOnD = outIndexAddr + dIdx * hiDataLen * vfLen;
-        auto assistIdxOnD = dIdx * r2_capture_0;
+        int32_t assistIdxOnD = dIdx * r2_capture_0;
 
         for (uint16_t hIdx = 0; hIdx < hiDataLen; hIdx++) {
             auto srcOfset = srcOfsetOnD + hIdx * srcStride * vfLen;
             auto dstOfset = dstOfsetOnD + hIdx * vfLen;
             auto dstIdxOfset = dstIdxOfsetOnD + hIdx * vfLen;
-            auto assistIdx = assistIdxOnD + hIdx * r2_capture_1 + indexOfset;
+            int32_t assistIdx = assistIdxOnD + hIdx * r2_capture_1 + static_cast<int32_t>(indexOfset);
 
             Reg::DataCopy(maxReg, srcOfset);
             Reg::Duplicate(inputIndexReg, assistIdx);
@@ -288,9 +289,9 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelectOnW(
     int64_t vfLen = platform::GetVRegSize() / sizeof(T);
     /* T位宽为B16、index位宽为B32时有差异 */
     int64_t vfLenInt = platform::GetVRegSize() / sizeof(int32_t);
-    Round2_R2_003_CustomSelectOnW_simd_vf_2<T, U>(diDataLen, inputAddr, hiDataLen, srcStride, vfLen, outAddr,
-                                                  outIndexAddr, indexOfset, kernelSize, vfLenInt, inHW_,
-                                                  tilingData_.wIn);
+    Round2_R2_003_CustomSelectOnW_simd_vf_2<T, U>(
+        diDataLen, inputAddr, hiDataLen, srcStride, static_cast<int32_t>(vfLen), outAddr, outIndexAddr, indexOfset,
+        kernelSize, static_cast<int32_t>(vfLenInt), static_cast<int32_t>(inHW_), static_cast<int32_t>(tilingData_.wIn));
 }
 
 template <typename T, typename U>

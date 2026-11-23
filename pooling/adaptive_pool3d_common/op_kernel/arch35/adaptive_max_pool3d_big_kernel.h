@@ -308,14 +308,14 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::CopyOutIndices(int
     DataCopyPad(indicesGm_[offset], indicesLocal, indicesExtParams);
 }
 template <int32_t SPLIT_MODE, typename U, typename UINDEX, typename T, typename TINDEX>
-__simd_vf__ void Round2_R2_001_ComputeMax_simd_vf_1(__ubuf__ T* xLocalAddr, uint32_t fillNum, int64_t dataCount,
+__simd_vf__ void Round2_R2_001_ComputeMax_simd_vf_1(__ubuf__ T* xLocalAddr, uint32_t fillNum, int32_t dataCount,
                                                     T minValue, UINDEX idxDefaultValue, U uMinValue,
                                                     uint16_t repeatTimes, uint32_t totalNum, uint32_t repeatCount,
                                                     TINDEX wInDim, TINDEX inHW, TINDEX alignW, TINDEX alignHW,
                                                     int64_t curOffset, __ubuf__ T* dstLocalAddr,
-                                                    __ubuf__ TINDEX* indicesLocalAddr, int64_t localCurIdx)
+                                                    __ubuf__ TINDEX* indicesLocalAddr, int32_t localCurIdx)
 {
-    PadInfToLocalMem<T>(xLocalAddr, fillNum, dataCount, minValue);
+    PadInfToLocalMem<T>(xLocalAddr, fillNum, static_cast<uint32_t>(dataCount), minValue);
     Reg::RegTensor<U> vd0;
     Reg::RegTensor<U> res;
     Reg::RegTensor<UINDEX> resIndex;
@@ -352,8 +352,8 @@ __simd_vf__ void Round2_R2_001_ComputeMax_simd_vf_1(__ubuf__ T* xLocalAddr, uint
                                         idxDefaultValue);
     }
 
-    StoreOneValue<T, U>(dstLocalAddr, res, maskRegMax, localCurIdx);
-    StoreOneValue<TINDEX, TINDEX>(indicesLocalAddr, realResIndex, maskRegIdx, localCurIdx);
+    StoreOneValue<T, U>(dstLocalAddr, res, maskRegMax, static_cast<uint32_t>(localCurIdx));
+    StoreOneValue<TINDEX, TINDEX>(indicesLocalAddr, realResIndex, maskRegIdx, static_cast<uint32_t>(localCurIdx));
 }
 
 template <typename T, typename TINDEX>
@@ -381,8 +381,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(LocalTe
     TINDEX alignW = this->AlignW;
 
     Round2_R2_001_ComputeMax_simd_vf_1<SPLIT_MODE, U, UINDEX, T, TINDEX>(
-        xLocalAddr, fillNum, dataCount, minValue, idxDefaultValue, uMinValue, repeatTimes, totalNum, repeatCount,
-        wInDim, inHW, alignW, alignHW, curOffset, dstLocalAddr, indicesLocalAddr, localCurIdx);
+        xLocalAddr, fillNum, static_cast<int32_t>(dataCount), minValue, idxDefaultValue, uMinValue, repeatTimes,
+        totalNum, repeatCount, wInDim, inHW, alignW, alignHW, curOffset, dstLocalAddr, indicesLocalAddr,
+        static_cast<int32_t>(localCurIdx));
 }
 
 template <typename T, typename TINDEX>
