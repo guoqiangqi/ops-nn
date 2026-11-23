@@ -131,7 +131,8 @@ protected:
     bool CheckMatMulStreamK(uint64_t tilingkey) const
     {
         return (MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::STREAM_K ||
-                MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K);
+                MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::SK_SPLIT_K ||
+                MatMulV3TilingKey().GetModel(tilingkey) == MatMulV3Model::UNDERFILLED_OUTPUT_SPLIT_K);
     }
 
     // 针对非全载右矩阵是否进入L2条件
