@@ -9,7 +9,6 @@
  */
 
 #include "cube_utils/cube_utils.h"
-#include <algorithm>
 #include <deque>
 #include <memory>
 #include <set>
@@ -575,42 +574,13 @@ ge::graphStatus PostCubeUtils::FiltrNodeStrategyForCast(const PostCubeNodeInfo& 
 ge::graphStatus PostCubeUtils::FiltrNodeStrategyForRelu(const PostCubeNodeInfo& node) const
 {
     // equals the FiltrNodeStrategyForRelu of the legacy FixPipePass: the pre_act
-    // scalar_relu/vector_relu/clip_relu units only accept the dtypes the platform ini
-    // registers for them. The legacy pass hardcoded {fp16, int8} which matches the split
-    // socs (Intrinsic_fix_pipe_pipe_pre_act_scalar_relu|f16,s8,u8,s4), but a cube vector
-    // fuse soc (e.g. MC62) registers fp32 for the pre_act activations and its fp32
-    // conv+leakyrelu chains used to fuse before the migration, the hardcoded gate then
-    // silently rejected every fp32 activation and the whole post cube chain fell back to
-    // no fusion. Probe the platform dtype table of the node type inside the pre_act unit
-    // instead (unitmapindex_ gives the unit at O(log n), no per call unit scan): the
-    // split socs keep the exact legacy behavior (table has no f32 entry), the fuse socs
-    // accept whatever their ini declares
+    // scalar_relu/vector_relu/clip_relu units only accept fp16/int8 inputs
     ge::TensorDesc input_desc;
     if (node.GetNode()->GetInputDesc(0, input_desc) != ge::GRAPH_SUCCESS) {
         PrintNodeFilterReason(node, "input 0 is empty");
         return ge::GRAPH_FAILED;
     }
     const auto input_dtype = input_desc.GetDataType();
-    const auto unit_iter = unitmapindex_.find(kPreAct);
-    if (unit_iter != unitmapindex_.end()) {
-        const auto& opnodes = m_idxtonodetypes_[unit_iter->second].GetNode();
-        const auto op_iter = opnodes.find(std::string(GNodeGetType(node.GetNode()).GetString()));
-        if (op_iter != opnodes.end()) {
-            const auto& dtype_list = op_iter->second;
-            const bool dtype_accepted = std::any_of(
-                dtype_list.begin(), dtype_list.end(),
-                [input_dtype](const CONFIGDTYPE& entry) { return entry.input_dtype == input_dtype; });
-            if (dtype_accepted) {
-                return ge::GRAPH_SUCCESS;
-            }
-            PrintNodeFilterReason(node,
-                                  "input data type is not in the platform pre_act dtype list, cur input datatype is ",
-                                  PostCubeComm::GetStrByDataTypeVec({input_dtype}));
-            return ge::GRAPH_FAILED;
-        }
-    }
-    // no pre_act unit config (or the node type is not registered in it): keep the legacy
-    // hardcoded gate {fp16, int8}
     if (input_dtype == ge::DT_FLOAT16 || input_dtype == ge::DT_INT8) {
         return ge::GRAPH_SUCCESS;
     }

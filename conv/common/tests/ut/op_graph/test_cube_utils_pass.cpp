@@ -797,59 +797,6 @@ TEST_F(cube_utils_ut, FiltrNodeStrategy_LeakyRelu_FP32Reject)
     EXPECT_EQ(status, ge::GRAPH_FAILED);
 }
 
-TEST_F(cube_utils_ut, FiltrNodeStrategy_LeakyRelu_PlatformTableF32Pass)
-{
-    // a cube vector fuse soc (e.g. MC62) registers fp32 for the pre_act activations:
-    // the gate must probe the platform dtype table and accept the fp32 activation,
-    // the hardcoded {fp16, int8} legacy gate rejected every fp32 conv+leakyrelu chain on
-    // such socs and the whole post cube fusion fell back to no fusion
-    PostCubeUtils post_cube_utils;
-    ge::Graph graph("test_graph");
-    auto leaky_relu = CreateLeakyReluNode(graph, "leaky_relu_fp32_fuse", 0.1f, ge::DT_FLOAT);
-
-    // inject a pre_act unit whose LeakyRelu dtype table declares f32 (the fuse soc shape)
-    std::map<std::string, std::vector<CONFIGDTYPE>> preActOps;
-    CONFIGDTYPE f32Entry;
-    f32Entry.has_output_dtype = false;
-    f32Entry.input_dtype = ge::DT_FLOAT;
-    f32Entry.output_dtype = ge::DT_UNDEFINED;
-    preActOps.emplace("LeakyRelu", std::vector<CONFIGDTYPE>{f32Entry});
-    PostCubeUnit preActUnit("pre_act", preActOps);
-    post_cube_utils.m_idxtonodetypes_.clear();
-    post_cube_utils.m_idxtonodetypes_.push_back(preActUnit);
-    post_cube_utils.unitmapindex_.clear();
-    post_cube_utils.unitmapindex_.emplace("pre_act", 0U);
-
-    PostCubeNodeInfo node_info(leaky_relu);
-    auto status = post_cube_utils.FiltrNodeStrategy(node_info);
-    EXPECT_EQ(status, ge::GRAPH_SUCCESS);
-}
-
-TEST_F(cube_utils_ut, FiltrNodeStrategy_LeakyRelu_PlatformTableNoF32Reject)
-{
-    // the split soc shape: the pre_act table only registers fp16, the fp32 activation
-    // must stay rejected (equals the error05 fix behavior on the split socs)
-    PostCubeUtils post_cube_utils;
-    ge::Graph graph("test_graph");
-    auto leaky_relu = CreateLeakyReluNode(graph, "leaky_relu_fp32_split", 0.1f, ge::DT_FLOAT);
-
-    std::map<std::string, std::vector<CONFIGDTYPE>> preActOps;
-    CONFIGDTYPE f16Entry;
-    f16Entry.has_output_dtype = false;
-    f16Entry.input_dtype = ge::DT_FLOAT16;
-    f16Entry.output_dtype = ge::DT_UNDEFINED;
-    preActOps.emplace("LeakyRelu", std::vector<CONFIGDTYPE>{f16Entry});
-    PostCubeUnit preActUnit("pre_act", preActOps);
-    post_cube_utils.m_idxtonodetypes_.clear();
-    post_cube_utils.m_idxtonodetypes_.push_back(preActUnit);
-    post_cube_utils.unitmapindex_.clear();
-    post_cube_utils.unitmapindex_.emplace("pre_act", 0U);
-
-    PostCubeNodeInfo node_info(leaky_relu);
-    auto status = post_cube_utils.FiltrNodeStrategy(node_info);
-    EXPECT_EQ(status, ge::GRAPH_FAILED);
-}
-
 TEST_F(cube_utils_ut, FiltrNodeStrategy_PRelu_FP32Reject)
 {
     PostCubeUtils post_cube_utils;
