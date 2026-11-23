@@ -1016,7 +1016,6 @@ class ProductionRoutedStages:
     def __init__(self, config):
         self.config = config
         self.hidden_mx_tile = hidden_mxquant_tile_cols(config.hidden)
-        self.hidden_quant_workers = min(config.block_dim, config.tokens * (config.hidden // self.hidden_mx_tile))
         # N128 has independent 8P ABBA evidence only for T8/T20 in this domain.
         # Keep the original planner for every other shape and topology.
         down_n128 = (
@@ -1214,10 +1213,10 @@ class ProductionRoutedStages:
 
     @jit
     def latent_down_aic(self, x, w_latent_down, w_latent_down_scale, workspace):
-        """FP8 MX Down after the current launch's32 AIV0 entrance producers."""
+        """FP8 MX Down after every AIV0 retires its entrance work."""
         views = self.views(workspace)
         if is_aic():
-            quant_ready = acquire_generation(views.hidden_quant_done.ptr(0), Int32(self.hidden_quant_workers), self.wave_ready_poll_limit, cmp=CmpOp.GE)
+            quant_ready = acquire_generation(views.hidden_quant_done.ptr(0), Int32(self.config.block_dim), self.wave_ready_poll_limit, cmp=CmpOp.GE)
             if not quant_ready:
                 scalar.cube_store_bypass(views.error.ptr(1), Int32(36))
                 scalar.cube_store_bypass(views.error.ptr(0), Int32(3))
