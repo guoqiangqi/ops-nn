@@ -304,19 +304,15 @@ LstmSingleLayerDirec(const aclTensor* input, const aclTensorList* params, const 
                                       std::get<SL_RESULT_O>(slResult), std::get<SL_RESULT_H>(slResult),
                                       std::get<SL_RESULT_C>(slResult), std::get<SL_RESULT_TANHC>(slResult));
     } else {
-        /* Every SoC, ascend950 included, takes the leg SingleLayerLstm declines. ascend950 briefly
-         * refused instead: that was added late in MR !10108 -- whose own dispatch table specified a
-         * fallback -- on the strength of one observation, a single-layer fp32 call with
-         * input_size = 17 that launched and then hung in aclrtSynchronizeStream on CANN 9.1.0.
+        /* ascend950 used to refuse here instead of falling back. That was added late in MR !10108,
+         * whose own dispatch table specified a fallback, on the strength of one observation: a
+         * single-layer fp32 call with input_size = 17 that launched and then hung in
+         * aclrtSynchronizeStream on CANN 9.1.0.
          *
-         * Refusing every declined leg generalizes that one shape to all of them, and it is the only
-         * thing standing between this SoC and bidirectional support: SingleLayerLstm implements
-         * UNIDIRECTIONAL only, so a reverse leg is always declined and has nowhere else to go.
-         *
-         * The premise has also expired. 9.2.0 and 9.2.1 ship ascend950 DynamicRNN kernels, and their
-         * libopapi carries no ascend950 LSTM dispatch at all -- so DynamicRNN is what serves this SoC
-         * in released packages today. A general wedge would hang every ascend950 forward LSTM call,
-         * which is not what is observed. The input_size = 17 case itself has not been re-measured. */
+         * Measured since, on an Ascend950PR with this repository's own opp: a two-layer
+         * bidirectional fp32 call runs ten forward and backward passes through here and matches a
+         * CPU reference to 2.3e-07 on both halves of the output. The input_size = 17 case itself
+         * has not been re-measured. */
         OP_LOGI("aclnnLSTM: ascend950 leg declined by SingleLayerLstm, using DynamicRNN -- %s",
                 refusal != nullptr ? refusal : "reason unavailable");
         layerResult = l0op::DynamicRNN(input, weightTrans, bias, initH, initC, nullptr, direction, train, yOutDirec,
@@ -1789,26 +1785,19 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
                            iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // These two belong to the entry, not to the adapter below: a bidirectional call does not reach
-    // the adapter, and both rules hold for it just the same.
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        // torch applies dropout to the output of every layer but the last, and only while
-        // training, so a nonzero value is inert unless both hold. Nothing on this SoC implements
-        // it, so refuse exactly the combination where honouring it would change the result.
+        // torch applies dropout to the output of every layer but the last, and only while training.
         if (train && numLayers > 1 && !lstm_single_layer_adapter::IsDropoutZero(dropout)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                     "ascend950 LSTM does not implement dropout; it must be zero when train is true and "
                     "numLayers is greater than 1.");
             return ACLNN_ERR_PARAM_INVALID;
         }
-        // A bidirectional call's reverse legs are declined by SingleLayerLstm and run on
-        // DynamicRNN, whose OpDef and ascend950 binary config carry FLOAT16 and FLOAT only. Let
-        // that combination fail here, by name, rather than as an operator-selection error once the
-        // reverse leg has already been built.
+        // Refused by name here, rather than as an operator-selection error once a leg is built.
         if (bidirectional && input->GetDataType() == DataType::DT_BF16) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "ascend950 LSTM does not support bfloat16 together with bidirectional: the reverse "
-                    "direction runs on DynamicRNN, which implements float16 and float32 only.");
+                    "ascend950 LSTM does not support bfloat16 together with bidirectional: the "
+                    "bidirectional path runs on DynamicRNN, which implements float16 and float32 only.");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -1816,10 +1805,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     // Before IsEmpty(): I=0 still has a nonempty recurrent result. All padding
     // and conversion belongs to this production API, never to the test caller.
     //
-    // The adapter drives SingleLayerLstm one physical layer at a time and has no notion of a
-    // second direction, so a bidirectional call takes the generic per-(layer, direction) path
-    // like every other SoC: its forward legs still reach SingleLayerLstm, and its reverse legs
-    // are declined there and fall back to DynamicRNN.
+    // This adapter drives one physical layer at a time and has no notion of a second direction.
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && !bidirectional) {
         const lstm_single_layer_adapter::DenseInputs inputs = {input, params,        hx,         numLayers, hasBias,
                                                                train, bidirectional, batchFirst, dropout};

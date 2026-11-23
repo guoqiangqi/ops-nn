@@ -112,9 +112,7 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_params_dim_invalid)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-/* ascend950 planning. These exercise the SoC dispatch, which had no coverage at all: the forward
- * legs reach SingleLayerLstm and the declined legs reach DynamicRNN. Planning only -- nothing here
- * says whether a kernel executes. */
+/* ascend950 planning. Planning only -- nothing here says whether a kernel executes. */
 namespace {
 struct Lstm950Case {
     int timeStep = 2;
@@ -162,8 +160,7 @@ aclnnStatus PlanLstm950(const Lstm950Case& c)
 }
 } // namespace
 
-// SingleLayerLstm implements UNIDIRECTIONAL only, so the reverse leg must fall back, not fail.
-TEST_F(l2_dynamic_rnn_test, ascend950_bidirectional_reverse_leg_falls_back)
+TEST_F(l2_dynamic_rnn_test, ascend950_accepts_bidirectional)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
     Lstm950Case plan;
@@ -171,7 +168,6 @@ TEST_F(l2_dynamic_rnn_test, ascend950_bidirectional_reverse_leg_falls_back)
     EXPECT_EQ(PlanLstm950(plan), ACL_SUCCESS);
 }
 
-// dropout is refused only where torch would actually apply it.
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
@@ -199,8 +195,6 @@ TEST_F(l2_dynamic_rnn_test, ascend950_accepts_dropout_when_not_training)
     EXPECT_EQ(PlanLstm950(plan), ACL_SUCCESS);
 }
 
-// The dropout rule lives at the entry, so it must hold for the bidirectional path too -- that
-// path does not reach the adapter.
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies_bidirectional)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
@@ -211,7 +205,6 @@ TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies_bidirectional
     EXPECT_EQ(PlanLstm950(plan), ACLNN_ERR_PARAM_INVALID);
 }
 
-// A reverse leg runs on DynamicRNN, which implements float16 and float32 only.
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_bf16_with_bidirectional)
 {
     SocVersionManager soc(SocVersion::ASCEND950);
