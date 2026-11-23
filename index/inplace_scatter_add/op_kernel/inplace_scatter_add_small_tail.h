@@ -84,9 +84,8 @@ public:
         auto updatesLocal = this->allUbLocal[dst];
         auto posIdxLocal = this->allUbLocal.template ReinterpretCast<uint32_t>()[indexNums];
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(this->N * sizeof(VT)), 0, 0, 0};
-        uint32_t pre = 0;
-        uint32_t preIndexValue = this->indicesLocal.GetValue(pre);
-        uint32_t prePosIdxValue = posIdxLocal.GetValue(pre);
+        uint32_t preIndexValue = this->indicesLocal.GetValue(0);
+        uint32_t prePosIdxValue = posIdxLocal.GetValue(0);
         SetAtomicAdd<VT>();
         for (uint32_t i = 1; i < mte3Nums; i++) {
             uint32_t iIndexValue = this->indicesLocal.GetValue(i);
@@ -96,22 +95,17 @@ public:
                     updatesLocal[iPosIdxValue * this->NAligned], this->NAligned);
                 this->PIPE_V_S(); // this is high performance
             } else {
-                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                            copyParams);
-                pre = i;
+                if (IsValidScatterIndex(preIndexValue, this->M)) {
+                    DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
+                                copyParams);
+                }
                 preIndexValue = iIndexValue;
                 prePosIdxValue = iPosIdxValue;
             }
         }
 
-        uint32_t last = mte3Nums - 1;
-        uint32_t lastIndexValue = this->indicesLocal.GetValue(last);
-        uint32_t lastPosIdxValue = posIdxLocal.GetValue(last);
-        if (lastIndexValue == preIndexValue) {
+        if (IsValidScatterIndex(preIndexValue, this->M)) {
             DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[prePosIdxValue * this->NAligned],
-                        copyParams);
-        } else {
-            DataCopyPad(this->varGm[lastIndexValue * this->N], updatesLocal[lastPosIdxValue * this->NAligned],
                         copyParams);
         }
         SetAtomicNone();
