@@ -15,6 +15,7 @@
  *
  * 前置条件：构建 soc 含 ascend950 且构建环境 ge_compiler >= 9.0.0 时，注册代码经
  * graph_plugin 对象编入本 UT（common/src/op_graph/CMakeLists.txt 门控与产品一致）。
+ * 单算子选择性构建（--ops=）下桩不编入（issue #9971），本 UT 同步不编入。
  * 注册发生在静态初始化期（一次性），门槛分层场景通过 exec 自身 + 环境变量注入
  *（LEGACY_STUB_UT_GE_VER / LEGACY_STUB_UT_QUERY_FAIL，见 fe_fusion_pass_registry_stub.cpp）。
  */
