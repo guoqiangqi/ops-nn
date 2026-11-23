@@ -333,6 +333,49 @@ def _partition_costs(
             start = end
 
 
+def _reduce_stage2_peak_cost(task_costs, task_num, core_num,
+                             total_cost, current_peak, core_ranges):
+    # Minimize the largest contiguous core load for a short staged round.
+    lower = (total_cost + core_num - 1) // core_num
+    for task_idx in range(task_num):
+        if task_costs[task_idx] > lower:
+            lower = task_costs[task_idx]
+    upper = current_peak
+    while lower < upper:
+        capacity = (lower + upper) // 2
+        used_cores = 1
+        load = 0
+        for task_idx in range(task_num):
+            cost = task_costs[task_idx]
+            if load + cost > capacity:
+                used_cores += 1
+                load = 0
+            load += cost
+        if used_cores <= core_num:
+            upper = capacity
+        else:
+            lower = capacity + 1
+
+    if lower < current_peak:
+        for core_idx in range(MAX_AIC_CORES * 2):
+            core_ranges[core_idx] = 0
+        start = 0
+        core_idx = 0
+        load = 0
+        for task_idx in range(task_num):
+            cost = task_costs[task_idx]
+            if load + cost > lower:
+                core_ranges[2 * core_idx] = start
+                core_ranges[2 * core_idx + 1] = task_idx
+                core_idx += 1
+                start = task_idx
+                load = 0
+            load += cost
+        core_ranges[2 * core_idx] = start
+        core_ranges[2 * core_idx + 1] = task_num
+    return lower
+
+
 def _chunk_batch_precedes(cu_seqlens, left_batch, right_batch):
     left_length = cu_seqlens[left_batch + 1] - cu_seqlens[left_batch]
     right_length = cu_seqlens[right_batch + 1] - cu_seqlens[right_batch]
@@ -1099,6 +1142,15 @@ def flash_kda_metadata_kernel(a: FlashKDAMetadataArgs):
                 for core_idx in range(0, MAX_AIC_CORES):
                     if candidate_stage2_core_costs[core_idx] > candidate_max_core_cost:
                         candidate_max_core_cost = candidate_stage2_core_costs[core_idx]
+
+                # The average-load partition can strand the most expensive
+                # short sequences on the same core when their chunk counts differ.
+                if (stage12_round_num == 1 and group_num <= 2 and active_batch_num > 1
+                        and candidate_task_num > a.core_num):
+                    candidate_max_core_cost = _reduce_stage2_peak_cost(
+                        stage2_task_costs, candidate_task_num, a.core_num,
+                        candidate_total_cost, candidate_max_core_cost, candidate_stage2_core_ranges,
+                    )
 
                 candidate_is_better = 0
                 if selected_is_set == 0:
