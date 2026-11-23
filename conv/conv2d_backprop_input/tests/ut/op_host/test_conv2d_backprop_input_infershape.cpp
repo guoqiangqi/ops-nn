@@ -17,7 +17,7 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
