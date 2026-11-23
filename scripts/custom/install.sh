@@ -1,9 +1,9 @@
 #!/bin/bash
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 #
@@ -113,11 +113,7 @@ upgrade()
         has_same_file=-1
         for file_a in ${sourcedir}/$vendordir/$1/*; do
             file_b=${file_a##*/};
-            if [ "ls ${targetdir}/$vendordir/$1" = "" ]; then
-                log "[INFO] ${targetdir}/$vendordir/$1 is empty !!"
-		        return 1
-	          fi
-            grep -q $file_b <<<`ls ${targetdir}/$vendordir/$1`;
+            grep -qxF "$file_b" <<< "$(ls "${targetdir}/$vendordir/$1")";
             if [[ $? -eq 0 ]]; then
                 echo -n "${file_b} "
                 has_same_file=0
