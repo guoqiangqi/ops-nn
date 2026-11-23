@@ -413,8 +413,8 @@ static aclnnStatus CheckParamsDim(const aclTensor* self, const aclTensor* repeat
     OP_CHECK_NULL(out, return ACLNN_ERR_PARAM_NULLPTR);
 
     // 1.1 负 stride 视图当前不支持, 提前拒绝以避免下游段错误
-    if (HasNegativeStride(self)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self is not supported yet.");
+    if (HasNegativeStride(self) || HasNegativeStride(repeats)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "negative stride view of self/repeats is not supported yet.");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
