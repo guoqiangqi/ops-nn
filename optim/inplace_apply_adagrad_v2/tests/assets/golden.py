@@ -25,20 +25,17 @@ update_slots 两分支均显式传参比对。
 随机 SIGSEGV 风险; 因此 TF 计算全部经持久化子进程执行(子进程不加载 NPU
 运行时, stdin/stdout 长度前缀 + pickle 通信, 启动一次后复用)。
 
-精度口径: float32 输入提升到 float64(TF float64)计算, 结果按目标 dtype
-舍入交付。epsilon 与 lr 在提升计算前先量化到 float32(与被测算子按 float32 消费
-这两值的口径一致)。
+精度口径(纯函数语义): 输入 dtype 即计算域即交付域 —— float32 输入按 TF
+原生 float32 链计算并交付 float32, float64 输入按 float64 计算(真值)并交付
+float64, 零提升零 RNE(不依赖框架: fp64 为求真值, 其他框架不要真值即纯 fp32)。
+epsilon 与 lr 先量化到 float32 再进入计算(算子契约参数域 —— 被测算子按
+float32 消费这两值, 与框架无关)。
 
 注册名(按各调用路径查找键并集注册):
   - "inplace_apply_adagrad_v2"   <- Kernel/GEIR 路径 CSV op_name(snake_case)
   - "InplaceApplyAdagradV2"      <- GE 类型名变体(REG_OP 注册名)
   (TF API 参数序入口 InplaceApplyAdagradV2TfSpec 为内部 oracle 复用实现,
-   无 TF E2E 路由绑定, 不经 __spec__ 暴露 api_name)
-
-golden_mode 契约(由测试框架经 kwarg 下发):
-  - Promote 模式: 浮点输入已被抬高一档(float32→float64)传入, 本算子
-    dtype 域仅 float32, 提升到达的 float64 槽按原生 float32 交付;
-  - raw 模式: 到达 dtype 即原生 dtype。
+    无 TF E2E 路由绑定, 不经 __spec__ 暴露 api_name)
 
 导入纪律: torch/tensorflow 只在函数体内 lazy import, 模块顶层仅 numpy
 与标准库。third_party 的 torch 参考实现与 TF 计算核框架不同源。
@@ -90,11 +87,11 @@ _TF_SERVER_SCRIPT = textwrap.dedent(r'''
 
     import tensorflow as tf
 
-    # numpy dtype → TF 计算精度映射(提升口径, 见模块 docstring):
-    #   float32 → float64(高精度真值)
-    #   float64 → float64
+    # numpy dtype → TF 计算精度映射(恒等映射, 纯函数语义, 见模块 docstring):
+    #   float32 → tf.float32(TF 原生 fp32 链)
+    #   float64 → tf.float64(真值)
     _NP_TO_TF_DTYPE = {
-        np.dtype(np.float32): tf.float64,
+        np.dtype(np.float32): tf.float32,
         np.dtype(np.float64): tf.float64,
     }
 
@@ -111,9 +108,8 @@ _TF_SERVER_SCRIPT = textwrap.dedent(r'''
             update_slots: bool, 是否更新 accum
 
         Returns:
-            (var_out, accum_out): numpy arrays(cast 回原始 dtype)
+            (var_out, accum_out): numpy arrays(输入 dtype 恒等透传, 零 cast 零 RNE)
         """
-        in_dtype = var.dtype
         tf_dtype = _NP_TO_TF_DTYPE[var.dtype]
 
         # rank-0 标量 → reshape 为 (1,), TF Variable 不支持 scalar shape
@@ -137,8 +133,8 @@ _TF_SERVER_SCRIPT = textwrap.dedent(r'''
             use_locking=False,
         )
 
-        out_var = var_tf.numpy().astype(in_dtype)
-        out_accum = accum_tf.numpy().astype(in_dtype)
+        out_var = var_tf.numpy()
+        out_accum = accum_tf.numpy()
 
         if is_scalar:
             out_var = out_var.reshape(orig_shape)
@@ -345,7 +341,7 @@ def _is_bf16(x):
     return "bfloat16" in str(getattr(x, "dtype", ""))
 
 
-# TF subprocess 支持的 numpy dtype(fp32/fp64, 均按提升口径计算)
+# TF subprocess 支持的 numpy dtype(fp32/fp64, 均按恒等口径计算)
 _TF_SUPPORTED_DTYPES = {
     np.dtype(np.float32),
     np.dtype(np.float64),
@@ -357,18 +353,6 @@ _TF_SUPPORTED_DTYPES = {
 # ============================================================================
 
 
-def _resolve_native_dtype(var, golden_mode):
-    """还原原生输出 dtype。
-
-    Promote 模式下浮点输入已被测试框架抬高一档(float32→float64)传入,
-    本算子 dtype 域仅 float32, 提升到达的 float64 槽原生 dtype 即
-    float32; raw 模式下到达 dtype 即原生 dtype。
-    """
-    if golden_mode == "Promote":
-        return np.dtype(np.float32)
-    return np.dtype(var.dtype)
-
-
 def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
     """InplaceApplyAdagradV2 golden。
 
@@ -378,13 +362,13 @@ def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
 
     路由策略(fail-fast, 无静默回退):
       - float32/float64 + 非 bf16 → 持久化 subprocess 实调
-        tf.raw_ops.ResourceApplyAdagradV2(提升精度计算); TF 子进程异常显式上抛,
+        tf.raw_ops.ResourceApplyAdagradV2(原生精度计算); TF 子进程异常显式上抛,
         不做任何静默降级(ImportError/异常驱动回退属违禁形态)
       - bfloat16 等 TF 计算核不支持的 dtype → 显式报错(本算子 dtype 域仅
         float32, 该类输入已超出声明域, 无可靠参考路径)
 
     Returns:
-        list of 2 numpy arrays: [var_out, accum_out](原生 dtype 交付)
+        list of 2 numpy arrays: [var_out, accum_out](输入 dtype 恒等透传交付)
     """
     # 检测 bfloat16(按 dtype 名, 不依赖框架 import)
     orig_is_bf16 = _is_bf16(args[0])
@@ -404,16 +388,13 @@ def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
 
     # 参数 dtype 契约对齐: epsilon 为 float32 必填属性, lr 为 float32 张量的
     # 首元素(标量因子), 被测算子均按 float32 消费(TilingData float /
-    # GM 首元素读取)。两值先量化到 float32 再进入高精度计算核, 使分母
+    # GM 首元素读取)。两值先量化到 float32 再进入 TF 计算核, 使分母
     # sqrt(accum_new) + epsilon 与标量因子与被测算子的实际取值一致
     # (epsilon=1e-10 这类十进制字面值在 float64 与 float32 之间存在
     # 约 1e-8 量级相对差, 直接以 float64 原值参与计算会在 epsilon 主导
     # 分母的输入上引入系统性偏差)。
     lr = float(np.float32(lr))
     epsilon = float(np.float32(epsilon))
-
-    golden_mode = kwargs.get("golden_mode")
-    native_dtype = _resolve_native_dtype(var, golden_mode)
 
     # 记录原始 numpy dtype(用于路由判断)
     original_np_dtype = var.dtype
@@ -433,10 +414,11 @@ def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
     out_var, out_accum = _tf_server.compute(
         var.copy(), accum.copy(), grad, lr, epsilon, update_slots
     )
-    outputs = [out_var, out_accum]
 
-    # 原生 dtype 交付(Promote 模式还原 float32; raw 模式保持输入 dtype)
-    return [o.astype(native_dtype, copy=False) for o in outputs]
+    # 输入 dtype 恒等透传交付: TF 按到达 dtype 原生计算, 返回值已是
+    # 输入 dtype, 零 cast 零还原(测试框架下发的 golden_mode 等 kwarg 由
+    # **kwargs 吸收, 不消费)
+    return [out_var, out_accum]
 
 
 def tensorflow_apply_adagrad_v2_golden(
