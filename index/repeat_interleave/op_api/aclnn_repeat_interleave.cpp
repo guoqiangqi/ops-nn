@@ -848,34 +848,19 @@ aclnnStatus aclnnRepeatInterleaveIntWithDimGetWorkspaceSize(const aclTensor* sel
 
     dim = WrapDim(dim, GetTensorDimNum(self));
 
-    // 非连续视图输入: 跳过 Contiguous 物化, 视图直传 SIMT kernel(tiling key 301/302)
-    bool isSupportNC = isSupportNCNonContiguousPath(self, dim, outputSize);
-
-    const aclTensor* selfInput = nullptr;
-    bool needCast = false;
-    if (isSupportNC) {
-        // 视图直传: 保留 stride 信息直达 tiling; BOOL 走原始字节拷贝无需 cast
-        selfInput = uniqueExecutor->CreateView(self, self->GetViewShape(), self->GetStorageShape(),
-                                               self->GetViewStrides(), self->GetViewOffset());
-        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    } else {
-        selfInput = InitializeTensor(self, uniqueExecutor.get());
-        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
-        selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
-        CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
+    // IntWithDim 不走视图直传(路由约定: 视图直传仅覆盖 WithDim(tensor repeats) 场景),
+    // 一律 Contiguous 物化兜底(物化侧由 ops-math l0op::Contiguous 按 stride 模式识别路由)
+    const aclTensor* selfInput = InitializeTensor(self, uniqueExecutor.get());
+    CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto repeatsTensor = IntToTensor(repeats, uniqueExecutor.get());
     CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // SIMT 路径前缀和为 int32 扫描(值 ≤ R ≤ INT32_MAX 由门控保证), int64 repeats 统一窄化 cast 后下发
-    if (isSupportNC && repeatsTensor->GetDataType() == op::DataType::DT_INT64) {
-        repeatsTensor = l0op::Cast(repeatsTensor, op::DataType::DT_INT32, uniqueExecutor.get());
-        CHECK_RET(repeatsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    }
 
-    // SIMT 为 RegBase(950/A6 等)专属, V2 为 910B 专属, 平台互斥; 视图不进 V2
+    bool needCast = selfInput->GetDataType() == op::DataType::DT_BOOL;
+    selfInput = CastIfNeeded(selfInput, needCast, op::DataType::DT_INT8, uniqueExecutor.get());
+    CHECK_RET(selfInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     const aclTensor* repeatInterleaveOut = nullptr;
-    if (!isSupportNC && IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
+    if (IsRepeatInterleaveV2Support(selfInput, repeatsTensor, dim, outputSize)) {
         repeatInterleaveOut = l0op::RepeatInterleaveV2(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
     } else {
         repeatInterleaveOut = l0op::RepeatInterleave(selfInput, repeatsTensor, dim, outputSize, uniqueExecutor.get());
