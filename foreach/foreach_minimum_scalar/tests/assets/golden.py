@@ -16,16 +16,21 @@ foreach_minimum_scalar 两方 Golden（无 GPU 版）
 来源: /data/w50064389/SIMT-LongTails/ForeachMinimumScalar/deliverables/thirdparty_golden/golden.py
 
 适配内容（相对原文件）：
-1. tolerance: cross_check/L1 → mix_tolerance（生态混合容差标准；无需三方参考即可出 PASS/FAIL）
-   保留整型 binary_equal
+1. tolerance: 浮点 cross_check/L1（生态统一口径，需三方参考），整型 binary_equal
 2. kernel golden 增加 bf16 (ml_dtypes 载体 / numpy 'V' dtype) 处理：
    view 还原 → fp32 计算 → 输出按用例 output_dtypes 转回；修复原版 bf16 TypeError
 3. 补充 aclnnForeachMinimumScalarV2 注册（原版只注册 V1）
 4. third_party 保留并按名绑定类形式声明（Kernel/ACLNN/E2E 三通路均有 torch 第三方参考；
-   两方 mix_tolerance 不消费 third_party，仅在具备 XPU endpoint 的 cross_check 轮次中启用）
+   浮点 cross_check 轮次消费三方输出，需具备 XPU endpoint）
 5. E2E 参考增加超范围标量回退：bf16/低精度张量 + 超出该精度的标量时 torch CPU 直接调用会
    RuntimeError（a5-torch-route L0_019 已复现），回退为 fp32 上采样计算后按原 dtype 回写，
    与 kernel 的 fp32 计算路径一致；正常可调用场景行为不变
+6. E2E 类形态 third_party 按池中参数分派 torch._foreach_minimum 的三种重载：bare api 名下
+   torchapi/torchair 用例同时覆盖 Scalar（attributes.scalar）/ ScalarList（attributes.scalars）
+   / List.List（第二输入 other）；原先 __init__ 强制要求 scalar，另两种重载在远端按名绑定时
+   直接 400（parameter 'scalar' of __init__ has no value，仅 int32 因 binary_equal 不走三方
+   而通过）。函数形态 golden 经 ParamPlan 位置传参，scalar 槽可透传标量/标量列表/张量列表，
+   三种重载本就一致，无需改动
 
 公式: y[i] = minimum(x[i], scalar)
 """
@@ -118,24 +123,68 @@ def _foreach_minimum_safe(x, scalar_value):
         return results
 
 
+def _foreach_minimum_scalars_safe(x, scalars):
+    """ScalarList 参考：逐张量对标量；超范围标量（低精度张量）同样回退 fp32 计算后回写。"""
+    values = [_to_scalar(value) for value in scalars]
+    try:
+        return list(torch._foreach_minimum(x, values))
+    except RuntimeError:
+        results = []
+        for tensor, value in zip(x, values):
+            source_dtype = tensor.dtype
+            result = torch._foreach_minimum(
+                [tensor.to(torch.float32)], [float(np.float32(value))]
+            )[0].to(source_dtype)
+            results.append(result)
+        return results
+
+
+def _foreach_minimum_dispatch(x, scalar=None, scalars=None, other=None):
+    """按池中实际到达的参数分派 bare api torch._foreach_minimum 的三种重载。"""
+    if scalar is not None:
+        return _foreach_minimum_safe(x, _to_scalar(scalar))
+    if scalars is not None:
+        return _foreach_minimum_scalars_safe(x, scalars)
+    if other is not None:
+        return list(torch._foreach_minimum(x, other))
+    raise TypeError(
+        "foreach_minimum: none of 'scalar'/'scalars'/'other' is available "
+        "(Scalar / ScalarList / List.List overload cannot be determined)"
+    )
+
+
 class _TorchForeachMinimumScalarImpl:
-    """Kernel/ACLNN 通路三方参考：按 TTK 具名绑定（__init__ 取 scalar，__call__ 取 x）。"""
+    """Kernel/ACLNN 通路三方参考：按 TTK 具名绑定（__init__ 取 scalar，__call__ 取 x）。
 
-    def __init__(self, scalar, **kwargs):
-        self._scalar = _to_scalar(scalar)
+    scalar 在 Kernel/GEIR 经 attributes、ACLNN V1 经同名张量输入、V2 经 aclScalar
+    属性到达，恒在绑定池内；__init__ 给默认值只为避免远端按名绑定时无默认值即 400，
+    真缺参在 __call__ 以显式错误暴露，不做静默计算。
+    """
 
-    def __call__(self, x, **kwargs):
-        return list(torch._foreach_minimum(x, self._scalar))
+    def __init__(self, scalar=None, **kwargs):
+        self._scalar = None if scalar is None else _to_scalar(scalar)
+
+    def __call__(self, x, scalar=None, **kwargs):
+        value = self._scalar if self._scalar is not None else scalar
+        if value is None:
+            raise TypeError("_TorchForeachMinimumScalarImpl: 'scalar' is not provided")
+        return list(torch._foreach_minimum(x, _to_scalar(value)))
 
 
 class _TorchForeachMinimumScalarE2EImpl:
-    """E2E 通路三方参考：*args 按池顺序取首参（torch API 首参名为 self），scalar 按名绑定。"""
+    """E2E 通路三方参考：*args 按池顺序取首参（torch API 首参名为 self），
+    scalar/scalars/other 按名绑定后分派对应重载。__init__ 不得强制要求只属于
+    某一重载的参数——否则另一重载用例在远端绑定阶段即 400。"""
 
-    def __init__(self, scalar, **kwargs):
-        self._scalar = _to_scalar(scalar)
+    def __init__(self, scalar=None, **kwargs):
+        self._scalar = None if scalar is None else _to_scalar(scalar)
 
-    def __call__(self, *args, scalar=None, **kwargs):
-        return _foreach_minimum_safe(args[0], self._scalar)
+    def __call__(self, *args, scalar=None, scalars=None, other=None, **kwargs):
+        x = args[0] if args else kwargs.pop("x", None)
+        if x is None:
+            raise TypeError("_TorchForeachMinimumScalarE2EImpl: first input is missing")
+        value = self._scalar if self._scalar is not None else scalar
+        return _foreach_minimum_dispatch(x, scalar=value, scalars=scalars, other=other)
 
 
 _THIRD_PARTY = {"torch": _TorchForeachMinimumScalarImpl}
