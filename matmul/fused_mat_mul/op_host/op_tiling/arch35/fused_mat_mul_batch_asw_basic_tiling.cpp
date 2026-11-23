@@ -20,8 +20,8 @@
 #include "fused_mat_mul_builtin_tiling.h"
 #include "fused_mat_mul_builtin_tiling_strategy.h"
 #include "fused_mat_mul_common.h"
-#include "fused_mat_mul_tiling_helper.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
@@ -56,25 +56,6 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     return BatchMatMulV3AswBasicTiling::IsCapable();
 }
 
-ge::graphStatus FusedMatMulBatchAswBasicApiTiling::DoOpTiling()
-{
-    const auto status = BatchMatMulV3AswBasicTiling::DoOpTiling();
-    if (status != ge::GRAPH_SUCCESS) {
-        return status;
-    }
-    const auto* attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "scale_add" && matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_) == 1UL) {
-        OP_TILING_CHECK(!FusedMatMulTilingHelper::AdjustBasicTile(compileInfo_, args_, runInfo_, batchInfo_->batchC),
-                        CUBE_INNER_ERR_REPORT(args_.opName, "No scale_add tile fits UB/L0C"), return ge::GRAPH_FAILED);
-        const uint64_t l1Bytes = runInfo_.baseK * runInfo_.stepKa * (runInfo_.baseM + runInfo_.baseN) *
-                                 args_.aDtypeSize;
-        runInfo_.l1BufferNum = l1Bytes * 4UL <= compileInfo_.l1Size ? 4UL : 2UL;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
 uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
 {
     const auto* attrs = context_->GetAttrs();
@@ -82,7 +63,8 @@ uint64_t FusedMatMulBatchAswBasicApiTiling::GetTilingKey() const
     const std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     // ScaleAdd单独设置tilingKey
     if (opType == "scale_add") {
-        const uint64_t outputMode = static_cast<uint64_t>(FusedMatMulTilingHelper::GetVectorOutputMode(compileInfo_));
+        const auto aivRatio = matmul_v3_advanced::MatMulV3TilingHelper::GetAivToAicRatio(compileInfo_);
+        const auto outputMode = aivRatio == 1UL ? MAT_MUL_1V1_ND_ALIG_FIXPIPE : MAT_MUL_1V2_ND_ALIG_FIXPIPE;
         return GET_TPL_TILING_KEY(MAT_MUL_TENSOR_LEVEL, F_NO_TRANS, MAT_MUL_FOR_FUSED_BATCH, MAT_MUL_BASIC,
                                   MAT_MUL_NO_FULL_LOAD, outputMode, F_OPTYPE_SCALE_ADD,
                                   F_INNER_PRECISE_HIGH_PERFORMANCE);
