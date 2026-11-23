@@ -20,6 +20,12 @@ import sys
 import os
 import numpy as np
 
+MANAGED_OUTPUT_FILES = {
+    f"{d_type}_{name}_t_group_normalization_grad.bin"
+    for d_type in ("float32", "float16", "bfloat16")
+    for name in ("x", "dy", "gamma", "mean", "rstd", "golden")
+}
+
 
 def parse_str_to_shape_list(shape_str):
     shape_str = shape_str.strip("(").strip(")")
@@ -92,30 +98,38 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     )
 
     if d_type == "bfloat16":
-        pack_as_bf16(tmp_x).tofile("bfloat16_x_t_group_normalization_grad.bin")
-        pack_as_bf16(tmp_dy).tofile("bfloat16_dy_t_group_normalization_grad.bin")
-        pack_as_bf16(tmp_gamma).tofile("bfloat16_gamma_t_group_normalization_grad.bin")
-        pack_as_bf16(tmp_mean).tofile("bfloat16_mean_t_group_normalization_grad.bin")
-        pack_as_bf16(tmp_rstd).tofile("bfloat16_rstd_t_group_normalization_grad.bin")
-        pack_as_bf16(golden).tofile("bfloat16_golden_t_group_normalization_grad.bin")
+        output_data = {
+            "bfloat16_x_t_group_normalization_grad.bin": pack_as_bf16(tmp_x),
+            "bfloat16_dy_t_group_normalization_grad.bin": pack_as_bf16(tmp_dy),
+            "bfloat16_gamma_t_group_normalization_grad.bin": pack_as_bf16(tmp_gamma),
+            "bfloat16_mean_t_group_normalization_grad.bin": pack_as_bf16(tmp_mean),
+            "bfloat16_rstd_t_group_normalization_grad.bin": pack_as_bf16(tmp_rstd),
+            "bfloat16_golden_t_group_normalization_grad.bin": pack_as_bf16(golden),
+        }
     else:
         tmp_x = tmp_x.astype(np_type)
         tmp_dy = tmp_dy.astype(np_type)
         tmp_gamma = tmp_gamma.astype(np_type)
         tmp_mean = tmp_mean.astype(np_type)
         tmp_rstd = tmp_rstd.astype(np_type)
+        output_data = {
+            f"{d_type}_x_t_group_normalization_grad.bin": tmp_x,
+            f"{d_type}_dy_t_group_normalization_grad.bin": tmp_dy,
+            f"{d_type}_gamma_t_group_normalization_grad.bin": tmp_gamma,
+            f"{d_type}_mean_t_group_normalization_grad.bin": tmp_mean,
+            f"{d_type}_rstd_t_group_normalization_grad.bin": tmp_rstd,
+            f"{d_type}_golden_t_group_normalization_grad.bin": golden.astype(np_type),
+        }
 
-        tmp_x.tofile(f"{d_type}_x_t_group_normalization_grad.bin")
-        tmp_dy.tofile(f"{d_type}_dy_t_group_normalization_grad.bin")
-        tmp_gamma.tofile(f"{d_type}_gamma_t_group_normalization_grad.bin")
-        tmp_mean.tofile(f"{d_type}_mean_t_group_normalization_grad.bin")
-        tmp_rstd.tofile(f"{d_type}_rstd_t_group_normalization_grad.bin")
-        golden.astype(np_type).tofile(f"{d_type}_golden_t_group_normalization_grad.bin")
+    for file_name in MANAGED_OUTPUT_FILES:
+        if os.path.exists(file_name):
+            os.remove(file_name)
+    for file_name, data in output_data.items():
+        data.tofile(file_name)
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("Usage: gen_data.py <shape_str> <d_type>")
         exit(1)
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
