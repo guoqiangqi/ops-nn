@@ -106,10 +106,11 @@ TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGra
                                       {batch, spatial_size, num_heads, channels}};
     gert::StorageShape value_spatial_shapes_shape = {{num_levels, 2}, {num_levels, 2}};
     gert::StorageShape value_level_start_index_shape = {{num_levels}, {num_levels}};
-    gert::StorageShape sampling_locations_shape = {{batch, num_query, num_heads, num_levels, num_point, 2},
-                                                   {batch, num_query, num_heads, num_levels, num_point, 2}};
-    gert::StorageShape attention_weights_shape = {{batch, num_query, num_heads, num_levels, num_point},
-                                                  {batch, num_query, num_heads, num_levels, num_point}};
+    // The tiling entry receives the transposed tensors produced by the ACLNN wrapper.
+    gert::StorageShape sampling_locations_shape = {{batch, num_heads, num_levels, num_point, 2, num_query},
+                                                   {batch, num_heads, num_levels, num_point, 2, num_query}};
+    gert::StorageShape attention_weights_shape = {{batch, num_heads, num_levels, num_point, num_query},
+                                                  {batch, num_heads, num_levels, num_point, num_query}};
     gert::StorageShape grad_output_shape = {{batch, num_query, num_heads, channels},
                                             {batch, num_query, num_heads, channels}};
 
