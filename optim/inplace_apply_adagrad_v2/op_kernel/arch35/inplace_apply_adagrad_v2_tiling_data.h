@@ -30,10 +30,10 @@
 
 struct InplaceApplyAdagradV2TilingData {
     // === 多核切分参数 ===
-    int64_t dim0 = 0;        // 元素总数量（所有维度展平）
-    int32_t coreNum = 0;     // 实际使用核数
-    int64_t blockFormer = 0; // 每核基础元素数（512 元素对齐）
-    int64_t blockNum = 0;    // 虚拟 block 数量
+    int64_t dim0 = 0;                // 元素总数量（所有维度展平）
+    int32_t coreNum = 0;             // 实际使用核数
+    int64_t blockFormer = 0;         // 每核基础元素数（512 元素对齐）
+    int64_t blockNum = 0;            // 虚拟 block 数量
 
     // === UB 切分参数 ===
     int64_t ubFormer = 0;            // UB tile 基础大小（256B 对齐后的元素数）
