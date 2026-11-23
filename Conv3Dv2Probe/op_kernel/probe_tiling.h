@@ -1,0 +1,53 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may refer to the License for details.
+ * You should not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED.
+ * See the License for the specific language governing permissions and limitations under the License.
+ */
+
+// Conv3Dv2Probe tiling 结构(host 与 kernel 共用, 纯 POD)
+// 每核独立数据区(按 blockIdx 切片), 一次 launch 全核并行, host 侧输出逐核健康矩阵.
+
+#ifndef CONV3DV2_PROBE_TILING_H
+#define CONV3DV2_PROBE_TILING_H
+
+#include <cstdint>
+
+/* ---------------- 探针 0: DMA 环回 ---------------- */
+constexpr uint32_t DMA_TILE_ELEMS = 4096;   // 每核 int8 元素数(4096B, 满足 DataCopyPad 32B 对齐)
+
+/* ---------------- 探针 1: Vector dequant 链 ---------------- */
+// 每核 64 行 x 64 列 int32 输入 -> Cast fp32 -> Mul(scale 广播) -> Add(bias) -> Cast fp16
+constexpr uint32_t DQ_ROWS = 64;
+constexpr uint32_t DQ_COLS = 64;
+constexpr uint32_t DQ_TILE_ELEMS = DQ_ROWS * DQ_COLS;  // 4096 个 int32
+
+/* ---------------- 探针 2/3/4: Cube 链(分层观测) ---------------- */
+// int8 A[M,K] x B[N,K]^T -> int32 C[M,N], 单分形最小验证: m/n=16(块对齐), k=32(int8 k0 对齐)
+// A 区=[m=16][k=32] 行主序, B 区=[n=16][k=32] 行主序(B 以 n x k 存放), C 区=[m=16][n=16] int32
+constexpr uint32_t MM_M = 16;
+constexpr uint32_t MM_N = 16;
+constexpr uint32_t MM_K = 32;
+
+/* 探针分层语义(控制变量, 见 README 诊断矩阵):
+ *   case2 cube_mmad     : A/B 均任意 -> 全链(装载+乘累加+搬出), golden = 整数 matmul
+ *   case3 cube_load_echo: B=单位矩阵 -> Mmad 退化为恒等读出(C=A), 观测 LoadData 装载+Fixpipe 搬出
+ *   case4 nd2nz_load    : 同 case3 但 A 的 GM->L1 改走 Nd2Nz 硬件布局转换, 观测转换电路
+ */
+
+constexpr uint32_t DOUBLE_BUFFER = 2;
+
+// A2 装载实现分支(编译期模板, host --a-load 选择 launch 哪个入口, 免重编排障)
+constexpr int32_t A_LOAD_PERMUTE = 0;   // LoadDataPermuteParam(普通 2D 矩阵形态, 推断)
+constexpr int32_t A_LOAD_BIT2D = 1;      // Load2DBitModeParam(与 B2 同构, 备选)
+
+struct ProbeTilingData {
+    uint32_t blockNum;         // launch 的核数(blockIdx 维度)
+    uint32_t repeat;           // kernel 内部重复次数(压力控制: 小数据量 + 高重复维持满载)
+    uint32_t fixDstrideMode;   // Fixpipe dstStride 口径分支: 0=32B 块单位(GM 路径常用), 1=元素单位(UB 口径)
+};
+
+#endif  // CONV3DV2_PROBE_TILING_H
