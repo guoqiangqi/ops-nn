@@ -2,7 +2,7 @@
 
 ## 融合模式
 
-该融合规则处理AscendQuant（可隔Pad节点）+ DepthwiseConv2D + AscendDequant结构，根据平台能力与输入通道数，选择以下两种模式之一：
+该融合规则处理AscendQuant（可隔Pad节点）+DepthwiseConv2D+AscendDequant结构，根据平台能力与输入通道数，选择以下两种模式之一：
 
 ### Bias优化模式
 
@@ -12,7 +12,7 @@
 
 ### 量化回退模式
 
-平台不支持DepthwiseConv2D量化实现，或输入通道数不大于fp16的C0且DepthwiseConv2D支持float16时，摘除AscendQuant与AscendDequant节点，weight与bias分别经QuantWeightRollBack、QuantBiasRollBack host cpu算子按scale预乘回退为float16数据，DepthwiseConv2D及其输入输出整链调整为float16。
+平台不支持DepthwiseConv2D量化实现，或输入通道数不大于fp16的C0且DepthwiseConv2D支持float16时，删除AscendQuant与AscendDequant节点，weight与bias分别经QuantWeightRollBack、QuantBiasRollBack host cpu算子按scale预乘回退为float16数据，DepthwiseConv2D及其输入输出整链调整为float16。
 
 ![量化回退模式](../../../docs/zh/figures/DWConv2DQuantProcessFusionPass_2.png)
 
