@@ -70,10 +70,9 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     const bool has_y_origin = (y_origin_shape != nullptr);
     const bool has_group_index = (group_index_shape != nullptr);
 
-    if (has_weight != has_y_origin) {
+    if (has_y_origin && !has_weight) {
         OP_LOGE(context->GetNodeName(),
-                "Invalid optional inputs: weight and y_origin must both be present or both be absent. "
-                "has_weight=%d, has_y_origin=%d.",
+                "Invalid optional inputs: y_origin requires weight. has_weight=%d, has_y_origin=%d.",
                 static_cast<int>(has_weight), static_cast<int>(has_y_origin));
         return ge::GRAPH_FAILED;
     }
@@ -105,7 +104,7 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
     const bool x_unknown_rank = Ops::Base::IsUnknownRank(*x_shape);
 
     if (grad_y_unknown_rank || x_unknown_rank) {
-        if (has_weight) {
+        if (has_y_origin) {
             gert::Shape* grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
             if (grad_weight_shape != nullptr) {
                 if (Ops::Base::IsUnknownRank(*weight_shape)) {
@@ -179,8 +178,6 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
 
     if (has_weight) {
         const bool weight_unknown_rank = Ops::Base::IsUnknownRank(*weight_shape);
-        const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
-
         if (!weight_unknown_rank) {
             int64_t weightElementNum = 1;
             bool weight_known = true;
@@ -209,6 +206,11 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
                 return ge::GRAPH_FAILED;
             }
         }
+    }
+
+    if (has_y_origin) {
+        const bool weight_unknown_rank = Ops::Base::IsUnknownRank(*weight_shape);
+        const bool y_origin_unknown_rank = Ops::Base::IsUnknownRank(*y_origin_shape);
 
         if (!y_origin_unknown_rank) {
             if (y_origin_shape->GetDimNum() < 1U) {
@@ -283,28 +285,23 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
     const bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
     const bool has_group_index = (group_index_dtype != ge::DT_UNDEFINED);
 
-    if (has_weight != has_y_origin) {
+    if (has_y_origin && !has_weight) {
         OP_LOGE(context->GetNodeName(),
-                "Invalid optional inputs: weight and y_origin must both be present "
-                "or both be absent. has_weight=%d, has_y_origin=%d.",
+                "Invalid optional inputs: y_origin requires weight. has_weight=%d, has_y_origin=%d.",
                 static_cast<int>(has_weight), static_cast<int>(has_y_origin));
         return ge::GRAPH_FAILED;
     }
 
-    if (has_weight) {
-        if (weight_dtype != ge::DT_FLOAT) {
-            OP_LOGE(context->GetNodeName(), "Invalid weight dtype(%d): weight must be FP32.",
-                    static_cast<int>(weight_dtype));
-            return ge::GRAPH_FAILED;
-        }
+    if (has_weight && weight_dtype != ge::DT_FLOAT) {
+        OP_LOGE(context->GetNodeName(), "Invalid weight dtype(%d): weight must be FP32.",
+                static_cast<int>(weight_dtype));
+        return ge::GRAPH_FAILED;
+    }
 
-        if (y_origin_dtype != grad_y_dtype) {
-            OP_LOGE(context->GetNodeName(),
-                    "Dtype mismatch: y_origin dtype(%d) must be equal to "
-                    "grad_y dtype(%d).",
-                    static_cast<int>(y_origin_dtype), static_cast<int>(grad_y_dtype));
-            return ge::GRAPH_FAILED;
-        }
+    if (has_y_origin && y_origin_dtype != grad_y_dtype) {
+        OP_LOGE(context->GetNodeName(), "Dtype mismatch: y_origin dtype(%d) must be equal to grad_y dtype(%d).",
+                static_cast<int>(y_origin_dtype), static_cast<int>(grad_y_dtype));
+        return ge::GRAPH_FAILED;
     }
 
     if (has_group_index && group_index_dtype != ge::DT_INT64) {
@@ -319,7 +316,7 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
         return ret;
     }
 
-    if (has_weight) {
+    if (has_y_origin) {
         ret = context->SetOutputDataType(GRAD_WEIGHT_INDEX, ge::DT_FLOAT);
         if (ret != ge::GRAPH_SUCCESS) {
             OP_LOGE(context->GetNodeName(), "Failed to set grad_weight output dtype, ret=%d.", static_cast<int>(ret));

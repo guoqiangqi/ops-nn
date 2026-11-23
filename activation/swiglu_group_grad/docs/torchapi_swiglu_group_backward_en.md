@@ -81,13 +81,13 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 | Name | Type | Description | Data Type | Dimension (Shape) |
 | --- | --- | --- | --- | --- |
 |`grad_x`| Tensor | Gradient of x. | Same as `grad_output` | Same as `x` |
-| `grad_weight`| Tensor | Gradient of weight, returned only when both weight and y_origin are provided. | `torch.float32`| Same as `weight` |
+| `grad_weight`| Tensor | Gradient of weight, returned only when both `weight` and `y_origin` are provided; otherwise `None`. | `torch.float32`| Same as `weight` |
 
 ## Constraints
 
 - This API supports calls in single-operator mode and TorchAir graph mode.
 - `grad_output`, `x`, `weight`, `y_origin`, and `group_index` must all be NPU tensors; optional tensors can be set to `None`.
-- `weight` and `y_origin` must be provided together or left empty together.
+- `weight` can be provided alone, in which case only `grad_x` is computed; `y_origin` can only be provided together with `weight`.
 - The total number of elements in the non-tail axes of `grad_output` equals that of `x`, and `x.shape[-1]` must equal `2 * grad_output.shape[-1]`.
 - When `group_index` is not empty, it must be a 1-D non-empty tensor (G > 0).
 - `clamp_limit` must be `-1.0` or greater than `0.0`; `-1.0` indicates no clamping.
