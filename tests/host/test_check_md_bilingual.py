@@ -141,6 +141,29 @@ def test_looks_like_yaml_rejects_html_pages():
     assert not check_md_bilingual.looks_like_yaml(b"")
 
 
+def test_current_branch(tmp_path, monkeypatch):
+    # master 判定：仅 master 分支执行检查，其他任何分支一律跳过
+    monkeypatch.setattr(
+        check_md_bilingual,
+        "git_output",
+        lambda root, *cmd: "master\n" if "rev-parse" in cmd else None,
+    )
+    assert check_md_bilingual.current_branch(tmp_path) == "master"
+
+    monkeypatch.setattr(
+        check_md_bilingual,
+        "git_output",
+        lambda root, *cmd: "fix/compile-trigger-regex\n"
+        if "rev-parse" in cmd
+        else None,
+    )
+    assert check_md_bilingual.current_branch(tmp_path) == "fix/compile-trigger-regex"
+
+    # git 不可用时返回空串（视为非 master，跳过检查）
+    monkeypatch.setattr(check_md_bilingual, "git_output", lambda root, *cmd: None)
+    assert check_md_bilingual.current_branch(tmp_path) == ""
+
+
 def test_build_filelist_from_args(tmp_path, monkeypatch):
     workspace = tmp_path / "repo"
     write_pair(workspace, "docs/zh/api/a.md")

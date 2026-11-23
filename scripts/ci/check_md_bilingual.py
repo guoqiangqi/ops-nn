@@ -20,9 +20,11 @@
 #   页面地址 https://gitcode.com/cann/.gitcode/blob/master/actions/check-pr/dist/repo_md_files.yaml
 #   实际下载 https://raw.gitcode.com/cann/.gitcode/raw/master/actions/check-pr/dist/repo_md_files.yaml
 #
+# 生效分支（对齐 CI 规则 "ops-nn 仅在 master 分支生效"）：
+#   仅当前分支为 master 时检查，其他任何分支一律跳过
+#
 # 环境变量：
 #   MD_CHECK_YAML           指定本地白名单文件，跳过在线下载（离线/调试用）
-#   MD_CHECK_TARGET_BRANCH  门禁目标分支，默认 master（CI 中 ops-nn 仅 master 分支生效）
 #   MD_CHECK_REPO_NAME      白名单仓名键，默认从 git remote 推导（本仓为 ops-nn）
 #
 # 旁路方式：git commit --no-verify 或 SKIP=md-bilingual-check git commit
@@ -179,21 +181,32 @@ def build_filelist(args, repo_root):
     return lines
 
 
+def current_branch(repo_root):
+    """当前分支名（git 不可用时返回空串，视为非 master 跳过检查）。"""
+    return (git_output(repo_root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
+
+
 def main(argv):
     repo_root = find_repo_root()
+
+    # CI 规则：双语门禁仅 master 分支生效，其他任何分支一律跳过
+    branch = current_branch(repo_root)
+    if branch != "master":
+        log_info(
+            "当前分支为 {}，双语门禁仅 master 生效，跳过检查".format(
+                branch or "unknown"
+            )
+        )
+        return 0
+
     repo_name = derive_repo_name(repo_root)
-    target_branch = os.environ.get("MD_CHECK_TARGET_BRANCH", "").strip() or "master"
 
     lines = build_filelist(argv, repo_root)
     if not lines:
         log_info("未发现 .md 变更，跳过双语配对检查")
         return 0
 
-    log_info(
-        "repo={} target_branch={} md_files={}".format(
-            repo_name, target_branch, len(lines)
-        )
-    )
+    log_info("repo={} branch={} md_files={}".format(repo_name, branch, len(lines)))
 
     tmp_dirs = []
     yaml_path = None
@@ -226,7 +239,7 @@ def main(argv):
 
     try:
         exit_code = check_md_files.main(
-            repo_name, target_branch, str(yaml_path), str(pr_file), str(repo_root)
+            repo_name, "master", str(yaml_path), str(pr_file), str(repo_root)
         )
     finally:
         for directory in tmp_dirs:
