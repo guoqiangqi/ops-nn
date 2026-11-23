@@ -371,7 +371,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
        <tr>
       <td>upper</td>
       <td>输入</td>
-      <td>输出张量，公式中的out。</td>
+      <td>均匀分布U中的upper。</td>
       <td>数据类型需要与self一致。</td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>-</td>
