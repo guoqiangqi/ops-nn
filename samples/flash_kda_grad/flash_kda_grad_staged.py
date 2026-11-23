@@ -287,12 +287,7 @@ class DirectCausalDeltaVector(common.DirectCausalDeltaVector):
         if const_expr(not self.panel_causal):
             self._prepare_coefficients(coefficients, lower, scale, valid)
         if const_expr(self.prepared_inputs and self.shared.prefetch_tokens):
-            if self.uniform_eligible:
-                if valid <= 8:
-                    row_ready = self.column_panel.run_short(coefficients, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid)
-                else:
-                    row_ready = self.column_panel.run(coefficients, lower, gm_g, gm_dkb, gm_dkg, scale, chunk, valid)
-            elif const_expr(self.panel_causal):
+            if const_expr(self.panel_causal):
                 if const_expr(not self.prepared_inputs):
                     self.panel.prepare_and_check_range(coefficients, lower, gm_partial, chunk, valid, gm_g, scale, self.prepared_inputs)
                 flags = self.flag_base
@@ -685,9 +680,6 @@ class StageOneProcess:
         row_ready = dtypes.int32(0)
         inverse = tile_slice(gm_inverse, (CHUNK_SIZE, CHUNK_SIZE), (chunk, 0))
         inner_rows = dtypes.int64(CHUNK_SIZE)
-        if const_expr(self.associate):
-            if self.direct_delta.uniform_eligible:
-                inner_rows = valid_rows
         self.matmul.compute_weighted_beta_gradient(inverse, tile_slice(gm_d_v_new_low, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)), tile_slice(gm_d_beta_v, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)), inner_rows=inner_rows)
         if const_expr(self.associate):
             self.matmul.compute_associated_key_gradient(tile_slice(gm_d_beta_k, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (chunk, 0)))

@@ -10,7 +10,7 @@ from cannbotdsl.ops.reg import RoundingMode, create_mask, update_mask, vadd, vca
 from cannbotdsl.ops.arch import get_block_idx, get_subblock_dim, get_subblock_id
 from cannbotdsl.ops.matmul import matmul
 from cannbotdsl.ops.memcpy import mem_copy
-from cannbotdsl.ops.sync import onchip_rewind, cube_sync_block_wait, cube_sync_all, vec_sync_all, vec_sync_block_arrive, vec_sync_block_wait
+from cannbotdsl.ops.sync import cube_fill_l1_zero, cube_sync_pipe, onchip_rewind, cube_sync_block_wait, cube_sync_all, vec_sync_all, vec_sync_block_arrive, vec_sync_block_wait
 from cannbotdsl.tensor import reinterpret, tile_slice
 try:
     from . import flash_kda_grad_metadata as _metadata
@@ -20,6 +20,13 @@ if __package__:
     from .flash_kda_grad import _token_rows_tile, _load_valid_half, _cube_ring, _FixedScratchSlot, _prefetch_stage_two_tokens, ABI_VERSION, CHUNK_SIZE, CUBE_TILE_ROWS, D_HALF, HEADER_ABI_VERSION, HEADER_MAGIC, HEADER_STATUS, HEADER_WORDS, KEY_DIM, MAGIC, NZ_BLOCK_WIDTH, STATUS_OK, SUPPORTED_HEAD_DIM, StageOneProcess, FusedBaseNorm, _StageOneScratchScope, StageTwoMatmulResources, StageTwoOutputVector, StageTwoPipelineMatmul, StageTwoVector, TASK_CHUNKS, TASK_COMPACT_TOKEN_START, TASK_LENGTH, TASK_SEQUENCE, TASK_VALUE_HEAD, TASK_WORDS, VALUE_DIM, _finish_masked_track_chunk, _finish_track_chunk, _full_token_tile, _initialize_backward_gradients, _owner_loop_bounds, _prepare_track_chunk, _run_single_chunk_gate_sensitivity, _scheduled_owner, _sync_cube_vector_handoff, _tnd_chunk_index, _token_rows_tile
 else:
     from flash_kda_grad import _token_rows_tile, _load_valid_half, _cube_ring, _FixedScratchSlot, _prefetch_stage_two_tokens, ABI_VERSION, CHUNK_SIZE, CUBE_TILE_ROWS, D_HALF, HEADER_ABI_VERSION, HEADER_MAGIC, HEADER_STATUS, HEADER_WORDS, KEY_DIM, MAGIC, NZ_BLOCK_WIDTH, STATUS_OK, SUPPORTED_HEAD_DIM, StageOneProcess, FusedBaseNorm, _StageOneScratchScope, StageTwoMatmulResources, StageTwoOutputVector, StageTwoPipelineMatmul, StageTwoVector, TASK_CHUNKS, TASK_COMPACT_TOKEN_START, TASK_LENGTH, TASK_SEQUENCE, TASK_VALUE_HEAD, TASK_WORDS, VALUE_DIM, _finish_masked_track_chunk, _finish_track_chunk, _full_token_tile, _initialize_backward_gradients, _owner_loop_bounds, _prepare_track_chunk, _run_single_chunk_gate_sensitivity, _scheduled_owner, _sync_cube_vector_handoff, _tnd_chunk_index, _token_rows_tile
+
+def _load_tail_tokens(pool, tokens, sources, valid_rows):
+    """Zero the owning NZ pool, then load only live rows directly from GM."""
+    cube_fill_l1_zero(pool, repeat=pool.shape[0] * pool.shape[1] // 16)
+    cube_sync_pipe(PIPE.MTE2)
+    for token, source in zip(tokens, sources):
+        mem_copy(token.next_write(), source[:valid_rows, None])
 
 class StageTwoTrack:
     """Keep operands in L1 and retain eligible FP32 state rows across chunks."""
@@ -50,6 +57,7 @@ class StageTwoTrack:
         self.saved_nz = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((VALUE_DIM // 2, KEY_DIM) if self.value_partition else (VALUE_DIM, D_HALF)), data_format='nz', physical_layout=make_layout(((((VALUE_DIM // 2, KEY_DIM) if self.value_partition else (VALUE_DIM, D_HALF))[1] + 15) // 16, (((VALUE_DIM // 2, KEY_DIM) if self.value_partition else (VALUE_DIM, D_HALF))[0] + 15) // 16, 16, 16), stride=((((VALUE_DIM // 2, KEY_DIM) if self.value_partition else (VALUE_DIM, D_HALF))[0] + 15) // 16 * 256 + NZ_BLOCK_WIDTH, 256, 16, 1)))
         if prefetch_tokens:
             pool = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((5 * CHUNK_SIZE, KEY_DIM)), depth=1).next_write()
+            self.token_pool = pool
             self.tokens = tuple((_FixedScratchSlot(pool[i * CHUNK_SIZE:(i + 1) * CHUNK_SIZE, None]) for i in range(5)))
         if self.value_partition:
             self.high_l1 = RingBuffer(MemLoc.L1, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM)), depth=1)
@@ -253,18 +261,22 @@ class StageTwoTrack:
                 half = get_subblock_id() * (CHUNK_SIZE // 2)
                 live = max(0, min(CHUNK_SIZE // 2, valid_rows - half))
                 slot_row = get_block_idx() * CHUNK_SIZE + half
-                vector.copy_window(stage_two_gm_qg[batch, head, None, None], row + half, scratch_qg, slot_row, live, KEY_DIM, False)
-                vector.copy_window(stage_two_gm_kg[batch, head, None, None], row + half, scratch_kg, slot_row, live, KEY_DIM, False)
-                vector.copy_window(stage_two_gm_w[batch, head, None, None], row + half, scratch_w, slot_row, live, KEY_DIM, False)
-                vector.copy_window(stage_two_gm_v_new[batch, head, None, None], row + half, scratch_v, slot_row, live, VALUE_DIM, False)
-                vector.copy_window(stage_two_gm_output_gradient[batch, head, None, None], row + half, scratch_do, slot_row, live, VALUE_DIM, False)
+                if const_expr(self.cache_saved):
+                    _load_tail_tokens(self.token_pool, self.tokens, (gm_qg, gm_kg, gm_w, gm_v, gm_do), valid_rows)
+                else:
+                    vector.copy_window(stage_two_gm_qg[batch, head, None, None], row + half, scratch_qg, slot_row, live, KEY_DIM, False)
+                    vector.copy_window(stage_two_gm_kg[batch, head, None, None], row + half, scratch_kg, slot_row, live, KEY_DIM, False)
+                    vector.copy_window(stage_two_gm_w[batch, head, None, None], row + half, scratch_w, slot_row, live, KEY_DIM, False)
+                    vector.copy_window(stage_two_gm_v_new[batch, head, None, None], row + half, scratch_v, slot_row, live, VALUE_DIM, False)
+                    vector.copy_window(stage_two_gm_output_gradient[batch, head, None, None], row + half, scratch_do, slot_row, live, VALUE_DIM, False)
                 vector.copy_window(stage_two_gm_Aqk[matrix_batch, head, None, None], matrix_row + half, scratch_aqk, slot_row, live, CHUNK_SIZE, False, valid_rows)
                 _sync_cube_vector_handoff(0)
-                mem_copy(self.tokens[0].next_write(), tile_slice(scratch_qg, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
-                mem_copy(self.tokens[1].next_write(), tile_slice(scratch_kg, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
-                mem_copy(self.tokens[2].next_write(), tile_slice(scratch_w, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
-                mem_copy(self.tokens[3].next_write(), tile_slice(scratch_v, (CHUNK_SIZE, VALUE_DIM), (get_block_idx(), 0)))
-                mem_copy(self.tokens[4].next_write(), tile_slice(scratch_do, (CHUNK_SIZE, VALUE_DIM), (get_block_idx(), 0)))
+                if const_expr(not self.cache_saved):
+                    mem_copy(self.tokens[0].next_write(), tile_slice(scratch_qg, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
+                    mem_copy(self.tokens[1].next_write(), tile_slice(scratch_kg, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
+                    mem_copy(self.tokens[2].next_write(), tile_slice(scratch_w, (CHUNK_SIZE, KEY_DIM), (get_block_idx(), 0)))
+                    mem_copy(self.tokens[3].next_write(), tile_slice(scratch_v, (CHUNK_SIZE, VALUE_DIM), (get_block_idx(), 0)))
+                    mem_copy(self.tokens[4].next_write(), tile_slice(scratch_do, (CHUNK_SIZE, VALUE_DIM), (get_block_idx(), 0)))
                 mem_copy(self.aqk.next_write(), tile_slice(scratch_aqk, (CHUNK_SIZE, CHUNK_SIZE), (get_block_idx(), 0)))
             else:
                 if not self.prefetch_tokens or chunk == chunks - 1:
@@ -547,8 +559,6 @@ def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_
     if const_expr(process.direct_delta.prepared_inputs and process.vector.prefetch_tokens and process.direct_delta.panel_causal):
         if lower_bound < 0.0 and lower_bound >= -5.0 and use_l2norm and fused_beta:
             uniform_eligible = 1
-    process.direct_delta.uniform_eligible = 0
-    process.wy_result.uniform_eligible = 0
     task = selected_task
     if const_expr(task_context is not None):
         seq_idx, compact_token_start, first_chunk, task_chunks, seq_len, value_head, flat_chunk_start = task_context
@@ -657,6 +667,9 @@ def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_
                 mem_copy(vector.batch_fp32[0], tile_slice(gm_d_query_pair, row_shape, (half_tile, 0)))
                 mem_copy(vector.batch_fp32[1], tile_slice(gm_d_key_pair, row_shape, (half_tile, 0)))
                 mem_copy(vector.batch_fp32[2], tile_slice(gm_d_gate_pair, row_shape, (half_tile, 0)))
+                # Retire both AIV reads before reusing the GM tile for gate suffixes.
+                vec_sync_block_arrive(PIPE.MTE2, 13, mode=1)
+                vec_sync_block_wait(PIPE.MTE3, 13, mode=1)
                 mem_copy(vector.batch_bf16[0], tile_slice(gm_query, row_shape, (half_tile, 0)))
                 mem_copy(vector.batch_bf16[1], tile_slice(gm_keys, row_shape, (half_tile, 0)))
         if const_expr(not cube_causal):
