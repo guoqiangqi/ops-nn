@@ -28,11 +28,12 @@ namespace PoolUtils {
 namespace Index {
 
 template <typename T, const uint32_t IS_MUL_NC = 0>
-__aicore__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
-                                     AscendC::Reg::RegTensor<int32_t>& wIndexReg,
-                                     AscendC::Reg::RegTensor<T>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
-                                     int32_t wOutputAligned, int32_t highOutputOffset, int32_t highOutputPlaneActual,
-                                     int32_t highArgmaxPlaneActual)
+__simd_callee__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg,
+                                          AscendC::Reg::RegTensor<int32_t>& hIndexReg,
+                                          AscendC::Reg::RegTensor<int32_t>& wIndexReg,
+                                          AscendC::Reg::RegTensor<T>& wOutputConstReg, int64_t curHIndex,
+                                          int64_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset,
+                                          int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual)
 {
     AscendC::Reg::RegTensor<T> hTmpIndexReg;
     AscendC::Reg::RegTensor<T> wTmpIndexReg;
@@ -79,14 +80,12 @@ __aicore__ inline void IndexConvNchw(AscendC::Reg::RegTensor<T>& argmaxReg, Asce
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, const bool IS_OVERLAP = false>
-__aicore__ inline void DoSingleNCNchw(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
-                                      __local_mem__ T2* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
-                                      AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
-                                      AscendC::Reg::RegTensor<T3>& wOutputConstReg, int64_t curHIndex,
-                                      int64_t curWIndex, int32_t wOutputAligned, int32_t highOutputOffset,
-                                      AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
-                                      AscendC::Reg::RegTensor<int32_t>& wMaxReg,
-                                      AscendC::Reg::RegTensor<int32_t>& hMaxReg)
+__simd_callee__ inline void DoSingleNCNchw(
+    __local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex, AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
+    uint32_t argmaxMaskCount, AscendC::Reg::RegTensor<T3>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
+    int32_t wOutputAligned, int32_t highOutputOffset, AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
+    AscendC::Reg::RegTensor<int32_t>& wMaxReg, AscendC::Reg::RegTensor<int32_t>& hMaxReg)
 {
     AscendC::Reg::RegTensor<PoolUtils::Compute::computeType> gradReg;
     AscendC::Reg::RegTensor<T3> argmaxReg;
@@ -114,14 +113,13 @@ __aicore__ inline void DoSingleNCNchw(__local_mem__ PoolUtils::Compute::computeT
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, const bool IS_OVERLAP = false>
-__aicore__ inline void DoMulNCNchw(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
-                                   __local_mem__ T2* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
-                                   AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
-                                   AscendC::Reg::RegTensor<T3>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
-                                   int32_t wOutputAligned, int32_t highOutputOffset,
-                                   AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
-                                   AscendC::Reg::RegTensor<int32_t>& wMaxReg, AscendC::Reg::RegTensor<int32_t>& hMaxReg,
-                                   int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual)
+__simd_callee__ inline void DoMulNCNchw(
+    __local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex, AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
+    uint32_t argmaxMaskCount, AscendC::Reg::RegTensor<T3>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
+    int32_t wOutputAligned, int32_t highOutputOffset, AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
+    AscendC::Reg::RegTensor<int32_t>& wMaxReg, AscendC::Reg::RegTensor<int32_t>& hMaxReg, int32_t highOutputPlaneActual,
+    int32_t highArgmaxPlaneActual)
 {
     AscendC::Reg::RegTensor<PoolUtils::Compute::computeType> gradReg;
     AscendC::Reg::RegTensor<T3> argmaxReg;
@@ -149,9 +147,9 @@ __aicore__ inline void DoMulNCNchw(__local_mem__ PoolUtils::Compute::computeType
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
-                                               int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
-                                               int64_t fullBatchRowNum, int64_t rowNumCount)
+__simd_callee__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
+                                                    int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
+                                                    int64_t fullBatchRowNum, int64_t rowNumCount)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -181,8 +179,8 @@ __aicore__ inline void GenInitial3DIndicesNchw(AscendC::Reg::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOneNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate,
-                                         int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
+__simd_callee__ inline void Gen3DIndexOneNchw(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate,
+                                              int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T> segmentScalarReg;
@@ -204,6 +202,34 @@ __aicore__ inline void Gen3DIndexOneNchw(AscendC::Reg::RegTensor<T>& indexReg, i
     AscendC::Reg::Add(indexReg, segmentIncReg, segmentScalarReg, preg);
 }
 
+__simd_callee__ inline void Round2_IndexConvNchwSingleNC(AscendC::Reg::RegTensor<int32_t>& argmaxReg,
+                                                         AscendC::Reg::RegTensor<int32_t>& hIndexReg,
+                                                         AscendC::Reg::RegTensor<int32_t>& wIndexReg,
+                                                         AscendC::Reg::RegTensor<uint32_t>& magicReg, int16_t shift,
+                                                         int64_t curHIndex, int64_t curWIndex, int32_t wOutput,
+                                                         int32_t wOutputAligned, int32_t highOutputOffset,
+                                                         int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual)
+{
+    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::RegTensor<uint32_t> hTmpU32;
+    AscendC::Reg::RegTensor<uint32_t> wTmpU32;
+    AscendC::Reg::RegTensor<int32_t> highIncReg;
+    AscendC::Reg::RegTensor<uint32_t> magicHighReg;
+    AscendC::Reg::RegTensor<uint32_t> highIncU32;
+
+    PoolUtils::Compute::FastDivImpl(hTmpU32, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, magicReg, shift, allMask);
+
+    AscendC::Reg::Adds(hIndexReg, (AscendC::Reg::RegTensor<int32_t>&)hTmpU32, int32_t(-curHIndex), allMask);
+
+    AscendC::Reg::Muls(wTmpU32, hTmpU32, uint32_t(wOutput), allMask);
+    AscendC::Reg::Sub(wTmpU32, (AscendC::Reg::RegTensor<uint32_t>&)argmaxReg, wTmpU32, allMask);
+
+    AscendC::Reg::Adds(wIndexReg, (AscendC::Reg::RegTensor<int32_t>&)wTmpU32, int32_t(-curWIndex), allMask);
+
+    AscendC::Reg::Muls(argmaxReg, hIndexReg, int32_t(wOutputAligned), allMask);
+    AscendC::Reg::Add(argmaxReg, argmaxReg, wIndexReg, allMask);
+    AscendC::Reg::Adds(argmaxReg, argmaxReg, highOutputOffset, allMask);
+}
 template <const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNchwFastDiv(AscendC::Reg::RegTensor<int32_t>& argmaxReg,
                                             AscendC::Reg::RegTensor<int32_t>& hIndexReg,
@@ -250,7 +276,7 @@ __aicore__ inline void IndexConvNchwFastDiv(AscendC::Reg::RegTensor<int32_t>& ar
 }
 
 template <typename T1, const uint32_t IS_CHECK_RANGE, const bool IS_OVERLAP>
-__aicore__ inline void DoSingleNCNchwFastDiv(
+__simd_callee__ inline void DoSingleNCNchwFastDiv(
     __local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ int32_t* argmaxAddr,
     AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex, AscendC::Reg::RegTensor<uint32_t>& parallelRegGrad,
     uint32_t argmaxMaskCount, AscendC::Reg::RegTensor<uint32_t>& magicReg, int16_t shift, int64_t curHIndex,
@@ -269,8 +295,8 @@ __aicore__ inline void DoSingleNCNchwFastDiv(
     AscendC::Reg::MaskReg pregT2 = PoolUtils::Compute::GenT2Mask<int32_t, int32_t>(maskT2);
     PoolUtils::Compute::GetConCurrentInput<T1, int32_t, int32_t>(argmaxReg, gradReg, gradAddr, argmaxAddr,
                                                                  parallelRegIndex, parallelRegGrad, pregT1, pregT2);
-    IndexConvNchwFastDiv<0>(argmaxReg, hIndexReg, wIndexReg, magicReg, shift, curHIndex, curWIndex, wOutput,
-                            wOutputAligned, highOutputOffset, 0, 0);
+    Round2_IndexConvNchwSingleNC(argmaxReg, hIndexReg, wIndexReg, magicReg, shift, curHIndex, curWIndex, wOutput,
+                                 wOutputAligned, highOutputOffset, 0, 0);
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::Reg::MaskReg pregArgmax = AscendC::Reg::UpdateMask<int32_t>(argmaxMask);
     if constexpr (IS_CHECK_RANGE == 1) {
@@ -337,10 +363,10 @@ __simd_callee__ inline void FastDivImplVF(AscendC::Reg::RegTensor<uint32_t>& res
 }
 
 template <const uint32_t IS_PAD>
-__aicore__ inline void ConvertIndexInt32FastDiv(AscendC::Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                int32_t left, int32_t wInputActualNoPad, int32_t hIndexBase,
-                                                AscendC::Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset,
-                                                uint32_t magic, uint32_t shift)
+__simd_callee__ inline void ConvertIndexInt32FastDiv(AscendC::Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
+                                                     int32_t left, int32_t wInputActualNoPad, int32_t hIndexBase,
+                                                     AscendC::Reg::RegTensor<int32_t>& dstReg, int32_t ncInputOffset,
+                                                     uint32_t magic, uint32_t shift)
 {
     AscendC::Reg::RegTensor<int32_t> hIndexReg;
     AscendC::Reg::RegTensor<int32_t> wIndexReg;
