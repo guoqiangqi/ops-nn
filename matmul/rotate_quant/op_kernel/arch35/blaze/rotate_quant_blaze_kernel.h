@@ -48,14 +48,14 @@ __aicore__ inline void RotateQuantBlazeKernelImpl(GM_ADDR xGM, GM_ADDR rotGM, GM
                                                  0 :
                                                  static_cast<uint64_t>(
                                                      Blaze::Gemm::NoContiguousType::NON_CONTIGUOUS_TYPE_PERM_X1);
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0COutModel, Blaze::Gemm::OP_TYPE_FIXPIPE,
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0COutModel, Blaze::Gemm::OP_TYPE_QUANT,
                                                                     KernelSchedule, NON_CONTIGUOUS_TYPE>;
     // Both paths retain FP32 Cube accumulation followed by a BF16 intermediate result.
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, X_TYPE, Layout, X_TYPE, Layout, bfloat16_t, Layout,
                                                     X_TYPE, Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<bfloat16_t, Y_TYPE, SCALE_TYPE>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    static_assert(MatmulKernel::ENABLE_FIXPIPE, "RotateQuant requires the Fixpipe epilogue execution path");
+    static_assert(MatmulKernel::ENABLE_QUANT, "RotateQuant requires the Quant epilogue execution path");
 
     using Params = typename MatmulKernel::Params;
     constexpr bool SPLIT_M = L0COutModel == Blaze::Gemm::ND_ALIG_1V2_FIXPIPE;
