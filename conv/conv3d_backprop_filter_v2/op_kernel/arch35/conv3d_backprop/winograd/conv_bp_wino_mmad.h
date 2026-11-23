@@ -41,7 +41,6 @@ public:
                 mte1madFlag_[i] = EventFlag::template Alloc<HardEvent::MTE1_M, HardEvent::M_MTE1>(pipe);
                 SetFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
-            SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
             SetHF32Mode(hf32Flag_);
@@ -53,7 +52,6 @@ public:
         if ASCEND_IS_AIC {
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             for (uint8_t i = 0; i < L0_BUF_CNT; i++) {
                 WaitFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
@@ -85,10 +83,6 @@ public:
     __aicore__ inline void Compute(const HWBox& tiles, uint32_t cout, uint32_t coutC1, uint32_t cin, uint32_t cinC1,
                                    bool firstK, bool l1PingPongFlag)
     {
-        if (firstK) {
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
-        }
-
         MmadParams mad;
         mad.m = cout;
         mad.n = cin;
@@ -138,12 +132,10 @@ public:
         SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag.dst2src);
     }
 
-    // 整段均为D轴pad区时本段无任何MmadCompute, Compute(firstK)本应消费的FIX_M事件token无人消费;
-    // 若不代为消费, Fixpipe2UB结尾的SetFlag<FIX_M>会紧随Init预置(或上一段SetFlag)形成无间隔wait的连续set。
-    // set/wait失配下该SET无法退休, FIX管道排不空, 尾轮kd>1子轮屏障的BAR.ALL被FIX管道永久阻塞。
-    // 此处代Compute(firstK)消费一次token, 维持每个非空段恰好一次wait+一次set的配对不变量
-    __aicore__ inline void ConsumeFixMWhenSegmentAllPad() { WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src); }
-
+    // M/FIX同步统一在本函数头尾控制: 头部M_FIX即时对保证Mmad完成后才搬出;
+    // 尾部FIX_M自排空保证返回即本段Fixpipe全部退休, 下段Mmad覆写L0C的WAR保护
+    // 由此承接(原Compute(firstK)等待/Init预置/End收尾/全pad段特判均删除),
+    // set/wait在函数内相邻配对, 跨段set/set失配类挂死从构造上消除
     template <typename SyncQueConfig>
     __aicore__ inline void Fixpipe2UB(CVSyncQue<SyncQueConfig>& syncQue, uint32_t cout, uint32_t cin,
                                       const LocalTensor<float>& outputTransformVBuf)
@@ -188,7 +180,9 @@ public:
             invBufIdx_ = (invBufIdx_ + 1) % invTransBufCnt;
             index++;
         }
+        // 尾部自排空: 返回即本段Fixpipe已全部退休, 下段Mmad(firstK覆写L0C)可安全发射
         SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
+        WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
     }
 
     static __aicore__ inline Std::tuple<LocalTensor<T>, LocalTensor<T> > GetL1Buf(bool flagPingPong)
