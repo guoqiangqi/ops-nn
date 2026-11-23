@@ -329,3 +329,8 @@
   - mid_hp：库上快 7.4%；small_hp：我方快 27.7%；vecbound_hp：我方快 32.9%
 - **重大发现**: 库上 cb558e80d 在 CANN 9.0.1+950PR_958b 环境输出系统性损坏（wg 偶数行 NaN/ig 半数行 NaN，跨 shape/mode/dtype 复现，aclnn 返回 SUCCESS；其依赖闭包 kernel 在 9.0.1 编译失败佐证基线面向更新 CANN 世代）→ issue_20261123_upstream_flceg_broken_on_cann901_1；我方为本环境唯一正确实现，库上计时数字按"工作量参考"口径
 - **Git**: fix-onemul-order tag
+
+### 2026-11-23 MR 创建（合入 cann/ops-nn）
+- **集成**: flceg-a5-mr 分支 = flceg-a5-redev + merge upstream/master（9 冲突全解 + 新构建体系适配 add_all_modules_sources TILING_DIR=arch35 + 根 CMakeLists 单文件化）；950 构建（CANN 9.3.0）8/8 kernel hash 对齐，A2/3 隔离对 upstream 三重零差异，UT 双环境全过，容器 ST Real 56/56 指纹一致
+- **MR**: https://gitcode.com/cann/ops-nn/merge_requests/15753（source zihan0007:flceg-a5-mr → cann/ops-nn:master，mergeable=True 无冲突）
+- **问题**: upstream 依赖闭包需 CANN≥9.3.0（issue_20261123_merge_integration_cann_min_version_1，9.0.1 运行期兼容已实证）；push 曾遇 LFS 指针缺失（skip-smudge 克隆）——uninstall 本地 LFS 钩子后推送成功、已恢复
