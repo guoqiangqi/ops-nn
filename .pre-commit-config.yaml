@@ -66,6 +66,25 @@ repos:
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
 
+  # MD 双语配对检查（对齐 CI check-pr 门禁的 "md 双语检查"，检测逻辑取自
+  # cann/.gitcode actions/check-pr/dist/check_md_files.py；白名单 repo_md_files.yaml
+  # 每次运行在线拉取 https://gitcode.com/cann/.gitcode/blob/master/actions/check-pr/dist/repo_md_files.yaml）
+  # 旁路：git commit --no-verify  /  SKIP=md-bilingual-check git commit
+  # 离线白名单：MD_CHECK_YAML=/path/to/repo_md_files.yaml git commit
+  - repo: local
+    hooks:
+      - id: md-bilingual-check
+        name: MD Bilingual Pair Check
+        entry: python scripts/ci/check_md_bilingual.py
+        language: python
+        additional_dependencies: [PyYAML==6.0.2]
+        files: \.md$
+        types: [file]
+        pass_filenames: true
+        require_serial: true
+        stages: [pre-commit]
+        verbose: true
+
   # OAT 合规性检查 (Open Source Audit Tool)
   - repo: local
     hooks:
@@ -101,6 +120,6 @@ repos:
         name: Host Python Script Regressions
         entry: python -m pytest -q tests/host
         language: python
-        additional_dependencies: [pytest==8.3.5]
+        additional_dependencies: [pytest==8.3.5, PyYAML==6.0.2]
         pass_filenames: false
         files: ^(scripts/.*\.py|tests/host/.*\.py|\.pre-commit-config\.yaml)$
