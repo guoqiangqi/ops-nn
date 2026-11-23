@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "matmul/transpose_batch_mat_mul/op_api/transpose_batch_mat_mul.h"
+#include "transpose_batch_mat_mul.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"

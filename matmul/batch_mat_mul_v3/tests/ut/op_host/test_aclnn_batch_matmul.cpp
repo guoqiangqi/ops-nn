@@ -2098,7 +2098,7 @@ bool MmCheckHitV3Shape(const aclTensor*, const aclTensor*, const aclTensor*, boo
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "matmul/common/op_host/math_util_nn.h"
-#include "matmul/transpose_batch_mat_mul/op_api/transpose_batch_mat_mul.h"
+#include "matmul/common/op_host/op_api/transpose_batch_mat_mul.h"
 
 // libruntime.so 为可执行文件的传递依赖（经 libnnopbase 等引入），非直接链接输入。
 // rtGetSocSpec 平台依赖收敛（CI 门禁环境回归根因修复）：
