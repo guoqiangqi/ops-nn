@@ -361,6 +361,11 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     }
     uint64_t baseMAlign = GetBaseMAlignSize();
     uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+    // 小 K、大 N 时，为避免 fixp 拆包，负载均衡搜索只枚举 128 对齐的 baseN 候选
+    if (inputParams_.nSize > LOAD_BALANCE_BASE_N_128_ALIGN_N_THRESHOLD &&
+        inputParams_.kSize < GetShapeWithDataType(LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD, inputParams_.aDtype)) {
+        baseNAlign = qmmv3_tiling_const::BASIC_BLOCK_SIZE_128;
+    }
     // hif4 逐组量化（scaleDtype == DT_HIFLOAT4_SCALE）与 mx 逐组量化同样参与 M/N 拆分。
     bool isMxOrHif4PerGroup = inputParams_.isMxPerGroup || inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE;
     bool mIsSplite = inputParams_.mSize >= inputParams_.nSize && isMxOrHif4PerGroup;

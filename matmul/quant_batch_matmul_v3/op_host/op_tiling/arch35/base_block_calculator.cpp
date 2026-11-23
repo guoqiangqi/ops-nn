@@ -25,8 +25,6 @@
 namespace {
 using optiling::GetDtypeBytes;
 constexpr uint64_t PER_BLOCK_BASE_SIZE_256 = 256UL;
-// Reject candidates whose baseN is not 128-wide when K is below this byte-scaled threshold.
-constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
 // Two/three-round grids use the original search; larger grids require stricter transfer alignment.
 constexpr uint64_t LOAD_BALANCE_SMALL_ROUND_LIMIT = 3UL;
 // Rebalance M/N split when one base dimension is at least twice the other.
