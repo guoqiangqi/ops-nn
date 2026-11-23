@@ -527,7 +527,13 @@ def plan_down_streamk(tokens, hidden, latent, block_dim, *, hardware=None):
         if block_dim // 3 < m_tiles < block_dim // 2:
             m_tiles = block_dim // 2
         if block_dim // 3 < n_tiles < block_dim // 2:
-            n_tiles = block_dim // 2
+            # Use the widest legal partition in the promoted range. For
+            # example, half the grid need not divide the latent dimension.
+            n_tiles = next(
+                (count for count in range(block_dim // 2, n_tiles, -1)
+                 if latent % (16 * count) == 0),
+                n_tiles,
+            )
         total_mn = m_tiles * n_tiles
     else:
         if total_mn > block_dim:

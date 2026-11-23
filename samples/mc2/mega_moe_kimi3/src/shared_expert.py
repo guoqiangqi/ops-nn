@@ -13,7 +13,7 @@ from src.api082_compat import Buffer, Channel, channel_rewind, make_copy_engine,
 
 from dataclasses import dataclass, replace
 
-from cannbotdsl import CmpOp, StructRef, dtypes, get_mem_size, host, jit, kernel, range_constexpr, range as dsl_range, vf
+from cannbotdsl import CmpOp, StructRef, const_expr, dtypes, get_mem_size, host, jit, kernel, range_constexpr, range as dsl_range, vf
 from cannbotdsl.ops import reg as rr, scalar
 from cannbotdsl.ops.arch import get_block_idx, get_subblock_dim, get_subblock_id, is_aic
 from cannbotdsl import CArray, datastruct
@@ -299,6 +299,11 @@ class SharedExpertConfig:
         return 0
 
     @property
+    def all_gather_chunks_per_peer(self) -> int:
+        max_chunks = self.block_dim // self.tp_world_size
+        return next(chunks for chunks in range(max_chunks, 0, -1) if self.hidden % chunks == 0)
+
+    @property
     def local_intermediate(self) -> int:
         return self.global_intermediate // self.tp_world_size
 
@@ -527,40 +532,42 @@ def stage_shared_all_gather_aiv0(
     input_done: Tensor, remote_acquired: Tensor, error: Tensor,
     destination_done: Tensor,
 ):
-    """32 sends: one destination x four columns; no destination UB relay.
+    """Send disjoint column chunks directly to each TP peer.
 
-    Each four-worker group publishes its existing per-source TP READY only
-    after all four actual remote MTE3 writes complete. Original all-source
-    acquire and follower release are retained. Destination counts are local
-    workspace counters, cleared by the unchanged initialization join.
+    A destination owner publishes TP READY after all its chunk writes retire.
+    Every AIV0 waits for the receive quorum, including any worker without a chunk.
     """
     if get_subblock_dim() == 2 and get_subblock_id() == 0:
         rows, cols, rank_size = config.tokens, config.hidden, config.tp_world_size
         workers = config.block_dim
-        groups = workers // rank_size
+        groups = config.all_gather_chunks_per_peer
         chunk_cols = cols // groups
         worker = get_block_idx()
-        destination = worker // groups
-        chunk = worker % groups
-        my_rank = dtypes.int64(ctx.rankId)
         local_base = ctx.commBufferAddrs[ctx.rankId]
-        receiving = _tp_window(ctx, destination, (config.gathered_tokens, cols),
-                               dtypes.bfloat16, layout.all_gather_receive_offset)
-        staging = Channel(MemLoc.UB, (rows, chunk_cols), dtypes.bfloat16, depth=1)
-        mem_copy(staging.produce(), tile_view(hidden, (rows, chunk_cols), (0, chunk)))
-        mem_copy(tile_view(receiving, (rows, chunk_cols), (my_rank, chunk)), staging.consume())
-        vec_sync_notify(PIPE.MTE3, PIPE.S, _AG_COPY_READY_EVENT)
-        vec_sync_wait(PIPE.MTE3, PIPE.S, _AG_COPY_READY_EVENT)
-        scalar.atomic_add(destination_done.ptr(destination * _CACHE_LINE_I32), Int32(1))
-        if chunk == 0:
-            outgoing_ready = acquire_generation(
-                destination_done.ptr(destination * _CACHE_LINE_I32), Int32(groups),
-                _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.GE)
-            if outgoing_ready:
-                address = ctx.commBufferAddrs[destination] + my_rank * 32
-                scalar.vec_store_bypass(gm_i32(address, 8).ptr(0), sequence)
-            else:
-                _ag_report_timeout(error, Int32(SHARED_AG_PUBLISH_TIMEOUT), Int32(destination), sequence)
+        sends_chunk = True
+        if const_expr(groups * rank_size < workers):
+            sends_chunk = worker < groups * rank_size
+        if sends_chunk:
+            destination = worker // groups
+            chunk = worker % groups
+            my_rank = dtypes.int64(ctx.rankId)
+            receiving = _tp_window(ctx, destination, (config.gathered_tokens, cols),
+                                   dtypes.bfloat16, layout.all_gather_receive_offset)
+            staging = Channel(MemLoc.UB, (rows, chunk_cols), dtypes.bfloat16, depth=1)
+            mem_copy(staging.produce(), tile_view(hidden, (rows, chunk_cols), (0, chunk)))
+            mem_copy(tile_view(receiving, (rows, chunk_cols), (my_rank, chunk)), staging.consume())
+            vec_sync_notify(PIPE.MTE3, PIPE.S, _AG_COPY_READY_EVENT)
+            vec_sync_wait(PIPE.MTE3, PIPE.S, _AG_COPY_READY_EVENT)
+            scalar.atomic_add(destination_done.ptr(destination * _CACHE_LINE_I32), Int32(1))
+            if chunk == 0:
+                outgoing_ready = acquire_generation(
+                    destination_done.ptr(destination * _CACHE_LINE_I32), Int32(groups),
+                    _SHARED_WAIT_ATTEMPTS, cmp=CmpOp.GE)
+                if outgoing_ready:
+                    address = ctx.commBufferAddrs[destination] + my_rank * 32
+                    scalar.vec_store_bypass(gm_i32(address, 8).ptr(0), sequence)
+                else:
+                    _ag_report_timeout(error, Int32(SHARED_AG_PUBLISH_TIMEOUT), Int32(destination), sequence)
         if worker == 0:
             all_remote_ready = Int32(1)
             for peer in dsl_range(rank_size):

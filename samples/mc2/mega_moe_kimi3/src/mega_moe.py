@@ -346,8 +346,6 @@ class RoutedPriorityUnifiedPipeline:
     """Inline phase composer used as ``mega_moe_kimi3_kernel.pipeline``."""
 
     def __init__(self, config, routed_stages):
-        if config.block_dim % config.tp_world_size or config.hidden % (config.block_dim // config.tp_world_size):
-            raise ValueError('push AG requires equal destination workers and divisible columns')
         self.config = config
         self.routed = routed_stages
         self.front_roles = FrontVectorRoles(routed_stages.front, routed_stages.dispatch)
@@ -457,7 +455,7 @@ class RoutedPriorityUnifiedPipeline:
                     sequence=sequence, input_done=control[base + 64:base + 80,],
                     remote_acquired=control[base + 80:base + 96,], error=routed_error,
                     destination_done=control[base + 112:base + 112 + self.config.tp_world_size * 16,])
-                # Every one of the32 workers retires its own final gather DMA.
+                # Every AIV0 retires its own work and observes the receive quorum.
                 vec_sync_all()
                 scalar.atomic_add(shared_input_ready.ptr(0), Int32(1))
             # One common callsite consumes both mirror endpoints, independently

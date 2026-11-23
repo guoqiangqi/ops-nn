@@ -67,11 +67,11 @@ class WaveDispatchScratch:
 
 
 class FrontVectorRoles:
-    """Full-M64 front helpers; call each method on its designated32 AIVs only."""
+    """Front helpers for the designated AIV subblock in each launch block."""
 
     def __init__(self, front, dispatch):
-        if front.block_dim != 32 or dispatch.config.expert_hidden != 3584:
-            raise ValueError('This isolated front schedule requires32 AIC and latent3584')
+        if dispatch.config.expert_hidden != 3584:
+            raise ValueError('The front quantization schedule requires latent3584')
         if dispatch.config.tokens != front.tokens:
             raise ValueError('Front/communication token counts differ')
         # Reuse the existing initialized metadata allocation. BS8: first512B
@@ -105,7 +105,7 @@ class FrontVectorRoles:
 
     @jit
     def build_routes32(self, ctx, topk_ids, control, error, sequence, *, worker):
-        """AIV1 stable compact records; original algorithm/format,32 senders."""
+        """AIV1 workers publish stable compact route records."""
         topk_ready = _front_wait(control, self.topk_done, Int32(self.config.tokens), error)
         if topk_ready:
             rank = self.dispatch.accessor.rank(ctx)
@@ -131,7 +131,7 @@ class FrontVectorRoles:
                 vec_sync_all()
                 mem_copy(gm_i32(address, self.config.tokens + 1), reinterpret(compact, shape=(self.config.tokens + 1,)))
                 vec_sync_all()
-        # All32 workers, including an idle sender, contribute exactly once.
+        # Every worker, including an idle sender, contributes exactly once.
         # This is a done count. Consumers additionally check the error flag.
         vec_sync_notify(PIPE.MTE3, PIPE.S, 3)
         vec_sync_wait(PIPE.MTE3, PIPE.S, 3)
