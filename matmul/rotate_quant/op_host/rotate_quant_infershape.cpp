@@ -250,7 +250,10 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
                 Ops::NN::FormatString("%s, %s, %s", Ops::Base::ToString(*xShape).c_str(),
                                       Ops::Base::ToString(*rotShape).c_str(), Ops::Base::ToString(*groupShape).c_str())
                     .c_str(),
-                "Grouped mode requires x[M,N], rotation[E,K,K] or [E,N/K,K,K], group_list[E], 1 <= E <= 1024.");
+                Ops::NN::FormatString(
+                    "Grouped mode requires x[M,N], rotation[E,K,K] or [E,N/K,K,K], group_list[E], 1 <= E <= %ld.",
+                    MAX_GROUP_NUM)
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         auto attrs = context->GetAttrs();
