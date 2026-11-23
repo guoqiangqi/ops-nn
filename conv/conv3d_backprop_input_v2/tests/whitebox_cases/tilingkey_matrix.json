@@ -1,0 +1,188 @@
+{
+  "key_header": "op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h",
+  "components": {
+    "loadB2Condition": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "kernelSplitMode": [
+      0,
+      1,
+      2
+    ],
+    "groupConvMode": [
+      0,
+      1
+    ],
+    "isBasicBlockTiling": [
+      0,
+      1
+    ],
+    "loadB1Condition": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "declared_tuples": 16,
+  "cartesian_domain": 288,
+  "declared": [
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 0,
+      "groupConvMode": 1,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 0,
+      "kernelSplitMode": 0,
+      "groupConvMode": 1,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 1,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 3,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 1,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 2,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 0,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 1,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 0,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 0,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 1,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 2,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 2,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 1,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 3,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 3,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 2,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 4,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 0,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 4,
+      "isBasicBlockTiling": 1
+    },
+    {
+      "loadB2Condition": 1,
+      "kernelSplitMode": 0,
+      "groupConvMode": 0,
+      "loadB1Condition": 5,
+      "isBasicBlockTiling": 1
+    }
+  ],
+  "registrations": {
+    "0": {
+      "cls": "Conv3DDXV2BasicBlockTiling",
+      "file": "op_host/op_tiling/arch22/conv3d_dx_v2_basic_block_tiling.cpp"
+    },
+    "1": {
+      "cls": "Conv3DBackpropInputV2Tiling",
+      "file": "op_host/op_tiling/arch22/conv3d_backprop_input_v2_base_tiling.cpp"
+    },
+    "2": {
+      "cls": "Conv3DDXV2VecTiling",
+      "file": "op_host/op_tiling/arch22/conv3d_dx_v2_vec_tiling.cpp"
+    },
+    "98": {
+      "cls": "Conv3DDXV2KernelSplitTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp"
+    },
+    "99": {
+      "cls": "Conv3DDXV2SmallShapeTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp"
+    },
+    "97": {
+      "cls": "Conv3DDXV2KernelSplitFullLoadTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.cpp"
+    },
+    "96": {
+      "cls": "Conv3DDXV2SmallKernelTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_tiling.cpp"
+    },
+    "101": {
+      "cls": "Conv3DDXV2InnerProductTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp"
+    },
+    "100": {
+      "cls": "Conv3DDXV2FullLoadTiling",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_fullLoad_tiling.cpp"
+    }
+  },
+  "corek_is_key_component": false,
+  "errors": []
+}

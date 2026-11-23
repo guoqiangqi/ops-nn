@@ -1,0 +1,63 @@
+{
+  "schema": "coresplit.inject.v1",
+  "blob_bytes": 376,
+  "baseline_payload_bytes": 351,
+  "description": "2.1 v1.8 §5.5 测试专用 tiling 注入集。blob 基线为同 shape 产品 tiling dump（enable=0），按 [351]=1 起补丁 8 字段 + reservedK；workspace 由 harness 显式分配 align512(wspOffset+wspK)；直调入口 blockDim=usedCore。产品 CalcCoreKSplit / GetWorkspaceSize 不改。",
+  "cases": [
+    {
+      "id": "INJ-1", "required": true, "dtype": "float16", "groups": 2,
+      "y": [1, 128, 1, 32, 32], "filter": [8192, 64, 3, 3, 3], "dy": [1, 8192, 1, 32, 32],
+      "strides": [1, 1, 1, 1, 1], "pads": [1, 1, 1, 1, 1, 1], "dilations": [1, 1, 1, 1, 1],
+      "data_format": "NCDHW", "input_size": [1, 128, 1, 32, 32], "input_size_dtype": "int32",
+      "patch": {"enable": 1, "mode": 1, "kSplit": 18, "rounds": 1, "usedCore": 36,
+                "tailBlocks": 2, "sliceCout": 240, "wspOffset": 0, "reservedK": 0},
+      "wspK": 9437184, "nSlices": 36, "sliceBytes": 262144,
+      "blockDim": 36, "baseBlockDim": 2,
+      "note": "C-G1 fp16；纯切K（groups>1 强制 splitK=0），mCnt=1/sCin=64/sliceM=1024"
+    },
+    {
+      "id": "INJ-2", "required": true, "dtype": "bfloat16", "groups": 2,
+      "y": [1, 128, 1, 32, 32], "filter": [8192, 64, 3, 3, 3], "dy": [1, 8192, 1, 32, 32],
+      "strides": [1, 1, 1, 1, 1], "pads": [1, 1, 1, 1, 1, 1], "dilations": [1, 1, 1, 1, 1],
+      "data_format": "NCDHW", "input_size": [1, 128, 1, 32, 32], "input_size_dtype": "int32",
+      "patch": {"enable": 1, "mode": 1, "kSplit": 18, "rounds": 1, "usedCore": 36,
+                "tailBlocks": 2, "sliceCout": 240, "wspOffset": 0, "reservedK": 0},
+      "wspK": 9437184, "nSlices": 36, "sliceBytes": 262144,
+      "blockDim": 36, "baseBlockDim": 2,
+      "note": "C-G1 bf16，几何同 INJ-1"
+    },
+    {
+      "id": "INJ-3", "required": true, "dtype": "float16", "groups": 2,
+      "y": [1, 256, 1, 32, 32], "filter": [8192, 128, 3, 3, 3], "dy": [1, 8192, 1, 32, 32],
+      "strides": [1, 1, 1, 1, 1], "pads": [1, 1, 1, 1, 1, 1], "dilations": [1, 1, 1, 1, 1],
+      "data_format": "NCDHW", "input_size": [1, 256, 1, 32, 32], "input_size_dtype": "int32",
+      "patch": {"enable": 1, "mode": 1, "kSplit": 9, "rounds": 1, "usedCore": 36,
+                "tailBlocks": 4, "sliceCout": 464, "wspOffset": 0, "reservedK": 0},
+      "wspK": 9437184, "nSlices": 36, "sliceBytes": 262144,
+      "blockDim": 36, "baseBlockDim": 4,
+      "note": "CG1b fp16：totalCnt=4（mCnt=2 x g=2）、kSplit=9"
+    },
+    {
+      "id": "INJ-4", "required": true, "dtype": "float16", "groups": 1,
+      "y": [1, 768, 1, 32, 32], "filter": [4096, 768, 3, 3, 3], "dy": [1, 4096, 1, 32, 32],
+      "strides": [1, 1, 1, 1, 1], "pads": [1, 1, 1, 1, 1, 1], "dilations": [1, 1, 1, 1, 1],
+      "data_format": "NCDHW", "input_size": [1, 768, 1, 32, 32], "input_size_dtype": "int32",
+      "patch": {"enable": 1, "mode": 1, "kSplit": 3, "rounds": 1, "usedCore": 36,
+                "tailBlocks": 12, "sliceCout": 1376, "wspOffset": 0, "reservedK": 0},
+      "wspK": 9437184, "nSlices": 36, "sliceBytes": 262144,
+      "blockDim": 36, "baseBlockDim": 12,
+      "note": "C-U1B fp16：totalCnt=12、kSplit=3、sliceK=1376*9=12384<=32768"
+    },
+    {
+      "id": "INJ-5", "required": false, "dtype": "float16", "groups": 1,
+      "y": [1, 1024, 1, 32, 32], "filter": [4096, 1024, 3, 3, 3], "dy": [1, 4096, 1, 32, 32],
+      "strides": [1, 1, 1, 1, 1], "pads": [1, 1, 1, 1, 1, 1], "dilations": [1, 1, 1, 1, 1],
+      "data_format": "NCDHW", "input_size": [1, 1024, 1, 32, 32], "input_size_dtype": "int32",
+      "patch": {"enable": 1, "mode": 1, "kSplit": 2, "rounds": 1, "usedCore": 32,
+                "tailBlocks": 16, "sliceCout": 2048, "wspOffset": 0, "reservedK": 0},
+      "wspK": 8388608, "nSlices": 32, "sliceBytes": 262144,
+      "blockDim": 32, "baseBlockDim": 16,
+      "note": "C-U2B fp16（可选）：totalCnt=16、kSplit=2、sliceK=2048*9=18432"
+    }
+  ]
+}
