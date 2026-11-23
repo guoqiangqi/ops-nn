@@ -128,7 +128,7 @@ aclnnStatus aclnnConvolution(
   <td><ul><li>For the no-bias use case, pass in nullptr.</li><li>When transposed=false, it is one-dimensional and the value equals the first dimension of weight; when transposed=true, it is one-dimensional and the value equals weight.shape[1] * groups.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16</td>
   <td>ND, NCL, NCHW, NCDHW</td>
-  <td>1-5</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -325,6 +325,8 @@ aclnnStatus aclnnConvolution(
   aclnnStatus: return status code. For details, see <a href="../../../docs/en/context/aclnn_return_code.md">aclnn Return Codes</a>.
 
 ## Constraints
+
+In addition to the product-specific constraints in the table below, a non-null bias must be a 1D tensor.
 
 - deterministic computation
   - aclnnConvolution defaults to a deterministic implementation.
