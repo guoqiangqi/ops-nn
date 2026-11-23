@@ -16,9 +16,17 @@
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
+#include "foreach_sign_regbase_tiling.h"
 #include "../../../foreach_utils/op_host/foreach_tiling_common.h"
 
 namespace optiling {
+
+static constexpr uint64_t TPL_REGISTER_PRIORITY = 30000;
+
+// The sign-owned template keeps the legacy validation contract on top of the
+// shared RegBase split. Registered here (not in foreach_utils) so only the
+// ascend950/ascend350 builds that compile this directory expose it.
+REGISTER_OPS_TILING_TEMPLATE(ForeachSign, ForeachSignRegbaseTiling, TPL_REGISTER_PRIORITY);
 
 static ge::graphStatus Tiling4ForeachSignTiling(gert::TilingContext* context)
 {
