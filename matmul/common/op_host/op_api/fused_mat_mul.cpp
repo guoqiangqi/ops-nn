@@ -72,7 +72,7 @@ const aclTensor* FusedMatMulNd(const aclTensor* x1, const aclTensor* x2, const a
                                bool transposeX1, bool transposeX2, bool enableHf32, const char* fusedOpType,
                                int64_t innerPrecise, aclOpExecutor* executor)
 {
-    L0_DFX(FusedMatMulNd);
+    L0_DFX(FusedMatMulNd, fusedOpType);
     return FusedMatMulCommon(x1, x2, bias, x3, x1->GetDataType(), Format::FORMAT_ND, Format::FORMAT_ND, transposeX1,
                              transposeX2, enableHf32, fusedOpType, innerPrecise, executor);
 };
