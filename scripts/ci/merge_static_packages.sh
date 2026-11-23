@@ -83,7 +83,7 @@ parse_args() {
     PACKAGES_DIR="$1"
     OUTPUT_DIR="$2"
 
-    [[ ! -d "$PACKAGES_DIR" ]] && { log_error "packages_dir '$PACKAGES_DIR' does not exist"; exit 0; }
+    [[ ! -d "$PACKAGES_DIR" ]] && { log_error "packages_dir '$PACKAGES_DIR' does not exist"; exit 1; }
 
     PACKAGES_DIR=$(realpath "$PACKAGES_DIR")
     mkdir -p "$OUTPUT_DIR"
@@ -103,7 +103,7 @@ extract_packages() {
     shopt -u nullglob
     PKG_COUNT=${#PKGS[@]}
 
-    [[ $PKG_COUNT -eq 0 ]] && { log_error "no .tar.gz files found in '$PACKAGES_DIR'"; exit 0; }
+    [[ $PKG_COUNT -eq 0 ]] && { log_error "no .tar.gz files found in '$PACKAGES_DIR'"; exit 1; }
     echo "  Total packages: $PKG_COUNT"
 
     local njobs=$NJOBS
@@ -201,7 +201,7 @@ merge_packages() {
 
     if [[ ${#PKG_DIRS[@]} -eq 0 ]]; then
         log_error "no cann-ops-nn-static-* directories found after extraction"
-        exit 0
+        exit 1
     fi
 
     local VERSION
