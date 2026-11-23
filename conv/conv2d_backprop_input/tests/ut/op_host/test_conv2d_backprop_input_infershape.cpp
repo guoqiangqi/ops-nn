@@ -168,6 +168,18 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyNhwcConsist
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[2, 32, 32, 32]");
 }
 
+TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeStaticDedyFilterUnknownHwNhwcConsistentSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    gert::StorageShape dedy_shape = {{2, 14, 8, 12}, {2, 14, 8, 12}};
+    auto attrs = MakeConv2DBpInputAttrs({1, 4, 7, 1}, {0, 0, 0, 0}, {1, 1, 3, 1}, "NHWC");
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, true, {2, 53, 50, 8}, filter_shape, ge::FORMAT_NHWC,
+                                                  dedy_shape, ge::FORMAT_NHWC, ge::FORMAT_NHWC, attrs);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(Conv2DBackpropInputRuntimeInferShape, constInputSizeDynamicDedyFilterNegativeSuccess)
 {
     std::unique_ptr<uint8_t[]> tensor_holder;

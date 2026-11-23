@@ -35,6 +35,15 @@ constexpr size_t kPadBottomIdx = 1;
 constexpr size_t kPadLeftIdx = 2;
 constexpr size_t kPadRightIdx = 3;
 
+// 按下标读const input_size的数据值(input_size按data_format序存放输出shape，dtype支持int32/int64)
+static int64_t GetInputSizeDimValue(const gert::Tensor* inputSizeTensor, size_t index)
+{
+    if (inputSizeTensor->GetDataType() == ge::DT_INT32) {
+        return static_cast<int64_t>(inputSizeTensor->GetData<int32_t>()[index]);
+    }
+    return inputSizeTensor->GetData<int64_t>()[index];
+}
+
 // input_size为const且out_backprop为静态shape时，filter的H/W维度不支持-1/-2
 static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeContext* context)
 {
@@ -86,8 +95,9 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
         !GetHwDimIndex(yDesc->GetOriginFormat(), yHIndex, yWIndex)) {
         return ge::GRAPH_SUCCESS;
     }
-    const int64_t dxH = yShape->GetDim(yHIndex);
-    const int64_t dxW = yShape->GetDim(yWIndex);
+
+    const int64_t dxH = GetInputSizeDimValue(inputSizeTensor, yHIndex);
+    const int64_t dxW = GetInputSizeDimValue(inputSizeTensor, yWIndex);
     const int64_t dyH = outBackpropShape->GetDim(yHIndex);
     const int64_t dyW = outBackpropShape->GetDim(yWIndex);
 
