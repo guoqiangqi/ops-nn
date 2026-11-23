@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <algorithm>
 #include <iostream>
 #include <cstdlib>
 #include <vector>
@@ -25,6 +26,8 @@
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_tiling_advanced.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_basic_streamk_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_fma_tiling.h"
+#include "../../../../op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
+#include "../../../../op_host/op_tiling/arch35/matmul_v3_underfilled_output_splitk_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_k_equal_zero_tiling.h"
 #include "../../../../op_host/op_tiling/arch35/matmul_v3_to_mul_tiling.h"
 #include "op_common/op_host/util/op_const_def.h"
@@ -6775,6 +6778,365 @@ TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_BiasReserve_SetsStepKaStepKb3
     EXPECT_EQ(tiling->GetRunInfoDepthB1(), 8UL);       // 2*stepKb(CalL1Tiling)=8，未被bias分支修改
 }
 
+// 瑙﹁揪鏂瑰紡锛氳绫讳粎娉ㄥ唽浜嶥AV_3510锛圡ATMUL_INPUT_K_EQUAL_ZERO锛夛紝鐢熶骇璺敱涓嬩粎k==0鏃惰閫変腑锛?//   鍏ㄩ噺tiling娴佺▼瀵归潪k0杈撳叆涓嶄細杩涘叆鍏禗oOpTiling锛涙晠娌跨敤鏈粨 batch_mat_mul_v3 鐩磋皟鑼冨紡锛?//   TilingContextFaker 鏋勯€犱笂涓嬫枃 + ForTest 娲剧敓绫绘毚闇?protected 鍏ュ彛锛屼互 kValue=0/闈? 鐨?//   args 鐩磋皟鍚勫叆鍙ｅ苟鏂█绮剧‘鍊笺€?// =================================================================================================
+// MatMulV3UnderfilledOutputSplitKTiling Route C white-box tests.
+//
+// Contract:
+//   - DAV_3510 with 32 AIC / 64 AIV.
+//   - FP16 ND, no transpose/bias/scale/x3.
+//   - baseM=128, baseN=128, baseK=64, kL1=256, K-per-split=512.
+//   - outputTiles * splitCount == 32.
+//   - dense partial workspace is 32 * 128 * 128 * FP32 = 2 MiB.
+//   - TensorV2 views are accepted only when they still describe dense row-major storage.
+// =================================================================================================
+class MatMulV3UnderfilledOutputSplitKTilingForTest
+    : public optiling::matmul_v3_advanced::MatMulV3UnderfilledOutputSplitKTiling {
+public:
+    using MatMulV3UnderfilledOutputSplitKTiling::MatMulV3UnderfilledOutputSplitKTiling;
+
+    bool IsCapablePublic() { return IsCapable(); }
+
+    ge::graphStatus DoOpTilingPublic() { return DoOpTiling(); }
+
+    uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
+
+    uint64_t GetNumBlocksPublic() const { return GetNumBlocks(); }
+
+    std::vector<size_t> GetWorkspaceSizePublic() const { return GetWorkspaceSize(); }
+
+    ge::graphStatus GetTilingDataPublic(optiling::TilingResult& tiling) const { return GetTilingData(tiling); }
+
+    uint64_t GetRunInfoUsedCoreNum() const { return runInfo_.usedCoreNum; }
+
+    uint64_t GetRunInfoBaseM() const { return runInfo_.baseM; }
+
+    uint64_t GetRunInfoBaseN() const { return runInfo_.baseN; }
+
+    uint64_t GetRunInfoBaseK() const { return runInfo_.baseK; }
+
+    uint64_t GetRunInfoSingleCoreK() const { return runInfo_.singleCoreK; }
+
+    uint64_t GetRunInfoKCnt() const { return runInfo_.tailInfo.kCnt; }
+
+    uint64_t GetRunInfoStepKa() const { return runInfo_.stepKa; }
+
+    uint64_t GetRunInfoStepKb() const { return runInfo_.stepKb; }
+
+    uint64_t GetRunInfoDepthA1() const { return runInfo_.depthA1; }
+
+    uint64_t GetRunInfoDepthB1() const { return runInfo_.depthB1; }
+
+    uint64_t GetRunInfoL1BufferNum() const { return runInfo_.l1BufferNum; }
+
+    uint64_t GetRunInfoL0CDB() const { return runInfo_.dbL0C; }
+};
+
+class MatMulV3UnderfilledOutputSplitKDirectTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        platformInfo_.Init();
+        compileInfo_.aicNum = 32UL;
+        compileInfo_.aivNum = 64UL;
+        compileInfo_.l1Size = 524288UL;
+        compileInfo_.l0ASize = 65536UL;
+        compileInfo_.l0BSize = 65536UL;
+        compileInfo_.l0CSize = 262144UL;
+        compileInfo_.l2Size = 134217728UL;
+        compileInfo_.ubSize = 253952UL;
+        compileInfo_.btSize = 4096UL;
+        compileInfo_.npuArch = Ops::Base::DAV_3510;
+        args_.opName = "MatMulV3UnderfilledOutputSplitKDirectUT";
+        args_.aType = ge::DT_FLOAT16;
+        args_.bType = ge::DT_FLOAT16;
+        args_.cType = ge::DT_FLOAT16;
+        args_.aFormat = ge::FORMAT_ND;
+        args_.bFormat = ge::FORMAT_ND;
+        args_.outFormat = ge::FORMAT_ND;
+        args_.aDtypeSize = 2UL;
+        args_.bDtypeSize = 2UL;
+        SetShape(256UL, 256UL, 4096UL);
+        RebuildContext();
+    }
+
+    void SetShape(uint64_t m, uint64_t n, uint64_t k)
+    {
+        args_.mValue = m;
+        args_.nValue = n;
+        args_.kValue = k;
+    }
+
+    void RebuildContext(uint64_t deterministicLevel = 0UL)
+    {
+        aShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
+                                     {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)});
+        bShape_ = gert::StorageShape({static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)},
+                                     {static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)});
+        yShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)},
+                                     {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)});
+
+        tilingDataBuf_ = gert::TilingData::CreateCap(2048);
+        workspaceBuf_ = gert::ContinuousVector::Create<size_t>(4096);
+        holder_ = gert::TilingContextFaker()
+                      .SetOpType("MatMulV3")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&aShape_, &bShape_})
+                      .OutputShapes({&yShape_})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicLevelInfo(static_cast<int32_t>(deterministicLevel))
+                      .CompileInfo(&compileInfo_)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
+                      .TilingData(reinterpret_cast<gert::TilingData*>(tilingDataBuf_.get()))
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceBuf_.get()))
+                      .Build();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+    }
+
+    void RebuildViewContext(const gert::Stride& aStride, int64_t aOffset, int64_t aStorageElements,
+                            uint64_t deterministicLevel = 0UL)
+    {
+        aShape_ =
+            gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
+                               {aStorageElements});
+        bShape_ = gert::StorageShape({static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)},
+                                     {static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)});
+        yShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)},
+                                     {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)});
+
+        aTensor_ = std::make_unique<gert::TensorV2>(
+            aShape_, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
+            TensorPlacement::kOnHost, args_.aType, nullptr, nullptr, aStride, aOffset);
+        bTensor_ = std::make_unique<gert::TensorV2>(
+            bShape_, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
+            TensorPlacement::kOnHost, args_.bType, nullptr, nullptr);
+        std::vector<gert::TensorV2*> inputTensors = {aTensor_.get(), bTensor_.get()};
+
+        tilingDataBuf_ = gert::TilingData::CreateCap(2048);
+        workspaceBuf_ = gert::ContinuousVector::Create<size_t>(4096);
+        holder_ = gert::TilingContextFaker()
+                      .SetOpType("MatMulV3")
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape_})
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicLevelInfo(static_cast<int32_t>(deterministicLevel))
+                      .CompileInfo(&compileInfo_)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
+                      .TilingData(reinterpret_cast<gert::TilingData*>(tilingDataBuf_.get()))
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceBuf_.get()))
+                      .Build();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+        ASSERT_TRUE(context_->InputIsView(0));
+    }
+
+    std::unique_ptr<MatMulV3UnderfilledOutputSplitKTilingForTest> CreateTiling()
+    {
+        cfg_ = std::make_unique<optiling::MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<MatMulV3UnderfilledOutputSplitKTilingForTest>(context_, *cfg_);
+    }
+
+    gert::KernelRunContextHolder holder_;
+    gert::TilingContext* context_ = nullptr;
+    fe::PlatFormInfos platformInfo_;
+    optiling::MatmulV3CompileInfo compileInfo_;
+    optiling::matmul_v3_advanced::MatMulV3Args args_;
+    std::unique_ptr<optiling::MatMulTilingCfg> cfg_;
+    gert::StorageShape aShape_;
+    gert::StorageShape bShape_;
+    gert::StorageShape yShape_;
+    std::unique_ptr<gert::TensorV2> aTensor_;
+    std::unique_ptr<gert::TensorV2> bTensor_;
+    std::unique_ptr<uint8_t[]> tilingDataBuf_;
+    std::unique_ptr<uint8_t[]> workspaceBuf_;
+};
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, StrategyPriorityIsBeforeGenericStreamK)
+{
+    const auto& priorities =
+        optiling::matmul_v3_advanced::strategy::MatMulV3PrioritiesMap.at(Ops::Base::DAV_3510);
+    auto routeIt = std::find(priorities.begin(), priorities.end(),
+                             optiling::matmul_v3_advanced::strategy::UNDERFILLED_OUTPUT_SPLIT_K);
+    auto streamKIt = std::find(priorities.begin(), priorities.end(),
+                               optiling::matmul_v3_advanced::strategy::BASIC_STREAM_K);
+    ASSERT_NE(routeIt, priorities.end());
+    ASSERT_NE(streamKIt, priorities.end());
+    EXPECT_LT(routeIt, streamKIt);
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, IsCapable_CoversFourRepresentativeShapes)
+{
+    struct ShapeCase {
+        uint64_t m;
+        uint64_t n;
+        uint64_t k;
+        uint64_t expectedSplitCount;
+    };
+    const ShapeCase cases[] = {
+        {256UL, 256UL, 4096UL, 8UL},
+        {128UL, 256UL, 8192UL, 16UL},
+        {128UL, 512UL, 4096UL, 8UL},
+        {512UL, 128UL, 4096UL, 8UL},
+    };
+
+    for (const auto& item : cases) {
+        SCOPED_TRACE(testing::Message() << "M=" << item.m << " N=" << item.n << " K=" << item.k);
+        SetShape(item.m, item.n, item.k);
+        RebuildContext();
+        auto tiling = CreateTiling();
+        ASSERT_TRUE(tiling->IsCapablePublic());
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling->GetRunInfoUsedCoreNum(), 32UL);
+        EXPECT_EQ(tiling->GetRunInfoKCnt(), item.expectedSplitCount);
+    }
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, DoOpTiling_SerializedDenseContract)
+{
+    auto tiling = CreateTiling();
+    ASSERT_TRUE(tiling->IsCapablePublic());
+    ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(tiling->GetRunInfoUsedCoreNum(), 32UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseM(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseN(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoBaseK(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreK(), 512UL);
+    EXPECT_EQ(tiling->GetRunInfoKCnt(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 4UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), 4UL);
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoL1BufferNum(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoL0CDB(), 1UL);
+    EXPECT_EQ(tiling->GetNumBlocksPublic(), 32UL);
+
+    const auto workspace = tiling->GetWorkspaceSizePublic();
+    ASSERT_EQ(workspace.size(), 1UL);
+    EXPECT_EQ(workspace[0], 2UL * 1024UL * 1024UL);
+
+    const uint64_t tilingKey = tiling->GetTilingKeyPublic();
+    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey),
+              MatMulV3Model::UNDERFILLED_OUTPUT_SPLIT_K);
+    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetApiLevel(tilingKey),
+              MatMulV3ApiLevel::TENSOR_LEVEL);
+
+    optiling::TilingResult tilingResult{};
+    ASSERT_EQ(tiling->GetTilingDataPublic(tilingResult), ge::GRAPH_SUCCESS);
+    ASSERT_NE(tilingResult.tilingData, nullptr);
+    ASSERT_EQ(tilingResult.tilingDataSize, sizeof(MatMulV3BasicTilingData));
+    const auto* data = static_cast<const MatMulV3BasicTilingData*>(tilingResult.tilingData.get());
+    EXPECT_EQ(data->usedCoreNum, 32U);
+    EXPECT_EQ(data->m, 256U);
+    EXPECT_EQ(data->n, 256U);
+    EXPECT_EQ(data->k, 4096U);
+    EXPECT_EQ(data->baseM, 128U);
+    EXPECT_EQ(data->baseN, 128U);
+    EXPECT_EQ(data->baseK, 64U);
+    EXPECT_EQ(data->kL1, 256U);
+    EXPECT_EQ(data->skSingleCoreK, 512U);
+    EXPECT_EQ(data->l1BufferNum, 2U);
+    EXPECT_EQ(data->l0cDB, 1U);
+    EXPECT_EQ(data->mTailCnt, 1U);
+    EXPECT_EQ(data->nTailCnt, 1U);
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, DenseOneDimStorageViewIsAccepted)
+{
+    const int64_t m = static_cast<int64_t>(args_.mValue);
+    const int64_t k = static_cast<int64_t>(args_.kValue);
+    RebuildViewContext(gert::Stride({1}), 0, m * k);
+
+    ASSERT_EQ(context_->GetInputOffset(0), 0);
+    ASSERT_NE(context_->GetInputStride(0), nullptr);
+    ASSERT_EQ(context_->GetInputStride(0)->GetDimNum(), 1UL);
+    EXPECT_EQ(context_->GetInputStride(0)->GetStride(0), 1);
+    EXPECT_TRUE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, Fallback_RejectsTransposeView)
+{
+    const int64_t m = static_cast<int64_t>(args_.mValue);
+    const int64_t k = static_cast<int64_t>(args_.kValue);
+    RebuildViewContext(gert::Stride({1, m}), 0, m * k);
+
+    ASSERT_EQ(context_->GetInputOffset(0), 0);
+    ASSERT_NE(context_->GetInputStride(0), nullptr);
+    ASSERT_EQ(context_->GetInputStride(0)->GetDimNum(), 2UL);
+    EXPECT_NE(context_->GetInputStride(0)->GetStride(0), k);
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, Fallback_RejectsOffsetView)
+{
+    const int64_t m = static_cast<int64_t>(args_.mValue);
+    const int64_t k = static_cast<int64_t>(args_.kValue);
+    RebuildViewContext(gert::Stride({k, 1}), 1, m * k);
+
+    EXPECT_EQ(context_->GetInputOffset(0), 1);
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, Fallback_RejectsStorageSizeMismatchView)
+{
+    const int64_t m = static_cast<int64_t>(args_.mValue);
+    const int64_t k = static_cast<int64_t>(args_.kValue);
+    RebuildViewContext(gert::Stride({k, 1}), 0, m * k + 1);
+
+    ASSERT_EQ(context_->GetInputOffset(0), 0);
+    EXPECT_NE(context_->GetInputShape(0)->GetStorageShape().GetShapeSize(), m * k);
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, Fallback_RejectsNonTargetContracts)
+{
+    SetShape(256UL, 256UL, 4352UL); // K / splitCount = 544, not 512.
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    SetShape(384UL, 256UL, 4096UL); // 3 * 2 output tiles does not divide 32.
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    SetShape(256UL, 256UL, 4096UL);
+    args_.aType = ge::DT_BF16;
+    args_.bType = ge::DT_BF16;
+    args_.cType = ge::DT_BF16;
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    args_.aType = ge::DT_FLOAT16;
+    args_.bType = ge::DT_FLOAT16;
+    args_.cType = ge::DT_FLOAT16;
+    args_.aFormat = ge::FORMAT_FRACTAL_NZ;
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    args_.aFormat = ge::FORMAT_ND;
+    args_.hasBias = true;
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    args_.hasBias = false;
+    args_.isATrans = true;
+    RebuildContext();
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    args_.isATrans = false;
+    RebuildContext(2UL);
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+
+    RebuildContext();
+    compileInfo_.aicNum = 28UL;
+    compileInfo_.aivNum = 56UL;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+// =================================================================================================
 // =================================================================================================
 // MatMulV3KEqZeroTiling 白盒直调用例（append-only 新增段）
 // 覆盖目标（op_host/op_tiling/arch35/matmul_v3_k_equal_zero_tiling.cpp）：
