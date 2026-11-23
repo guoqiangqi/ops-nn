@@ -2,7 +2,7 @@
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file in the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -41,15 +41,16 @@ TEST_F(swish_test, test_case_fp32_1)
     size_t yByteSize = 256 * sizeof(float);
     size_t tiling_data_size = sizeof(EleBaseTilingData32B);
 
+    kernel_ut::SetupTestEnvironment("activation/swish/tests/ut/op_kernel/swish_data", "swish_data");
+    ASSERT_TRUE(kernel_ut::RunGenData("./swish_data", {"'(256)'", "float32"}));
+
+    std::string path = kernel_ut::GetTestWorkDir();
+
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(xByteSize);
     uint8_t* y = (uint8_t*)AscendC::GmAlloc(yByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 1;
-    kernel_ut::SetupTestEnvironment("activation/swish/tests/ut/op_kernel/swish_data", "swish_data");
-    kernel_ut::RunGenData("./swish_data", {"'(256)'", "float32"});
-
-    std::string path = kernel_ut::GetTestWorkDir();
 
     EleBaseTilingData32B* tilingDatafromBin = reinterpret_cast<EleBaseTilingData32B*>(tiling);
 
