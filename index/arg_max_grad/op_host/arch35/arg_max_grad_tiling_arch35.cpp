@@ -414,9 +414,9 @@ bool ArgMaxGradTiling::TrySparseUpdatePlan()
         data.mergeMode = ARG_MAX_GRAD_SHORT_AXIS;
         return true;
     }
-    if (varDtypeLen_ != DTYPE_LEN_HALF || data.dimSize < SPARSE_COPY_MIN_LENGTH ||
-        data.inner <= 1 || data.inner > SPARSE_COPY_MAX_INNER || data.outer <= 0 ||
-        data.outer > SPARSE_COPY_MAX_OUTER || data.elemsPerCore > MAX_DIM_SIZE) {
+    if (varDtypeLen_ != DTYPE_LEN_HALF || data.dimSize < SPARSE_COPY_MIN_LENGTH || data.inner <= 1 ||
+        data.inner > SPARSE_COPY_MAX_INNER || data.outer <= 0 || data.outer > SPARSE_COPY_MAX_OUTER ||
+        data.elemsPerCore > MAX_DIM_SIZE) {
         return false;
     }
     const int64_t updates = data.outer * data.inner;

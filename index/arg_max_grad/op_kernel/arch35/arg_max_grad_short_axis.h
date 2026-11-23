@@ -22,8 +22,7 @@ using namespace AscendC;
 template <typename T, bool LastAxis = true>
 class ArgMaxGradShortAxis {
 private:
-    using RawT = std::conditional_t<sizeof(T) == 1, uint8_t,
-                 std::conditional_t<sizeof(T) == 2, uint16_t, uint32_t>>;
+    using RawT = std::conditional_t<sizeof(T) == 1, uint8_t, std::conditional_t<sizeof(T) == 2, uint16_t, uint32_t>>;
     static_assert(sizeof(T) == sizeof(RawT), "Short-axis scatter requires a 1-, 2- or 4-byte payload");
     static constexpr uint32_t BUFFER_NUM = 2;
     static constexpr uint32_t VF_ROWS = 64;
@@ -95,8 +94,9 @@ public:
             SetFlag<HardEvent::MTE2_V>(inputsReady);
             WaitFlag<HardEvent::MTE2_V>(inputsReady);
             asc_vf_call<ScatterRows>(reinterpret_cast<__ubuf__ RawT*>(values.GetPhyAddr()),
-                reinterpret_cast<__ubuf__ int32_t*>(indices.GetPhyAddr()),
-                reinterpret_cast<__ubuf__ RawT*>(updates.GetPhyAddr()), inputs, dimSize_, inner, reciprocal);
+                                     reinterpret_cast<__ubuf__ int32_t*>(indices.GetPhyAddr()),
+                                     reinterpret_cast<__ubuf__ RawT*>(updates.GetPhyAddr()), inputs, dimSize_, inner,
+                                     reciprocal);
             SetFlag<HardEvent::V_MTE3>(outputReady);
             WaitFlag<HardEvent::V_MTE3>(outputReady);
             indicesQueue_.FreeTensor(indices);
@@ -111,9 +111,8 @@ public:
     }
 
 private:
-    __simd_vf__ static inline void ScatterRows(__ubuf__ RawT* values, __ubuf__ int32_t* indices,
-                                               __ubuf__ RawT* updates, uint32_t inputs, int32_t dimSize,
-                                               int32_t inner, int32_t reciprocal)
+    __simd_vf__ static inline void ScatterRows(__ubuf__ RawT* values, __ubuf__ int32_t* indices, __ubuf__ RawT* updates,
+                                               uint32_t inputs, int32_t dimSize, int32_t inner, int32_t reciprocal)
     {
         auto all = Reg::CreateMask<int32_t, Reg::MaskPattern::ALL>();
         Reg::RegTensor<int32_t> rowOffsets, rowIndex, zero;

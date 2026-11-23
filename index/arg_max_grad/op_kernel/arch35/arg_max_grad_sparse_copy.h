@@ -85,8 +85,7 @@ private:
     using RawT = uint16_t;
     static constexpr uint32_t BUFFER_NUM = 2;
 
-    __aicore__ inline int32_t CollectUpdates(
-        LocalTensor<int32_t>& offsets, LocalTensor<RawT>& values, event_t ready)
+    __aicore__ inline int32_t CollectUpdates(LocalTensor<int32_t>& offsets, LocalTensor<RawT>& values, event_t ready)
     {
         const int64_t outerWidth = dimSize_ * inner_;
         const int64_t firstOuter = first_ / outerWidth;
