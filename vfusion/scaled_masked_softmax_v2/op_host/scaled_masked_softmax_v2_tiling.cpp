@@ -169,7 +169,12 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     if (IsRegbaseSocVersion(context)) {
         maxDimLimit = MAX_DIM_NUM_D;
     }
-    OP_CHECK_IF(width > maxDimLimit || width <= 0, OP_LOGE(context, "x dim 3 should in (0, 4096]."), return false);
+    OP_CHECK_IF(
+        width > maxDimLimit || width <= 0,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            Ops::Base::GetOpInfo(context), "x", Ops::Base::ToString(xShapeVal),
+            "Dimension 3 must be in the range (0, " + std::to_string(maxDimLimit) + "] on this platform"),
+        return false);
 
     maskBatch = maskShapeVal.GetDim(DIM_0);
     maskChannel = maskShapeVal.GetDim(DIM_1);

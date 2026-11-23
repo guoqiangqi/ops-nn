@@ -37,3 +37,26 @@ TEST(ConcatOffsetInferShape, reports_attribute_mismatch_with_dynamic_input_count
     EXPECT_NE(errors[0].error_message.find("3"), std::string::npos) << errors[0].error_message;
     EXPECT_NE(errors[0].error_message.find("(2)"), std::string::npos) << errors[0].error_message;
 }
+
+TEST(ConcatOffsetInferShape, reports_missing_first_dynamic_input_shape)
+{
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ConcatOffset");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape concatDim = {{}, {}};
+    gert::StorageShape out0, out1;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("ConcatOffset")
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1, 0}, {2})
+                      .InputShapes({&concatDim})
+                      .OutputShapes({&out0, &out1})
+                      .NodeAttrs({{"N", Ops::NN::AnyValue::CreateFrom<int64_t>(2)}})
+                      .Build();
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    EXPECT_EQ(impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0037");
+    EXPECT_NE(errors[0].error_message.find("first tensor in x"), std::string::npos);
+}

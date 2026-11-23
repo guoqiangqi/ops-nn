@@ -473,7 +473,8 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
     }
 }
 
-static void CheckInvalidTiling(gert::StorageShape xShape, gert::StorageShape maskShape, ge::DataType xType)
+static void CheckInvalidTiling(gert::StorageShape xShape, gert::StorageShape maskShape, ge::DataType xType,
+                               map<string, string> version = {})
 {
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
@@ -526,6 +527,7 @@ static void CheckInvalidTiling(gert::StorageShape xShape, gert::StorageShape mas
     platform->SetPlatformRes("AICoreSpec", aicore_spec);
     platform->SetCoreNumByCoreType("AICore");
     platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platform->SetPlatformRes("version", version);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
@@ -545,6 +547,22 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_unsupported_dtype)
     EXPECT_EQ(errors[0].error_id, "EZ0020");
     EXPECT_NE(errors[0].error_message.find("x"), std::string::npos) << errors[0].error_message;
     EXPECT_NE(errors[0].error_message.find("INT32"), std::string::npos) << errors[0].error_message;
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_platform_width_limit)
+{
+    gert::StorageShape shape = {{1, 1, 2, 8193}, {1, 1, 2, 8193}};
+    const map<string, string> regbase = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    for (const auto& [version, limit] :
+         vector<pair<map<string, string>, string>>{{{}, "4096"}, {regbase, "8192"}}) {
+        (void)ErrorManager::GetInstance().GetRawErrorMessages();
+        CheckInvalidTiling(shape, shape, ge::DT_FLOAT, version);
+        const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, "EZ0009");
+        EXPECT_NE(errors[0].error_message.find("8193"), std::string::npos);
+        EXPECT_NE(errors[0].error_message.find(limit), std::string::npos);
+    }
 }
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_invalid_mask_rank)
