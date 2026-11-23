@@ -304,7 +304,11 @@ ge::graphStatus SgdRegbaseTiling::SetTilingData()
             "scheMode=%lu, useNesterov=%lu, hasWeightDecay=%lu, hasDampening=%lu, tilingKey=%lu",
             tiling_->elewiseTiling.scheMode, useNesterovKey_, hasWeightDecayKey_, hasDampeningKey_, tilingKey_);
     OP_CHECK_IF(tilingContext_->SetTilingKey(tilingKey_) != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext_, "Set tiling key failed"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext_->GetNodeName(), "tiling_key",
+                                                      std::to_string(tilingKey_).c_str(),
+                                                      "failed to set the tiling key derived from the input and attr "
+                                                      "combination of Sgd"),
+                return ge::GRAPH_FAILED);
 
     uint32_t blockDim = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
     OP_CHECK_IF(blockDim == 0, OP_LOGE(tilingContext_, "Get blockDim failed"), return ge::GRAPH_FAILED);
