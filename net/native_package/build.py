@@ -715,6 +715,10 @@ def build_aicpu_metadata(
     """Compile each metadata kernel separately to avoid same-name collisions."""
     from cannbotdsl.aicpu.toolchain import compile_aicpu_kernel
 
+    if "flash_kda_grad" in selected:
+        module = importlib.import_module("flash_kda_grad_metadata")
+        module.build_packaged_aicpu(output / "flash_kda_grad_metadata", target)
+
     metadata = {
         "mqsmla": (
             "mixed_quant_sparse_flash_mla_metadata",

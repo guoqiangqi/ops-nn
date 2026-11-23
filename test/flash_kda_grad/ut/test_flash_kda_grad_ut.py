@@ -9582,7 +9582,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """Publish 48 saved, 36 recompute and 6 parameter-replay providers."""
+    """Publish 54 saved, 54 recompute and 6 parameter-replay providers."""
     import subprocess
     import sys
 
@@ -9606,7 +9606,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 90
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 114
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))

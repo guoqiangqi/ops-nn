@@ -5766,7 +5766,9 @@ class _RecomputeBackwardKernel:
         with _SharedCubeScope():
             _initialize_backward_gradients(stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_fused_gate)
             _recompute_tracks(stage_one_gm_effective_query, stage_one_gm_effective_key, stage_one_gm_value, stage_one_gm_raw_gate, stage_one_gm_activated_beta, stage_one_gm_Akk, stage_two_gm_chunk_states, stage_one_gm_A_log, stage_one_gm_dt_bias, stage_two_gm_task_metadata, stage_two_gm_sequence_lengths, stage_two_gm_w, recomputed_u, stage_two_gm_v_new, stage_two_gm_qg, stage_two_gm_kg, stage_two_gm_g_cumsum, initial_state, padded_layout, stage_one_fused_gate, stage_one_has_bias, stage_one_softplus, stage_one_lower_bound, stage_one_fused_beta, has_initial_state, gm_owner_schedule, True, narrow_state=plan_parts == 4)
-            if const_expr(use_full_chunks and needs_masked_chunks and (not staged)):
+            # The grid handoff retires reconstruction before Stage allocates
+            # fresh channels; do not carry its sync IDs into the next phase.
+            if const_expr(staged or (use_full_chunks and needs_masked_chunks)):
                 _sync_cube_vector_handoff(2, grid=True, reset_sync_id=True)
             else:
                 _sync_cube_vector_handoff(2, grid=True)

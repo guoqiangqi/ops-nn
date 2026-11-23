@@ -76,6 +76,8 @@ KDAG 并行构建沿用已有的 72 个导出分片，覆盖 54 个保存缓存�
 重新生成标准 Native manifest，再执行原有 wheel 打包和发布。worker 失败时
 停止本轮其他 worker 及其编译子进程，保留日志，不替换上一版成功产物。
 日志和调度分配位于 `--work-root` 下对应算子的 `native-workers/`。
+KDAG 还会预编译形状无关的 AICPU metadata，将二进制及校验清单一并收录到
+wheel 的 `ops/_aicpu/flash_kda_grad_metadata/`，供安装后严格 Native 模式加载。
 其他算子、组构建及显式设置 `CANNBOTDSL_FLASH_KDA_GRAD_EXPORT_SHARD` 的部分
 导出继续沿用原有路径。
 

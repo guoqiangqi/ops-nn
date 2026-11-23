@@ -535,6 +535,14 @@ def test_build_wheel_contains_sources_and_native_resources(tmp_path, monkeypatch
         return output
 
     monkeypatch.setattr(aot, "build", compile_native)
+
+    def compile_metadata(selected, output, work, target):
+        root = output / "flash_kda_grad_metadata"
+        root.mkdir(parents=True)
+        (root / "metadata.so").write_bytes(b"test metadata binary")
+        (root / "manifest.json").write_text('{"schema": 1}')
+
+    monkeypatch.setattr(builder, "build_aicpu_metadata", compile_metadata)
     assert (
         builder.main(
             [
@@ -556,6 +564,8 @@ def test_build_wheel_contains_sources_and_native_resources(tmp_path, monkeypatch
             == b"test binary"
         )
         assert archive.read("ops/_native/manifest.json") == b"{}"
+        assert archive.read("ops/_aicpu/flash_kda_grad_metadata/metadata.so") == b"test metadata binary"
+        assert archive.read("ops/_aicpu/flash_kda_grad_metadata/manifest.json") == b'{"schema": 1}'
         assert b"from cannbotdsl.aot import register_directory" in archive.read(
             "ops/__init__.py"
         )
@@ -788,6 +798,21 @@ def test_aicpu_metadata_resources_do_not_collide(tmp_path, monkeypatch):
         "metadata_kernel.so": "qli",
         "qsli_metadata_kernel.so": "qsli",
     }
+
+
+def test_kdag_builds_packaged_metadata_with_its_manifest(tmp_path, monkeypatch):
+    calls = []
+    module = SimpleNamespace(
+        build_packaged_aicpu=lambda output, target: calls.append((output, target))
+    )
+    original_import = builder.importlib.import_module
+    monkeypatch.setattr(
+        builder.importlib, "import_module",
+        lambda name: module if name == "flash_kda_grad_metadata" else original_import(name),
+    )
+    output = tmp_path / "aicpu"
+    builder.build_aicpu_metadata(["flash_kda_grad"], output, tmp_path / "work", "dav-3510")
+    assert calls == [(output / "flash_kda_grad_metadata", "dav-3510")]
 
 
 def test_list_without_frameworks(runner):
