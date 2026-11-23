@@ -318,13 +318,18 @@ class StageTwoTrack:
             _load_valid_half(raw_cache[CHUNK_SIZE // 2:CHUNK_SIZE, None], _token_rows_tile(prefetch_key[batch, head, None, None], row + get_subblock_id() * (CHUNK_SIZE // 2), CHUNK_SIZE // 2, KEY_DIM), valid_rows)
         self._outer(output, qg)
         self._prepare_state(reinterpret(self.result.next_read(), data_format='nd', layout=make_layout((VALUE_DIM, D_HALF))) if self.dqg_cache is not None else reinterpret(self.result.next_read(), layout=make_layout((VALUE_DIM, D_HALF))))
-        mem_copy(self.token_a.next_write(), kg)
-        mem_copy(self.state_b.next_write(), high)
+        # Preserve Kg @ dH followed by Aqk.T @ dO in one K-concatenated
+        # contraction. This removes one MMA launch without changing its terms.
+        dr_left = _cube_ring(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, KEY_DIM + CHUNK_SIZE)), depth=1)
+        dr_right = _cube_ring(MemLoc.L0B, dtypes.bfloat16, make_layout((VALUE_DIM, KEY_DIM + CHUNK_SIZE)), depth=1)
+        left = dr_left.next_write()
+        right = dr_right.next_write()
+        mem_copy(left[None, :KEY_DIM], kg)
+        mem_copy(left[None, KEY_DIM:KEY_DIM + CHUNK_SIZE], permute(aqk, (1, 0)))
+        mem_copy(right[None, :KEY_DIM], high)
+        mem_copy(right[None, KEY_DIM:KEY_DIM + CHUNK_SIZE], permute(output, (1, 0)))
         total = self.token_c.next_write()
-        matmul(total, self.token_a.next_read(), self.state_b.next_read(), init=True)
-        mem_copy(self.matrix_a.next_write(), permute(aqk, (1, 0)))
-        mem_copy(reinterpret(self.token_b.next_write(), data_format='nz', layout=make_layout((KEY_DIM, CHUNK_SIZE))), permute(output, (1, 0)))
-        matmul(total, self.matrix_a.next_read(), reinterpret(self.token_b.next_read(), data_format='nz', layout=make_layout((KEY_DIM, CHUNK_SIZE))), init=False)
+        matmul(total, dr_left.next_read(), dr_right.next_read(), init=True)
         dr_fp32 = self.token_c.next_read()
         self._store_token_result(dr_fp32, gm_dr, self.dr_cache)
         mem_copy(self.dr.next_write(), dr_fp32)
@@ -502,7 +507,7 @@ class StageTwoPersistentState:
         mem_copy(tile_slice(initial_state_gradient, (self.live_rows, KEY_DIM), (value_tile, 0)), tile_slice(self.state_gradient, (self.live_rows, KEY_DIM), (0, 0)))
 
 @jit
-def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_activated_beta, gm_Akk, gm_saved_qg, gm_saved_kg, gm_g_cumsum, gm_stage_two_d_v_new, gm_stage_two_d_w, gm_stage_two_d_qg, gm_stage_two_d_kg, gm_stage_two_d_Aqk, gm_stage_two_d_gate_last, gm_task_metadata, gm_sequence_lengths, gm_public_d_value, gm_public_d_beta, gm_raw_gate, gm_A_log, gm_dt_bias, gm_q_rstd, gm_k_rstd, gm_public_d_query, gm_public_d_key, gm_public_d_gate, gm_public_dA, gm_public_dBias, gm_inverse, gm_values, gm_keys, gm_gamma, gm_beta, gm_d_v_new_low, gm_d_w_low, gm_weighted_v, gm_weighted_k, gm_d_beta_v, gm_d_beta_k, gm_d_beta_wy, gm_d_lower_unmasked, gm_qg, gm_kg, gm_d_qg, gm_d_kg, gm_d_gate_last, gm_d_query_base, gm_d_key_base, gm_d_gate_base, gm_query, gm_d_Aqk, gm_d_beta_matrix, gm_d_query_pair, gm_d_key_pair, gm_d_gate_pair, gm_d_beta_pair, gm_d_value, gm_d_beta, scale: dtypes.float32, fused_beta: dtypes.int64, inverse_factor: dtypes.float32, has_bias: dtypes.int64, use_l2norm: dtypes.int64, lower_bound: dtypes.float32, beta_fp32: Constexpr[bool], padded_layout: dtypes.int64, selected_task: dtypes.int64, selected_chunk: dtypes.int64, fuse_base: Constexpr[bool], cube_causal: Constexpr[bool], resident_dqg=None, resident_dr=None, resident_dw=None, future_w=None, future_value=None, future_output=None, future_states=None, task_context=None):
+def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_activated_beta, gm_Akk, gm_saved_qg, gm_saved_kg, gm_g_cumsum, gm_stage_two_d_v_new, gm_stage_two_d_w, gm_stage_two_d_qg, gm_stage_two_d_kg, gm_stage_two_d_Aqk, gm_stage_two_d_gate_last, gm_task_metadata, gm_sequence_lengths, gm_public_d_value, gm_public_d_beta, gm_raw_gate, gm_A_log, gm_dt_bias, gm_q_rstd, gm_k_rstd, gm_public_d_query, gm_public_d_key, gm_public_d_gate, gm_public_dA, gm_public_dBias, gm_inverse, gm_values, gm_keys, gm_gamma, gm_beta, gm_d_v_new_low, gm_d_w_low, gm_weighted_v, gm_weighted_k, gm_d_beta_v, gm_d_beta_k, gm_d_beta_wy, gm_d_lower_unmasked, gm_qg, gm_kg, gm_d_qg, gm_d_kg, gm_d_gate_last, gm_d_query_base, gm_d_key_base, gm_d_gate_base, gm_query, gm_d_Aqk, gm_d_beta_matrix, gm_d_query_pair, gm_d_key_pair, gm_d_gate_pair, gm_d_beta_pair, gm_d_value, gm_d_beta, scale: dtypes.float32, fused_beta: dtypes.int64, inverse_factor: dtypes.float32, has_bias: dtypes.int64, use_l2norm: dtypes.int64, lower_bound: dtypes.float32, beta_fp32: Constexpr[bool], padded_layout: dtypes.int64, selected_task: dtypes.int64, selected_chunk: dtypes.int64, fuse_base: Constexpr[bool], cube_causal: Constexpr[bool], resident_dqg=None, resident_dr=None, resident_dw=None, future_w=None, future_value=None, future_output=None, future_states=None, task_context=None, phase_handoff: Constexpr[bool]=False):
     """Run the fused complete-chunk path, including eligible nonempty tails."""
     gm_inverse = tile_slice(gm_inverse, (CHUNK_SIZE, CHUNK_SIZE), (get_block_idx(), 0))
     gm_values = tile_slice(gm_values, (CHUNK_SIZE, SUPPORTED_HEAD_DIM), (get_block_idx(), 0))
@@ -615,7 +620,11 @@ def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_
         else:
             vector.load_fp32_row(d_gate_last_source, get_block_idx(), gm_d_gate_last, scratch_chunk, True, SUPPORTED_HEAD_DIM, 6)
     half_start = get_subblock_id() * (CHUNK_SIZE // 2)
-    vector.load_full_chunk_rows(d_v_new_source, compact_row_start + half_start, gm_d_v_new_low, half_start, SUPPORTED_HEAD_DIM, True, 0, resident=resident_dr)
+    if const_expr(process.matmul.reuse_dr_l1):
+        common_residual = resident_dr
+        _retain_bf16_identity_residual(common_residual)
+    else:
+        vector.load_full_chunk_rows(d_v_new_source, compact_row_start + half_start, gm_d_v_new_low, half_start, SUPPORTED_HEAD_DIM, True, 0, resident=resident_dr)
     if not process.vector.prefetch_tokens:
         vector.load_full_chunk_rows(d_w_source, compact_row_start + half_start, gm_d_w_low, half_start, SUPPORTED_HEAD_DIM, True, 1, resident=resident_dw)
     diagonal_ready = dtypes.int32(0)
@@ -629,6 +638,8 @@ def _finish_full_track_chunk(gm_effective_query, gm_effective_key, gm_value, gm_
                 vector.load_strided_beta_chunk(beta_source, raw_row_start, gm_beta, scratch_chunk)
         else:
             vector.load_beta_window(beta_source, raw_row_start, gm_beta, scratch_chunk, valid_rows)
+    if const_expr(phase_handoff):
+        _finish_cube_vector_handoff(2, reset_sync_id=True)
     _sync_cube_vector_handoff(0)
     if const_expr(vector.split_fp32):
         cached_query_ready = selected_chunk < (seq_len + CHUNK_SIZE - 1) // CHUNK_SIZE - 1
@@ -773,11 +784,18 @@ def run_persistent_flash_kda_grad(stage_two_gm_Aqk, stage_two_gm_qg, stage_two_g
                                 _sync_cube_vector_handoff(0)
                                 _finish_track_chunk(stage_two_gm_v_new, stage_two_gm_chunk_states, stage_two_gm_output_gradient, stage_two_gm_task_metadata, stage_two_gm_sequence_lengths, stage_two_gm_d_v_new, stage_two_gm_d_qg, stage_two_gm_d_kg, stage_two_gm_d_w, stage_two_gm_d_gate_last, stage_two_gm_state_gradients, stage_two_gm_masked_v_new, stage_two_gm_masked_output_gradient, stage_two_gm_d_v_new_scratch, stage_two_gm_d_v_new_low, stage_two_gm_d_kg_scratch, stage_two_gm_d_qg_scratch, stage_two_gm_d_w_scratch, stage_two_gm_state_high, stage_two_gm_state_residual, stage_two_gm_saved_state_high, stage_two_scale, padded_layout, task, chunk)
                                 _sync_cube_vector_handoff(0, reset_sync_id=True)
-                _sync_cube_vector_handoff(2, reset_sync_id=True)
+                if const_expr(use_full_chunks and not cube_causal):
+                    if chunks > 0:
+                        _begin_cube_vector_handoff(2)
+                        onchip_rewind(reset_sync_id=False)
+                    else:
+                        _sync_cube_vector_handoff(2, reset_sync_id=True)
+                else:
+                    _sync_cube_vector_handoff(2, reset_sync_id=True)
                 with _StageOneScratchScope(resident_dr=resident_dr, resident_dw=resident_dw, resident_dqg=resident_dqg, resident_dkg=resident_dkg, panel_results=use_full_chunks and (not cube_causal), preserve_state=use_full_chunks and (not cube_causal), state_cache_rows=VALUE_DIM if needs_masked_chunks else VALUE_DIM // 2, prefetch_tokens=use_full_chunks and needs_masked_chunks and (not cube_causal), value_partition=not recomputed, split_fp32=not recomputed) as stage_one_scratch:
                     if const_expr(use_full_chunks):
                         if full_chunk or (not cube_causal and chunks > 0):
-                            _finish_full_track_chunk(stage_one_gm_effective_query, stage_one_gm_effective_key, stage_one_gm_value, stage_one_gm_activated_beta, stage_one_gm_Akk, stage_one_gm_saved_qg, stage_one_gm_saved_kg, stage_one_gm_g_cumsum, stage_one_gm_stage_two_d_v_new, stage_one_gm_stage_two_d_w, stage_one_gm_stage_two_d_qg, stage_one_gm_stage_two_d_kg, stage_one_gm_stage_two_d_Aqk, stage_one_gm_stage_two_d_gate_last, stage_one_gm_task_metadata, stage_one_gm_sequence_lengths, stage_one_gm_public_d_value, stage_one_gm_public_d_beta, stage_one_gm_raw_gate, stage_one_gm_A_log, stage_one_gm_dt_bias, stage_one_gm_q_rstd, stage_one_gm_k_rstd, stage_one_gm_public_d_query, stage_one_gm_public_d_key, stage_one_gm_public_d_gate, stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_gm_inverse, stage_one_gm_values, stage_one_gm_keys, stage_one_gm_gamma, stage_one_gm_beta, stage_one_gm_d_v_new_low, stage_one_gm_d_w_low, stage_one_gm_weighted_v, stage_one_gm_weighted_k, stage_one_gm_d_beta_v, stage_one_gm_d_beta_k, stage_one_gm_d_beta_wy, stage_one_gm_d_lower_unmasked, stage_one_gm_qg, stage_one_gm_kg, stage_one_gm_d_qg, stage_one_gm_d_kg, stage_one_gm_d_gate_last, stage_one_gm_d_query_base, stage_one_gm_d_key_base, stage_one_gm_d_gate_base, stage_one_gm_query, stage_one_gm_d_Aqk, stage_one_gm_d_beta_matrix, stage_one_gm_d_query_pair, stage_one_gm_d_key_pair, stage_one_gm_d_gate_pair, stage_one_gm_d_beta_pair, stage_one_gm_d_value, stage_one_gm_d_beta, stage_one_scale, stage_one_fused_beta, stage_one_inverse_factor, stage_one_has_bias, stage_one_use_l2norm, stage_one_lower_bound, stage_one_beta_fp32, padded_layout, task, chunk, True, cube_causal, stage_one_scratch.resident_dqg, stage_one_scratch.resident_dr, stage_one_scratch.resident_dw, stage_two_gm_w, stage_two_gm_v_new, stage_two_gm_output_gradient, stage_two_gm_chunk_states, task_context=task_context)
+                            _finish_full_track_chunk(stage_one_gm_effective_query, stage_one_gm_effective_key, stage_one_gm_value, stage_one_gm_activated_beta, stage_one_gm_Akk, stage_one_gm_saved_qg, stage_one_gm_saved_kg, stage_one_gm_g_cumsum, stage_one_gm_stage_two_d_v_new, stage_one_gm_stage_two_d_w, stage_one_gm_stage_two_d_qg, stage_one_gm_stage_two_d_kg, stage_one_gm_stage_two_d_Aqk, stage_one_gm_stage_two_d_gate_last, stage_one_gm_task_metadata, stage_one_gm_sequence_lengths, stage_one_gm_public_d_value, stage_one_gm_public_d_beta, stage_one_gm_raw_gate, stage_one_gm_A_log, stage_one_gm_dt_bias, stage_one_gm_q_rstd, stage_one_gm_k_rstd, stage_one_gm_public_d_query, stage_one_gm_public_d_key, stage_one_gm_public_d_gate, stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_gm_inverse, stage_one_gm_values, stage_one_gm_keys, stage_one_gm_gamma, stage_one_gm_beta, stage_one_gm_d_v_new_low, stage_one_gm_d_w_low, stage_one_gm_weighted_v, stage_one_gm_weighted_k, stage_one_gm_d_beta_v, stage_one_gm_d_beta_k, stage_one_gm_d_beta_wy, stage_one_gm_d_lower_unmasked, stage_one_gm_qg, stage_one_gm_kg, stage_one_gm_d_qg, stage_one_gm_d_kg, stage_one_gm_d_gate_last, stage_one_gm_d_query_base, stage_one_gm_d_key_base, stage_one_gm_d_gate_base, stage_one_gm_query, stage_one_gm_d_Aqk, stage_one_gm_d_beta_matrix, stage_one_gm_d_query_pair, stage_one_gm_d_key_pair, stage_one_gm_d_gate_pair, stage_one_gm_d_beta_pair, stage_one_gm_d_value, stage_one_gm_d_beta, stage_one_scale, stage_one_fused_beta, stage_one_inverse_factor, stage_one_has_bias, stage_one_use_l2norm, stage_one_lower_bound, stage_one_beta_fp32, padded_layout, task, chunk, True, cube_causal, stage_one_scratch.resident_dqg, stage_one_scratch.resident_dr, stage_one_scratch.resident_dw, stage_two_gm_w, stage_two_gm_v_new, stage_two_gm_output_gradient, stage_two_gm_chunk_states, task_context=task_context, phase_handoff=not cube_causal)
                     if const_expr(needs_masked_chunks):
                         if not use_full_chunks or (not full_chunk and cube_causal) or chunks == 0:
                             _finish_masked_track_chunk(stage_one_gm_effective_query, stage_one_gm_effective_key, stage_one_gm_value, stage_one_gm_activated_beta, stage_one_gm_Akk, stage_one_gm_saved_qg, stage_one_gm_saved_kg, stage_one_gm_g_cumsum, stage_one_gm_stage_two_d_v_new, stage_one_gm_stage_two_d_w, stage_one_gm_stage_two_d_qg, stage_one_gm_stage_two_d_kg, stage_one_gm_stage_two_d_Aqk, stage_one_gm_stage_two_d_gate_last, stage_one_gm_task_metadata, stage_one_gm_sequence_lengths, stage_one_gm_public_d_value, stage_one_gm_public_d_beta, stage_one_gm_raw_gate, stage_one_gm_A_log, stage_one_gm_dt_bias, stage_one_gm_q_rstd, stage_one_gm_k_rstd, stage_one_gm_public_d_query, stage_one_gm_public_d_key, stage_one_gm_public_d_gate, stage_one_gm_public_dA, stage_one_gm_public_dBias, stage_one_gm_inverse, stage_one_gm_values, stage_one_gm_keys, stage_one_gm_gamma, stage_one_gm_beta, stage_one_gm_d_v_new_low, stage_one_gm_d_w_low, stage_one_gm_weighted_v, stage_one_gm_weighted_k, stage_one_gm_d_beta_v, stage_one_gm_d_beta_k, stage_one_gm_d_beta_wy, stage_one_gm_d_lower_unmasked, stage_one_gm_qg, stage_one_gm_kg, stage_one_gm_d_qg, stage_one_gm_d_kg, stage_one_gm_d_gate_last, stage_one_gm_d_query_base, stage_one_gm_d_key_base, stage_one_gm_d_gate_base, stage_one_gm_query, stage_one_gm_d_Aqk, stage_one_gm_d_beta_matrix, stage_one_gm_d_query_pair, stage_one_gm_d_key_pair, stage_one_gm_d_gate_pair, stage_one_gm_d_beta_pair, stage_one_gm_d_value, stage_one_gm_d_beta, stage_one_scale, stage_one_fused_beta, stage_one_inverse_factor, stage_one_heads_per_key_head, stage_one_fused_gate, stage_one_has_bias, stage_one_use_l2norm, stage_one_softplus, stage_one_lower_bound, stage_one_beta_fp32, padded_layout, stage_one_fused_gate and stage_one_softplus and (stage_one_gm_effective_query.shape[2] > 0) and (stage_one_gm_g_cumsum.shape[2] > 0) and (stage_two_gm_chunk_states.shape[2] > 0), task, chunk, panel_causal=use_full_chunks and (not cube_causal), resident_dr=stage_one_scratch.resident_dr, resident_dw=stage_one_scratch.resident_dw)
@@ -785,3 +803,10 @@ def run_persistent_flash_kda_grad(stage_two_gm_Aqk, stage_two_gm_qg, stage_two_g
         _sync_cube_vector_handoff(3, reset_sync_id=True)
         if stage_one_fused_gate and stage_one_softplus and (stage_one_gm_effective_query.shape[2] > 0) and (stage_one_gm_g_cumsum.shape[2] > 0) and (stage_two_gm_chunk_states.shape[2] > 0):
             _run_single_chunk_gate_sensitivity(stage_one_gm_effective_query, stage_one_gm_effective_key, stage_one_gm_value, stage_one_gm_g_cumsum, stage_one_gm_activated_beta, stage_two_gm_chunk_states, stage_two_gm_output_gradient, stage_two_gm_final_state_gradient, stage_one_gm_task_metadata, stage_one_gm_sequence_lengths, stage_one_gm_public_dA, stage_one_gm_public_d_beta, stage_one_scale, stage_one_heads_per_key_head, stage_one_beta_fp32, padded_layout, stage_one_fused_beta, stage_one_inverse_factor, True, gm_owner_schedule, stage_one_gm_d_beta_matrix)
+
+from .flash_kda_grad import _begin_cube_vector_handoff, _finish_cube_vector_handoff
+
+try:
+    from .flash_kda_grad import _retain_bf16_identity_residual
+except ImportError:
+    from flash_kda_grad import _retain_bf16_identity_residual
