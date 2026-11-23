@@ -93,7 +93,7 @@ aclnnStatus aclnnInplacePut(
         <td>Input/Output</td>
         <td>selfRef in the formula.</td>
         <td>Its data type must be the same as that of source.</td>
-        <td>BOOL, FLOAT, FLOAT16, BFLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, COMPLEX64, COMPLEX128</td>
+        <td>BOOL, FLOAT, FLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, COMPLEX64, COMPLEX128; when accumulate is false, <term>Atlas A2 products</term>, <term>Atlas A3 products</term>, and <term>Ascend 950PR&950DT products</term> also support BFLOAT16</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
