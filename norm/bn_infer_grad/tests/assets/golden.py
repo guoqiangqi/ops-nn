@@ -14,7 +14,21 @@
 import torch
 
 
-__spec__ = {"bn_infer_grad": "BNInferGradKernelSpec"}
+__spec__ = {
+    # kernel / GEIR：CSV op_name 查找
+    "bn_infer_grad": "BNInferGradKernelSpec",
+    "BNInferGrad": "BNInferGradKernelSpec",
+    # aclnn 通路：Dashboard 将 BNInferGrad 映射到 BatchNorm 反向的两个公开入口
+    "aclnnBatchNormBackward": "AclnnBNInferGradSpec",
+    "aclnnFastBatchNormBackward": "AclnnBNInferGradSpec",
+    # torch 单算子 / 图模式：spec.yaml 声明的参考入口 native_batch_norm_backward(train=False)
+    "torch.ops.aten.native_batch_norm_backward": "TorchBNInferGradE2ESpec",
+    "torch.ops.aten.native_batch_norm_backward.default": "TorchBNInferGradE2ESpec",
+    "torch.native_batch_norm_backward": "TorchBNInferGradE2ESpec",
+    # tf 通路：TF plugin 以 BNInferGrad 为 OriginOpType；等价入口为 FusedBatchNormGradV3(is_training=False)
+    "tf.raw_ops.FusedBatchNormGradV3": "TfBNInferGradE2ESpec",
+    "tf.raw_ops.BNInferGrad": "TfBNInferGradE2ESpec",
+}
 
 
 _L0 = {
@@ -84,5 +98,138 @@ class _TorchBNInferGrad:
 
 class BNInferGradKernelSpec:
     golden = staticmethod(bn_infer_grad_golden)
+    third_party = {"torch": _TorchBNInferGrad}
+    tolerance = _L0
+
+
+# ─── 缺失通路（aclnn / torch / tf）的 golden 补齐 ──────────────────────
+# 语义统一按 BNInferGrad 推理反向公式：
+#   x_backprop = grads * scale / sqrt(|batch_variance + epsilon|)
+# 各通路只是入口签名不同，计算核心复用 _compute。
+
+
+def _resolve_epsilon(kwargs, default=0.0001):
+    """epsilon/eps 兼容 CSV 属性、扁平 kwargs 与 attributes 嵌套三种下发形态。"""
+    for name in ("epsilon", "eps"):
+        value = kwargs.get(name)
+        if value is not None:
+            if isinstance(value, (list, tuple)) and value:
+                value = value[0]
+            return float(value)
+    attrs = kwargs.get("attributes")
+    if isinstance(attrs, dict):
+        for name in ("epsilon", "eps"):
+            value = attrs.get(name)
+            if value is not None:
+                if isinstance(value, (list, tuple)) and value:
+                    value = value[0]
+                return float(value)
+    return default
+
+
+def _resolve_format(kwargs):
+    """规整数据格式：aclnn 传 tensor_formats，kernel/tf 传 input_formats。"""
+    fmts = kwargs.get("tensor_formats") or kwargs.get("input_formats") or ()
+    if isinstance(fmts, str):
+        fmts = (fmts,)
+    try:
+        if fmts:
+            return str(fmts[0]).upper().replace("FORMAT_", "")
+    except (TypeError, IndexError):
+        pass
+    return "NCHW"
+
+
+def _pick_scale_variance(args, kwargs):
+    """从各通路的入参布局中取出 (scale, batch_variance)。
+
+    - aclnnBatchNormBackward: grads, input, weight, running_mean, running_var, ...
+    - native_batch_norm_backward: grad_out, input, weight, running_mean, running_var, ...
+    - FusedBatchNormGradV3: y_backprop, x, scale, mean, variance, ...
+    - Kernel 兼容调用: grads, scale, batch_variance
+    """
+    scale = (
+        kwargs.get("weight")
+        if kwargs.get("weight") is not None
+        else kwargs.get("scale")
+    )
+    variance = None
+    for key in ("running_var", "batch_variance", "variance", "running_variance"):
+        if kwargs.get(key) is not None:
+            variance = kwargs[key]
+            break
+
+    if len(args) >= 4:
+        # aclnn / native_batch_norm_backward / FusedBatchNormGradV3 统一布局：
+        # (input|x, scale|weight, mean, variance, ...)
+        if scale is None:
+            scale = args[1]
+        if variance is None:
+            variance = args[3]
+    elif len(args) == 2:
+        # Kernel 兼容布局 (grads, scale, batch_variance)
+        if scale is None:
+            scale = args[0]
+        if variance is None:
+            variance = args[1]
+    elif len(args) == 1 and scale is None:
+        scale = args[0]
+    return scale, variance
+
+
+def _resolve_output_mask(kwargs):
+    for name in ("output_mask", "outputMask"):
+        value = kwargs.get(name)
+        if value is None and isinstance(kwargs.get("attributes"), dict):
+            value = kwargs["attributes"].get(name)
+        if value is not None:
+            if isinstance(value, str):
+                import ast
+
+                value = ast.literal_eval(value)
+            return [bool(item) for item in value]
+    return None
+
+
+def _pathway_bn_infer_grad_golden(grads, *args, **kwargs):
+    scale, variance = _pick_scale_variance(args, kwargs)
+    result = _compute(
+        grads,
+        scale,
+        variance,
+        _resolve_epsilon(kwargs),
+        _resolve_format(kwargs),
+    )
+    # aclnn 全 10-tensor 布局：grads + (input, weight, mean, var, save_mean,
+    # save_invstd, out_grad_input, out_grad_weight, out_grad_bias)。推理反向
+    # outputMask=[True,False,False]，禁用的 grad_weight/grad_bias 直接透传
+    # 调用方传入的输出缓冲，只有 grad_input 由 golden 改写。
+    mask = _resolve_output_mask(kwargs)
+    if len(args) >= 9 and mask is not None and len(mask) >= 3:
+        if mask[0] and not mask[1] and not mask[2]:
+            return [result, args[7], args[8]]
+    return [result]
+
+
+class AclnnBNInferGradSpec:
+    """aclnn 通路别名：按推理反向口径给出 x_backprop（单输出）。"""
+
+    golden = staticmethod(_pathway_bn_infer_grad_golden)
+    third_party = {"torch": _TorchBNInferGrad}
+    tolerance = _L0
+
+
+class TorchBNInferGradE2ESpec:
+    """torch 单算子 / 图模式：native_batch_norm_backward(train=False) 的 grad_input。"""
+
+    golden = staticmethod(_pathway_bn_infer_grad_golden)
+    third_party = {"torch": _TorchBNInferGrad}
+    tolerance = _L0
+
+
+class TfBNInferGradE2ESpec:
+    """TF 通路：FusedBatchNormGradV3(is_training=False) 的 x_backprop。"""
+
+    golden = staticmethod(_pathway_bn_infer_grad_golden)
     third_party = {"torch": _TorchBNInferGrad}
     tolerance = _L0
