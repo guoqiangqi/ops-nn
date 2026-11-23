@@ -45,3 +45,16 @@ BSND causal 小用例和 B1/S1=8/S2=128K/K2048/page128 的 TND+PA decode。
 支持运行时宽度，或统一 64 位存储并重新量化 UB 占用和性能。
 Q dtype 和 head tiling 继续保留为静态项。改动这些路径前需分别测
 无 sinks 和宽地址精度、ACLGraph 及主力 shape 的 Task Duration。
+
+## 合并 Q/KV 的实现
+
+两个入口均接收预先拼好的 Q 和 PA_BSND KV。每行按 `[512 NoPE, 64 RoPE]` 排列，`query_rope` 和 `key_rope` 传 `None`。Q 支持 TND 和 BSND，PA 页表与实际序列长度的传参方式与原 SFA 一致。
+
+| 入口 | 编译方式 | 支持的 profile |
+|---|---|---|
+| `sparse_flash_attention_mergeKvRope.py::sparse_flash_attention_mergeKvRope` | A+C+D 由 DSL 编译 | N64/N96/N128，BF16/FP16，有或无 sinks，标量 PA 或向量 PA |
+| `sparse_flash_attention_capi.py::sparse_flash_attention_capi` | 直接编译实测 AscendC 源码，进程内按 PA 位宽缓存 | Ascend 950，N96 BF16，必须提供 FP32 sinks 并走向量 PA，自动选择 32 位或 64 位偏移 |
+
+从样例目录导入上述入口，或通过 `samples.sparse_flash_attention` 命名空间导入对应模块。将正式 SFA 的 split 输入在最后一维拼接，再把原调用中的两路 RoPE 参数置为 `None` 即可运行。返回值同正式 SFA，包括开启 `return_softmax_lse` 时的 max 和 sum。两个入口独立于原 `sparse_flash_attention` 和 `export_sfa`。
+
+CAPI 源文件为 `sparse_flash_attention_pa32_capi.asc` 与 `sparse_flash_attention_pa64_capi.asc`。满 16 行且全部配对成功时，8 次双行 DMA 共用一对 MTE2 锁。尾片段或有任一对无法配对时，沿用 A+C+D 的 4 行判断和回退路径。随源码提供 `sparse_flash_attention_capi.json`，用于校验 Host ABI 和传参约定。ACLGraph 捕获前先在图外正常调用一次，完成选定 profile 的编译。
