@@ -147,6 +147,16 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), totalVarElements, varGm, accumGm, linearGm, varOutGm,
                                                 accumOutGm, linearOutGm);
 
+    // Wait for the async copy VF on this core (packaged V->S event), clean the core's dirty GM lines
+    // (packaged cache API) and order them with the cross-core barrier, so the copy phase cannot be
+    // written back over the update phase. Only packaged AscendC APIs are used here.
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    GlobalTensor<T> varOutGlobal;
+    varOutGlobal.SetGlobalBuffer(varOutGm);
+    DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE>(varOutGlobal);
+    DataSyncBarrier<MemDsbT::DDR>();
+
     SyncAll();
 
     if (numIndices == 0) {
