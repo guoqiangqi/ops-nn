@@ -15,7 +15,6 @@ __spec__ = {
     "foreach_maximum_scalar_list": "ForeachMaximumScalarListKernelSpec",
     "aclnnForeachMaximumScalarList": "AclnnForeachMaximumScalarListSpec",
     "torch._foreach_maximum": "TorchForeachMaximumScalarListSpec",
-    "torch._foreach_maximum.ScalarList": "TorchForeachMaximumScalarListSpec",
     "torch.ops.aten._foreach_maximum.ScalarList": "TorchForeachMaximumScalarListSpec",
     "torch._foreach_clamp_min": "TorchForeachMaximumScalarListSpec",
 }
@@ -79,6 +78,11 @@ def _integer_scalar_to_int64(v):
 def _prepare_compute(xs, scalars):
     """Mirror the kernel dtype policy: floating x computes in float32 and integer x in int64,
     both then cast back to the original x dtype. Return None on unrepresentable integer scalars."""
+    if len(xs) != len(scalars):
+        raise ValueError(
+            "foreach_maximum_scalar_list requires one scalar per tensor: "
+            f"got {len(scalars)} scalars for {len(xs)} tensors"
+        )
     calc_xs, calc_scalars, out_dtypes = [], [], []
     for t, s in zip(xs, scalars):
         if torch.is_floating_point(t):
