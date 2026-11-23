@@ -97,6 +97,34 @@ TEST_F(l2_softmax_cross_entropy_with_logits_test, ascend910B_matching_issue_inpu
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
 }
 
+TEST_F(l2_softmax_cross_entropy_with_logits_test, reject_broadcast_labels_before_execution)
+{
+    struct Case {
+        const char* name;
+        aclDataType dtype;
+        vector<int64_t> features;
+        vector<int64_t> labels;
+        int featuresLimit;
+    };
+    const Case cases[] = {
+        {"Scewl_aclnn_fp32_bcast_labels_row", ACL_FLOAT, {8, 16}, {1, 16}, 100},
+        {"Scewl_aclnn_fp32_bcast_labels_col", ACL_FLOAT, {8, 16}, {8, 1}, 100},
+        {"Scewl_aclnn_fp16_bcast_labels_row", ACL_FLOAT16, {8, 16}, {1, 16}, 30},
+        {"Scewl_aclnn_bf16_bcast_labels_col", ACL_BF16, {8, 16}, {8, 1}, 30},
+        {"Scewl_aclnn_fp32_bcast_large_row", ACL_FLOAT, {128, 256}, {1, 256}, 100},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(c.name);
+        auto features = TensorDesc(c.features, c.dtype, ACL_FORMAT_ND).ValueRange(-c.featuresLimit, c.featuresLimit);
+        auto labels = TensorDesc(c.labels, c.dtype, ACL_FORMAT_ND).ValueRange(-1, 1);
+        auto loss = TensorDesc({c.features[0]}, c.dtype, ACL_FORMAT_ND);
+        auto backprop = TensorDesc(c.features, c.dtype, ACL_FORMAT_ND);
+        auto ut = OP_API_UT(aclnnSoftmaxCrossEntropyWithLogits, INPUT(features, labels), OUTPUT(loss, backprop));
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
 TEST_F(l2_softmax_cross_entropy_with_logits_test, ascend910B_matching_empty_input_shapes)
 {
     const vector<vector<int64_t>> shapes = {{0, 47}, {1, 0}};

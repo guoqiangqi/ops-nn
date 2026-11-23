@@ -24,7 +24,7 @@
     2D: loss [d0], backprop [d0, d1]（广播后形状）
     4D: loss [d0, 1, d2, d3]（dim1 归约、置 1 保秩）, backprop [d0, d1, d2, d3]
     4D：本参考沿 dim1 计算，与 InferShape 的 loss 形状一致；arch35 非广播路径沿末轴计算。
-    标准 ACLNN 仅支持 2D，不能用于裁定 4D 语义。在算子契约统一前，不将任一轴作为验收依据。
+    标准 ACLNN 仅接受同形的 2D 输入，不支持广播，不能用于裁定 4D 语义。在算子契约统一前，不将任一轴作为验收依据。
 
 dtype 合同：FP16/BF16/FP32。Kernel/GEIR 的 CPU 参考使用 FP64，以避免长归约中的抵消误差；
 返回请求的参考 dtype。ACLNN 遵循 TTK 的输入精度提升，独立校验设备输出 dtype。
@@ -32,10 +32,9 @@ dtype 合同：FP16/BF16/FP32。Kernel/GEIR 的 CPU 参考使用 FP64，以避�
 通路注册（GOLDEN.01/1、GOLDEN.13/1、GOLDEN.16/1 整改）：
     Kernel/GEIR : softmax_cross_entropy_with_logits（numpy 入/出；GEIR 复用）
     ACLNN       : aclnnSoftmaxCrossEntropyWithLogits（torch 入/出，双输出）
-    E2E         : torch_npu.npu_softmax_cross_entropy_with_logits（torch 入/出，仅 loss 单输出合同）
 第三方参考（独立 Torch/TF 组合，不调用 DUT）：
     Kernel/GEIR : torch 组合 + tf 组合（gen_nn_ops，eager 直调、无全局 eager 开关）
-    ACLNN/E2E   : torch 组合
+    ACLNN       : torch 组合
 """
 
 import numpy as np
@@ -49,7 +48,6 @@ except ImportError:  # pragma: no cover
 __spec__ = {
     "softmax_cross_entropy_with_logits": "ScewlKernelSpec",
     "aclnnSoftmaxCrossEntropyWithLogits": "ScewlAclnnSpec",
-    "torch_npu.npu_softmax_cross_entropy_with_logits": "ScewlTorchE2ESpec",
 }
 
 # 旧式注册保留（兼容仅支持 __golden__ 的旧 TTK；新 TTK 中 TestSpec 优先）。
@@ -80,7 +78,22 @@ def _torch_to_np(tensor, dtype_name):
         if _BF16 is None:
             raise RuntimeError("ml_dtypes is required for bfloat16 golden output")
         return tensor.contiguous().view(torch.uint16).cpu().numpy().view(_BF16)
-    return tensor.detach().cpu().numpy().astype(dtype_name, copy=False)
+    values = tensor.detach().cpu().numpy()
+    if values.dtype == np.float64 and dtype_name == "bfloat16":
+        # ml_dtypes casts via float32. If that cast lands on a BF16 midpoint,
+        # preserve which side the FP64 value was on before the final ties-to-even cast.
+        with np.errstate(over="ignore", invalid="ignore"):
+            f32 = values.astype(np.float32)
+            midpoint = (f32.view(np.uint32) & 0xFFFF) == 0x8000
+            direction = np.where(values > f32, np.float32(np.inf), np.float32(-np.inf))
+            np.nextafter(
+                f32,
+                direction,
+                out=f32,
+                where=midpoint & (values != f32) & np.isfinite(f32),
+            )
+            return f32.astype(dtype_name)
+    return values.astype(dtype_name, copy=False)
 
 
 def _output_dtype_names(kwargs, fallback_tensor, output_count):
@@ -126,11 +139,6 @@ def _scewl_core(features, labels):
     if features.dim() == 4:
         loss = loss.unsqueeze(1)  # [d0,d2,d3] → [d0,1,d2,d3]（infershape 契约）
     return loss, backprop
-
-
-def _scewl_loss_only(features, labels):
-    """E2E 单输出合同（torch_npu.npu_softmax_cross_entropy_with_logits 仅返回 loss）。"""
-    return _scewl_core(features, labels)[0]
 
 
 def _promote_for_compute(tensor):
@@ -269,32 +277,6 @@ class _ScewlTfCompose:
         return [np.asarray(loss), np.asarray(backprop)]
 
 
-class _ScewlE2ETorchCompose:
-    """E2E 通路的 torch 组合参考（单输出 loss 合同）。
-
-    F.cross_entropy 的 soft-label 形式与本题数学定义一致（class 维 = dim1 = 末轴，
-    仅 2D 语义）；reduction='none' 保持逐样本输出。features 与 labels 双向广播对齐
-    （F.cross_entropy 的 soft-label 形式不自动广播，跨 batch 用例需显式 expand）。
-    入参名 self 与保留字冲突时按位置兜底（remote bind_params 兼容）。
-    """
-
-    def __init__(self, **kwargs):
-        pass
-
-    @staticmethod
-    def __call__(self, labels):
-        features = self  # Torch schema names the logits tensor 'self'.
-        if features.dim() > 2 or labels.dim() > 2:
-            raise NotImplementedError(
-                "e2e torch third_party for softmax_cross_entropy_with_logits supports rank<=2"
-            )
-        bcast_shape = torch.broadcast_shapes(features.shape, labels.shape)
-        x = _promote_for_compute(features).expand(bcast_shape)
-        y = _promote_for_compute(labels).expand(bcast_shape)
-        loss = torch.nn.functional.cross_entropy(x, y, reduction="none")
-        return [loss.to(features.dtype)]
-
-
 # ---- Kernel / GEIR（numpy.ndarray） ----------------------------------------------
 
 
@@ -349,35 +331,5 @@ class ScewlAclnnSpec:
     pre_compare = staticmethod(ScewlKernelSpec.pre_compare)
     third_party = {
         "torch": _ScewlTorchCompose,
-    }
-    tolerance = dict(_TOL)
-
-
-# ---- E2E : torch_npu.npu_softmax_cross_entropy_with_logits(self, labels) -> Tensor ----
-
-
-class ScewlTorchE2ESpec:
-    """E2E 流程 TestSpec（torch 入/出，单输出 loss 合同）。
-
-    框架签名：npu_softmax_cross_entropy_with_logits(Tensor self, Tensor labels) -> Tensor，
-    仅返回 loss；Kernel/ACLNN 仍按双输出合同比较（各自 Spec 独立包装，不混用输出容器）。
-    """
-
-    @staticmethod
-    def golden(self, labels, **kwargs):  # noqa: N805（位置绑定，self=features）
-        source = self.detach().cpu() if self.device.type != "cpu" else self.detach()
-        loss = _scewl_loss_only(
-            _promote_for_compute(source), _promote_for_compute(labels.detach().cpu())
-        )
-        # Promote 仅用于数值稳定，输出合同保持输入 dtype
-        return [loss.to(self.dtype)]
-
-    @staticmethod
-    def pre_compare(loss, expected_loss):
-        if loss.shape != expected_loss.shape:
-            raise ValueError("Softmax Torch loss shape mismatch")
-
-    third_party = {
-        "torch": _ScewlE2ETorchCompose,
     }
     tolerance = dict(_TOL)

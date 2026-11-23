@@ -24,10 +24,9 @@
 本版整改（issue-176）：
     - 数学核心由 NumPy 迁移至设备感知的 torch 组合（golden 与 third_party 均不回落 NumPy 计算；
       NumPy 仅作 Kernel 通路的容器桥接）。
-    - 非参与行（group 之后的行）按公开文档合同处理："输出 out 超出 groupIndexOptional 所有元素之和
-      的部分未进行清理处理，该部分内存为垃圾数据"（aclnnClippedSwigluV2.md 约束说明）。
-      golden / third_party 输出的非参与行为 0 占位（非数学期望）；pre_compare 将 NPU 输出的非参与行
-      同步掩为 0（ACLNN V2 和对应的 arch35 Kernel/GEIR）；Torch 和 V1 比较完整输出。
+    - 部分分组时，ACLNN V1/V2 和对应的 arch35 Kernel/GEIR 只校验参与行；无分组和全量分组比较完整输出。
+      V2 明确声明尾行未清理；V1 文档未规定尾值，忽略尾行是本测试的比较策略，并非清零保证。
+      Torch E2E 仍比较完整输出。
     - group_index 输入契约化（customize_inputs）：元素非负、和 > 0 且 ≤ pre（dim=0 时 ≤ 1）；
       全零分组不再作为合法默认样例。
     - 各通路 third_party 为独立 torch/tf 组合，不调用被测 cann_ops_nn.clipped_swiglu / ACLNN 自身。
@@ -183,8 +182,7 @@ def _clipped_swiglu_core(
 def _build_full_output(core_result, x_shape, dim_pos, group_rows, dtype):
     """组装完整输出：全 0 占位 + 写前 group_rows 行 + reshape 回 dim 减半形状。
 
-    非参与行的 0 是占位（非数学期望）：设备侧该区域为垃圾数据，由 pre_compare 掩膜后
-    不参与判定（见模块 docstring）。
+    非参与行填零；是否比较这些行取决于通路，见模块说明。
     """
     _, pre, cut = _resolve_axis(x_shape, dim_pos)
     out = torch.zeros((pre, cut // 2), dtype=dtype, device=core_result.device)
@@ -479,6 +477,8 @@ def _customize_group_torch_inplace(x, group_index, dim):
 class AclnnClippedSwigluSpec:
     """ACLNN V1 流程 TestSpec（torch 入/出；无 clampMode，固定 clamp 在 silu 前）。"""
 
+    pre_compare = _pre_compare_mask_invalid_rows
+
     @staticmethod
     def golden(
         x,
@@ -492,7 +492,17 @@ class AclnnClippedSwigluSpec:
         **kwargs,
     ):
         return _aclnn_golden_impl(
-            x, group_index, dim, alpha, limit, bias, interleaved, 0, out, kwargs
+            x,
+            group_index,
+            dim,
+            alpha,
+            limit,
+            bias,
+            interleaved,
+            0,
+            out,
+            kwargs,
+            mask_tail=True,
         )
 
     @staticmethod
