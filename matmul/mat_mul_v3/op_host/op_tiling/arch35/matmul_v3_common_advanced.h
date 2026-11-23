@@ -121,6 +121,7 @@ struct MatMulV3Args {
     bool isForceGrpAccForFp32 = false;
     bool isAvoidTensorApi = false;
     MatMulV3BatchInfo* batchInfo = nullptr;
+    uint64_t ubScratchBytesPerColumn = 0UL; // Scratch space beside a single AIV's FP32 accumulator.
 };
 
 struct MatMulV3TailInfo {
