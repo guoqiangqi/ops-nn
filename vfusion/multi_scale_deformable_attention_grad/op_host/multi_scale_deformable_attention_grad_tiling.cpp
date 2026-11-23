@@ -223,7 +223,10 @@ void MultiScaleDeformableAttentionGradTiling::TilingDataPrint()
 static ge::graphStatus TilingMultiScaleDeformableAttentionGrad(gert::TilingContext* context)
 {
     MultiScaleDeformableAttentionGradTiling tilingObject(context);
-    tilingObject.Init();
+    const auto ret = tilingObject.Init();
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     return tilingObject.RunKernelTiling();
 }
 
@@ -250,7 +253,7 @@ static ge::graphStatus TilingPrepareForMultiScaleDeformableAttentionGrad(gert::T
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
                                   (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                             "TilingPrepare requires a positive AIV core count"})),
-        return false);
+        return ge::GRAPH_FAILED);
 
     uint64_t ub_size_platform = 0U; // 0, init
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub_size_platform);
@@ -259,7 +262,7 @@ static ge::graphStatus TilingPrepareForMultiScaleDeformableAttentionGrad(gert::T
                 REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
                                           (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                                     "TilingPrepare requires positive UB capacity"})),
-                return false);
+                return ge::GRAPH_FAILED);
     OP_LOGD("MultiScaleDeformableAttentionGrad:", "TilingPrepareForMultiScaleDeformableAttentionGrad end.");
     return ge::GRAPH_SUCCESS;
 }

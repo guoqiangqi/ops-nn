@@ -285,7 +285,7 @@ static ge::graphStatus TilingPrepare4MultiScaleDeformableAttnFunction(gert::Tili
         REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
                                   (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                             "TilingPrepare requires a positive AIV core count"})),
-        return false);
+        return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatform = 0U; // 0, init
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
@@ -294,7 +294,7 @@ static ge::graphStatus TilingPrepare4MultiScaleDeformableAttnFunction(gert::Tili
                 REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
                                           (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
                                                                     "TilingPrepare requires positive UB capacity"})),
-                return false);
+                return ge::GRAPH_FAILED);
     OP_LOGD("MultiScaleDeformableAttnFunction:", "TilingPrepare4MultiScaleDeformableAttnFunction end.");
     return ge::GRAPH_SUCCESS;
 }
