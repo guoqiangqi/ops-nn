@@ -34,9 +34,11 @@ static constexpr uint32_t THREAD_NUM = 512;
 
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpSparseApplyFtrlCopyKernel(
-    int64_t totalElements, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3, __gm__ T* dst1,
-    __gm__ T* dst2, __gm__ T* dst3)
+    int64_t totalElements, const __gm__ T* src1, const __gm__ T* src2, const __gm__ T* src3, __gm__ volatile T* dst1,
+    __gm__ volatile T* dst2, __gm__ volatile T* dst3)
 {
+    // SIMT stores are cached by default; volatile dst forces the copy writes to the non-cached path so they
+    // cannot be written back after the update phase and overwrite the FTRL results on the indexed rows.
     uint64_t globalTid = static_cast<uint64_t>(blockIdx.x) * static_cast<uint64_t>(blockDim.x) +
                          static_cast<uint64_t>(threadIdx.x);
 
