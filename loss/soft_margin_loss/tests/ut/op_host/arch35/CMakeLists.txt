@@ -8,7 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# The arch35 tiling tests require the Ascend 950 tiling implementation to be linked into the host UT.
-if(UT_TEST_ALL OR OP_HOST_UT)
+# 未指定 soc 时 tiling 符号缺失，用例调用 tiling_parse 会踩空指针，故此处一并跳过。
+# 运行方式：bash build.sh -u --ops=soft_margin_loss --soc=ascend950
+if((UT_TEST_ALL OR OP_HOST_UT) AND ASCEND_COMPUTE_UNIT MATCHES "ascend950")
     add_modules_ut_sources(HOSTNAME ${OP_TILING_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
