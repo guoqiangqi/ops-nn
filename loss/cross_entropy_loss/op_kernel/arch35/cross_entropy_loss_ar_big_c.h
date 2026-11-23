@@ -185,6 +185,13 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     lossGm_.SetGlobalBuffer((__gm__ T1*)loss);
     logProbGm_.SetGlobalBuffer((__gm__ T1*)logProb);
     ParserTilingData();
+    if constexpr (labelS == 0) {
+        // 活跃重读波 ((realCoreNum_+1)*C*sizeof(T1)) 不超 32MiB（最小多核档 L2）时, x 两遍读驻留 L2
+        constexpr uint64_t L2_PERSIST_WAVE_BUDGET_BYTES = 33554432u; // 32MiB
+        if ((uint64_t)(realCoreNum_ + 1) * c_ * sizeof(T1) <= L2_PERSIST_WAVE_BUDGET_BYTES) {
+            inputGm_.SetL2CacheHint(CacheMode::CACHE_MODE_PERSISTENT);
+        }
+    }
     pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
     pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
     pipe_->InitBuffer(targetInQueue_, 1, CONST_64 * sizeof(T2));
