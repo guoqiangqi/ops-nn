@@ -115,8 +115,9 @@ static ge::graphStatus ReadScalarAsFp32(gert::TilingContext* context, int32_t in
         }
         *value = static_cast<float>(Ops::Base::fp16_t(*data));
     } else {
-        OP_LOGE(context, "InplaceApplyCenteredRMSProp: scalar input %d invalid dtype=%d", index,
-                static_cast<int>(dtype));
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(),
+                                  index == 4 ? "lr" : index == 5 ? "rho" : index == 6 ? "momentum" : "epsilon",
+                                  Ops::Base::ToString(dtype).c_str(), "FLOAT16, FLOAT");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -147,8 +148,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     OP_CHECK_IF(varShape->GetStorageShape().GetDimNum() > MAX_TENSOR_RANK,
-                OP_LOGE(context, "InplaceApplyCenteredRMSProp: var rank=%zu exceeds max supported rank %zu",
-                        varShape->GetStorageShape().GetDimNum(), MAX_TENSOR_RANK),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    context->GetNodeName(), "var", std::to_string(varShape->GetStorageShape().GetDimNum()).c_str(),
+                    (std::string("not greater than ") + std::to_string(MAX_TENSOR_RANK)).c_str()),
                 return ge::GRAPH_FAILED);
     auto varStorageShape = EnsureNotScalar(varShape->GetStorageShape());
     int64_t varSize = varStorageShape.GetShapeSize();
@@ -160,14 +162,20 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         auto shape = context->GetInputShape(tensorInputIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, shape);
         OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > MAX_TENSOR_RANK,
-                    OP_LOGE(context, "InplaceApplyCenteredRMSProp: %s rank=%zu exceeds max supported rank %zu",
-                            tensorInputNames[i], shape->GetStorageShape().GetDimNum(), MAX_TENSOR_RANK),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(
+                        context->GetNodeName(), tensorInputNames[i],
+                        std::to_string(shape->GetStorageShape().GetDimNum()).c_str(),
+                        (std::string("not greater than ") + std::to_string(MAX_TENSOR_RANK)).c_str()),
                     return ge::GRAPH_FAILED);
         auto storageShape = EnsureNotScalar(shape->GetStorageShape());
         int64_t size = storageShape.GetShapeSize();
         OP_CHECK_IF(size != varSize,
-                    OP_LOGE(context, "InplaceApplyCenteredRMSProp: shape mismatch, var=%ld, %s=%ld", varSize,
-                            tensorInputNames[i], size),
+                    OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(
+                        context->GetNodeName(), (std::string("var, ") + tensorInputNames[i]).c_str(),
+                        (std::string("var=") + std::to_string(varSize) + ", " + tensorInputNames[i] + "=" +
+                         std::to_string(size))
+                            .c_str(),
+                        "all tensor inputs must have the same shape size as var"),
                     return ge::GRAPH_FAILED);
     }
 
@@ -179,7 +187,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     *dataType = varDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "InplaceApplyCenteredRMSProp: invalid dtype=%d", static_cast<int>(*dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var", Ops::Base::ToString(*dataType).c_str(),
+                                          "FLOAT16, FLOAT"),
                 return ge::GRAPH_FAILED);
 
     // 校验 mg/ms/mom/grad dtype 与 var 一致
@@ -188,8 +197,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         ge::DataType dtype = desc->GetDataType();
         OP_CHECK_IF(dtype != *dataType,
-                    OP_LOGE(context, "InplaceApplyCenteredRMSProp: dtype mismatch, var=%d, %s=%d",
-                            static_cast<int>(*dataType), tensorInputNames[i], static_cast<int>(dtype)),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), (std::string("var, ") + tensorInputNames[i]).c_str(),
+                        (Ops::Base::ToString(*dataType) + ", " + Ops::Base::ToString(dtype)).c_str(),
+                        "all tensor inputs must have the same dtype as var"),
                     return ge::GRAPH_FAILED);
     }
 

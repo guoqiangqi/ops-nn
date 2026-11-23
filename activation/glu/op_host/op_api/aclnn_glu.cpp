@@ -191,7 +191,6 @@ aclnnStatus aclnnGluGetWorkspaceSize(const aclTensor* self, int64_t dim, const a
     L2_DFX_PHASE_1(aclnnGlu, DFX_IN(self, dim), DFX_OUT(out));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 入参参数检查
     auto ret = CheckParams(self, dim, out);

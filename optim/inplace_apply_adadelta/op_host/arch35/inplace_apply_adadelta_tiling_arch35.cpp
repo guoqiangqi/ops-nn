@@ -162,6 +162,18 @@ constexpr size_t kIdxGrad = 6;
 constexpr size_t kInputCount = 7;
 constexpr size_t kOutputCount = 3;
 
+static const char* InputName(size_t idx)
+{
+    static const char* kNames[kInputCount] = {"var", "accum", "accum_update", "lr", "rho", "epsilon", "grad"};
+    return idx < kInputCount ? kNames[idx] : "input";
+}
+
+static const char* OutputName(size_t idx)
+{
+    static const char* kNames[kOutputCount] = {"var", "accum", "accum_update"};
+    return idx < kOutputCount ? kNames[idx] : "output";
+}
+
 // All inputs and outputs are registered as ND-only. Check both the logical
 // origin format and the physical storage format because GE may normalize a
 // contiguous NCHW tensor to ND storage before invoking tiling.
@@ -172,14 +184,25 @@ static ge::graphStatus CheckFormat(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         OP_CHECK_IF(
             inputDesc->GetOriginFormat() != ge::FORMAT_ND || inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-            OP_LOGE(context->GetNodeName(), "input %zu only supports ND format", inputIndex), return ge::GRAPH_FAILED);
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                context->GetNodeName(), InputName(inputIndex),
+                (Ops::Base::ToString(inputDesc->GetOriginFormat()) + "/" +
+                 Ops::Base::ToString(inputDesc->GetFormat().GetStorageFormat()))
+                    .c_str(),
+                "only FORMAT_ND is supported"),
+            return ge::GRAPH_FAILED);
     }
     for (size_t outputIndex = 0; outputIndex < kOutputCount; ++outputIndex) {
         auto outputDesc = context->GetOutputDesc(outputIndex);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
         OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_ND ||
                         outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-                    OP_LOGE(context->GetNodeName(), "output %zu only supports ND format", outputIndex),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                        context->GetNodeName(), OutputName(outputIndex),
+                        (Ops::Base::ToString(outputDesc->GetOriginFormat()) + "/" +
+                         Ops::Base::ToString(outputDesc->GetFormat().GetStorageFormat()))
+                            .c_str(),
+                        "only FORMAT_ND is supported"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -197,15 +220,30 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
 
     OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), accumShape->GetOriginShape()) ||
                     !ShapeEqual(varShape->GetStorageShape(), accumShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum)"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, accum",
+                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
+                     Ops::Base::ToString(accumShape->GetOriginShape()))
+                        .c_str(),
+                    "shape of accum must equal shape of var"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), accumUpdateShape->GetOriginShape()) ||
                     !ShapeEqual(varShape->GetStorageShape(), accumUpdateShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(accum_update)"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, accum_update",
+                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
+                     Ops::Base::ToString(accumUpdateShape->GetOriginShape()))
+                        .c_str(),
+                    "shape of accum_update must equal shape of var"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!ShapeEqual(varShape->GetOriginShape(), gradShape->GetOriginShape()) ||
                     !ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
-                OP_LOGE(context->GetNodeName(), "C1 shape mismatch: shape(var) != shape(grad)"),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "var, grad",
+                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
+                     Ops::Base::ToString(gradShape->GetOriginShape()))
+                        .c_str(),
+                    "shape of grad must equal shape of var"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -219,11 +257,17 @@ static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, rhoShape);
     auto epsShape = context->GetInputShape(kIdxEps);
     OP_CHECK_NULL_WITH_CONTEXT(context, epsShape);
-    OP_CHECK_IF(!IsScalarShape(*lrShape), OP_LOGE(context, "C3: lr must be a rank-0 scalar Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*lrShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "lr",
+                                             std::to_string(lrShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsScalarShape(*rhoShape), OP_LOGE(context, "C3: rho must be a rank-0 scalar Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*rhoShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rho",
+                                             std::to_string(rhoShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsScalarShape(*epsShape), OP_LOGE(context, "C3: epsilon must be a rank-0 scalar Tensor"),
+    OP_CHECK_IF(!IsScalarShape(*epsShape),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "epsilon",
+                                             std::to_string(epsShape->GetOriginShape().GetDimNum()).c_str(), "0"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -240,7 +284,10 @@ static ge::graphStatus CheckDataTypeC2(gert::TilingContext* context)
         auto inputDesc = context->GetInputDesc(inputIndex);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
         OP_CHECK_IF(inputDesc->GetDataType() != varType,
-                    OP_LOGE(context->GetNodeName(), "C2 dtype mismatch: input %zu must match var", inputIndex),
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        context->GetNodeName(), (std::string("var, ") + InputName(inputIndex)).c_str(),
+                        (Ops::Base::ToString(varType) + ", " + Ops::Base::ToString(inputDesc->GetDataType())).c_str(),
+                        "dtype of every input must equal dtype of var"),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;

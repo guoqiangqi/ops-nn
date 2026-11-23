@@ -632,15 +632,17 @@ private:
         // 3) 维度上限：全部 IO rank ≤ MAX_RANK=8
         for (const auto& dims : rawInputShapes_) {
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE(node, "shape_mismatch: input rank(%lu) exceeds max supported dim %ld",
-                        static_cast<unsigned long>(dims.size()), thnn_fused_gru_cell::MAX_RANK);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    node, "input", std::to_string(dims.size()).c_str(),
+                    (std::string("not greater than ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
         for (const auto& dims : rawOutputShapes_) {
             if (static_cast<int64_t>(dims.size()) > thnn_fused_gru_cell::MAX_RANK) {
-                OP_LOGE(node, "shape_mismatch: output rank(%lu) exceeds max supported dim %ld",
-                        static_cast<unsigned long>(dims.size()), thnn_fused_gru_cell::MAX_RANK);
+                OP_LOGE_FOR_INVALID_SHAPEDIM(
+                    node, "output", std::to_string(dims.size()).c_str(),
+                    (std::string("not greater than ") + std::to_string(thnn_fused_gru_cell::MAX_RANK)).c_str());
                 return ge::GRAPH_FAILED;
             }
         }
@@ -651,29 +653,36 @@ private:
         const std::vector<int64_t>& hx = rawInputShapes_[thnn_fused_gru_cell::HX_IDX];
         // rank(input_gates) == 2
         if (gates.size() != 2) {
-            OP_LOGE(node, "shape_mismatch: input_gates rank(%lu) != 2", static_cast<unsigned long>(gates.size()));
+            OP_LOGE_FOR_INVALID_SHAPEDIM(node, "input_gates", std::to_string(gates.size()).c_str(), "2");
             return ge::GRAPH_FAILED;
         }
         // hidden_gates.shape == input_gates.shape
         if (hiddenGates != gates) {
-            OP_LOGE(node, "shape_mismatch: hidden_gates shape != input_gates shape");
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(node, "hidden_gates",
+                                                     "hidden_gates must have the same shape as input_gates");
             return ge::GRAPH_FAILED;
         }
         // rank(hx) == 2
         if (hx.size() != 2) {
-            OP_LOGE(node, "shape_mismatch: hx rank(%lu) != 2", static_cast<unsigned long>(hx.size()));
+            OP_LOGE_FOR_INVALID_SHAPEDIM(node, "hx", std::to_string(hx.size()).c_str(), "2");
             return ge::GRAPH_FAILED;
         }
         const int64_t batch = gates[0];
         const int64_t hidden = hx[1];
         // input_gates.shape[1] == 3 * hx.shape[1]（门控三等分与 hx 对齐）
         if (gates[1] != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
-            OP_LOGE(node, "shape_mismatch: input_gates.shape[1](%ld) != 3 * hx.shape[1](%ld)", gates[1], hidden);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                node, "input_gates", std::to_string(gates[1]).c_str(),
+                (std::string("shape[1] must equal 3 * hx.shape[1] = ") +
+                 std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
+                    .c_str());
             return ge::GRAPH_FAILED;
         }
         // hx.shape[0] == input_gates.shape[0]（batch 维一致）
         if (hx[0] != batch) {
-            OP_LOGE(node, "shape_mismatch: hx.shape[0](%ld) != input_gates.shape[0](%ld)", hx[0], batch);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                node, "hx", std::to_string(hx[0]).c_str(),
+                (std::string("shape[0] of hx must equal input_gates.shape[0] = ") + std::to_string(batch)).c_str());
             return ge::GRAPH_FAILED;
         }
         // bias 在位时：rank == 1 且 numel == 3*H（两 bias 同 size 联动锁定）
@@ -685,8 +694,11 @@ private:
             const std::vector<int64_t>& bias = rawInputShapes_[idx];
             if (bias.size() != 1 ||
                 thnn_fused_gru_cell::Numel(bias) != thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden) {
-                OP_LOGE(node, "shape_mismatch: bias(%lu) must be rank-1 with numel == 3*H(%ld)",
-                        static_cast<unsigned long>(idx), thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    node, idx == thnn_fused_gru_cell::INPUT_BIAS_IDX ? "input_bias" : "hidden_bias",
+                    (std::string("must be rank-1 with numel equal to 3 * H = ") +
+                     std::to_string(thnn_fused_gru_cell::GATE_CNT_PER_HIDDEN * hidden))
+                        .c_str());
                 return ge::GRAPH_FAILED;
             }
         }
