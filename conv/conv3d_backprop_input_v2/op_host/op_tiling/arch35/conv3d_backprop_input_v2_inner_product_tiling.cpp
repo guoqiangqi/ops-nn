@@ -1443,6 +1443,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
+    return false; // 兼容性测试分支: 暴力禁用知识库
     if (IsLoadB1FractalZ()) {
         OP_LOGD(context_->GetNodeName(), "Load B1 FRACTAL_Z skip knowledge tiling.");
         return false;

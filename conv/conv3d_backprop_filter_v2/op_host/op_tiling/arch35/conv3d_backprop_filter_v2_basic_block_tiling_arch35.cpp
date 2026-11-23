@@ -839,6 +839,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(const BasicBlockTi
 
 bool Conv3DDWV2BasicBlockTilingArch35::GetTilingFromRepo()
 {
+    return false; // 兼容性测试分支: 暴力禁用知识库
     std::shared_ptr<void> filterArgs = nullptr;
     std::size_t filterArgsSize = 0;
     if (!GetTilingFilterArgs(filterArgs, filterArgsSize)) {
