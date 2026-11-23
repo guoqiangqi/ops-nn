@@ -436,11 +436,11 @@ TEST_F(l2_add_rms_norm_quant_test, ascend950PR_zeroPoints2_only_no_scales2)
 
     auto ut = OP_API_UT(aclnnAddRmsNormQuant,
                         INPUT(tensor_desc_x1, tensor_desc_x2, tensor_desc_gamma, tensor_desc_s1, (aclTensor*)nullptr,
-                              (aclTensor*)nullptr, (aclTensor*)nullptr, -1, 1e-5, true),
+                              (aclTensor*)nullptr, tensor_desc_z2, -1, 1e-5, true),
                         OUTPUT(tensor_desc_y1, tensor_desc_y2, tensor_desc_x));
 
     uint64_t workspace_size = 0;
-    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACL_SUCCESS);
 }
 
 // A2 上 epsilon 值域校验：NaN 的任何比较恒为假、+Inf 恒为正，`eps < 0` 类写法无法拦截；
