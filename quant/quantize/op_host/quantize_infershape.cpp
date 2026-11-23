@@ -21,12 +21,13 @@ namespace ops {
 namespace {
 static const size_t ATTR_INDEX_OF_DST_TYPE = 0;
 
-std::map<std::string, ge::DataType> QUANTIZE_SUPPORT_MAP = {{"torch.quint8", ge::DataType::DT_UINT8},
-                                                            {"torch.qint8", ge::DataType::DT_INT8},
-                                                            {"torch.qint32", ge::DataType::DT_UINT32},
-                                                            {"torch.hifloat8", ge::DataType::DT_HIFLOAT8},
-                                                            {"torch.float8_e4m3fn", ge::DataType::DT_FLOAT8_E4M3FN},
-                                                            {"torch.float8_e5m2", ge::DataType::DT_FLOAT8_E5M2}};
+static const std::map<std::string, ge::DataType> QUANTIZE_SUPPORT_MAP = {
+    {"torch.quint8", ge::DataType::DT_UINT8},
+    {"torch.qint8", ge::DataType::DT_INT8},
+    {"torch.qint32", ge::DataType::DT_INT32},
+    {"torch.hifloat8", ge::DataType::DT_HIFLOAT8},
+    {"torch.float8_e4m3fn", ge::DataType::DT_FLOAT8_E4M3FN},
+    {"torch.float8_e5m2", ge::DataType::DT_FLOAT8_E5M2}};
 
 static ge::graphStatus QuantizeInferDataType(gert::InferDataTypeContext* context)
 {
@@ -34,10 +35,18 @@ static ge::graphStatus QuantizeInferDataType(gert::InferDataTypeContext* context
     const auto& attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
+    // 对齐 rt1.0(canndev quantize_ops.cc)：attr 缺失时默认 torch.qint8；nullptr 防护避免
+    // 从空指针构造 std::string 的未定义行为
     const auto dtype = attrs->GetAttrPointer<char>(ATTR_INDEX_OF_DST_TYPE);
-    std::string dstDtypeStr = dtype;
+    const std::string dstDtypeStr = (dtype == nullptr) ? "torch.qint8" : std::string(dtype);
 
-    context->SetOutputDataType(0, QUANTIZE_SUPPORT_MAP[dstDtypeStr]);
+    // 对齐 rt1.0：未知 dtype 值报错拒绝(GRAPH_FAILED)，不做 operator[] 的静默零值插入
+    const auto iter = QUANTIZE_SUPPORT_MAP.find(dstDtypeStr);
+    if (iter == QUANTIZE_SUPPORT_MAP.end()) {
+        OP_LOGE(context->GetNodeName(), "Attr [dtype] is not supported, value is %s.", dstDtypeStr.c_str());
+        return GRAPH_FAILED;
+    }
+    context->SetOutputDataType(0, iter->second);
     OP_LOGD(context->GetNodeName(), "QuantizeInferDataType end");
     return GRAPH_SUCCESS;
 };
