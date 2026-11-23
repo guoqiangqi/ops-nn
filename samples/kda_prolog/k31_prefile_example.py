@@ -152,14 +152,15 @@ def prolog_prefill(data: PrefillInputs, lower_bound: float, chunk_size: int, rou
     initial = data.initial_state.clone()
     prolog_metadata = kda_prolog_metadata(
         data.hidden, data.qkv_weight, conv_cache, data.conv_slots, data.cu_seqlens,
-        data.conv_has_history, chunk_size=chunk_size, layout="TND",
+        data.conv_has_history,
     )
     check_metadata(prolog_metadata, PROLOG_STATUS, "KDA Prolog")
     q, k, v, gate_prefix, beta, conv_cache = kda_prolog(
-        data.hidden, data.qkv_weight, data.conv_weight, data.f_a_weight,
-        data.f_b_weight, data.beta_weight, conv_cache, data.a_log, data.dt_bias,
-        data.conv_slots, data.cu_seqlens, initial_state_mode=data.conv_has_history,
-        lower_bound=lower_bound, chunk_size=chunk_size, layout="TND", metadata=prolog_metadata,
+        data.hidden, data.qkv_weight, data.f_a_weight, data.f_b_weight,
+        data.beta_weight, data.conv_weight, conv_cache, data.a_log, data.dt_bias,
+        prolog_metadata,
+        cache_indices=data.conv_slots, cu_seqlens=data.cu_seqlens,
+        initial_state_mode=data.conv_has_history, lower_bound=lower_bound,
     )
     metadata = chunk_flash_kda_metadata(
         q, v, initial, layout_qkv="TND", cu_seqlens=data.cu_seqlens, chunk_size=chunk_size,
@@ -280,7 +281,8 @@ def main():
     parser.add_argument("--dsl-root", required=True, type=Path, help="cannbot-dsl_8 checkout")
     parser.add_argument("--lengths", type=int, nargs="+", default=[129, 65])
     parser.add_argument("--heads", type=int, default=6, help="每卡的头数")
-    parser.add_argument("--chunk-size", type=int, choices=(32, 64), default=32)
+    parser.add_argument("--chunk-size", type=int, choices=(64,), default=64,
+                        help="gate 前缀 chunk（kda_prolog 固定 64，需与下游一致）")
     parser.add_argument("--lower-bound", type=float, default=-5.0)
     parser.add_argument("--conv-cache-rows", type=int, choices=(3, 10), default=10,
                         help="3 行 Prefill 卷积历史，或 10 行 DSpark 共享缓存")

@@ -22,7 +22,7 @@ MAGIC = 0x4B505231
 ABI_VERSION = 4
 M_TILE = 256
 HEAD_DIM = 128
-DEFAULT_CHUNK_SIZE = 32
+DEFAULT_CHUNK_SIZE = 64
 HIDDEN_SIZE = 7168
 HEADER_WORDS = 16
 TASK_WORDS = 8
@@ -216,37 +216,31 @@ def _kernel():
 
 def kda_prolog_metadata(
     hidden_states: torch.Tensor,
-    qkv_weight: torch.Tensor,
+    qkv_projection_weight: torch.Tensor,
     conv_state: torch.Tensor,
     cache_indices: torch.Tensor,
     cu_seqlens: torch.Tensor,
     initial_state_mode: torch.Tensor | None = None,
-    *,
-    chunk_size: int = DEFAULT_CHUNK_SIZE,
-    layout: str = "TND",
 ) -> torch.Tensor:
     """Return reusable int32 metadata on the current stream without host readback.
 
-    Hidden states are packed [T,7168]. Required int32 cu_seqlens has B+1
-    entries and cache_indices has B entries; optional initial_state_mode has B entries. Recreate the
-    metadata after changing those values, shapes, or the stream's core quota.
-    Invalid device values set HEADER_STATUS and guard the compute body.
+    Hidden states are BF16 BSH [B,S,H] or packed TH [T,H] (TND). cache_indices
+    has B entries; optional initial_state_mode has B entries. packed TH requires
+    cu_seqlens [B+1]. Recreate the metadata after changing those values, shapes,
+    or the stream's core quota.  The gate-prefix chunk is fixed at 64. Invalid
+    device values set HEADER_STATUS and guard the compute body.
     """
-    if layout != "TND" or hidden_states.dim() != 2:
-        raise ValueError("metadata requires TND hidden_states [T,7168]")
-    if cache_indices is None or cu_seqlens is None:
-        raise ValueError("cache_indices [B] and cu_seqlens [B+1] are required")
-    if type(chunk_size) is not int or chunk_size not in (32, 64):
-        raise ValueError("chunk_size must be 32 or 64")
     if hidden_states.dim() not in (2, 3) or hidden_states.dtype != torch.bfloat16:
         raise ValueError("hidden_states must be BF16 BSH or TH")
+    if cache_indices is None:
+        raise ValueError("cache_indices [B] is required")
     if hidden_states.device.type not in ("npu", "privateuseone"):
         raise ValueError("kda_prolog_metadata requires NPU tensors")
-    if (qkv_weight.dim() != 2 or qkv_weight.dtype != torch.bfloat16
-        or qkv_weight.device != hidden_states.device
-        or qkv_weight.shape[0] != hidden_states.shape[-1]
+    if (qkv_projection_weight.dim() != 2 or qkv_projection_weight.dtype != torch.bfloat16
+        or qkv_projection_weight.device != hidden_states.device
+        or qkv_projection_weight.shape[0] != hidden_states.shape[-1]
         or hidden_states.shape[-1] != HIDDEN_SIZE
-        or not qkv_weight.is_contiguous() or not hidden_states.is_contiguous()):
+        or not qkv_projection_weight.is_contiguous() or not hidden_states.is_contiguous()):
         raise ValueError("QKV weights must be contiguous BF16 [7168,3*N*128] in NZ storage")
     packed = hidden_states.dim() == 2
     if packed and cu_seqlens is None:
@@ -254,13 +248,21 @@ def kda_prolog_metadata(
     batch = cu_seqlens.numel() - 1 if packed else hidden_states.shape[0]
     length = hidden_states.shape[-2]
     tokens = length if packed else batch * length
-    heads = qkv_weight.shape[1] // (3 * HEAD_DIM)
-    if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_weight.shape[1] != heads * 3 * HEAD_DIM:
+    heads = qkv_projection_weight.shape[1] // (3 * HEAD_DIM)
+    if batch < 1 or tokens < 1 or not 1 <= heads <= HEAD_DIM or qkv_projection_weight.shape[1] != heads * 3 * HEAD_DIM:
         raise ValueError("positive batch/tokens and complete D128 QKV heads are required")
     if (conv_state.dim() != 3 or conv_state.dtype != torch.bfloat16
         or conv_state.shape[0] < 1 or conv_state.shape[1] < 3 or conv_state.shape[2] != 3 * heads * HEAD_DIM
-        or conv_state.device != hidden_states.device or not conv_state.is_contiguous()):
-        raise ValueError("conv_state must be contiguous BF16 [pool,L,3*N*128], L>=3")
+        or conv_state.layout != torch.strided or conv_state.device != hidden_states.device
+        or conv_state.is_conj() or conv_state.is_neg()):
+        raise ValueError("conv_state must be a BF16 strided [pool,L,3*N*128], L>=3")
+    expected = 1
+    for axis in range(conv_state.ndim - 1, 0, -1):
+        if conv_state.stride(axis) != expected:
+            raise ValueError(f"conv_state axis {axis} must be contiguous")
+        expected *= conv_state.shape[axis]
+    if conv_state.stride(0) < expected:
+        raise ValueError("conv_state slot stride must not overlap blocks")
     for name, tensor, shape in (("cu_seqlens", cu_seqlens, (batch + 1,)),
                                 ("cache_indices", cache_indices, (batch,)),
                                 ("initial_state_mode", initial_state_mode, (batch,))):
@@ -285,5 +287,6 @@ def kda_prolog_metadata(
             metadata=metadata.data_ptr(), capacity=capacity, batch=batch, tokens=tokens,
             sequence_length=length, heads=heads, state_slots=conv_state.shape[0], core_num=cores,
             has_cu=int(cu_seqlens is not None), has_indices=int(cache_indices is not None),
-            has_initial=int(initial_state_mode is not None), is_packed=int(packed), chunk_size=chunk_size)
+            has_initial=int(initial_state_mode is not None), is_packed=int(packed),
+            chunk_size=DEFAULT_CHUNK_SIZE)
     return metadata

@@ -103,8 +103,11 @@ compile_cache = getattr(aot, "compile_cache", lru_cache(maxsize=1))
 
 
 @jit
-def state_slot(pool, slot, length, width):
-    begin = slot * length * width
+def state_slot(pool, slot, stride0, length, width):
+    # ``pool`` is a flat GM tensor; the conv pool may be paged (axis-0 non
+    # contiguous) so each slot starts at ``slot * stride0`` elements. Within a
+    # slot rows/columns are contiguous.
+    begin = slot * stride0
     return pool.flatten()[begin:begin + length * width,].reshape((length, width))
 
 
@@ -395,7 +398,7 @@ class Vector:
 
 
 @jit
-def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
+def initialize_history_flags(conv, history_gm, flags, metadata, cache_length, conv_stride0):
     zeros = Buffer(MemLoc.UB, dtypes.int32, make_layout((1024,)))
     history = Buffer(MemLoc.UB, dtypes.bfloat16, make_layout((HALO_ROWS, HEAD_DIM)))
     subblock = get_subblock_id()
@@ -415,6 +418,7 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
     # cache row (offset = cache_length - (K-1)); the leading rows are speculative
     # next_n slots that must be preserved.
     history_start = cache_length - HALO_ROWS
+    hist_stride = HALO_ROWS * 3 * heads * HEAD_DIM
     for task in range(get_block_idx(), metadata[HEADER_AUX_COUNT], get_block_num()):
         record = HEADER_WORDS + task * TASK_WORDS
         if metadata[record + 3] == 0 and metadata[record + 7] == 1:
@@ -422,15 +426,15 @@ def initialize_history_flags(conv, history_gm, flags, metadata, cache_length):
             slot = metadata[record + 6]
             for channel_head in range(subblock, 3 * heads, 2):
                 column = channel_head * HEAD_DIM
-                mem_copy(history, state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
+                mem_copy(history, state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
                     options=copy_options(l2_cache_ctl=L2_KEEP))
-                mem_copy(state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM], history,
+                mem_copy(state_slot(history_gm, batch, hist_stride, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM], history,
                     options=copy_options(l2_cache_ctl=L2_KEEP))
 
 
 @jit
 def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v,
-                metadata, record, pair, group: int, cache_length):
+                metadata, record, pair, group: int, cache_length, conv_stride0):
     heads = qkv_weight.shape[1] // (3 * HEAD_DIM)
     batch = metadata[record]
     base = metadata[record + 1]
@@ -451,7 +455,7 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
             options=copy_options(l2_cache_ctl=projection.small_l2))
     result = projection.hidden(x, qkv_weight, token, valid, (group * heads + first_head) * HEAD_DIM, head_count * HEAD_DIM)
     publish_column = (group * heads + first_head) * HEAD_DIM
-    mem_copy(state_slot(tail, tail_slot, TAIL_ROWS, 3 * heads * HEAD_DIM)[0:TAIL_ROWS, publish_column:publish_column + head_count * HEAD_DIM],
+    mem_copy(state_slot(tail, tail_slot, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)[0:TAIL_ROWS, publish_column:publish_column + head_count * HEAD_DIM],
         result[M_TILE - TAIL_ROWS:M_TILE, 0:head_count * HEAD_DIM],
         options=copy_options(l2_cache_ctl=L2_LAST))
     # Complete the raw tail before the paired AIV publishes its ready flag.
@@ -479,11 +483,11 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                         previous = ((tail_slot - 1) * 3 * pairs + group * pairs + pair) * FLAG_STRIDE
                         vector.wait_tail(flags, previous)
                         mem_copy(vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-                            state_slot(tail, tail_slot - 1, TAIL_ROWS, 3 * heads * HEAD_DIM)[TAIL_ROWS - HALO_ROWS:TAIL_ROWS, column:column + HEAD_DIM],
+                            state_slot(tail, tail_slot - 1, TAIL_ROWS * 3 * heads * HEAD_DIM, TAIL_ROWS, 3 * heads * HEAD_DIM)[TAIL_ROWS - HALO_ROWS:TAIL_ROWS, column:column + HEAD_DIM],
                             options=copy_options(l2_cache_ctl=L2_LAST))
                     elif metadata[record + 7] == 1:
                         mem_copy(vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
-                            state_slot(history_gm, batch, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
+                            state_slot(history_gm, batch, HALO_ROWS * 3 * heads * HEAD_DIM, HALO_ROWS, 3 * heads * HEAD_DIM)[0:HALO_ROWS, column:column + HEAD_DIM],
                             options=copy_options(l2_cache_ctl=L2_KEEP))
                     vector.convolve_bf16(vector.output, rows, group, group < 2)
             else:
@@ -504,7 +508,7 @@ def consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm
                         options=copy_options(l2_cache_ctl=projection.output_l2))
     if head < heads and tile * M_TILE + valid == length and slot > 0:
         history_start = cache_length - HALO_ROWS
-        mem_copy(state_slot(conv, slot, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
+        mem_copy(state_slot(conv, slot, conv_stride0, cache_length, 3 * heads * HEAD_DIM)[history_start:history_start + HALO_ROWS, column:column + HEAD_DIM],
             vector.history[group * HALO_ROWS:(group + 1) * HALO_ROWS, 0:HEAD_DIM],
             options=copy_options(l2_cache_ctl=L2_KEEP))
 
@@ -605,7 +609,7 @@ def consume_gate(projection, vector, fb_weight, g, A_log, dt_bias, metadata, rec
 
 @jit
 def run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2):
     projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
     vector = Vector()
@@ -630,7 +634,7 @@ def run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, co
         row = task // groups
         owner = task % groups
         record = HEADER_WORDS + row * TASK_WORDS
-        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length)
+        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length, conv_stride0)
         if owner == 0:
             consume_auxiliary(projection, vector, x, fa_weight, beta_weight, beta, metadata, record)
             for pair in range(pairs):
@@ -639,24 +643,24 @@ def run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, co
                 qkv_pair = index // 3 * groups
                 if qkv_pair < pairs:
                     if index % 3 == 0:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length, conv_stride0)
                     elif index % 3 == 1:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length, conv_stride0)
                     else:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length, conv_stride0)
             for index in range(pairs + 1, ((pairs + groups - 1) // groups) * 3):
                 qkv_pair = index // 3 * groups
                 if index % 3 == 0:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 0, cache_length, conv_stride0)
                 elif index % 3 == 1:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 1, cache_length, conv_stride0)
                 else:
-                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length)
+                    consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, qkv_pair, 2, cache_length, conv_stride0)
         else:
             for pair in range(owner, pairs, groups):
                 for group in range_constexpr(3):
                     if pair != owner or group != 0:
-                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, pair, group, cache_length)
+                        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, pair, group, cache_length, conv_stride0)
     per_row = pairs + 1
     remaining = aux - bulk
     for task in range(get_block_idx(), remaining * per_row, cores):
@@ -671,12 +675,12 @@ def run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, co
             pair = slot - 1
             for group in range_constexpr(3):
                 consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
-                    q, k, v, metadata, record, pair, group, cache_length)
+                    q, k, v, metadata, record, pair, group, cache_length, conv_stride0)
 
 
 @jit
 def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2):
     projection = Projection(qkv_l2, small_l2, hidden_l2, output_l2)
     vector = Vector(inplace=True)
@@ -701,7 +705,7 @@ def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_wei
         row = task // groups
         owner = task % groups
         record = HEADER_WORDS + row * TASK_WORDS
-        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length)
+        consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags, q, k, v, metadata, record, owner, 0, cache_length, conv_stride0)
         # Each owner computes the small Fa projection locally. This avoids a
         # global intermediate while distributing decay work over all owners.
         if owner == 0:
@@ -713,7 +717,7 @@ def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_wei
             for group in range_constexpr(3):
                 if pair != owner or group != 0:
                     consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
-                        q, k, v, metadata, record, pair, group, cache_length)
+                        q, k, v, metadata, record, pair, group, cache_length, conv_stride0)
     per_row = pairs + 1
     remaining = aux - bulk
     for task in range(get_block_idx(), remaining * per_row, cores):
@@ -728,27 +732,27 @@ def run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_wei
             pair = slot - 1
             for group in range_constexpr(3):
                 consume_qkv(projection, vector, x, qkv_weight, conv_weight, conv, history_gm, tail, flags,
-                    q, k, v, metadata, record, pair, group, cache_length)
+                    q, k, v, metadata, record, pair, group, cache_length, conv_stride0)
 
 
 @jit
 def run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2):
     # B1 has one sequence, so its records exactly cover the global T/256 grid.
     # Keep the established path for head counts and batch modes not profiled here.
     if const_expr(A_log.shape[0] == 12):
         if metadata[HEADER_BATCH] == 1:
             run_t256_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2)
         else:
             run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2)
     else:
         run_legacy_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history_gm, tail, flags,
-                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                     q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                      qkv_l2, small_l2, hidden_l2, output_l2)
 
 
@@ -760,16 +764,16 @@ class kda_prolog_kernel:
                  beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
                  dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
                  q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
-                 cache_length: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
+                 cache_length: int, conv_stride0: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
         if (metadata[HEADER_MAGIC] == MAGIC and metadata[HEADER_ABI] == ABI_VERSION
             and metadata[HEADER_STATUS] == STATUS_OK and metadata[HEADER_CORES] == get_block_num()
             and metadata[HEADER_HEADS] == A_log.shape[0] and metadata[HEADER_TOKENS] == x.shape[0]
             and metadata[HEADER_CHUNK_SIZE] == chunk_size):
-            initialize_history_flags(conv, history, flags, metadata, cache_length)
+            initialize_history_flags(conv, history, flags, metadata, cache_length, conv_stride0)
             global_sync_all()
             onchip_rewind(reset_sync_id=True)
             run_row_pipeline(x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv, history, tail, flags,
-                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length,
+                q, k, v, g, beta, A_log, dt_bias, metadata, lower_bound, chunk_size, cache_length, conv_stride0,
                 qkv_l2, small_l2, hidden_l2, output_l2)
 
 
@@ -779,11 +783,11 @@ class KDAProlog:
             beta_weight: Tensor, conv_weight: Tensor, conv: Tensor, A_log: Tensor,
             dt_bias: Tensor, metadata: Tensor, tail: Tensor, history: Tensor, flags: Tensor,
             q: Tensor, k: Tensor, v: Tensor, g: Tensor, beta: Tensor, lower_bound: float, chunk_size: int,
-            cache_length: int, cores: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
+            cache_length: int, conv_stride0: int, cores: int, qkv_l2: dtypes.int32, small_l2: dtypes.int32, hidden_l2: dtypes.int32, output_l2: dtypes.int32):
         op = kda_prolog_kernel()
         op[cores](x, qkv_weight, fa_weight, fb_weight, beta_weight, conv_weight, conv,
             A_log, dt_bias, metadata, tail, history, flags, q, k, v, g, beta, lower_bound, chunk_size,
-            cache_length, qkv_l2, small_l2, hidden_l2, output_l2)
+            cache_length, conv_stride0, qkv_l2, small_l2, hidden_l2, output_l2)
 
 
 @compile_cache
@@ -805,7 +809,7 @@ def _compile_kda_prolog(num_heads):
         spec((heads, HEAD_DIM), fp32), spec((words,), dtypes.int32), spec((cannbotdsl.Dim("TAIL_WORDS"),), low),
         spec((history_words,), low), spec((cannbotdsl.Dim("FLAG_WORDS"),), dtypes.int32), qkv, qkv, qkv,
         spec((total, heads * HEAD_DIM), fp32), spec((total, heads), fp32),
-        fp32, dtypes.int64, dtypes.int64, dtypes.int64,
+        fp32, dtypes.int64, dtypes.int64, dtypes.int64, dtypes.int64,
         dtypes.int32, dtypes.int32, dtypes.int32, dtypes.int32)
 
 
@@ -876,8 +880,20 @@ def _run_kda_prolog(
             raise ValueError(f"{name} must be contiguous BF16 {tuple(shape)} on the input device")
     if conv_state.dim() != 3 or conv_state.shape[1] < HALO_ROWS or conv_state.shape[2] != 3 * heads * HEAD_DIM:
         raise ValueError("conv_state must be [pool,L,3*N*128] with L>=3")
-    for name, tensor, dtype, shape in (("conv_state", conv_state, torch.bfloat16, conv_state.shape),
-        ("A_log", A_log, torch.float32, (heads,)), ("dt_bias", dt_bias, torch.float32, (heads, HEAD_DIM)),
+    if conv_state.layout != torch.strided or conv_state.dtype != torch.bfloat16 or conv_state.device != device:
+        raise ValueError("conv_state must be a BF16 strided tensor on the input device")
+    if conv_state.is_conj() or conv_state.is_neg():
+        raise ValueError("conv_state must not be a conjugate or negated view")
+    # Only axis 0 may be non-contiguous (a paged pool); the other axes must
+    # stay dense and the slot blocks must not overlap.
+    expected = 1
+    for axis in range(conv_state.ndim - 1, 0, -1):
+        if conv_state.stride(axis) != expected:
+            raise ValueError(f"conv_state axis {axis} must be contiguous")
+        expected *= conv_state.shape[axis]
+    if conv_state.stride(0) < expected:
+        raise ValueError("conv_state slot stride must not overlap blocks")
+    for name, tensor, dtype, shape in (("A_log", A_log, torch.float32, (heads,)), ("dt_bias", dt_bias, torch.float32, (heads, HEAD_DIM)),
         ("metadata", metadata, torch.int32, metadata.shape)):
         if tensor.dtype != dtype or tuple(tensor.shape) != tuple(shape) or tensor.device != device or not tensor.is_contiguous():
             raise ValueError(f"{name} has invalid dtype, shape, device, or strides")
@@ -907,78 +923,94 @@ def _run_kda_prolog(
     flags = torch.empty((slots * 3 * ((heads + 1) // 2) * FLAG_STRIDE,), dtype=torch.int32, device=device)
     qkv_l2, small_l2, hidden_l2, output_l2 = l2_policies(device, heads)
     compiled = _compile_kda_prolog(heads)
+    conv_stride0 = conv_state.stride(0)
+    conv_flat_size = (conv_state.shape[0] - 1) * conv_stride0 + conv_state.shape[1] * conv_state.shape[2]
+    conv_flat = conv_state.as_strided((conv_flat_size,), (1,))
     compiled(hidden_states.view(tokens, hidden), qkv_projection_weight, decay_projection_a_weight,
-        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state.reshape(-1), A_log, dt_bias, metadata,
+        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_flat, A_log, dt_bias, metadata,
         tail, history.reshape(-1), flags, q.view(tokens, heads * HEAD_DIM), k.view(tokens, heads * HEAD_DIM), v.view(tokens, heads * HEAD_DIM),
         g.view(tokens, heads * HEAD_DIM), beta.view(tokens, heads), float(lower_bound), chunk_size,
-        conv_state.shape[1], device_core_count(hidden_states), qkv_l2, small_l2, hidden_l2, output_l2)
+        conv_state.shape[1], conv_stride0, device_core_count(hidden_states), qkv_l2, small_l2, hidden_l2, output_l2)
     return q, k, v, g, beta, conv_state
+
+
+# Fixed prefill chunk for the gate prefix sum (interface no longer exposes it).
+PREFILL_CHUNK_SIZE = 64
 
 
 def kda_prolog(
     hidden_states: torch.Tensor,
-    qkv_weight: torch.Tensor,
-    conv_weight: torch.Tensor,
-    f_a_weight: torch.Tensor,
-    f_b_weight: torch.Tensor,
-    b_weight: torch.Tensor,
+    qkv_projection_weight: torch.Tensor,
+    decay_projection_a_weight: torch.Tensor,
+    decay_projection_b_weight: torch.Tensor,
+    beta_projection_weight: torch.Tensor,
+    conv1d_weight: torch.Tensor,
     conv_state: torch.Tensor,
     A_log: torch.Tensor,
     dt_bias: torch.Tensor,
-    cache_indices: torch.Tensor,
-    cu_seqlens: torch.Tensor,
-    initial_state_mode: torch.Tensor | None = None,
-    conv_prefix_hidden: torch.Tensor | None = None,
+    metadata: torch.Tensor,
     *,
+    cache_indices: torch.Tensor | None = None,
+    pad_slot_id: int | None = None,
+    null_block_id: torch.Tensor | None = None,
+    initial_state_mode: torch.Tensor | None = None,
+    cu_seqlens: torch.Tensor | None = None,
+    conv_prefix_hidden: torch.Tensor | None = None,
+    qkv_projection_weight_mxscale: torch.Tensor | None = None,
     lower_bound: float = -5.0,
-    rms_eps: float = 1e-6,
-    chunk_size: int = DEFAULT_CHUNK_SIZE,
-    layout: str = "TND",
-    metadata: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Run the TND Prefill Prolog using the documented prepared-input contract.
 
-    H=7168, D=128. Four projection weights are complete BF16 NZ allocations
-    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
-    cache_indices selects Conv slots; slot zero is null. Prefill replaces
-    only the last three cache rows (matching the recipe's causal_conv1d_fn
-    offset ``cache_length - (kernel_size - 1)``), preserving the leading
-    next_n capacity exactly.
-    initial_state_mode controls Conv history, independently of KDA state.
-    Q and K carry the L2-normalized BF16 values. Gate prefixes use
-    chunk_size=32 or 64 relative to each sequence. Return Q/K/V BF16, gate
-    prefixes and beta FP32, plus the original Conv cache allocation.
+    Required inputs follow the interface table order: the positional
+    ``hidden_states``/``qkv_projection_weight``/``decay_projection_a_weight``/
+    ``decay_projection_b_weight``/``beta_projection_weight``/``conv1d_weight``/
+    ``conv_state``/``A_log``/``dt_bias``/``metadata``, then the optional
+    keyword-only ``cache_indices``/``pad_slot_id``/``null_block_id``/
+    ``initial_state_mode``/``cu_seqlens``/``conv_prefix_hidden``/
+    ``qkv_projection_weight_mxscale``/``lower_bound``.
 
-    The prefix-hidden path, raw [3*P,1,4] Conv weights and nondefault eps
-    are reserved by the interface and currently raise NotImplementedError.
-    Supply the Recipe-prepared Conv weights [4,3*P]. Optional metadata
-    may be generated separately and reused while its scheduling inputs hold.
+    H=7168, D=128. The four projection weights are complete BF16 NZ allocations
+    with logical [in,out] shapes [H,3*N*D], [H,D], [D,N*D] and [H,N].
+    ``conv1d_weight`` is Recipe-prepared BF16 [4,3*P].  ``conv_state`` is the
+    [pool,L,3*P] cache; ``cache_indices`` selects its slots (slot zero is null).
+    ``cu_seqlens`` marks TND packing.  ``initial_state_mode`` controls Conv
+    history (0 fresh / 1 continuation), independent of the FP32 KDA recurrence.
+    The gate prefix sum uses a fixed ``chunk_size=64`` per sequence.
+    Return Q/K/V BF16, gate prefixes and beta FP32, plus the Conv cache.
+
+    Reserved ports (``conv_prefix_hidden``, ``pad_slot_id``, ``null_block_id``,
+    ``qkv_projection_weight_mxscale``) and raw [3*P,1,4] Conv weights currently
+    raise NotImplementedError.  ``metadata`` is required and may be generated
+    by ``kda_prolog_metadata`` and reused while its scheduling inputs hold.
     """
-    if layout != "TND" or hidden_states.dim() != 2:
-        raise ValueError("kda_prolog currently requires layout='TND' and hidden_states [T,7168]")
+    if hidden_states.dim() not in (2, 3) or hidden_states.shape[-1] != HIDDEN_SIZE:
+        raise ValueError("hidden_states must be BSH [B,S,H] or TH [T,H] with H=7168")
     if conv_prefix_hidden is not None:
         raise NotImplementedError("conv_prefix_hidden is reserved; prefix QKV projection is not implemented")
-    if not math.isfinite(float(rms_eps)) or float(rms_eps) <= 0:
-        raise ValueError("rms_eps must be finite and positive")
-    if float(rms_eps) != 1e-6:
-        raise NotImplementedError("only rms_eps=1e-6 is currently implemented")
-    if conv_weight.dim() == 3:
+    if pad_slot_id is not None:
+        raise NotImplementedError("pad_slot_id is reserved; padded request slots are not implemented")
+    if null_block_id is not None:
+        raise NotImplementedError("null_block_id is reserved; null-block skipping is not implemented")
+    if qkv_projection_weight_mxscale is not None:
+        raise NotImplementedError("qkv_projection_weight_mxscale is reserved; FP8 QKV projection is not implemented")
+    if conv1d_weight.dim() == 3:
         raise NotImplementedError("raw Conv weights [3*P,1,4] are reserved; use Recipe-prepared [4,3*P]")
     _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode)
-    if metadata is None:
-        metadata = kda_prolog_metadata(hidden_states, qkv_weight, conv_state, cache_indices,
-            cu_seqlens, initial_state_mode, chunk_size=chunk_size, layout=layout)
-    return _run_kda_prolog(hidden_states, qkv_weight, f_a_weight, f_b_weight, b_weight,
-        conv_weight, conv_state, A_log, dt_bias, lower_bound, metadata, cu_seqlens,
-        chunk_size=chunk_size)
+    return _run_kda_prolog(hidden_states, qkv_projection_weight, decay_projection_a_weight,
+        decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state, A_log, dt_bias,
+        lower_bound, metadata, cu_seqlens, chunk_size=PREFILL_CHUNK_SIZE)
 
 
 def _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode):
-    if cu_seqlens is None or cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2:
-        raise ValueError("TND requires cu_seqlens [B+1]")
-    batch = cu_seqlens.numel() - 1
-    for name, tensor, shape in (("cu_seqlens", cu_seqlens, (batch + 1,)),
-        ("cache_indices", cache_indices, (batch,)), ("initial_state_mode", initial_state_mode, (batch,))):
+    packed = hidden_states.dim() == 2
+    if packed and (cu_seqlens is None or cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2):
+        raise ValueError("packed TH [T,H] requires cu_seqlens [B+1]")
+    batch = cu_seqlens.numel() - 1 if packed else hidden_states.shape[0]
+    checks = [("cache_indices", cache_indices, (batch,)),
+              ("initial_state_mode", initial_state_mode, (batch,))]
+    if packed:
+        checks.insert(0, ("cu_seqlens", cu_seqlens, (batch + 1,)))
+    for name, tensor, shape in checks:
         if name == "initial_state_mode" and tensor is None:
             continue
         if (tensor is None or tensor.dtype != torch.int32 or tuple(tensor.shape) != shape
@@ -994,18 +1026,24 @@ def export_kda_prolog():
 
 _GRAPH_LIBRARY = torch.library.Library("cannbotdsl_kda_prolog", "DEF")
 _GRAPH_LIBRARY.define(
-    "kda_prolog(Tensor hidden_states, Tensor qkv_weight, Tensor conv_weight, Tensor f_a_weight, "
-    "Tensor f_b_weight, Tensor b_weight, Tensor(a!) conv_state, Tensor A_log, Tensor dt_bias, "
-    "Tensor cache_indices, Tensor cu_seqlens, Tensor? initial_state_mode=None, Tensor? conv_prefix_hidden=None, "
-    "*, float lower_bound=-5.0, float rms_eps=1e-6, int chunk_size=32, "
-    "str layout='TND', Tensor? metadata=None) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
+    "kda_prolog(Tensor hidden_states, Tensor qkv_projection_weight, "
+    "Tensor decay_projection_a_weight, Tensor decay_projection_b_weight, "
+    "Tensor beta_projection_weight, Tensor conv1d_weight, Tensor(a!) conv_state, "
+    "Tensor A_log, Tensor dt_bias, Tensor metadata, "
+    "*, Tensor? cache_indices=None, int? pad_slot_id=None, Tensor? null_block_id=None, "
+    "Tensor? initial_state_mode=None, Tensor? cu_seqlens=None, "
+    "Tensor? conv_prefix_hidden=None, Tensor? qkv_projection_weight_mxscale=None, "
+    "float lower_bound=-5.0) "
+    "-> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor(a!))")
 
 
 @torch.library.impl(_GRAPH_LIBRARY, "kda_prolog", "Meta")
-def _prolog_meta(hidden_states, qkv_weight, conv_weight, f_a_weight, f_b_weight, b_weight,
-                 conv_state, A_log, dt_bias, cache_indices, cu_seqlens, initial_state_mode=None,
-                 conv_prefix_hidden=None, *, lower_bound=-5.0, rms_eps=1e-6,
-                 chunk_size=32, layout="TND", metadata=None):
+def _prolog_meta(hidden_states, qkv_projection_weight, decay_projection_a_weight,
+                 decay_projection_b_weight, beta_projection_weight, conv1d_weight, conv_state,
+                 A_log, dt_bias, metadata, *,
+                 cache_indices=None, pad_slot_id=None, null_block_id=None,
+                 initial_state_mode=None, cu_seqlens=None, conv_prefix_hidden=None,
+                 qkv_projection_weight_mxscale=None, lower_bound=-5.0):
     shape = (hidden_states.shape[0], A_log.numel(), HEAD_DIM)
     q, k, v = (torch.empty(shape, dtype=torch.bfloat16, device="meta") for _ in range(3))
     return q, k, v, torch.empty(shape, dtype=torch.float32, device="meta"), \

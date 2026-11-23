@@ -37,7 +37,7 @@ class Inputs:
     initial: torch.Tensor
     cu: torch.Tensor | None = None
     lower_bound: float = -1.0
-    chunk_size: int = 32
+    chunk_size: int = 64
 
     def to(self, device):
         result = Inputs(**{field.name: getattr(self, field.name).to(device)
@@ -96,7 +96,12 @@ def reference(inputs):
             accumulator = accumulator + padded[tap:tap + length] * a.weight[tap].float()
         result[begin:end] = F.silu(accumulator).to(torch.bfloat16)
         if slot > 0:
-            state[slot, -3:] = padded[-3:].to(torch.bfloat16)
+            # The kernel keeps the K-1 history rows at the END of the cache row
+            # (offset = cache_length - (K-1)) and only rewrites those rows; the
+            # leading rows are preserved.
+            seed = a.state[slot, -3:] if a.initial[request] else torch.zeros_like(a.state[slot, -3:])
+            rolling = torch.cat([seed, raw[begin:end]], dim=0)
+            state[slot, -3:] = rolling[-3:]
         for chunk in range(begin, end, a.chunk_size):
             stop = min(chunk + a.chunk_size, end)
             g[chunk:stop] = gate[chunk:stop].cumsum(0)
@@ -109,10 +114,15 @@ def reference(inputs):
 
 def call(inputs, metadata=None, **kwargs):
     module = load_sample('kda_prolog/kda_prolog.py')
-    return module.kda_prolog(inputs.x, inputs.qkv, inputs.weight, inputs.fa, inputs.fb, inputs.beta,
-        inputs.state, inputs.A_log, inputs.bias, inputs.indices, inputs.cu,
-        initial_state_mode=inputs.initial, lower_bound=inputs.lower_bound,
-        metadata=metadata, chunk_size=inputs.chunk_size, **kwargs)
+    if metadata is None:
+        metadata_module = load_sample('kda_prolog/kda_prolog_metadata.py')
+        metadata = metadata_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
+            inputs.indices, inputs.cu, inputs.initial)
+    return module.kda_prolog(
+        inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta, inputs.weight, inputs.state,
+        inputs.A_log, inputs.bias, metadata,
+        cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
+        lower_bound=inputs.lower_bound, **kwargs)
 
 
 @pytest.mark.parametrize('sequence,heads,hidden', [(33, 2, 7168), (129, 3, 7168), (257, 12, 7168)])
@@ -141,7 +151,7 @@ def test_prolog_native_nz_weights(sequence, heads, hidden):
     (3, 0, 5, (1, 64, 130)), (4, 0, 6, (0, 1, 0, 257)),
 ])
 @pytest.mark.parametrize('initial', [False, True])
-@pytest.mark.parametrize('chunk_size', [32, 64])
+@pytest.mark.parametrize('chunk_size', [64])
 def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, lengths, initial, chunk_size):
     pytest.importorskip('torch_npu')
     if not torch.npu.is_available():
@@ -161,7 +171,7 @@ def test_prolog_matches_independent_recipe_reference(batch, sequence, heads, len
 
 @pytest.mark.parametrize('sequence,cache_length', [(1, 5), (2, 11), (7, 11), (129, 5)])
 @pytest.mark.parametrize('initial', [False, True])
-def test_prolog_preserves_reserved_conv_cache_rows(sequence, cache_length, initial):
+def test_prolog_tail_aligned_conv_cache(sequence, cache_length, initial):
     pytest.importorskip('torch_npu')
     inputs = make_inputs(1, sequence, 3, initial=initial, cache_length=cache_length)
     golden = reference(inputs)
@@ -169,8 +179,63 @@ def test_prolog_preserves_reserved_conv_cache_rows(sequence, cache_length, initi
     torch.npu.synchronize()
     for observed, expected in zip(actual, golden):
         torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL)
-    assert torch.equal(actual[-1].cpu()[:, :-3], inputs.state[:, :-3])
+    # The null slot is never written.
     assert torch.equal(actual[-1].cpu()[0], inputs.state[0])
+
+
+@pytest.mark.parametrize('page,offset', [(2, 0), (3, 5)])
+def test_prolog_paged_conv_state_axis0_non_contiguous(page, offset):
+    pytest.importorskip('torch_npu')
+    # Multi-batch unequal lengths with mixed per-request conv-history flags.
+    batch, heads, cache_length = 4, 3, 11
+    lengths = (63, 65, 31, 129)
+    cpu = make_inputs(batch, 0, heads, lengths=lengths, initial=True, cache_length=cache_length)
+    cpu.initial = torch.tensor([1, 0, 1, 0], dtype=torch.int32)
+    golden = reference(cpu)
+    block = cpu.state.shape[1] * cpu.state.shape[2]
+    # Paged pool on NPU: ``page`` whole pages per slot, ``offset`` unused leading
+    # pages, so slot i lives at pool[offset + i*page] and the 0-axis stride is
+    # page*block (with a non-zero storage offset when offset > 0).
+    pages = page * cpu.state.shape[0] + offset
+    pool = torch.full((pages,) + tuple(cpu.state.shape[1:]), -1.0, dtype=torch.bfloat16, device='npu')
+    view = pool[offset::page]
+    view.copy_(cpu.state.to('npu'))
+    assert view.layout == torch.strided
+    assert view.stride(0) == page * block >= block
+    assert view.storage_offset() == offset * block
+    actual = call(dataclasses.replace(cpu.to('npu'), state=view))
+    torch.npu.synchronize()
+    for name, observed, expected in zip(('q', 'k', 'v', 'g_cumsum', 'beta', 'conv_state'), actual, golden):
+        assert torch.isfinite(observed).all(), name
+        torch.testing.assert_close(observed.cpu().float(), expected.float(), atol=TOL, rtol=TOL,
+                                   msg=lambda msg, name=name: f'{name}: {msg}')
+    # The returned cache is the same paged tensor (in-place semantics).
+    assert actual[-1].data_ptr() == view.data_ptr()
+    # The null slot (index 0) is preserved exactly.
+    assert torch.equal(actual[-1].cpu()[0], cpu.state[0])
+    # Every gap page keeps its sentinel: only the paged slots may be touched.
+    pool = pool.cpu()
+    for i in range(pages):
+        if i < offset or (i - offset) % page != 0:
+            assert torch.equal(pool[i], torch.full_like(pool[i], -1.0)), f'gap page {i} touched'
+
+
+@pytest.mark.parametrize('invalid', ['strided_axis1', 'overlapping_stride'])
+def test_invalid_conv_state_layout_guards(invalid):
+    pytest.importorskip('torch_npu')
+    inputs = make_inputs(1, 33, 3, initial=True, cache_length=11).to('npu')
+    width = inputs.state.shape[2]
+    if invalid == 'strided_axis1':
+        # A non-dense inner axis must be rejected even when axis 0 is strided.
+        base = torch.zeros((inputs.state.shape[0], inputs.state.shape[1], width + 1),
+                           dtype=inputs.state.dtype, device='npu')
+        base[..., :width].copy_(inputs.state)
+        bad = base[..., :width]
+    else:
+        # Slots that overlap must be rejected.
+        bad = inputs.state.as_strided(tuple(inputs.state.shape), (width, width, 1))
+    with pytest.raises(ValueError):
+        call(dataclasses.replace(inputs, state=bad))
 
 
 @pytest.mark.parametrize('hidden,heads', [(7168, 12), (7168, 5), (7168, 24)])
@@ -194,7 +259,8 @@ def test_prolog_multiple_k_panels_and_stream_quota(hidden, heads):
         torch.npu.reset_stream_limit(stream)
 
 
-@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size', 'prefix', 'raw_weight', 'rms_eps', 'layout'])
+@pytest.mark.parametrize('invalid', ['length', 'duplicate_cache', 'initial_flag', 'chunk_size', 'prefix', 'raw_weight', 'rms_eps', 'layout',
+                                     'pad_slot_id', 'null_block_id', 'qkv_projection_weight_mxscale'])
 def test_invalid_device_metadata_guards_conv_cache(invalid):
     pytest.importorskip('torch_npu')
     cpu = make_inputs(2, 0, 3, lengths=(63, 65))
@@ -205,7 +271,7 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
     elif invalid == 'initial_flag':
         cpu.initial[0] = 2
     inputs = cpu.to('npu')
-    if invalid in ('prefix', 'raw_weight', 'rms_eps', 'layout'):
+    if invalid in ('prefix', 'raw_weight', 'rms_eps', 'layout', 'pad_slot_id', 'null_block_id', 'qkv_projection_weight_mxscale'):
         kwargs = {}
         if invalid == 'prefix':
             kwargs['conv_prefix_hidden'] = torch.zeros((2, 3, 7168), dtype=torch.bfloat16, device='npu')
@@ -213,15 +279,23 @@ def test_invalid_device_metadata_guards_conv_cache(invalid):
             inputs.weight = inputs.weight.T.contiguous().unsqueeze(1)
         elif invalid == 'rms_eps':
             kwargs['rms_eps'] = 1e-5
-        else:
+        elif invalid == 'layout':
             kwargs['layout'] = 'BSND'
-        with pytest.raises(ValueError if invalid == 'layout' else NotImplementedError):
+        elif invalid == 'pad_slot_id':
+            kwargs['pad_slot_id'] = -1
+        elif invalid == 'null_block_id':
+            kwargs['null_block_id'] = torch.tensor([0], dtype=torch.int32, device='npu')
+        else:
+            kwargs['qkv_projection_weight_mxscale'] = torch.zeros(
+                (3 * 3 * 128, 7168 // 64, 2), dtype=torch.int32, device='npu')
+        expected = TypeError if invalid in ('rms_eps', 'layout') else NotImplementedError
+        with pytest.raises(expected):
             call(inputs, **kwargs)
         assert torch.equal(inputs.state.cpu(), cpu.state)
         return
     metadata_module = load_sample('kda_prolog/kda_prolog_metadata.py')
     metadata = metadata_module.kda_prolog_metadata(inputs.x, inputs.qkv, inputs.state,
-        inputs.indices, inputs.cu, inputs.initial, chunk_size=inputs.chunk_size)
+        inputs.indices, inputs.cu, inputs.initial)
     if invalid == 'chunk_size':
         metadata[metadata_module.HEADER_CHUNK_SIZE] = 128
     call(inputs, metadata)
