@@ -166,7 +166,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>predictedLogits (aclTensor*)</td>
+      <td>predictedLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>target对应的logit减去global_max的结果，公式中的predictedLogits。</td>
       <td>shape同target；target不在当前rank分片内时对应位置为0。</td>
@@ -176,7 +176,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>sumExpLogits (aclTensor*)</td>
+      <td>sumExpLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>本地exp(logits - global_max) 沿最后一维的求和，公式中的sumExpLogits。</td>
       <td>shape同target。</td>
@@ -186,7 +186,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>expLogits (aclTensor*)</td>
+      <td>expLogitsOut (aclTensor*)</td>
       <td>输出</td>
       <td>exp(vocabParallelLogits - globalLogitsMax)，公式中的expLogits。</td>
       <td>shape同vocabParallelLogits。</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>targetOffset (aclTensor*)</td>
+      <td>targetOffsetOut (aclTensor*)</td>
       <td>输出</td>
       <td>target - vocabStartIndex，公式中的targetOffset。</td>
       <td>shape同target；target不在当前rank分片内时置0。</td>
@@ -206,7 +206,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td>-</td>
     </tr>
     <tr>
-      <td>targetMask (aclTensor*)</td>
+      <td>targetMaskOut (aclTensor*)</td>
       <td>输出</td>
       <td>vocab越界掩码，1表示target不在当前rank分片内、0表示在内，公式中的targetMask。</td>
       <td>shape同target。</td>
