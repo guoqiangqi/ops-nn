@@ -74,6 +74,13 @@ def fake_sdk(staged, monkeypatch):
     monkeypatch.setitem(sys.modules, 'cannbotdsl.aot', aot)
     monkeypatch.setattr(builder, 'build_aicpu_metadata', lambda *args: None)
 
+    def stage_format50_fixture(work, staged_ops):
+        (staged_ops / '_native' / 'megamoe_format50_owner080.so').write_bytes(
+            b'TEST-ONLY Format50 host adapter fixture'
+        )
+
+    monkeypatch.setattr(builder, 'stage_megamoe_format50_owner', stage_format50_fixture)
+
 
 @pytest.mark.parametrize('selection', [
     ['--operator', 'mega_recurrent_kda_replayssm_mc2'],
@@ -96,6 +103,12 @@ def test_complete_resources_publish_for_single_and_group(staged, tmp_path, monke
         if selection == ['--group', 'k3']:
             for resource in builder._MEGA_MC2_FILES:
                 assert 'ops/' + resource in archive.namelist()
+            assert archive.read('ops/_native/megamoe_format50_owner080.so') == (
+                b'TEST-ONLY Format50 host adapter fixture'
+            )
+            assert 'ops/mega_moe.py' in archive.namelist()
+        else:
+            assert 'ops/_native/megamoe_format50_owner080.so' not in archive.namelist()
 
 
 def test_missing_generation_is_rejected_before_replacing_previous_output(staged, tmp_path, monkeypatch):
