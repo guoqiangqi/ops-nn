@@ -317,7 +317,10 @@ public:
         ResolveRuntimeGeometry();
 
         if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
-            if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && PreferOrderedOverlap(start)) {
+            // A reserved table identifies an original cooperative plan. Keep its
+            // parallel writer for underfilled launches with large mask rows.
+            if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && plan_->tableBlockCapacity == 0 &&
+                PreferOrderedOverlap(start)) {
                 LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
                 PipeBarrier<PIPE_ALL>();
                 return;
