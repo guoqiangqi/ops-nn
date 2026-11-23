@@ -287,12 +287,40 @@ __simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int
     }
 }
 
+__simd_callee__ inline void ComputeRepeatedPairPositiveLoss(AscendC::Reg::RegTensor<float>& loss,
+                                                             __ubuf__ float* x1, __ubuf__ float* x2, uint32_t pitch,
+                                                             AscendC::Reg::RegTensor<float>& norm1,
+                                                             AscendC::Reg::RegTensor<float>& norm2,
+                                                             AscendC::Reg::RegTensor<float>& one, float eps,
+                                                             AscendC::Reg::MaskReg& valid)
+{
+    AscendC::Reg::RegTensor<float> a, b0, b1, inv1, inv2;
+    LoadColumnVector(a, x1, valid);
+    LoadColumnVector(b0, x2, valid);
+    LoadColumnVector(b1, x2 + pitch, valid);
+    AscendC::Reg::Div<float>(inv1, one, norm1, valid);
+    AscendC::Reg::Div<float>(inv2, one, norm2, valid);
+    AscendC::Reg::Mul<float>(a, a, inv1, valid);
+    AscendC::Reg::Mul<float>(b0, b0, inv2, valid);
+    AscendC::Reg::Mul<float>(b1, b1, inv2, valid);
+    AscendC::Reg::Sub<float>(b0, a, b0, valid);
+    AscendC::Reg::Sub<float>(b1, a, b1, valid);
+    AscendC::Reg::Mul<float>(b0, b0, b0, valid);
+    AscendC::Reg::Mul<float>(b1, b1, b1, valid);
+    AscendC::Reg::Mul<float>(inv1, inv1, inv1, valid);
+    AscendC::Reg::Mul<float>(inv2, inv2, inv2, valid);
+    AscendC::Reg::Add<float>(inv1, inv1, inv2, valid);
+    AscendC::Reg::Muls<float>(inv1, inv1, eps, valid);
+    AscendC::Reg::Add<float>(loss, b0, b1, valid);
+    AscendC::Reg::Add<float>(loss, loss, inv1, valid);
+    AscendC::Reg::Muls<float>(loss, loss, 0.5f, valid);
+}
+
 template <typename T, typename TargetT, bool DenseTarget>
-__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ TargetT* target,
-                                                     __ubuf__ float* constants, __ubuf__ float* output,
-                                                     uint32_t columns, uint32_t x1Pitch, uint32_t pitch,
-                                                     uint32_t features, ColumnX2Layout layout, bool negative,
-                                                     bool reduce, float margin, float eps, const X2ColumnGather gather)
+__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2,
+    __ubuf__ TargetT* target, __ubuf__ float* constants, __ubuf__ float* output, uint32_t columns,
+    uint32_t x1Pitch, uint32_t pitch, uint32_t features, ColumnX2Layout layout,
+    bool negative, bool reduce, float margin, float eps, const X2ColumnGather gather, bool x2FeatureVaries)
 {
     AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<float> zero, one, total, totalCorrection;
@@ -305,6 +333,10 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
     uint32_t remaining = columns;
     uint32_t phase = gather.phase;
     uint32_t groupBase = 0;
+    const bool stablePositive = IsSameType<T, float>::value && DenseTarget && reduce && features == 2 &&
+                                x1Pitch == 0 && layout == ColumnX2Layout::CONTIGUOUS;
+    const bool stableIntNone = IsSameType<T, int32_t>::value && !DenseTarget && !reduce && !negative &&
+                               !x2FeatureVaries && layout == ColumnX2Layout::CONTIGUOUS;
     const uint32_t vectors = (columns + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH;
     for (uint32_t v = 0; v < vectors; ++v) {
         const uint32_t laneBase = v * CEL_VF_LENGTH;
@@ -366,8 +398,26 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
             AscendC::Reg::Mul<float>(term, b, b, valid);
             AddColumnTerm(bb, bbComp, term, valid);
         }
+        AscendC::Reg::MaskReg collinear;
+        AscendC::Reg::RegTensor<float> collinearLoss;
+        if (stableIntNone) {
+            // Integer Gram products below 2^24 are exact. For positively collinear rows
+            // only the epsilon terms remain; their second-order contribution is below FP32 precision.
+            AscendC::Reg::RegTensor<float> product, dotSquared;
+            AscendC::Reg::MaskReg belowLimit, positive;
+            AscendC::Reg::Mul<float>(product, aa, bb, valid);
+            AscendC::Reg::Mul<float>(dotSquared, dot, dot, valid);
+            AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(collinear, product, dotSquared, valid);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::LT>(belowLimit, product, 0x1p24f, valid);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(positive, dot, 0.0f, valid);
+            AscendC::Reg::MaskAnd(collinear, collinear, belowLimit, valid);
+            AscendC::Reg::MaskAnd(collinear, collinear, positive, valid);
+            AscendC::Reg::Add<float>(collinearLoss, aa, bb, collinear);
+            AscendC::Reg::Muls<float>(collinearLoss, collinearLoss, 0.5f * eps, collinear);
+            AscendC::Reg::Div<float>(collinearLoss, collinearLoss, product, collinear);
+        }
         AscendC::Reg::Adds<float>(aa, aa, eps, valid);
-        if (IsSameType<T, float>::value && !DenseTarget && reduce && negative &&
+        if (IsSameType<T, float>::value && !DenseTarget && reduce && negative && x2FeatureVaries &&
             layout == ColumnX2Layout::CONTIGUOUS) {
             // Preserve the X2 square-sum compensation when adding epsilon.
             AscendC::Reg::RegTensor<float> epsTerm;
@@ -378,16 +428,26 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
         }
         AscendC::Reg::Sqrt<float>(aa, aa, valid);
         AscendC::Reg::Sqrt<float>(bb, bb, valid);
+        AscendC::Reg::RegTensor<float> positiveLoss;
+        if constexpr (DenseTarget && IsSameType<T, float>::value) {
+            if (stablePositive) {
+                // Squared distance between normalized vectors avoids cancellation in 1 - cos.
+                ComputeRepeatedPairPositiveLoss(positiveLoss, x1 + laneBase, x2 + laneBase, pitch, aa, bb, one,
+                                                eps, valid);
+            }
+        }
         AscendC::Reg::Mul<float>(aa, aa, bb, valid);
         AscendC::Reg::Div<float>(dot, dot, aa, valid);
         AscendC::Reg::RegTensor<float> loss;
         if constexpr (DenseTarget) {
-            AscendC::Reg::RegTensor<float> labels, positiveLoss, negativeLoss;
+            AscendC::Reg::RegTensor<float> labels, negativeLoss;
             AscendC::Reg::MaskReg positiveLabel, negativeLabel, positiveLossMask, nan;
             LoadColumnVector(labels, target + laneBase, valid);
             AscendC::Reg::Compares<float, AscendC::CMPMODE::EQ>(positiveLabel, labels, 1.0f, valid);
             AscendC::Reg::Compares<float, AscendC::CMPMODE::EQ>(negativeLabel, labels, -1.0f, valid);
-            AscendC::Reg::Sub<float>(positiveLoss, one, dot, valid);
+            if (!stablePositive) {
+                AscendC::Reg::Sub<float>(positiveLoss, one, dot, valid);
+            }
             AscendC::Reg::Adds<float>(negativeLoss, dot, -margin, valid);
             AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(positiveLossMask, negativeLoss, 0.0f, valid);
             AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(nan, negativeLoss, negativeLoss, valid);
@@ -404,6 +464,9 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
             AscendC::Reg::Select<float>(loss, dot, loss, nan);
         } else {
             AscendC::Reg::Sub<float>(loss, one, dot, valid);
+            if (stableIntNone) {
+                AscendC::Reg::Select<float>(loss, collinearLoss, loss, collinear);
+            }
         }
         if (reduce) {
             AscendC::Reg::Select<float>(loss, loss, zero, valid);
@@ -1122,7 +1185,9 @@ private:
             partial = exactT;
         }
 
-        FinishReduction(partial);
+        const bool splitCompensation =
+            IsSameType<X1T, float>::value && IsSameType<X2T, float>::value && td_->d == 1;
+        FinishReduction(partial, 0, -partialComp, splitCompensation);
         return true;
     }
 
@@ -1187,7 +1252,10 @@ private:
             compensation = (next - partial) - addend;
             partial = next;
         }
-        FinishReduction(partial * static_cast<float>(repeat));
+        const bool deferRepeat = CanVectorizeRepeatedRow() && label == 1.0f;
+        // Merge representative rows before rounding the broadcast scale.
+        const float contribution = deferRepeat ? partial : partial * static_cast<float>(repeat);
+        FinishReduction(contribution, 0, 0.0f, false, deferRepeat ? repeat : 1);
         return true;
     }
 
@@ -1819,12 +1887,12 @@ private:
                         asc_vf_call<ComputeShortFeatureColumnsVf<X1T, TargetT, true>>(
                             x1Addr, x2Addr, targetAddr, constantAddr, stageAddr, count, x1Pitch, x2Pitch,
                             static_cast<uint32_t>(td_->d), columnX2Layout_, false, reduce, td_->margin, td_->eps,
-                            gather);
+                            gather, false);
                     } else {
                         asc_vf_call<ComputeShortFeatureColumnsVf<X1T, TargetT, false>>(
                             x1Addr, x2Addr, targetAddr, constantAddr, stageAddr, count, x1Pitch, x2Pitch,
                             static_cast<uint32_t>(td_->d), columnX2Layout_, label < 0.0f, reduce, td_->margin, td_->eps,
-                            gather);
+                            gather, td_->x2ReduceStride != 0);
                     }
                 }
                 if (reduce) {
@@ -2601,11 +2669,12 @@ private:
         WaitFlag<HardEvent::MTE3_S>(eventMTE3S);
     }
 
-    __aicore__ inline void FinishReduction(float partial, int64_t workspaceBase = 0, float lowPart = 0.0f)
+    __aicore__ inline void FinishReduction(float partial, int64_t workspaceBase = 0, float lowPart = 0.0f,
+                                           bool splitCompensation = false, int64_t repeat = 1)
     {
         LocalTensor<float> stage = scalarBuf_.Get<float>();
         stage.SetValue(0, partial);
-        const bool mergeCompensation = workspaceBase != 0;
+        const bool mergeCompensation = workspaceBase != 0 || splitCompensation;
         if (mergeCompensation) {
             stage.SetValue(1, lowPart);
         }
@@ -2636,16 +2705,26 @@ private:
 
         float total = 0.0f;
         float totalComp = 0.0f;
+        float lowTotal = 0.0f;
+        float lowComp = 0.0f;
         for (int64_t core = 0; core < td_->usedCoreNum; ++core) {
             const int64_t offset = core * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
             AddScalarCompensated(partials.GetValue(offset), total, totalComp);
-            if (mergeCompensation) {
+            if (splitCompensation) {
+                AddScalarCompensated(partials.GetValue(offset + 1), lowTotal, lowComp);
+            } else if (mergeCompensation) {
                 AddScalarCompensated(partials.GetValue(offset + 1), total, totalComp);
             }
         }
+        if (splitCompensation) {
+            // Combine the core residuals separately so the next large partial cannot round them away.
+            total += lowTotal - (totalComp + lowComp);
+        }
         if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_MEAN) {
             // Divide once so the mean does not inherit the rounding of an FP32 reciprocal.
-            total /= static_cast<float>(td_->n);
+            total /= static_cast<float>(td_->n / repeat);
+        } else if (repeat != 1) {
+            total *= static_cast<float>(repeat);
         }
         WriteScalarOutput(0, total);
     }
