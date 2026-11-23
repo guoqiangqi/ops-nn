@@ -25,7 +25,7 @@ constexpr int32_t NCDHW_C_INDEX = 1;
 constexpr int32_t DHWCN_N_INDEX = 4;
 constexpr int32_t DHWCN_C_INDEX = 3;
 constexpr int32_t FROM_DEPTHWISE_INDEX = 9;
-// V2 def布局：output_padding(6)；geir完整物化10个，旧V2布局9个且槽6非列表，按总数跳过
+// 属性总数>=10为当前def布局，槽6是output_padding列表；不足10(旧V2布局)时槽6是padding字符串，跳过校验
 constexpr size_t kOutputPaddingAttrIdx = 6;
 constexpr size_t kMinAttrNumForLayout = 10;
 

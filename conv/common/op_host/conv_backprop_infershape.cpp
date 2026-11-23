@@ -55,8 +55,7 @@ constexpr size_t kNDimIndexOfHWCN = 3;
 // 通道后置format中C维在倒数第二位(HWCN/DHWCN)时距末维的偏移
 constexpr size_t kSecondLastDimOffset = 2;
 
-// geir通路的output_padding元素个数校验：属性总数不足def完整布局(旧def/skew/aclnn L0直调)时
-// 该槽位非真实列表，跳过；槽位为空或个数不符时按expected_list_size拦截
+// geir通路的output_padding元素个数校验：属性总数不足def完整布局时该槽位非真实列表，跳过；个数不符按expected_list_size拦截
 ge::graphStatus CheckOutputPaddingListSize(gert::InferShapeContext* context, size_t output_padding_attr_idx,
                                            size_t expected_list_size, size_t min_attr_num_for_layout)
 {

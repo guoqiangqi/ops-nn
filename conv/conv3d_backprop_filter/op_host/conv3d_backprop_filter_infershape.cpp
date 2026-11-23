@@ -24,7 +24,7 @@ namespace Conv {
 static constexpr size_t kConv2dDimSizeLimit = 4;
 static constexpr size_t kConv3dDimSizeLimit = 5;
 static constexpr size_t kFilterSizeIndex = 1;
-// legacy def布局：output_padding(5)；geir完整物化8个，旧布局7个且槽5非列表，按总数跳过
+// 属性总数>=8为当前def布局，槽5是output_padding列表；不足8(旧def或L0直调)时槽5是其他类型，跳过校验
 static constexpr size_t kOutputPaddingAttrIdx = 5;
 static constexpr size_t kMinAttrNumForLayout = 8;
 

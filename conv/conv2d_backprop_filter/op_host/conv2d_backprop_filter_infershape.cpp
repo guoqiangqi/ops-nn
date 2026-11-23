@@ -26,7 +26,7 @@ static constexpr size_t kConv2dDimSizeLimit = 4;
 constexpr size_t kXIndex = 0;
 constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
-// legacy def布局：output_padding(5)；geir完整物化9个，旧布局8个且槽5非列表，按总数跳过
+// 属性总数>=9为当前def布局，槽5是output_padding列表；不足9(旧def/skew或L0直调)时槽5是其他类型，跳过校验
 constexpr size_t kOutputPaddingAttrIdx = 5;
 constexpr size_t kMinAttrNumForLayout = 9;
 
