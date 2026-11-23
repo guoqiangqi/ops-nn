@@ -539,6 +539,21 @@ static bool CheckOutputPadding(const ConvolutionBackwardParams& params, size_t i
                              "when transposed=true, the value of outputPadding must be less than stride or dilation"),
                          return false);
             }
+        } else if (inputDim == CONV2DINPUTDIM) {
+            const uint64_t paramsDim = inputDim - 2;
+            if (params.stride->Size() == paramsDim && params.dilation->Size() == paramsDim &&
+                params.outputPadding->Size() == paramsDim) {
+                for (uint64_t i = 0; i < paramsDim; ++i) {
+                    OP_CHECK(
+                        (*params.outputPadding)[i] < (*params.stride)[i] ||
+                            (*params.outputPadding)[i] < (*params.dilation)[i],
+                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                            ACLNN_CONVOLUTION_BACKWARD_NAME, "outputPadding",
+                            AclarrayToString(params.outputPadding).c_str(),
+                            "when transposed=true, the value of outputPadding must be less than stride or dilation"),
+                        return false);
+                }
+            }
         }
     } else if (params.outputPadding != nullptr) { // !transposed, outputPadding value is unneeded
         for (uint64_t i = 0; i < params.outputPadding->Size(); ++i) {
