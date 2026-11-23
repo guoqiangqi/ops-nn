@@ -40,52 +40,96 @@ struct ScatterShapeInfo {
     uint32_t inSize[FIVE] = {1};
     uint32_t dstStride[FIVE] = {1};
 };
+template <typename U>
+__simd_vf__ void ReviewedAlias_scatter_index_impl_GenScatterIndexOneDim_simd_vf_1(__ubuf__ U* dstAddr)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::StoreAlign(dstAddr, v0, p0);
+}
 
 template <typename U>
 __aicore__ inline void GenScatterIndexOneDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::StoreAlign(dstAddr, v0, p0);
-    }
+    ReviewedAlias_scatter_index_impl_GenScatterIndexOneDim_simd_vf_1<U>(dstAddr);
+}
+template <typename U>
+__simd_vf__ void Round2_R2_119_GenScatterIndexTwoDim_simd_vf_1(__ubuf__ U* dstAddr, ScatterShapeInfo params)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
+    Reg::RegTensor<U> v3;
+
+    Reg::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd1;
+    Reg::RegTensor<U> vd2;
+    Reg::RegTensor<U> vd3;
+    Reg::RegTensor<U> vd4;
+    Reg::RegTensor<U> vd5;
+
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::Duplicate(v1, (U)params.inSize[DIM0], p0);
+
+    Reg::Div(vd1, v0, v1, p0);                          // i / wIn
+    Reg::Muls(vd2, vd1, (U)params.dstStride[DIM1], p0); // i / wIn * winDst
+    Reg::Mul(vd3, vd1, v1, p0);                         // i / wIn * win
+    Reg::Sub(vd4, v0, vd3, p0);                         // i % win
+    Reg::Add(vd4, vd4, vd2, p0);
+
+    Reg::StoreAlign(dstAddr, vd4, p0);
 }
 
 template <typename U>
 __aicore__ inline void GenScatterIndexTwoDim(const ScatterShapeInfo& params, LocalTensor<U>& indexLocal)
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
-        Reg::RegTensor<U> v3;
+    Round2_R2_119_GenScatterIndexTwoDim_simd_vf_1<U>(dstAddr, params);
+}
+template <typename U>
+__simd_vf__ void Round2_R2_120_GenScatterIndexThreeDim_simd_vf_2(U twoDimsElmsIn, __ubuf__ U* dstAddr,
+                                                                 ScatterShapeInfo params)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
 
-        Reg::RegTensor<U> vd0;
-        Reg::RegTensor<U> vd1;
-        Reg::RegTensor<U> vd2;
-        Reg::RegTensor<U> vd3;
-        Reg::RegTensor<U> vd4;
-        Reg::RegTensor<U> vd5;
+    Reg::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd1;
+    Reg::RegTensor<U> vd2;
+    Reg::RegTensor<U> vd3;
+    Reg::RegTensor<U> vd4;
+    Reg::RegTensor<U> vd5;
+    Reg::RegTensor<U> vd6;
+    Reg::RegTensor<U> vd7;
+    Reg::RegTensor<U> vd8;
 
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::Duplicate(v1, (U)params.inSize[DIM0], p0);
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::Duplicate(v1, twoDimsElmsIn, p0);
+    Reg::Duplicate(v2, (U)params.inSize[DIM0], p0);
 
-        Reg::Div(vd1, v0, v1, p0);                          // i / wIn
-        Reg::Muls(vd2, vd1, (U)params.dstStride[DIM1], p0); // i / wIn * winDst
-        Reg::Mul(vd3, vd1, v1, p0);                         // i / wIn * win
-        Reg::Sub(vd4, v0, vd3, p0);                         // i % win
-        Reg::Add(vd4, vd4, vd2, p0);
+    Reg::Div(vd1, v0, v1, p0);                          // i / (dim1 * dim2)
+    Reg::Muls(vd2, vd1, (U)params.dstStride[DIM2], p0); // i / dim1 / dim2 * dstdim2size
 
-        Reg::StoreAlign(dstAddr, vd4, p0);
-    }
+    Reg::Mul(vd3, vd1, v1, p0);                         // i / dim1 / dim2 * dim2
+    Reg::Sub(vd4, v0, vd3, p0);                         // i mod dim1 * dim2
+    Reg::Div(vd5, vd4, v2, p0);                         // i mod dim1 * dim2 / dim1
+    Reg::Muls(vd6, vd5, (U)params.dstStride[DIM1], p0); // i mod dim1 * dim2 / dim1 * dim1
+
+    Reg::Div(vd7, v0, v2, p0); // i / (dim1 )
+    Reg::Mul(vd7, vd7, v2, p0);
+    Reg::Sub(vd7, v0, vd7, p0); // i mod dim1
+
+    Reg::Add(vd8, vd6, vd7, p0); //
+    Reg::Add(vd8, vd2, vd8, p0); //
+    Reg::StoreAlign(dstAddr, vd8, p0);
 }
 
 template <typename U>
@@ -93,44 +137,54 @@ __aicore__ inline void GenScatterIndexThreeDim(const ScatterShapeInfo& params, L
 {
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
+    Round2_R2_120_GenScatterIndexThreeDim_simd_vf_2<U>(twoDimsElmsIn, dstAddr, params);
+}
+template <typename U>
+__simd_vf__ void Round2_R2_121_GenScatterIndexFourDim_simd_vf_3(U threeDimsElmsIn, U twoDimsElmsIn, __ubuf__ U* dstAddr,
+                                                                ScatterShapeInfo params)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
+    Reg::RegTensor<U> v3;
 
-        Reg::RegTensor<U> vd0;
-        Reg::RegTensor<U> vd1;
-        Reg::RegTensor<U> vd2;
-        Reg::RegTensor<U> vd3;
-        Reg::RegTensor<U> vd4;
-        Reg::RegTensor<U> vd5;
-        Reg::RegTensor<U> vd6;
-        Reg::RegTensor<U> vd7;
-        Reg::RegTensor<U> vd8;
+    Reg::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd1;
+    Reg::RegTensor<U> vd2;
+    Reg::RegTensor<U> vd3;
+    Reg::RegTensor<U> vd4;
+    Reg::RegTensor<U> vd5;
+    Reg::RegTensor<U> vd6;
+    Reg::RegTensor<U> vd7;
 
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::Duplicate(v1, twoDimsElmsIn, p0);
-        Reg::Duplicate(v2, (U)params.inSize[DIM0], p0);
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::Duplicate(v1, threeDimsElmsIn, p0);
+    Reg::Duplicate(v2, twoDimsElmsIn, p0);
+    Reg::Duplicate(v3, (U)params.inSize[DIM0], p0);
 
-        Reg::Div(vd1, v0, v1, p0);                          // i / (dim1 * dim2)
-        Reg::Muls(vd2, vd1, (U)params.dstStride[DIM2], p0); // i / dim1 / dim2 * dstdim2size
+    Reg::Div(vd1, v0, v1, p0);                       // i / (3dimInSize)
+    Reg::Muls(vd2, vd1, params.dstStride[DIM3], p0); // i / (dim3InSize) * dstdim3size
 
-        Reg::Mul(vd3, vd1, v1, p0);                         // i / dim1 / dim2 * dim2
-        Reg::Sub(vd4, v0, vd3, p0);                         // i mod dim1 * dim2
-        Reg::Div(vd5, vd4, v2, p0);                         // i mod dim1 * dim2 / dim1
-        Reg::Muls(vd6, vd5, (U)params.dstStride[DIM1], p0); // i mod dim1 * dim2 / dim1 * dim1
+    Reg::Mul(vd3, vd1, v1, p0);                      // i / (dim3InSize) * dstdim3size
+    Reg::Sub(vd4, v0, vd3, p0);                      // i mod (dim3InSize)
+    Reg::Div(vd3, vd4, v2, p0);                      // i / (2dimInSize )
+    Reg::Muls(vd5, vd3, params.dstStride[DIM2], p0); // i / (2dimInSize )* dstdim2size
 
-        Reg::Div(vd7, v0, v2, p0); // i / (dim1 )
-        Reg::Mul(vd7, vd7, v2, p0);
-        Reg::Sub(vd7, v0, vd7, p0); // i mod dim1
+    Reg::Mul(vd6, vd3, v2, p0);                      // i / (2dimInSize )* dstdim2size
+    Reg::Sub(vd3, vd4, vd6, p0);                     // i mod dim2
+    Reg::Div(vd6, vd3, v3, p0);                      // i / (dim1InSize )
+    Reg::Muls(vd6, vd6, params.dstStride[DIM1], p0); // i / (dim1InSize ) * dim1InSize
 
-        Reg::Add(vd8, vd6, vd7, p0); //
-        Reg::Add(vd8, vd2, vd8, p0); //
-        Reg::StoreAlign(dstAddr, vd8, p0);
-    }
+    Reg::Div(vd7, v0, v3, p0); // i / (dim1 )
+    Reg::Mul(vd7, vd7, v3, p0);
+    Reg::Sub(vd7, v0, vd7, p0); // i mod dim1
+
+    Reg::Add(vd2, vd2, vd5, p0);
+    Reg::Add(vd6, vd7, vd6, p0);
+    Reg::Add(vd2, vd2, vd6, p0);
+    Reg::StoreAlign(dstAddr, vd2, p0);
 }
 
 template <typename U>
@@ -139,51 +193,65 @@ __aicore__ inline void GenScatterIndexFourDim(const ScatterShapeInfo& params, Lo
     auto dstAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
     U threeDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
-        Reg::RegTensor<U> v3;
+    Round2_R2_121_GenScatterIndexFourDim_simd_vf_3<U>(threeDimsElmsIn, twoDimsElmsIn, dstAddr, params);
+}
+template <typename U>
+__simd_vf__ void Round2_R2_122_GenScatterIndexFiveDim_simd_vf_4(U fourDimsElmsIn, U threeDimsElmsIn, U twoDimsElmsIn,
+                                                                __ubuf__ U* dstAddr, ScatterShapeInfo params)
+{
+    using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
+    Reg::RegTensor<U> v0;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
+    Reg::RegTensor<U> v3;
+    Reg::RegTensor<U> v4;
 
-        Reg::RegTensor<U> vd0;
-        Reg::RegTensor<U> vd1;
-        Reg::RegTensor<U> vd2;
-        Reg::RegTensor<U> vd3;
-        Reg::RegTensor<U> vd4;
-        Reg::RegTensor<U> vd5;
-        Reg::RegTensor<U> vd6;
-        Reg::RegTensor<U> vd7;
+    Reg::RegTensor<U> vd0;
+    Reg::RegTensor<U> vd1;
+    Reg::RegTensor<U> vd2;
+    Reg::RegTensor<U> vd3;
+    Reg::RegTensor<U> vd4;
+    Reg::RegTensor<U> vd5;
+    Reg::RegTensor<U> vd6;
+    Reg::RegTensor<U> vd7;
+    Reg::RegTensor<U> vd8;
+    Reg::RegTensor<U> vd9;
+    Reg::RegTensor<U> vd10;
 
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::Duplicate(v1, threeDimsElmsIn, p0);
-        Reg::Duplicate(v2, twoDimsElmsIn, p0);
-        Reg::Duplicate(v3, (U)params.inSize[DIM0], p0);
+    Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
+    Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
+    Reg::Duplicate(v1, fourDimsElmsIn, p0);
+    Reg::Duplicate(v2, threeDimsElmsIn, p0);
+    Reg::Duplicate(v3, twoDimsElmsIn, p0);
+    Reg::Duplicate(v4, (U)params.inSize[DIM0], p0);
 
-        Reg::Div(vd1, v0, v1, p0);                       // i / (3dimInSize)
-        Reg::Muls(vd2, vd1, params.dstStride[DIM3], p0); // i / (dim3InSize) * dstdim3size
+    Reg::Div(vd1, v0, v1, p0);                       // i / (4dimInSize)
+    Reg::Muls(vd2, vd1, params.dstStride[DIM4], p0); // i / (dim4InSize) * dstdim4size
 
-        Reg::Mul(vd3, vd1, v1, p0);                      // i / (dim3InSize) * dstdim3size
-        Reg::Sub(vd4, v0, vd3, p0);                      // i mod (dim3InSize)
-        Reg::Div(vd3, vd4, v2, p0);                      // i / (2dimInSize )
-        Reg::Muls(vd5, vd3, params.dstStride[DIM2], p0); // i / (2dimInSize )* dstdim2size
+    Reg::Mul(vd3, vd1, v1, p0);                      // i / (dim4InSize) * 4dimInSize
+    Reg::Sub(vd4, v0, vd3, p0);                      // i mod (4dimInSize)
+    Reg::Div(vd3, vd4, v2, p0);                      // i / (dim3InSize )
+    Reg::Muls(vd5, vd3, params.dstStride[DIM3], p0); // i / (3dimInSize )* dstdim3dstsize
 
-        Reg::Mul(vd6, vd3, v2, p0);                      // i / (2dimInSize )* dstdim2size
-        Reg::Sub(vd3, vd4, vd6, p0);                     // i mod dim2
-        Reg::Div(vd6, vd3, v3, p0);                      // i / (dim1InSize )
-        Reg::Muls(vd6, vd6, params.dstStride[DIM1], p0); // i / (dim1InSize ) * dim1InSize
+    Reg::Mul(vd6, vd3, v2, p0);                      // i / dim3InSize * dim3InSize
+    Reg::Sub(vd6, vd4, vd6, p0);                     // i mod dim3
+    Reg::Div(vd7, vd6, v3, p0);                      // i / (dim2InSize )
+    Reg::Muls(vd8, vd7, params.dstStride[DIM2], p0); // i / (dim2InSize ) * dim2dstSize
 
-        Reg::Div(vd7, v0, v3, p0); // i / (dim1 )
-        Reg::Mul(vd7, vd7, v3, p0);
-        Reg::Sub(vd7, v0, vd7, p0); // i mod dim1
+    Reg::Mul(vd9, vd7, v3, p0);                      // i / dim12nSize * dim2InSize
+    Reg::Sub(vd9, vd6, vd9, p0);                     // i mod dim2
+    Reg::Div(vd9, vd9, v3, p0);                      // i / (dim1InSize )
+    Reg::Muls(vd9, vd9, params.dstStride[DIM1], p0); // i / (dim1InSize ) * dim1dstSize
 
-        Reg::Add(vd2, vd2, vd5, p0);
-        Reg::Add(vd6, vd7, vd6, p0);
-        Reg::Add(vd2, vd2, vd6, p0);
-        Reg::StoreAlign(dstAddr, vd2, p0);
-    }
+    Reg::Div(vd10, v0, v4, p0); // i / (dim1 )
+    Reg::Mul(vd10, vd10, v4, p0);
+    Reg::Sub(vd10, v0, vd10, p0); // i mod dim1
+
+    Reg::Add(vd2, vd2, vd5, p0);
+    Reg::Add(vd8, vd8, vd9, p0);
+    Reg::Add(vd8, vd8, vd10, p0);
+    Reg::Add(vd2, vd2, vd8, p0);
+    Reg::StoreAlign(dstAddr, vd2, p0);
 }
 
 template <typename U>
@@ -193,62 +261,7 @@ __aicore__ inline void GenScatterIndexFiveDim(const ScatterShapeInfo& params, Lo
     U twoDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1];
     U threeDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2];
     U fourDimsElmsIn = params.inSize[DIM0] * params.inSize[DIM1] * params.inSize[DIM2] * params.inSize[DIM3];
-    __VEC_SCOPE__
-    {
-        using regType = typename PoolUtils::TypeTraits::VciTypeGet<U>::type;
-        Reg::RegTensor<U> v0;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
-        Reg::RegTensor<U> v3;
-        Reg::RegTensor<U> v4;
-
-        Reg::RegTensor<U> vd0;
-        Reg::RegTensor<U> vd1;
-        Reg::RegTensor<U> vd2;
-        Reg::RegTensor<U> vd3;
-        Reg::RegTensor<U> vd4;
-        Reg::RegTensor<U> vd5;
-        Reg::RegTensor<U> vd6;
-        Reg::RegTensor<U> vd7;
-        Reg::RegTensor<U> vd8;
-        Reg::RegTensor<U> vd9;
-        Reg::RegTensor<U> vd10;
-
-        Reg::MaskReg p0 = Reg::CreateMask<U, Reg::MaskPattern::ALL>();
-        Reg::Arange((Reg::RegTensor<regType>&)v0, 0);
-        Reg::Duplicate(v1, fourDimsElmsIn, p0);
-        Reg::Duplicate(v2, threeDimsElmsIn, p0);
-        Reg::Duplicate(v3, twoDimsElmsIn, p0);
-        Reg::Duplicate(v4, (U)params.inSize[DIM0], p0);
-
-        Reg::Div(vd1, v0, v1, p0);                       // i / (4dimInSize)
-        Reg::Muls(vd2, vd1, params.dstStride[DIM4], p0); // i / (dim4InSize) * dstdim4size
-
-        Reg::Mul(vd3, vd1, v1, p0);                      // i / (dim4InSize) * 4dimInSize
-        Reg::Sub(vd4, v0, vd3, p0);                      // i mod (4dimInSize)
-        Reg::Div(vd3, vd4, v2, p0);                      // i / (dim3InSize )
-        Reg::Muls(vd5, vd3, params.dstStride[DIM3], p0); // i / (3dimInSize )* dstdim3dstsize
-
-        Reg::Mul(vd6, vd3, v2, p0);                      // i / dim3InSize * dim3InSize
-        Reg::Sub(vd6, vd4, vd6, p0);                     // i mod dim3
-        Reg::Div(vd7, vd6, v3, p0);                      // i / (dim2InSize )
-        Reg::Muls(vd8, vd7, params.dstStride[DIM2], p0); // i / (dim2InSize ) * dim2dstSize
-
-        Reg::Mul(vd9, vd7, v3, p0);                      // i / dim12nSize * dim2InSize
-        Reg::Sub(vd9, vd6, vd9, p0);                     // i mod dim2
-        Reg::Div(vd9, vd9, v3, p0);                      // i / (dim1InSize )
-        Reg::Muls(vd9, vd9, params.dstStride[DIM1], p0); // i / (dim1InSize ) * dim1dstSize
-
-        Reg::Div(vd10, v0, v4, p0); // i / (dim1 )
-        Reg::Mul(vd10, vd10, v4, p0);
-        Reg::Sub(vd10, v0, vd10, p0); // i mod dim1
-
-        Reg::Add(vd2, vd2, vd5, p0);
-        Reg::Add(vd8, vd8, vd9, p0);
-        Reg::Add(vd8, vd8, vd10, p0);
-        Reg::Add(vd2, vd2, vd8, p0);
-        Reg::StoreAlign(dstAddr, vd2, p0);
-    }
+    Round2_R2_122_GenScatterIndexFiveDim_simd_vf_4<U>(fourDimsElmsIn, threeDimsElmsIn, twoDimsElmsIn, dstAddr, params);
 }
 
 template <typename U, uint8_t DIM>

@@ -278,6 +278,31 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::CopyPadDat
                                                               CopyPad::COPY_SINGLE_ROW);
     }
 }
+template <typename M, typename U, typename T, int32_t OP_TYPE, bool OUT_DIV>
+__simd_vf__ void Round2_R2_118_vec_scope_simd_vf_1(uint32_t curIndex, uint16_t cLoop, uint32_t repeatElm, uint16_t kD,
+                                                   uint16_t kH, uint16_t kW, uint32_t depStride, uint32_t rowStride,
+                                                   U colStride, uint16_t tailNum, float32_t divisor,
+                                                   __ubuf__ M* dstAddr, __ubuf__ M* srcAddr)
+{
+    for (uint16_t m = 0; m < cLoop; m++) {
+        auto curSrcAddr = srcAddr + m * repeatElm;
+        auto curDstAddr = dstAddr + m * repeatElm;
+        if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
+            MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, repeatElm);
+        } else {
+            AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride,
+                                           repeatElm, divisor);
+        }
+    }
+    auto curSrcAddr = srcAddr + cLoop * repeatElm;
+    auto curDstAddr = dstAddr + cLoop * repeatElm;
+    if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
+        MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, tailNum);
+    } else {
+        AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride, colStride, tailNum,
+                                       divisor);
+    }
+}
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
 template <typename M, typename U>
@@ -344,32 +369,12 @@ __aicore__ inline void Pool3dNDHWCBigChannelPad<T, OP_TYPE, OUT_DIV>::ComputeSin
                     if constexpr (OUT_DIV) {
                         curIndex = GetCurrentDivisorIndex(index++);
                     }
-                    __VEC_SCOPE__
-                    {
-                        if constexpr (OUT_DIV) {
-                            divisor = divisorLocal(curIndex);
-                        }
-                        for (uint16_t m = 0; m < cLoop; m++) {
-                            auto curSrcAddr = srcAddr + m * repeatElm;
-                            auto curDstAddr = dstAddr + m * repeatElm;
-                            if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
-                                MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                           colStride, repeatElm);
-                            } else {
-                                AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                               colStride, repeatElm, divisor);
-                            }
-                        }
-                        auto curSrcAddr = srcAddr + cLoop * repeatElm;
-                        auto curDstAddr = dstAddr + cLoop * repeatElm;
-                        if constexpr (OP_TYPE == Pool3D::OP_TYPE_MAX_POOL_3D) {
-                            MaxPoolSingleChannel<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                       colStride, tailNum);
-                        } else {
-                            AvgPoolSingleChannelImpl<M, U>(curDstAddr, curSrcAddr, kD, kH, kW, depStride, rowStride,
-                                                           colStride, tailNum, divisor);
-                        }
+                    if constexpr (OUT_DIV) {
+                        divisor = divisorLocal(curIndex);
                     }
+                    Round2_R2_118_vec_scope_simd_vf_1<M, U, T, OP_TYPE, OUT_DIV>(curIndex, cLoop, repeatElm, kD, kH, kW,
+                                                                                 depStride, rowStride, colStride,
+                                                                                 tailNum, divisor, dstAddr, srcAddr);
                 }
             }
         }

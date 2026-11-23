@@ -196,7 +196,7 @@ __aicore__ inline void CalcKernelSizeCore(const ParamsForDim& paramsInfo, int64_
 }
 
 template <typename T, typename RegDstT>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, uint32_t offset)
 {
     Reg::UnalignRegForLoad u0;
     auto srcAddr = (__ubuf__ T*)(input) + offset;
@@ -205,7 +205,7 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, RegDstT& dst, 
 }
 
 template <typename T, int32_t OP_TYPE, typename RegDstT>
-__aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
+__simd_callee__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr, int32_t offset)
 {
     // merge cur result with pre result
     Reg::MaskReg pregOne = Reg::CreateMask<T, Reg::MaskPattern::VL1>();
@@ -221,7 +221,7 @@ __aicore__ inline void MergeMaxRes(RegDstT& res, const __ubuf__ T* dstLocalAddr,
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
+__simd_callee__ inline void MergeMaxParaRes(Reg::RegTensor<T>& res, __ubuf__ T* dstLocalAddr, int32_t num)
 {
     // merge cur result with pre result
     Reg::MaskReg pregAll = Reg::CreateMask<T, Reg::MaskPattern::ALL>();
@@ -270,7 +270,7 @@ constexpr Reg::CastTrait castTraitFp322T = {Reg::RegLayout::ZERO, Reg::SatMode::
                                             RoundMode::CAST_ROUND};
 
 template <typename T, int32_t OP_TYPE, typename RegDstT>
-__aicore__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
+__simd_callee__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskAll)
 {
     if constexpr (OP_TYPE == OP_TYPE_AVG_POOL_3D) {
         Reg::Reduce<Reg::ReduceType::SUM>(res, src, maskAll);
@@ -291,8 +291,8 @@ __aicore__ inline void ReduceAll(RegDstT& res, RegDstT& src, Reg::MaskReg& maskA
 }
 
 template <bool MaskMergeMode, int32_t OP_TYPE, typename T, typename U>
-__aicore__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                     Reg::MaskReg& mask)
+__simd_callee__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                          Reg::MaskReg& mask)
 {
     Reg::RegTensor<T> vd1;
     Reg::Gather(vd1, srcAddr, index, mask);
@@ -314,7 +314,7 @@ __aicore__ inline void MaxWithGather(Reg::RegTensor<T>& res, __ubuf__ T* srcAddr
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
+__simd_callee__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
 {
     if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
         if constexpr (std::is_same<T, bfloat16_t>::value) {
@@ -329,7 +329,7 @@ __aicore__ inline void DuplicateReg(Reg::RegTensor<T>& reg, Reg::MaskReg mask)
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
+__simd_callee__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t calNum, uint32_t offset)
 {
     uint32_t num = calNum;
     Reg::RegTensor<T> v0;
@@ -343,7 +343,7 @@ __aicore__ inline void DuplicateValue(const __ubuf__ void* dstAddr, uint32_t cal
 }
 
 template <typename T, int32_t OP_TYPE>
-__aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
+__simd_callee__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uint16_t loop)
 {
     uint32_t sreg = calNum;
     Reg::RegTensor<T> v0;
@@ -375,9 +375,9 @@ __aicore__ inline constexpr T GetPadValue()
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxPool3DImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kD,
-                                     uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub, U colStrideInub,
-                                     Reg::MaskReg& pMask)
+__simd_callee__ inline void MaxPool3DImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index, uint16_t kD,
+                                          uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub, U colStrideInub,
+                                          Reg::MaskReg& pMask)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0;
@@ -406,10 +406,10 @@ __aicore__ inline void MaxPool3DImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::Reg
 }
 
 template <typename T, typename U, typename RegDstT>
-__aicore__ inline void MaxPool3DTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                             Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1, uint16_t kD,
-                                             uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub,
-                                             U colStrideInub, Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
+__simd_callee__ inline void MaxPool3DTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
+                                                  Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1, uint16_t kD,
+                                                  uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub,
+                                                  U colStrideInub, Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0One;
@@ -449,10 +449,10 @@ __aicore__ inline void MaxPool3DTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubu
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorB32Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                                   uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                   U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                   Reg::MaskReg& pMask)
+__simd_callee__ inline void AvgPool3DWithDivisorB32Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                                        uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                        U rowStrideInub, U colStrideInub, float32_t divisor,
+                                                        Reg::MaskReg& pMask)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0;
@@ -480,11 +480,12 @@ __aicore__ inline void AvgPool3DWithDivisorB32Impl(RegDstT& res, __ubuf__ T* src
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorB32TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                                           Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
-                                                           uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                           U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                           Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
+__simd_callee__ inline void AvgPool3DWithDivisorB32TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
+                                                                Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
+                                                                uint16_t kD, uint16_t kH, uint16_t kW,
+                                                                U depthStrideInub, U rowStrideInub, U colStrideInub,
+                                                                float32_t divisor, Reg::MaskReg& pMask0,
+                                                                Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0One;
@@ -524,10 +525,10 @@ __aicore__ inline void AvgPool3DWithDivisorB32TraitTwoImpl(RegDstT& res0, RegDst
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorB16Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                                   uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                   U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                   Reg::MaskReg& pMask)
+__simd_callee__ inline void AvgPool3DWithDivisorB16Impl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                                        uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                        U rowStrideInub, U colStrideInub, float32_t divisor,
+                                                        Reg::MaskReg& pMask)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<gatherType> vd0;
@@ -576,11 +577,12 @@ __aicore__ inline void AvgPool3DWithDivisorB16Impl(RegDstT& res, __ubuf__ T* src
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorB16TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                                           Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
-                                                           uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                           U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                           Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
+__simd_callee__ inline void AvgPool3DWithDivisorB16TraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
+                                                                Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
+                                                                uint16_t kD, uint16_t kH, uint16_t kW,
+                                                                U depthStrideInub, U rowStrideInub, U colStrideInub,
+                                                                float32_t divisor, Reg::MaskReg& pMask0,
+                                                                Reg::MaskReg& pMask1)
 {
     using gatherType = typename GetGatherType<T>::type;
     Reg::RegTensor<T> zero;
@@ -658,10 +660,10 @@ __aicore__ inline void AvgPool3DWithDivisorB16TraitTwoImpl(RegDstT& res0, RegDst
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
-                                                uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                Reg::MaskReg& pMask)
+__simd_callee__ inline void AvgPool3DWithDivisorImpl(RegDstT& res, __ubuf__ T* srcAddr, Reg::RegTensor<U>& index,
+                                                     uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                     U rowStrideInub, U colStrideInub, float32_t divisor,
+                                                     Reg::MaskReg& pMask)
 {
     if constexpr (sizeof(T) == TWO) {
         AvgPool3DWithDivisorB16Impl<T, U, NO_DIV>(res, srcAddr, index, kD, kH, kW, depthStrideInub, rowStrideInub,
@@ -673,11 +675,11 @@ __aicore__ inline void AvgPool3DWithDivisorImpl(RegDstT& res, __ubuf__ T* srcAdd
 }
 
 template <typename T, typename U, bool NO_DIV, typename RegDstT>
-__aicore__ inline void AvgPool3DWithDivisorTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
-                                                        Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
-                                                        uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
-                                                        U rowStrideInub, U colStrideInub, float32_t divisor,
-                                                        Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
+__simd_callee__ inline void AvgPool3DWithDivisorTraitTwoImpl(RegDstT& res0, RegDstT& res1, __ubuf__ T* srcAddr,
+                                                             Reg::RegTensor<U>& index0, Reg::RegTensor<U>& index1,
+                                                             uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+                                                             U rowStrideInub, U colStrideInub, float32_t divisor,
+                                                             Reg::MaskReg& pMask0, Reg::MaskReg& pMask1)
 {
     if constexpr (sizeof(T) == TWO) {
         AvgPool3DWithDivisorB16TraitTwoImpl<T, U, NO_DIV>(res0, res1, srcAddr, index0, index1, kD, kH, kW,
@@ -688,6 +690,83 @@ __aicore__ inline void AvgPool3DWithDivisorTraitTwoImpl(RegDstT& res0, RegDstT& 
                                                           depthStrideInub, rowStrideInub, colStrideInub, divisor,
                                                           pMask0, pMask1);
     }
+}
+template <typename T, typename U, typename Z, int32_t OP_TYPE, bool NO_DIV>
+__simd_vf__ void Round2_R2_108_Pool3DWithOneLoopTraitTwo_simd_vf_1(
+    U oneLoopOutElements, U tailLoopOutElements, __ubuf__ U* indexAddr, U oneRegNum, __ubuf__ Z* dstAddr,
+    uint16_t loopNum, U oneLoopStride, __ubuf__ T* srcAddr, uint16_t kD, uint16_t kH, uint16_t kW, U depthStrideInub,
+    U rowStrideInub, U colStrideInub, U halfLoopOut00, U halfLoopOut01, U halfLoopOut10, U halfLoopOut11,
+    U oneLoopOutElements0, U oneLoopOutElements1, U tailHalfLoopOut00, U tailHalfLoopOut01, U tailHalfLoopOut10,
+    U tailHalfLoopOut11, U tailLoopOutElements0, U tailLoopOutElements1, float32_t divisor)
+{
+    constexpr int32_t B16 = 2;
+    constexpr int32_t OP_TYPE_MAX_POOL_3D = 0;
+
+    using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
+                                              Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
+
+    RegDstT res0;
+    RegDstT res1;
+    Reg::RegTensor<U> v1One;
+    Reg::RegTensor<U> v2One;
+    Reg::RegTensor<U> v3One;
+    Reg::RegTensor<U> v4One;
+    Reg::RegTensor<U> v1Two;
+    Reg::RegTensor<U> v2Two;
+    Reg::RegTensor<U> v3Two;
+    Reg::RegTensor<U> v4Two;
+    Reg::UnalignRegForStore u0;
+    uint32_t num = oneLoopOutElements;
+    uint32_t tailNum = tailLoopOutElements;
+    Reg::MaskReg p0 = Reg::UpdateMask<U>(num);
+    Reg::MaskReg p1 = Reg::UpdateMask<U>(num);
+    Reg::MaskReg pTail0 = Reg::UpdateMask<U>(tailNum);
+    Reg::MaskReg pTail1 = Reg::UpdateMask<U>(tailNum);
+    Reg::RegTensor<U> index0;
+    Reg::RegTensor<U> index1;
+    Reg::LoadAlign(index0, indexAddr);
+    Reg::LoadAlign(index1, indexAddr + oneRegNum);
+    __ubuf__ Z* tmpDstAddr = dstAddr;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Adds(v1One, index0, i * oneLoopStride, p0);
+        Reg::Adds(v1Two, index1, i * oneLoopStride, p1);
+        if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
+            MaxPool3DTraitTwoImpl<T, U>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW, depthStrideInub, rowStrideInub,
+                                        colStrideInub, p0, p1);
+        } else {
+            AvgPool3DWithDivisorTraitTwoImpl<T, U, NO_DIV>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW,
+                                                           depthStrideInub, rowStrideInub, colStrideInub, divisor, p0,
+                                                           p1);
+        }
+        if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[0], u0, halfLoopOut00);
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[1], u0, halfLoopOut01);
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[0], u0, halfLoopOut10);
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[1], u0, halfLoopOut11);
+        } else {
+            Reg::StoreUnAlign(tmpDstAddr, res0, u0, oneLoopOutElements0);
+            Reg::StoreUnAlign(tmpDstAddr, res1, u0, oneLoopOutElements1);
+        }
+    }
+    Reg::Adds(v1One, index0, loopNum * oneLoopStride, pTail0);
+    Reg::Adds(v1Two, index1, loopNum * oneLoopStride, pTail1);
+    if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
+        MaxPool3DTraitTwoImpl<T, U>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW, depthStrideInub, rowStrideInub,
+                                    colStrideInub, pTail0, pTail1);
+    } else {
+        AvgPool3DWithDivisorTraitTwoImpl<T, U, NO_DIV>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW, depthStrideInub,
+                                                       rowStrideInub, colStrideInub, divisor, pTail0, pTail1);
+    }
+    if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[0], u0, tailHalfLoopOut00);
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[1], u0, tailHalfLoopOut01);
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[0], u0, tailHalfLoopOut10);
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[1], u0, tailHalfLoopOut11);
+    } else {
+        Reg::StoreUnAlign(tmpDstAddr, res0, u0, tailLoopOutElements0);
+        Reg::StoreUnAlign(tmpDstAddr, res1, u0, tailLoopOutElements1);
+    }
+    Reg::StoreUnAlignPost(tmpDstAddr, u0, 0);
 }
 
 template <typename T, typename U, typename Z, int32_t OP_TYPE, bool NO_DIV = false>
@@ -712,75 +791,67 @@ __aicore__ inline void Pool3DWithOneLoopTraitTwo(__ubuf__ Z* dstAddr, __ubuf__ T
     U tailHalfLoopOut01 = tailLoopOutElements0 > oneRegNumFp32 ? tailLoopOutElements0 - oneRegNumFp32 : 0;
     U tailHalfLoopOut10 = tailLoopOutElements1 > oneRegNumFp32 ? oneRegNumFp32 : tailLoopOutElements1;
     U tailHalfLoopOut11 = tailLoopOutElements1 > oneRegNumFp32 ? tailLoopOutElements1 - oneRegNumFp32 : 0;
-    __VEC_SCOPE__
-    {
-        using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
-                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
+    Round2_R2_108_Pool3DWithOneLoopTraitTwo_simd_vf_1<T, U, Z, OP_TYPE, NO_DIV>(
+        oneLoopOutElements, tailLoopOutElements, indexAddr, oneRegNum, dstAddr, loopNum, oneLoopStride, srcAddr, kD, kH,
+        kW, depthStrideInub, rowStrideInub, colStrideInub, halfLoopOut00, halfLoopOut01, halfLoopOut10, halfLoopOut11,
+        oneLoopOutElements0, oneLoopOutElements1, tailHalfLoopOut00, tailHalfLoopOut01, tailHalfLoopOut10,
+        tailHalfLoopOut11, tailLoopOutElements0, tailLoopOutElements1, divisor);
+}
+template <typename T, typename U, typename Z, int32_t OP_TYPE, bool NO_DIV, bool USE_TRAIT_TWO>
+__simd_vf__ void Round2_R2_109_Pool3DWithOneLoop_simd_vf_2(U oneLoopOutElements, U tailLoopOutElements,
+                                                           __ubuf__ U* indexAddr, __ubuf__ Z* dstAddr, uint16_t loopNum,
+                                                           U oneLoopStride, __ubuf__ T* srcAddr, uint16_t kD,
+                                                           uint16_t kH, uint16_t kW, U depthStrideInub, U rowStrideInub,
+                                                           U colStrideInub, U halfLoopOut0, U halfLoopOut1,
+                                                           U tailHalfLoopOut0, U tailHalfLoopOut1, float32_t divisor)
+{
+    constexpr int32_t B16 = 2;
+    constexpr int32_t OP_TYPE_MAX_POOL_3D = 0;
 
-        RegDstT res0;
-        RegDstT res1;
-        Reg::RegTensor<U> v1One;
-        Reg::RegTensor<U> v2One;
-        Reg::RegTensor<U> v3One;
-        Reg::RegTensor<U> v4One;
-        Reg::RegTensor<U> v1Two;
-        Reg::RegTensor<U> v2Two;
-        Reg::RegTensor<U> v3Two;
-        Reg::RegTensor<U> v4Two;
-        Reg::UnalignRegForStore u0;
-        uint32_t num = oneLoopOutElements;
-        uint32_t tailNum = tailLoopOutElements;
-        Reg::MaskReg p0 = Reg::UpdateMask<U>(num);
-        Reg::MaskReg p1 = Reg::UpdateMask<U>(num);
-        Reg::MaskReg pTail0 = Reg::UpdateMask<U>(tailNum);
-        Reg::MaskReg pTail1 = Reg::UpdateMask<U>(tailNum);
-        Reg::RegTensor<U> index0;
-        Reg::RegTensor<U> index1;
-        Reg::LoadAlign(index0, indexAddr);
-        Reg::LoadAlign(index1, indexAddr + oneRegNum);
-        __ubuf__ Z* tmpDstAddr = dstAddr;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Adds(v1One, index0, i * oneLoopStride, p0);
-            Reg::Adds(v1Two, index1, i * oneLoopStride, p1);
-            if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
-                MaxPool3DTraitTwoImpl<T, U>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW, depthStrideInub,
-                                            rowStrideInub, colStrideInub, p0, p1);
-            } else {
-                AvgPool3DWithDivisorTraitTwoImpl<T, U, NO_DIV>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW,
-                                                               depthStrideInub, rowStrideInub, colStrideInub, divisor,
-                                                               p0, p1);
-            }
-            if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[0], u0, halfLoopOut00);
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[1], u0, halfLoopOut01);
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[0], u0, halfLoopOut10);
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[1], u0, halfLoopOut11);
-            } else {
-                Reg::StoreUnAlign(tmpDstAddr, res0, u0, oneLoopOutElements0);
-                Reg::StoreUnAlign(tmpDstAddr, res1, u0, oneLoopOutElements1);
-            }
-        }
-        Reg::Adds(v1One, index0, loopNum * oneLoopStride, pTail0);
-        Reg::Adds(v1Two, index1, loopNum * oneLoopStride, pTail1);
+    using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
+                                              Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
+    Reg::RegTensor<U> v1;
+    Reg::RegTensor<U> v2;
+    Reg::RegTensor<U> v3;
+    Reg::RegTensor<U> v4;
+    Reg::UnalignRegForStore u0;
+    RegDstT res;
+    uint32_t num = oneLoopOutElements;
+    uint32_t tailNum = tailLoopOutElements;
+    Reg::MaskReg p0 = Reg::UpdateMask<U>(num);
+    Reg::MaskReg pTail = Reg::UpdateMask<U>(tailNum);
+    Reg::RegTensor<U> index;
+    Reg::LoadAlign(index, indexAddr);
+    __ubuf__ Z* tmpDstAddr = dstAddr;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Adds(v1, index, i * oneLoopStride, p0);
         if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
-            MaxPool3DTraitTwoImpl<T, U>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW, depthStrideInub, rowStrideInub,
-                                        colStrideInub, pTail0, pTail1);
+            MaxPool3DImpl<T, U>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub, p0);
         } else {
-            AvgPool3DWithDivisorTraitTwoImpl<T, U, NO_DIV>(res0, res1, srcAddr, v1One, v1Two, kD, kH, kW,
-                                                           depthStrideInub, rowStrideInub, colStrideInub, divisor,
-                                                           pTail0, pTail1);
+            AvgPool3DWithDivisorImpl<T, U, NO_DIV>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub,
+                                                   colStrideInub, divisor, p0);
         }
         if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[0], u0, tailHalfLoopOut00);
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res0.reg[1], u0, tailHalfLoopOut01);
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[0], u0, tailHalfLoopOut10);
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res1.reg[1], u0, tailHalfLoopOut11);
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[0], u0, halfLoopOut0);
+            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[1], u0, halfLoopOut1);
         } else {
-            Reg::StoreUnAlign(tmpDstAddr, res0, u0, tailLoopOutElements0);
-            Reg::StoreUnAlign(tmpDstAddr, res1, u0, tailLoopOutElements1);
+            Reg::StoreUnAlign(tmpDstAddr, res, u0, oneLoopOutElements);
         }
-        Reg::StoreUnAlignPost(tmpDstAddr, u0, 0);
     }
+    Reg::Adds(v1, index, loopNum * oneLoopStride, pTail);
+    if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
+        MaxPool3DImpl<T, U>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub, pTail);
+    } else {
+        AvgPool3DWithDivisorImpl<T, U, NO_DIV>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub,
+                                               colStrideInub, divisor, pTail);
+    }
+    if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[0], u0, tailHalfLoopOut0);
+        Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[1], u0, tailHalfLoopOut1);
+    } else {
+        Reg::StoreUnAlign(tmpDstAddr, res, u0, tailLoopOutElements);
+    }
+    Reg::StoreUnAlignPost(tmpDstAddr, u0, 0);
 }
 
 template <typename T, typename U, typename Z, int32_t OP_TYPE, bool NO_DIV = false, bool USE_TRAIT_TWO = false>
@@ -799,58 +870,15 @@ __aicore__ inline void Pool3DWithOneLoop(__ubuf__ Z* dstAddr, __ubuf__ T* srcAdd
     U halfLoopOut1 = oneLoopOutElements > oneRegNumFp32 ? oneLoopOutElements - oneRegNumFp32 : 0;
     U tailHalfLoopOut0 = tailLoopOutElements > oneRegNumFp32 ? oneRegNumFp32 : tailLoopOutElements;
     U tailHalfLoopOut1 = tailLoopOutElements > oneRegNumFp32 ? tailLoopOutElements - oneRegNumFp32 : 0;
-    __VEC_SCOPE__
-    {
-        using RegDstT = typename std::conditional<sizeof(T) == B16 && std::is_same<Z, float32_t>::value,
-                                                  Reg::RegTensor<Z, Reg::RegTraitNumTwo>, Reg::RegTensor<T>>::type;
-        Reg::RegTensor<U> v1;
-        Reg::RegTensor<U> v2;
-        Reg::RegTensor<U> v3;
-        Reg::RegTensor<U> v4;
-        Reg::UnalignRegForStore u0;
-        RegDstT res;
-        uint32_t num = oneLoopOutElements;
-        uint32_t tailNum = tailLoopOutElements;
-        Reg::MaskReg p0 = Reg::UpdateMask<U>(num);
-        Reg::MaskReg pTail = Reg::UpdateMask<U>(tailNum);
-        Reg::RegTensor<U> index;
-        Reg::LoadAlign(index, indexAddr);
-        __ubuf__ Z* tmpDstAddr = dstAddr;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Adds(v1, index, i * oneLoopStride, p0);
-            if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
-                MaxPool3DImpl<T, U>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub, p0);
-            } else {
-                AvgPool3DWithDivisorImpl<T, U, NO_DIV>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub,
-                                                       colStrideInub, divisor, p0);
-            }
-            if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[0], u0, halfLoopOut0);
-                Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[1], u0, halfLoopOut1);
-            } else {
-                Reg::StoreUnAlign(tmpDstAddr, res, u0, oneLoopOutElements);
-            }
-        }
-        Reg::Adds(v1, index, loopNum * oneLoopStride, pTail);
-        if constexpr (OP_TYPE == OP_TYPE_MAX_POOL_3D) {
-            MaxPool3DImpl<T, U>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub, colStrideInub, pTail);
-        } else {
-            AvgPool3DWithDivisorImpl<T, U, NO_DIV>(res, srcAddr, v1, kD, kH, kW, depthStrideInub, rowStrideInub,
-                                                   colStrideInub, divisor, pTail);
-        }
-        if constexpr (sizeof(T) == B16 && std::is_same<Z, float32_t>::value) {
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[0], u0, tailHalfLoopOut0);
-            Reg::StoreUnAlign(tmpDstAddr, (Reg::RegTensor<float32_t>&)res.reg[1], u0, tailHalfLoopOut1);
-        } else {
-            Reg::StoreUnAlign(tmpDstAddr, res, u0, tailLoopOutElements);
-        }
-        Reg::StoreUnAlignPost(tmpDstAddr, u0, 0);
-    }
+    Round2_R2_109_Pool3DWithOneLoop_simd_vf_2<T, U, Z, OP_TYPE, NO_DIV, USE_TRAIT_TWO>(
+        oneLoopOutElements, tailLoopOutElements, indexAddr, dstAddr, loopNum, oneLoopStride, srcAddr, kD, kH, kW,
+        depthStrideInub, rowStrideInub, colStrideInub, halfLoopOut0, halfLoopOut1, tailHalfLoopOut0, tailHalfLoopOut1,
+        divisor);
 }
 
 template <typename T, bool INCLUDE_PAD, typename RegT>
-__aicore__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T kD, T sD, T negFrontPad, T dIn,
-                                      T dInAndBackendPad, Reg::MaskReg& mask)
+__simd_callee__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T kD, T sD, T negFrontPad, T dIn,
+                                           T dInAndBackendPad, Reg::MaskReg& mask)
 {
     RegT tmp1, tmp2;
     Reg::Muls(tmp1, src, sD, mask);           // (didx * sd)
@@ -867,6 +895,73 @@ __aicore__ inline void CalcWindowSize(Reg::RegTensor<float>& res, RegT& src, T k
         Reg::Cast<float, T, CAST_INT32_TO_FP32>(res, tmp1, mask);
     } else {
         Reg::Cast<float, T, CAST_INT64_TO_FP32>(res, tmp1, mask);
+    }
+}
+template <bool countIncludePad, bool PAD_MULTI_BATCH>
+__simd_vf__ void ReviewedScalar_ComputeDivisorImplB32_simd_vf_3(
+    int32_t outPlane, int32_t outW, int32_t outH, uint32_t m0, int32_t totalNum, uint16_t loopNum, int32_t oneRegLength,
+    int32_t start, int32_t oneBatchOut, uint32_t shift0, int32_t kD, int32_t sD, int32_t negFrontPad, int32_t dIn,
+    int32_t dInAndBackendPad, int32_t kH, int32_t sH, int32_t negTopPad, int32_t hIn, int32_t hInAndBottomPad,
+    int32_t kW, int32_t sW, int32_t negLeftPad, int32_t wIn, int32_t wInAndRightPad, __ubuf__ float* dstAddr,
+    uint32_t m1, uint32_t m2, uint32_t shift1, uint32_t shift2)
+{
+    Reg::RegTensor<int32_t> v0;
+    Reg::RegTensor<int32_t> v1;
+    Reg::RegTensor<int32_t> v2;
+    Reg::RegTensor<int32_t> v3;
+    Reg::RegTensor<int32_t> v4;
+    Reg::RegTensor<uint32_t> magic0;
+    Reg::RegTensor<uint32_t> magic1;
+    Reg::RegTensor<uint32_t> magic2;
+    Reg::RegTensor<int32_t> vd0;
+    Reg::RegTensor<int32_t> vd1;
+    Reg::RegTensor<int32_t> vd2;
+    Reg::RegTensor<int32_t> vd3;
+    Reg::RegTensor<int32_t> vd4;
+    Reg::RegTensor<int32_t> vd5;
+    Reg::RegTensor<int32_t> vd6;
+
+    Reg::RegTensor<float32_t> res;
+    Reg::RegTensor<float32_t> dWindow;
+    Reg::RegTensor<float32_t> hWindow;
+    Reg::RegTensor<float32_t> wWindow;
+    Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
+
+    Reg::Duplicate(v1, outPlane, p0);
+    Reg::Duplicate(v2, outW, p0);
+    Reg::Duplicate(v3, outH, p0);
+
+    Reg::Duplicate(magic0, m0, p0);
+    Reg::Duplicate(magic1, m1, p0);
+    Reg::Duplicate(magic2, m2, p0);
+
+    uint32_t sreg = totalNum;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange(v0, i * oneRegLength + start);
+        Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
+        Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
+        if constexpr (PAD_MULTI_BATCH) {
+            Reg::Duplicate(v4, oneBatchOut, p0);
+            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2,
+                                            shift2, p0);
+            Reg::Mul(vd2, vd1, v4, p0);
+            Reg::Sub(v0, v0, vd2, p0);
+        }
+        PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0, shift0,
+                                        p0); // (i / outhw) -> didx
+        Reg::Mul(vd2, vd1, v1, p0);          //
+        Reg::Sub(vd3, v0, vd2, p0);          // (i % outhw)
+        PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1, shift1,
+                                        p0); // (i % outhw / outw) ->hidx
+
+        Reg::Mul(vd6, vd4, v2, p0);  //
+        Reg::Sub(vd5, vd3, vd6, p0); // i % outw  ->widx(vd5)
+        CalcWindowSize<int32_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
+        CalcWindowSize<int32_t, countIncludePad>(hWindow, vd4, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
+        CalcWindowSize<int32_t, countIncludePad>(wWindow, vd5, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
+        Reg::Mul(res, dWindow, hWindow, p0);
+        Reg::Mul(res, res, wWindow, p0);
+        Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
     }
 }
 
@@ -904,66 +999,111 @@ __aicore__ inline void ComputeDivisorImplB32(__ubuf__ float* divAddr, const Calc
     GetUintDivMagicAndShift<uint32_t>(m2, shift2, oneBatchOut);
     int32_t outW = param.outW;
     int32_t outH = param.outH;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<int32_t> v0;
-        Reg::RegTensor<int32_t> v1;
-        Reg::RegTensor<int32_t> v2;
-        Reg::RegTensor<int32_t> v3;
-        Reg::RegTensor<int32_t> v4;
-        Reg::RegTensor<uint32_t> magic0;
-        Reg::RegTensor<uint32_t> magic1;
-        Reg::RegTensor<uint32_t> magic2;
-        Reg::RegTensor<int32_t> vd0;
-        Reg::RegTensor<int32_t> vd1;
-        Reg::RegTensor<int32_t> vd2;
-        Reg::RegTensor<int32_t> vd3;
-        Reg::RegTensor<int32_t> vd4;
-        Reg::RegTensor<int32_t> vd5;
-        Reg::RegTensor<int32_t> vd6;
-
-        Reg::RegTensor<float32_t> res;
-        Reg::RegTensor<float32_t> dWindow;
-        Reg::RegTensor<float32_t> hWindow;
-        Reg::RegTensor<float32_t> wWindow;
-        Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
-
-        Reg::Duplicate(v1, outPlane, p0);
-        Reg::Duplicate(v2, outW, p0);
-        Reg::Duplicate(v3, outH, p0);
-
-        Reg::Duplicate(magic0, m0, p0);
-        Reg::Duplicate(magic1, m1, p0);
-        Reg::Duplicate(magic2, m2, p0);
-
-        uint32_t sreg = totalNum;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange(v0, i * oneRegLength + start);
-            Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
-            Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
-            if constexpr (PAD_MULTI_BATCH) {
-                Reg::Duplicate(v4, oneBatchOut, p0);
-                PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic2,
-                                                shift2, p0);
-                Reg::Mul(vd2, vd1, v4, p0);
-                Reg::Sub(v0, v0, vd2, p0);
-            }
-            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd1, (Reg::RegTensor<uint32_t>&)v0, magic0,
-                                            shift0, p0); // (i / outhw) -> didx
-            Reg::Mul(vd2, vd1, v1, p0);                  //
-            Reg::Sub(vd3, v0, vd2, p0);                  // (i % outhw)
-            PoolUtils::Compute::FastDivImpl((Reg::RegTensor<uint32_t>&)vd4, (Reg::RegTensor<uint32_t>&)vd3, magic1,
-                                            shift1, p0); // (i % outhw / outw) ->hidx
-
-            Reg::Mul(vd6, vd4, v2, p0);  //
-            Reg::Sub(vd5, vd3, vd6, p0); // i % outw  ->widx(vd5)
-            CalcWindowSize<int32_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
-            CalcWindowSize<int32_t, countIncludePad>(hWindow, vd4, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
-            CalcWindowSize<int32_t, countIncludePad>(wWindow, vd5, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
-            Reg::Mul(res, dWindow, hWindow, p0);
-            Reg::Mul(res, res, wWindow, p0);
-            Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
+    ReviewedScalar_ComputeDivisorImplB32_simd_vf_3<countIncludePad, PAD_MULTI_BATCH>(
+        outPlane, outW, outH, m0, totalNum, loopNum, oneRegLength, start, oneBatchOut, shift0, kD, sD, negFrontPad, dIn,
+        dInAndBackendPad, kH, sH, negTopPad, hIn, hInAndBottomPad, kW, sW, negLeftPad, wIn, wInAndRightPad, dstAddr, m1,
+        m2, shift1, shift2);
+}
+__simd_vf__ void Round2_R2_112_vec_scope_simd_vf_5(uint16_t loopNum, uint16_t loopInner, uint32_t repeatElm,
+                                                   uint16_t tailInner, __ubuf__ float32_t* writeAddr,
+                                                   __ubuf__ float32_t* startAddr)
+{
+    auto curDstAddr = writeAddr;
+    Reg::UnalignRegForLoad u0;
+    Reg::UnalignRegForStore u1;
+    Reg::RegTensor<float32_t> v0;
+    Reg::LoadAlign(v0, startAddr);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        auto curSrcAddr = startAddr;
+        Reg::LoadUnAlignPre(u0, curSrcAddr);
+        for (uint16_t k = 0; k < loopInner; k++) {
+            Reg::LoadUnAlign(v0, u0, curSrcAddr, repeatElm);
+            Reg::StoreUnAlign(curDstAddr, v0, u1, repeatElm);
         }
+        Reg::LoadUnAlign(v0, u0, curSrcAddr, tailInner);
+        Reg::StoreUnAlign(curDstAddr, v0, u1, tailInner);
+    }
+    Reg::StoreUnAlignPost(curDstAddr, u1, 0);
+}
+
+__simd_vf__ void Round2_R2_111_vec_scope_simd_vf_4(uint16_t loopNum, uint32_t repeatElm, __ubuf__ float32_t* writeAddr,
+                                                   __ubuf__ float32_t* startAddr)
+{
+    auto curDstAddr = writeAddr;
+    Reg::UnalignRegForStore u0;
+    Reg::RegTensor<float32_t> v0;
+    Reg::LoadAlign(v0, startAddr);
+    for (uint16_t k = 0; k < loopNum; k++) {
+        Reg::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
+    }
+    Reg::StoreUnAlignPost(curDstAddr, u0, 0);
+}
+
+template <bool countIncludePad, bool PAD_MULTI_BATCH>
+__simd_vf__ void Round2_R2_110_ComputeDivisorImplB64_simd_vf_3(
+    int32_t outPlane, int64_t outW, int64_t outH, int32_t oneBatchOut, uint16_t loopNum, int64_t oneRegLength,
+    int32_t start, int64_t kD, int64_t sD, int64_t negFrontPad, int64_t dIn, int64_t dInAndBackendPad,
+    __ubuf__ float* dstAddr, int64_t kH, int64_t sH, int64_t negTopPad, int64_t hIn, int64_t hInAndBottomPad,
+    int64_t kW, int64_t sW, int64_t negLeftPad, int64_t wIn, int64_t wInAndRightPad)
+{
+    using RegDstT = typename Reg::RegTensor<int64_t, Reg::RegTraitNumTwo>;
+    RegDstT v0;
+    RegDstT v1;
+    RegDstT v2;
+    RegDstT v3;
+    RegDstT v4;
+
+    RegDstT vd0;
+    RegDstT vd1;
+    RegDstT vd2;
+    RegDstT vd3;
+
+    Reg::RegTensor<float32_t> dWindow;
+    Reg::RegTensor<float32_t> hWindow;
+    Reg::RegTensor<float32_t> wWindow;
+    Reg::RegTensor<float32_t> res;
+    Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
+
+    Reg::Duplicate(v1, outPlane, p0);
+    Reg::Duplicate(v2, outW, p0);
+    Reg::Duplicate(v3, outH, p0);
+
+    uint32_t sreg = oneBatchOut;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange(v0, i * oneRegLength + start);
+        Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
+        Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
+        Reg::Div(vd1, v0, v1, p0); // i / outhw  -> didx(vd1)
+        CalcWindowSize<int64_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
+        Reg::StoreAlign(dstAddr, dWindow, resOffset, pWrite);
+    }
+    uint32_t sreg1 = oneBatchOut;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange(v0, i * oneRegLength + start);
+        Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
+        Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg1);
+        Reg::Div(vd1, v0, v1, p0);  // i / outhw
+        Reg::Mul(vd2, vd1, v1, p0); // (i / outhw * outhw)
+        Reg::Sub(vd3, v0, vd2, p0); // i % outhw
+        Reg::Div(vd2, vd3, v2, p0); // i % outhw / outh
+        CalcWindowSize<int64_t, countIncludePad>(hWindow, vd2, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
+        Reg::LoadAlign(res, dstAddr, resOffset);
+        Reg::Mul(res, res, hWindow, p0);
+        Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
+    }
+    uint32_t sreg2 = oneBatchOut;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::Arange(v0, i * oneRegLength + start);
+        Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
+        Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg2);
+        Reg::Div(vd3, v0, v2, p0);  // i / outw
+        Reg::Mul(vd3, vd3, v2, p0); // (i / outhw * outhw)
+        Reg::Sub(vd3, v0, vd3, p0); // i % outhw
+
+        CalcWindowSize<int64_t, countIncludePad>(wWindow, vd3, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
+        Reg::LoadAlign(res, dstAddr, resOffset);
+        Reg::Mul(res, res, wWindow, p0);
+        Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
     }
 }
 
@@ -995,68 +1135,9 @@ __aicore__ inline void ComputeDivisorImplB64(__ubuf__ float* divAddr, const Calc
     int64_t wIn = param.wIn;
     int64_t outW = param.outW;
     int64_t outH = param.outH;
-    __VEC_SCOPE__
-    {
-        using RegDstT = typename Reg::RegTensor<int64_t, Reg::RegTraitNumTwo>;
-        RegDstT v0;
-        RegDstT v1;
-        RegDstT v2;
-        RegDstT v3;
-        RegDstT v4;
-
-        RegDstT vd0;
-        RegDstT vd1;
-        RegDstT vd2;
-        RegDstT vd3;
-
-        Reg::RegTensor<float32_t> dWindow;
-        Reg::RegTensor<float32_t> hWindow;
-        Reg::RegTensor<float32_t> wWindow;
-        Reg::RegTensor<float32_t> res;
-        Reg::MaskReg p0 = Reg::CreateMask<int8_t, Reg::MaskPattern::ALL>();
-
-        Reg::Duplicate(v1, outPlane, p0);
-        Reg::Duplicate(v2, outW, p0);
-        Reg::Duplicate(v3, outH, p0);
-
-        uint32_t sreg = oneBatchOut;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange(v0, i * oneRegLength + start);
-            Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
-            Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg);
-            Reg::Div(vd1, v0, v1, p0); // i / outhw  -> didx(vd1)
-            CalcWindowSize<int64_t, countIncludePad>(dWindow, vd1, kD, sD, negFrontPad, dIn, dInAndBackendPad, p0);
-            Reg::StoreAlign(dstAddr, dWindow, resOffset, pWrite);
-        }
-        uint32_t sreg1 = oneBatchOut;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange(v0, i * oneRegLength + start);
-            Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
-            Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg1);
-            Reg::Div(vd1, v0, v1, p0);  // i / outhw
-            Reg::Mul(vd2, vd1, v1, p0); // (i / outhw * outhw)
-            Reg::Sub(vd3, v0, vd2, p0); // i % outhw
-            Reg::Div(vd2, vd3, v2, p0); // i % outhw / outh
-            CalcWindowSize<int64_t, countIncludePad>(hWindow, vd2, kH, sH, negTopPad, hIn, hInAndBottomPad, p0);
-            Reg::LoadAlign(res, dstAddr, resOffset);
-            Reg::Mul(res, res, hWindow, p0);
-            Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
-        }
-        uint32_t sreg2 = oneBatchOut;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::Arange(v0, i * oneRegLength + start);
-            Reg::AddrReg resOffset = Reg::CreateAddrReg<float32_t>(i, oneRegLength);
-            Reg::MaskReg pWrite = Reg::UpdateMask<float32_t>(sreg2);
-            Reg::Div(vd3, v0, v2, p0);  // i / outw
-            Reg::Mul(vd3, vd3, v2, p0); // (i / outhw * outhw)
-            Reg::Sub(vd3, v0, vd3, p0); // i % outhw
-
-            CalcWindowSize<int64_t, countIncludePad>(wWindow, vd3, kW, sW, negLeftPad, wIn, wInAndRightPad, p0);
-            Reg::LoadAlign(res, dstAddr, resOffset);
-            Reg::Mul(res, res, wWindow, p0);
-            Reg::StoreAlign(dstAddr, res, resOffset, pWrite);
-        }
-    }
+    Round2_R2_110_ComputeDivisorImplB64_simd_vf_3<countIncludePad, PAD_MULTI_BATCH>(
+        outPlane, outW, outH, oneBatchOut, loopNum, oneRegLength, start, kD, sD, negFrontPad, dIn, dInAndBackendPad,
+        dstAddr, kH, sH, negTopPad, hIn, hInAndBottomPad, kW, sW, negLeftPad, wIn, wInAndRightPad);
 
     if (PAD_MULTI_BATCH && (oneBatchOut < total)) {
         uint32_t diff = (total - oneBatchOut);
@@ -1065,17 +1146,7 @@ __aicore__ inline void ComputeDivisorImplB64(__ubuf__ float* divAddr, const Calc
         auto writeAddr = dstAddr + oneBatchOut;
         if (oneBatchOut < oneRegLength) {
             uint32_t repeatElm = oneBatchOut;
-            __VEC_SCOPE__
-            {
-                auto curDstAddr = writeAddr;
-                Reg::UnalignRegForStore u0;
-                Reg::RegTensor<float32_t> v0;
-                Reg::LoadAlign(v0, startAddr);
-                for (uint16_t k = 0; k < loopNum; k++) {
-                    Reg::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
-                }
-                Reg::StoreUnAlignPost(curDstAddr, u0, 0);
-            }
+            Round2_R2_111_vec_scope_simd_vf_4(loopNum, repeatElm, writeAddr, startAddr);
         } else {
             uint32_t repeatElm = oneRegLength;
             uint16_t loopInner = oneBatchOut / oneRegLength;
@@ -1084,25 +1155,7 @@ __aicore__ inline void ComputeDivisorImplB64(__ubuf__ float* divAddr, const Calc
                 loopInner -= 1;
                 tailInner = oneRegLength;
             }
-            __VEC_SCOPE__
-            {
-                auto curDstAddr = writeAddr;
-                Reg::UnalignRegForLoad u0;
-                Reg::UnalignRegForStore u1;
-                Reg::RegTensor<float32_t> v0;
-                Reg::LoadAlign(v0, startAddr);
-                for (uint16_t i = 0; i < loopNum; i++) {
-                    auto curSrcAddr = startAddr;
-                    Reg::LoadUnAlignPre(u0, curSrcAddr);
-                    for (uint16_t k = 0; k < loopInner; k++) {
-                        Reg::LoadUnAlign(v0, u0, curSrcAddr, repeatElm);
-                        Reg::StoreUnAlign(curDstAddr, v0, u1, repeatElm);
-                    }
-                    Reg::LoadUnAlign(v0, u0, curSrcAddr, tailInner);
-                    Reg::StoreUnAlign(curDstAddr, v0, u1, tailInner);
-                }
-                Reg::StoreUnAlignPost(curDstAddr, u1, 0);
-            }
+            Round2_R2_112_vec_scope_simd_vf_5(loopNum, loopInner, repeatElm, tailInner, writeAddr, startAddr);
         }
     }
 }
@@ -1137,6 +1190,60 @@ __aicore__ inline void ComputeDivisorCommon(int64_t computeMode, __ubuf__ float*
             break;
     }
 }
+template <typename T>
+__simd_vf__ void Round2_R2_113_AvgPoolDivNormChannelBroadCast_simd_vf_6(__ubuf__ T* dstAddr,
+                                                                        __ubuf__ float32_t* srcAddr, uint16_t oneRegNum,
+                                                                        uint16_t tailNum, uint32_t channel,
+                                                                        uint16_t loopNum, __ubuf__ float32_t* divAddr,
+                                                                        uint32_t oneRegChannel)
+{
+    Reg::RegTensor<float32_t> src;
+    Reg::RegTensor<float32_t> div;
+    Reg::RegTensor<float32_t> tmp;
+    Reg::RegTensor<T> res;
+    Reg::RegTensor<uint32_t> index;
+    Reg::UnalignRegForLoad u0;
+    Reg::UnalignRegForStore u1;
+    auto curDstAddr = dstAddr;
+    auto curSrcAddr = srcAddr;
+    uint32_t mainSreg = oneRegNum;
+    uint32_t tailSreg = tailNum;
+    Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
+    Reg::MaskReg pMaskTail = Reg::UpdateMask<float32_t>(tailSreg);
+    Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
+    Reg::RegTensor<uint32_t> channelDiv;
+    Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+    Reg::Duplicate(channelDiv, channel, p0);
+    Reg::Div(index, index, channelDiv, p0);
+    Reg::LoadUnAlignPre(u0, curSrcAddr);
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
+        Reg::Gather(div, divAddr + i * oneRegChannel, index, pMask);
+
+        if constexpr (std::is_same<T, float32_t>::value) {
+            Reg::Div(res, src, div, pMask);
+            Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
+        } else {
+            Reg::Div(tmp, src, div, pMask);
+            Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
+            Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
+        }
+    }
+
+    Reg::LoadUnAlign(src, u0, curSrcAddr, tailNum);
+    Reg::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
+    if constexpr (std::is_same<T, float32_t>::value) {
+        Reg::Div(res, src, div, pMask);
+        Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+    } else {
+        Reg::Div(tmp, src, div, pMask);
+        Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+        Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
+        Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+    }
+    Reg::StoreUnAlignPost(curDstAddr, u0, 0);
+}
 
 template <typename T>
 __aicore__ inline void AvgPoolDivNormChannelBroadCast(__ubuf__ T* dstAddr, __ubuf__ float32_t* srcAddr,
@@ -1151,54 +1258,40 @@ __aicore__ inline void AvgPoolDivNormChannelBroadCast(__ubuf__ T* dstAddr, __ubu
         loopNum -= 1;
         tailNum = oneRegNum;
     }
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float32_t> src;
-        Reg::RegTensor<float32_t> div;
-        Reg::RegTensor<float32_t> tmp;
-        Reg::RegTensor<T> res;
-        Reg::RegTensor<uint32_t> index;
-        Reg::UnalignRegForLoad u0;
-        Reg::UnalignRegForStore u1;
-        auto curDstAddr = dstAddr;
-        auto curSrcAddr = srcAddr;
-        uint32_t mainSreg = oneRegNum;
-        uint32_t tailSreg = tailNum;
-        Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
-        Reg::MaskReg pMaskTail = Reg::UpdateMask<float32_t>(tailSreg);
-        Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
-        Reg::RegTensor<uint32_t> channelDiv;
-        Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-        Reg::Duplicate(channelDiv, channel, p0);
-        Reg::Div(index, index, channelDiv, p0);
-        Reg::LoadUnAlignPre(u0, curSrcAddr);
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
-            Reg::Gather(div, divAddr + i * oneRegChannel, index, pMask);
+    Round2_R2_113_AvgPoolDivNormChannelBroadCast_simd_vf_6<T>(dstAddr, srcAddr, oneRegNum, tailNum, channel, loopNum,
+                                                              divAddr, oneRegChannel);
+}
+template <typename T, bool CHANNEL_BROADACAST>
+__simd_vf__ void Round2_R2_114_AvgPoolDivNorm_simd_vf_7(__ubuf__ float32_t* divAddr, uint32_t num, uint16_t loopNum,
+                                                        uint16_t oneRegNum, __ubuf__ float32_t* srcAddr,
+                                                        __ubuf__ T* dstAddr)
+{
+    Reg::RegTensor<float32_t> src;
+    Reg::RegTensor<float32_t> div;
+    Reg::RegTensor<float32_t> tmp;
+    Reg::RegTensor<T> res;
+    Reg::UnalignRegForLoad u0;
+    Reg::LoadUnAlignPre(u0, divAddr);
+    uint32_t sreg = num;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::AddrReg srcOffset = Reg::CreateAddrReg<float32_t>(i, oneRegNum);
+        Reg::AddrReg dstOffset = Reg::CreateAddrReg<T>(i, oneRegNum);
+        Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(sreg);
 
-            if constexpr (std::is_same<T, float32_t>::value) {
-                Reg::Div(res, src, div, pMask);
-                Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
-            } else {
-                Reg::Div(tmp, src, div, pMask);
-                Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-                Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
-            }
-        }
+        Reg::LoadAlign(src, srcAddr, srcOffset);
+        Reg::LoadUnAlign(div, u0, divAddr, oneRegNum);
 
-        Reg::LoadUnAlign(src, u0, curSrcAddr, tailNum);
-        Reg::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
         if constexpr (std::is_same<T, float32_t>::value) {
             Reg::Div(res, src, div, pMask);
-            Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+            Reg::StoreAlign(dstAddr, res, dstOffset, pMask);
         } else {
             Reg::Div(tmp, src, div, pMask);
+            Reg::MaskReg newMask;
+            Reg::Pack<Reg::HighLowPart::LOWEST>(newMask, pMask);
             Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
             Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-            Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+            Reg::StoreAlign(dstAddr, res, dstOffset, newMask);
         }
-        Reg::StoreUnAlignPost(curDstAddr, u0, 0);
     }
 }
 
@@ -1211,36 +1304,73 @@ __aicore__ inline void AvgPoolDivNorm(__ubuf__ T* dstAddr, __ubuf__ float32_t* s
     }
     uint16_t oneRegNum = platform::GetVRegSize() / sizeof(float32_t);
     uint16_t loopNum = (num + oneRegNum - 1) / oneRegNum;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float32_t> src;
-        Reg::RegTensor<float32_t> div;
-        Reg::RegTensor<float32_t> tmp;
-        Reg::RegTensor<T> res;
-        Reg::UnalignRegForLoad u0;
-        Reg::LoadUnAlignPre(u0, divAddr);
-        uint32_t sreg = num;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::AddrReg srcOffset = Reg::CreateAddrReg<float32_t>(i, oneRegNum);
-            Reg::AddrReg dstOffset = Reg::CreateAddrReg<T>(i, oneRegNum);
-            Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(sreg);
+    Round2_R2_114_AvgPoolDivNorm_simd_vf_7<T, CHANNEL_BROADACAST>(divAddr, num, loopNum, oneRegNum, srcAddr, dstAddr);
+}
+template <typename T, bool CHANNEL_BROADACAST>
+__simd_vf__ void Round2_R2_115_AvgPoolDivBatchV1_simd_vf_8(__ubuf__ float32_t* srcAddr, __ubuf__ T* dstAddr,
+                                                           uint16_t oneRegNum, uint16_t tailNum, uint32_t channel,
+                                                           uint16_t loopBatch, uint32_t batchElement, uint16_t loopNum,
+                                                           __ubuf__ float32_t* divAddr, uint32_t oneRegChannel)
+{
+    Reg::RegTensor<float32_t> src;
+    Reg::RegTensor<float32_t> div;
+    Reg::RegTensor<float32_t> tmp;
+    Reg::RegTensor<T> res;
+    Reg::RegTensor<uint32_t> index;
+    Reg::UnalignRegForLoad u0;
+    Reg::UnalignRegForStore u1;
+    auto curSrcAddr = srcAddr;
+    auto curDstAddr = dstAddr;
 
-            Reg::LoadAlign(src, srcAddr, srcOffset);
-            Reg::LoadUnAlign(div, u0, divAddr, oneRegNum);
-
+    uint32_t mainSreg = oneRegNum;
+    uint32_t tailSreg = tailNum;
+    Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
+    Reg::MaskReg pMaskTail = Reg::UpdateMask<float32_t>(tailSreg);
+    Reg::LoadUnAlignPre(u0, curSrcAddr);
+    if constexpr (CHANNEL_BROADACAST) {
+        Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
+        Reg::RegTensor<uint32_t> channelDiv;
+        Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::Duplicate(channelDiv, channel, p0);
+        Reg::Div(index, index, channelDiv, p0);
+    }
+    for (uint16_t i = 0; i < loopBatch; i++) {
+        uint32_t sreg = batchElement;
+        for (uint16_t j = 0; j < loopNum; j++) {
+            Reg::AddrReg divOffset = Reg::CreateAddrReg<float32_t>(j, oneRegNum);
+            Reg::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
+            if constexpr (CHANNEL_BROADACAST) {
+                Reg::Gather(div, divAddr + j * oneRegChannel, index, pMask);
+            } else {
+                Reg::LoadAlign(div, divAddr, divOffset);
+            }
             if constexpr (std::is_same<T, float32_t>::value) {
                 Reg::Div(res, src, div, pMask);
-                Reg::StoreAlign(dstAddr, res, dstOffset, pMask);
+                Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
             } else {
                 Reg::Div(tmp, src, div, pMask);
-                Reg::MaskReg newMask;
-                Reg::Pack<Reg::HighLowPart::LOWEST>(newMask, pMask);
                 Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
                 Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-                Reg::StoreAlign(dstAddr, res, dstOffset, newMask);
+                Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
             }
         }
+        Reg::LoadUnAlign(src, u0, curSrcAddr, tailNum);
+        if constexpr (CHANNEL_BROADACAST) {
+            Reg::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
+        } else {
+            Reg::LoadAlign(div, divAddr + loopNum * oneRegNum);
+        }
+        if constexpr (std::is_same<T, float32_t>::value) {
+            Reg::Div(res, src, div, pMask);
+            Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+        } else {
+            Reg::Div(tmp, src, div, pMask);
+            Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
+            Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
+        }
     }
+    Reg::StoreUnAlignPost(curDstAddr, u1, 0);
 }
 
 template <typename T, bool CHANNEL_BROADACAST = false>
@@ -1252,68 +1382,62 @@ __aicore__ inline void AvgPoolDivBatchV1(__ubuf__ T* dstAddr, __ubuf__ float32_t
     uint16_t loopNum = batchElement / oneRegChannel;
     uint16_t tailNum = (batchElement - loopNum * oneRegChannel) * channel;
     uint16_t loopBatch = batchNum;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float32_t> src;
-        Reg::RegTensor<float32_t> div;
-        Reg::RegTensor<float32_t> tmp;
-        Reg::RegTensor<T> res;
-        Reg::RegTensor<uint32_t> index;
-        Reg::UnalignRegForLoad u0;
-        Reg::UnalignRegForStore u1;
-        auto curSrcAddr = srcAddr;
-        auto curDstAddr = dstAddr;
-
-        uint32_t mainSreg = oneRegNum;
-        uint32_t tailSreg = tailNum;
-        Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
-        Reg::MaskReg pMaskTail = Reg::UpdateMask<float32_t>(tailSreg);
-        Reg::LoadUnAlignPre(u0, curSrcAddr);
-        if constexpr (CHANNEL_BROADACAST) {
-            Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
-            Reg::RegTensor<uint32_t> channelDiv;
-            Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-            Reg::Duplicate(channelDiv, channel, p0);
-            Reg::Div(index, index, channelDiv, p0);
-        }
-        for (uint16_t i = 0; i < loopBatch; i++) {
-            uint32_t sreg = batchElement;
-            for (uint16_t j = 0; j < loopNum; j++) {
-                Reg::AddrReg divOffset = Reg::CreateAddrReg<float32_t>(j, oneRegNum);
-                Reg::LoadUnAlign(src, u0, curSrcAddr, oneRegNum);
-                if constexpr (CHANNEL_BROADACAST) {
-                    Reg::Gather(div, divAddr + j * oneRegChannel, index, pMask);
-                } else {
-                    Reg::LoadAlign(div, divAddr, divOffset);
-                }
-                if constexpr (std::is_same<T, float32_t>::value) {
-                    Reg::Div(res, src, div, pMask);
-                    Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
-                } else {
-                    Reg::Div(tmp, src, div, pMask);
-                    Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                    Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-                    Reg::StoreUnAlign(curDstAddr, res, u1, oneRegNum);
-                }
-            }
-            Reg::LoadUnAlign(src, u0, curSrcAddr, tailNum);
-            if constexpr (CHANNEL_BROADACAST) {
-                Reg::Gather(div, divAddr + loopNum * oneRegChannel, index, pMaskTail);
-            } else {
-                Reg::LoadAlign(div, divAddr + loopNum * oneRegNum);
-            }
-            if constexpr (std::is_same<T, float32_t>::value) {
-                Reg::Div(res, src, div, pMask);
-                Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
-            } else {
-                Reg::Div(tmp, src, div, pMask);
-                Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-                Reg::StoreUnAlign(curDstAddr, res, u1, tailNum);
-            }
-        }
-        Reg::StoreUnAlignPost(curDstAddr, u1, 0);
+    Round2_R2_115_AvgPoolDivBatchV1_simd_vf_8<T, CHANNEL_BROADACAST>(
+        srcAddr, dstAddr, oneRegNum, tailNum, channel, loopBatch, batchElement, loopNum, divAddr, oneRegChannel);
+}
+template <typename T, bool CHANNEL_BROADACAST>
+__simd_vf__ void Round2_R2_116_AvgPoolDivBatchV2_simd_vf_9(__ubuf__ float32_t* srcAddr, __ubuf__ T* dstAddr,
+                                                           uint16_t onceRepeatNum, uint32_t channel,
+                                                           __ubuf__ float32_t* divAddr, uint16_t loopNum,
+                                                           uint16_t tailRepeatNum)
+{
+    Reg::RegTensor<float32_t> src;
+    Reg::RegTensor<float32_t> div;
+    Reg::RegTensor<float32_t> tmp;
+    Reg::RegTensor<T> res;
+    Reg::RegTensor<uint32_t> index;
+    Reg::UnalignRegForLoad u0;
+    Reg::UnalignRegForStore u1;
+    auto curSrcAddr = srcAddr;
+    auto curDstAddr = dstAddr;
+    uint32_t mainSreg = onceRepeatNum;
+    Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
+    if constexpr (CHANNEL_BROADACAST) {
+        Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
+        Reg::RegTensor<uint32_t> channelDiv;
+        Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::Duplicate(channelDiv, channel, p0);
+        Reg::Div(index, index, channelDiv, p0);
     }
+    Reg::LoadUnAlignPre(u0, curSrcAddr);
+    if constexpr (CHANNEL_BROADACAST) {
+        Reg::Gather(div, divAddr, index, pMask);
+    } else {
+        Reg::LoadAlign(div, divAddr);
+    }
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::LoadUnAlign(src, u0, curSrcAddr, onceRepeatNum);
+        if constexpr (std::is_same<T, float32_t>::value) {
+            Reg::Div(res, src, div, pMask);
+            Reg::StoreUnAlign(curDstAddr, res, u1, onceRepeatNum);
+        } else {
+            Reg::Div(tmp, src, div, pMask);
+            Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+            Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
+            Reg::StoreUnAlign(curDstAddr, res, u1, onceRepeatNum);
+        }
+    }
+    Reg::LoadUnAlign(src, u0, curSrcAddr, tailRepeatNum);
+    if constexpr (std::is_same<T, float32_t>::value) {
+        Reg::Div(res, src, div, pMask);
+        Reg::StoreUnAlign(curDstAddr, res, u1, tailRepeatNum);
+    } else {
+        Reg::Div(tmp, src, div, pMask);
+        Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
+        Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
+        Reg::StoreUnAlign(curDstAddr, res, u1, tailRepeatNum);
+    }
+    Reg::StoreUnAlignPost(curDstAddr, u1, 0);
 }
 
 template <typename T, bool CHANNEL_BROADACAST = false>
@@ -1325,56 +1449,8 @@ __aicore__ inline void AvgPoolDivBatchV2(__ubuf__ T* dstAddr, __ubuf__ float32_t
     uint16_t loopNum = batchNum / onceRepeatBatch;
     uint16_t onceRepeatNum = onceRepeatBatch * batchElement * channel;
     uint16_t tailRepeatNum = (batchNum - loopNum * onceRepeatBatch) * batchElement * channel;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float32_t> src;
-        Reg::RegTensor<float32_t> div;
-        Reg::RegTensor<float32_t> tmp;
-        Reg::RegTensor<T> res;
-        Reg::RegTensor<uint32_t> index;
-        Reg::UnalignRegForLoad u0;
-        Reg::UnalignRegForStore u1;
-        auto curSrcAddr = srcAddr;
-        auto curDstAddr = dstAddr;
-        uint32_t mainSreg = onceRepeatNum;
-        Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(mainSreg);
-        if constexpr (CHANNEL_BROADACAST) {
-            Reg::Arange((Reg::RegTensor<int32_t>&)index, 0);
-            Reg::RegTensor<uint32_t> channelDiv;
-            Reg::MaskReg p0 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-            Reg::Duplicate(channelDiv, channel, p0);
-            Reg::Div(index, index, channelDiv, p0);
-        }
-        Reg::LoadUnAlignPre(u0, curSrcAddr);
-        if constexpr (CHANNEL_BROADACAST) {
-            Reg::Gather(div, divAddr, index, pMask);
-        } else {
-            Reg::LoadAlign(div, divAddr);
-        }
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::LoadUnAlign(src, u0, curSrcAddr, onceRepeatNum);
-            if constexpr (std::is_same<T, float32_t>::value) {
-                Reg::Div(res, src, div, pMask);
-                Reg::StoreUnAlign(curDstAddr, res, u1, onceRepeatNum);
-            } else {
-                Reg::Div(tmp, src, div, pMask);
-                Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-                Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-                Reg::StoreUnAlign(curDstAddr, res, u1, onceRepeatNum);
-            }
-        }
-        Reg::LoadUnAlign(src, u0, curSrcAddr, tailRepeatNum);
-        if constexpr (std::is_same<T, float32_t>::value) {
-            Reg::Div(res, src, div, pMask);
-            Reg::StoreUnAlign(curDstAddr, res, u1, tailRepeatNum);
-        } else {
-            Reg::Div(tmp, src, div, pMask);
-            Reg::Cast<T, float32_t, castTraitB32ToB16>(res, tmp, pMask);
-            Reg::Pack((Reg::RegTensor<uint16_t>&)res, (Reg::RegTensor<uint32_t>&)res);
-            Reg::StoreUnAlign(curDstAddr, res, u1, tailRepeatNum);
-        }
-        Reg::StoreUnAlignPost(curDstAddr, u1, 0);
-    }
+    Round2_R2_116_AvgPoolDivBatchV2_simd_vf_9<T, CHANNEL_BROADACAST>(srcAddr, dstAddr, onceRepeatNum, channel, divAddr,
+                                                                     loopNum, tailRepeatNum);
 }
 
 template <typename T, bool CHANNEL_BROADACAST = false>
@@ -1391,9 +1467,9 @@ __aicore__ inline void AvgPoolDivMultiBatch(__ubuf__ T* dstAddr, __ubuf__ float3
 }
 
 template <typename M, typename U>
-__aicore__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                            uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                            uint16_t alignChannels, uint16_t repeatElms)
+__simd_callee__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                 uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                 uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms)
 {
     using RegDstT = typename std::conditional<sizeof(M) == B64, Reg::RegTensor<M, Reg::RegTraitNumTwo>,
                                               Reg::RegTensor<M>>::type;
@@ -1435,9 +1511,10 @@ __aicore__ inline void MaxPoolSingleChannel(__ubuf__ M* dstLocalAddr, __ubuf__ M
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                               uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                               uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                    uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                    uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
+                                                    float32_t divisor)
 {
     Reg::RegTensor<M> res;
     Reg::RegTensor<M> vd0;
@@ -1464,9 +1541,10 @@ __aicore__ inline void AvgPoolSingleChannelB32(__ubuf__ M* dstLocalAddr, __ubuf_
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                               uint16_t kH, uint16_t kW, uint32_t depStrideInUb, uint32_t rowStrideInub,
-                                               uint16_t alignChannels, uint16_t repeatElms, float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                    uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                    uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
+                                                    float32_t divisor)
 {
     Reg::RegTensor<M> res;
     Reg::RegTensor<M> vd0;
@@ -1513,10 +1591,10 @@ __aicore__ inline void AvgPoolSingleChannelB16(__ubuf__ M* dstLocalAddr, __ubuf_
 }
 
 template <typename M, typename U>
-__aicore__ inline void AvgPoolSingleChannelImpl(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
-                                                uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
-                                                uint32_t rowStrideInub, uint16_t alignChannels, uint16_t repeatElms,
-                                                float32_t divisor)
+__simd_callee__ inline void AvgPoolSingleChannelImpl(__ubuf__ M* dstLocalAddr, __ubuf__ M* srcLocalAddr, uint16_t kD,
+                                                     uint16_t kH, uint16_t kW, uint32_t depStrideInUb,
+                                                     uint32_t rowStrideInub, uint16_t alignChannels,
+                                                     uint16_t repeatElms, float32_t divisor)
 {
     if constexpr (sizeof(M) == TWO) {
         AvgPoolSingleChannelB16<M, U>(dstLocalAddr, srcLocalAddr, kD, kH, kW, depStrideInUb, rowStrideInub,

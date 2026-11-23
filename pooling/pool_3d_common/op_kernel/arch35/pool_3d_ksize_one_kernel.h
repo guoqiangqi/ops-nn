@@ -183,6 +183,35 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::Compute(uint32_t datale
         outputQue_.EnQue<T>(maxOutLocal);
     }
 }
+template <typename T, int32_t OP_TYPE>
+__simd_vf__ void ReviewedAlias_pool_3d_ksize_one_kernel_ComputeAvg_simd_vf_1(uint32_t datalen, uint16_t loopNum,
+                                                                             uint32_t repeatElm, __ubuf__ T* srcAddr,
+                                                                             __ubuf__ T* dstAddr, float32_t divisor)
+{
+    Reg::RegTensor<T> src;
+    Reg::RegTensor<float32_t> div;
+    Reg::RegTensor<float32_t> tmp;
+    Reg::RegTensor<T> res;
+    Reg::Duplicate(div, divisor);
+    uint32_t sreg = datalen;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        Reg::AddrReg srcOffset = Reg::CreateAddrReg<T>(i, repeatElm);
+        Reg::AddrReg dstOffset = Reg::CreateAddrReg<T>(i, repeatElm);
+        Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(sreg);
+
+        if constexpr (std::is_same<T, float32_t>::value) {
+            Reg::LoadAlign(src, srcAddr, srcOffset);
+            Reg::Div(res, src, div, pMask);
+            Reg::StoreAlign(dstAddr, res, dstOffset, pMask);
+        } else {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(src, srcAddr, srcOffset);
+            Reg::Cast<float32_t, T, Pool3D::castTraitB16ToB32>(tmp, src, pMask);
+            Reg::Div(tmp, tmp, div, pMask);
+            Reg::Cast<T, float32_t, Pool3D::castTraitB32ToB16>(res, tmp, pMask);
+            Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dstAddr, res, dstOffset, pMask);
+        }
+    }
+}
 
 template <typename T, int32_t OP_TYPE>
 __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::ComputeAvg(uint32_t datalen)
@@ -196,32 +225,8 @@ __aicore__ inline void Pool3DKsizeOneKernel<T, OP_TYPE>::ComputeAvg(uint32_t dat
     uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
     uint16_t loopNum = static_cast<uint16_t>((datalen + repeatElm - 1) / repeatElm);
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> src;
-        Reg::RegTensor<float32_t> div;
-        Reg::RegTensor<float32_t> tmp;
-        Reg::RegTensor<T> res;
-        Reg::Duplicate(div, divisor);
-        uint32_t sreg = datalen;
-        for (uint16_t i = 0; i < loopNum; i++) {
-            Reg::AddrReg srcOffset = Reg::CreateAddrReg<T>(i, repeatElm);
-            Reg::AddrReg dstOffset = Reg::CreateAddrReg<T>(i, repeatElm);
-            Reg::MaskReg pMask = Reg::UpdateMask<float32_t>(sreg);
-
-            if constexpr (std::is_same<T, float32_t>::value) {
-                Reg::LoadAlign(src, srcAddr, srcOffset);
-                Reg::Div(res, src, div, pMask);
-                Reg::StoreAlign(dstAddr, res, dstOffset, pMask);
-            } else {
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(src, srcAddr, srcOffset);
-                Reg::Cast<float32_t, T, Pool3D::castTraitB16ToB32>(tmp, src, pMask);
-                Reg::Div(tmp, tmp, div, pMask);
-                Reg::Cast<T, float32_t, Pool3D::castTraitB32ToB16>(res, tmp, pMask);
-                Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(dstAddr, res, dstOffset, pMask);
-            }
-        }
-    }
+    ReviewedAlias_pool_3d_ksize_one_kernel_ComputeAvg_simd_vf_1<T, OP_TYPE>(datalen, loopNum, repeatElm, srcAddr,
+                                                                            dstAddr, divisor);
     inputQue_.FreeTensor<T>(xLocal);
     outputQue_.EnQue<T>(maxOutLocal);
 }

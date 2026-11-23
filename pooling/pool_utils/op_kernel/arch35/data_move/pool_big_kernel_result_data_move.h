@@ -23,6 +23,18 @@
 namespace PoolUtils {
 namespace DataMove {
 namespace BigKernel {
+template <typename T>
+__simd_vf__ void Round2_R2_141_CopyResultToUb_simd_vf_1(__ubuf__ T* srcAddr, int32_t one, __ubuf__ T* dstAddr)
+{
+    AscendC::Reg::RegTensor<T> res;
+    AscendC::Reg::UnalignRegForLoad u0;
+    AscendC::Reg::LoadUnAlignPre(u0, srcAddr);
+    AscendC::Reg::LoadUnAlign(res, u0, srcAddr, one);
+
+    AscendC::Reg::UnalignRegForStore u1;
+    AscendC::Reg::StoreUnAlign(dstAddr, res, u1, one);
+    AscendC::Reg::StoreUnAlignPost(dstAddr, u1, 0);
+}
 
 template <typename T>
 __aicore__ inline void CopyResultToUb(AscendC::TBuf<>& uBOutput, AscendC::TBuf<>& ubLoopResult, int64_t curIdx,
@@ -34,17 +46,7 @@ __aicore__ inline void CopyResultToUb(AscendC::TBuf<>& uBOutput, AscendC::TBuf<>
     AscendC::LocalTensor<T> ubResult = ubLoopResult.Get<T>();
     __ubuf__ T* srcAddr = (__ubuf__ T*)ubResult.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> res;
-        AscendC::Reg::UnalignRegForLoad u0;
-        AscendC::Reg::LoadUnAlignPre(u0, srcAddr);
-        AscendC::Reg::LoadUnAlign(res, u0, srcAddr, one);
-
-        AscendC::Reg::UnalignRegForStore u1;
-        AscendC::Reg::StoreUnAlign(dstAddr, res, u1, one);
-        AscendC::Reg::StoreUnAlignPost(dstAddr, u1, 0);
-    }
+    Round2_R2_141_CopyResultToUb_simd_vf_1<T>(srcAddr, one, dstAddr);
 }
 
 } // namespace BigKernel
