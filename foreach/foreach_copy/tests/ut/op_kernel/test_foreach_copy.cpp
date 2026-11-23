@@ -51,7 +51,7 @@ TEST_F(foreach_copy_test, test_case_float_1)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<float>(shapeInfos, "float32"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<float>(shapeInfos, "float32"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<float>(shapeInfos, "float32", true); // output tensor
 
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -61,7 +61,7 @@ TEST_F(foreach_copy_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'float32'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'float32' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_float16_2)
@@ -84,7 +84,7 @@ TEST_F(foreach_copy_test, test_case_float16_2)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<half>(shapeInfos, "float16"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<half>(shapeInfos, "float16"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<half>(shapeInfos, "float16", true); // output tensor
 
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -94,7 +94,7 @@ TEST_F(foreach_copy_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'float16'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'float16' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_bfloat16_3)
@@ -117,7 +117,7 @@ TEST_F(foreach_copy_test, test_case_bfloat16_3)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<bfloat16_t>(shapeInfos, "bfloat16_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<bfloat16_t>(shapeInfos, "bfloat16_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(4);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -127,7 +127,7 @@ TEST_F(foreach_copy_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'bfloat16_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'bfloat16_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_int8_4)
@@ -150,7 +150,7 @@ TEST_F(foreach_copy_test, test_case_int8_4)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<int8_t>(shapeInfos, "int8_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<int8_t>(shapeInfos, "int8_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<int8_t>(shapeInfos, "int8_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(7);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -160,7 +160,7 @@ TEST_F(foreach_copy_test, test_case_int8_4)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'int8_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'int8_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_uint8_5)
@@ -183,7 +183,7 @@ TEST_F(foreach_copy_test, test_case_uint8_5)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<uint8_t>(shapeInfos, "uint8_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<uint8_t>(shapeInfos, "uint8_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<uint8_t>(shapeInfos, "uint8_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(8);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -193,7 +193,7 @@ TEST_F(foreach_copy_test, test_case_uint8_5)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'uint8_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'uint8_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_int16_6)
@@ -216,7 +216,7 @@ TEST_F(foreach_copy_test, test_case_int16_6)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<int16_t>(shapeInfos, "int16_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<int16_t>(shapeInfos, "int16_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<int16_t>(shapeInfos, "int16_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(5);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -226,7 +226,7 @@ TEST_F(foreach_copy_test, test_case_int16_6)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'int16_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'int16_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_uint16_7)
@@ -249,7 +249,7 @@ TEST_F(foreach_copy_test, test_case_uint16_7)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<uint16_t>(shapeInfos, "uint16_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<uint16_t>(shapeInfos, "uint16_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<uint16_t>(shapeInfos, "uint16_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(6);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -259,7 +259,7 @@ TEST_F(foreach_copy_test, test_case_uint16_7)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'uint16_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'uint16_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_int32_8)
@@ -282,7 +282,7 @@ TEST_F(foreach_copy_test, test_case_int32_8)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<int32_t>(shapeInfos, "int32_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<int32_t>(shapeInfos, "int32_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<int32_t>(shapeInfos, "int32_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(3);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -292,7 +292,7 @@ TEST_F(foreach_copy_test, test_case_int32_8)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'int32_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'int32_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_uint32_9)
@@ -315,7 +315,7 @@ TEST_F(foreach_copy_test, test_case_uint32_9)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<uint32_t>(shapeInfos, "uint32_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<uint32_t>(shapeInfos, "uint32_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<uint32_t>(shapeInfos, "uint32_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(9);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -325,7 +325,7 @@ TEST_F(foreach_copy_test, test_case_uint32_9)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'uint32_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'uint32_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_int64_10)
@@ -348,7 +348,7 @@ TEST_F(foreach_copy_test, test_case_int64_10)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<int64_t>(shapeInfos, "int64_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<int64_t>(shapeInfos, "int64_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<int64_t>(shapeInfos, "int64_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -358,7 +358,7 @@ TEST_F(foreach_copy_test, test_case_int64_10)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'int64_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'int64_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_uint64)
@@ -382,7 +382,7 @@ TEST_F(foreach_copy_test, test_case_uint64)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<uint64_t>(shapeInfos, "uint64_t"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<uint64_t>(shapeInfos, "uint64_t"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<uint64_t>(shapeInfos, "uint64_t", true); // output tensor
 
     ICPU_SET_TILING_KEY(10);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -392,7 +392,7 @@ TEST_F(foreach_copy_test, test_case_uint64)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'uint64_t'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'uint64_t' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_float64_11)
@@ -415,7 +415,7 @@ TEST_F(foreach_copy_test, test_case_float64_11)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<double>(shapeInfos, "float64"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<double>(shapeInfos, "float64"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<double>(shapeInfos, "float64", true); // output tensor
 
     ICPU_SET_TILING_KEY(11);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -425,7 +425,7 @@ TEST_F(foreach_copy_test, test_case_float64_11)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'float64'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'float64' 3"), 0);
 }
 
 TEST_F(foreach_copy_test, test_case_bool_12)
@@ -448,7 +448,7 @@ TEST_F(foreach_copy_test, test_case_bool_12)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateCopyTensorList<bool>(shapeInfos, "bool"); // input tensor
-    uint8_t* x2 = CreateCopyTensorList<bool>(shapeInfos, "bool"); // output tensor
+    uint8_t* x2 = CreateCopyTensorList<bool>(shapeInfos, "bool", true); // output tensor
 
     ICPU_SET_TILING_KEY(12);
     ICPU_RUN_KF(foreach_copy, blockDim, x1, x2, workspace, tiling);
@@ -458,5 +458,5 @@ TEST_F(foreach_copy_test, test_case_bool_12)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./copy_data/ && python3 compare_data.py 'bool'");
+    ASSERT_EQ(system("cd ./copy_data/ && python3 compare_data.py 'bool' 3"), 0);
 }
