@@ -33,10 +33,10 @@ static constexpr size_t IDX_DOUT = 2;
 static constexpr size_t WORKSPACE_NUM = 1;
 static constexpr size_t MAX_DIM_NUM = 8;
 
-static constexpr int64_t MIN_BITS_PER_CORE = 32768;
+static constexpr int64_t MIN_BITS_PER_CORE = 32768; // 4KB per core (32768 bits)
 static constexpr int64_t ELEM_ALIGN = 512;
 static constexpr int64_t BUFFER_NUM = 2;
-static constexpr int64_t UB_RESERVE_BYTES = 8 * 1024; // headroom for per-buffer alignment padding in InitBuffer
+static constexpr int64_t UB_RESERVE_BYTES = 8 * 1024; // 为 InitBuffer 逐 buffer 对齐填充预留的余量
 
 static bool GetPlatformInfo(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
@@ -64,17 +64,14 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
         return false;
     }
 
-    // Step 1: multi-core split. Keep at least MIN_BITS_PER_CORE bits of work per core to
-    // amortize launch overhead, then cap the core count to the available AIV cores.
+    // 1.多核切分
     int64_t minElemsPerCore = std::max<int64_t>(1, MIN_BITS_PER_CORE / (dtypeBytes * 8));
     int64_t requestedCoreNum = Ops::Base::CeilDiv(totalElements, minElemsPerCore);
     int64_t usedCoreNum = std::max<int64_t>(1, std::min(requestedCoreNum, coreNum));
     int64_t elemsPerCore = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
     int64_t launchCoreNum = Ops::Base::CeilDiv(totalElements, elemsPerCore);
 
-    // Step 2: UB tile split. Compute the max elements a single UB tile can hold for the
-    // double-buffered pipeline (4 queues x BUFFER_NUM x dtype + 5 float temp buffers), then
-    // align it down to the UB alignment granularity and cap it by the per-core chunk.
+    // 2.UB切分：每个 tile 的 UB 占用 = 4 队列 × BUFFER_NUM(2) × dtype 字节 + 5 个 float 临时 buffer
     int64_t perElemBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
     int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, vRegSize) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
