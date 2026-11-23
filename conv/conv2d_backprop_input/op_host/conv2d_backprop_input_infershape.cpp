@@ -120,8 +120,7 @@ static ge::graphStatus CheckFilterShapeForConv2DBackpropInput(gert::InferShapeCo
     const int64_t kernelH = (filterH - 1) * dilations[yHIndex] + 1;
     const int64_t kernelW = (filterW - 1) * dilations[yWIndex] + 1;
     OP_CHECK_IF(strideH <= 0 || strideW <= 0 || dilations[yHIndex] <= 0 || dilations[yWIndex] <= 0,
-                OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "strides and dilations should be positive."), return ge::GRAPH_FAILED);
     const int64_t dyHNew = (dxH + pads[kPadTopIdx] + pads[kPadBottomIdx] - kernelH) / strideH + 1;
     const int64_t dyWNew = (dxW + pads[kPadLeftIdx] + pads[kPadRightIdx] - kernelW) / strideW + 1;
     if (dyHNew != dyH || dyWNew != dyW) {
