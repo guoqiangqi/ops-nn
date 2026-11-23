@@ -8,15 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# 单算子选择性构建（build.sh --ops= 即 -DASCEND_OP_NAME= 非空）时整体不编入：桩仅登记 fe pass
-# 名字，pattern 实现分散在各算子模块目录内、会随 --ops 裁剪（func.cmake add_category_subdirectory
-# 按 ASCEND_OP_NAME 过滤），名字与实现分离会使 GE 图优化按名查 pattern 得 nullptr、报
-# E29999（issue #9971）。单算子包的内置 pass 注册表由全量部署的基础环境提供，包自身不接管；
-# 判定形式与 func.cmake/ut.cmake 既有 ASCEND_OP_NAME 过滤保持一致（空串=全量构建）
-if(NOT "${ASCEND_OP_NAME}" STREQUAL "")
-    return()
-endif()
-
 # 仅收集本目录顶层源文件；子目录 cube_utils/fusion_pass 由各自 CMakeLists 独立编入，避免源文件重复编译
 file(GLOB OP_GRAPH_COMMON_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
 if(OP_GRAPH_COMMON_SRCS)
