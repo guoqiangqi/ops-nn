@@ -36,6 +36,8 @@ constexpr int32_t INDEX_THREE = 3;
 constexpr int32_t INDEX_FOUR = 4;
 constexpr int32_t INDEX_FIVE = 5;
 constexpr int32_t BLOCK_SIZE = 32;
+constexpr int64_t MIN_X_DIM_NUM = 2;
+constexpr int64_t MAX_X_DIM_NUM = 8;
 
 constexpr int64_t MULTI_ROW_SIZE = 3072;
 constexpr int64_t SINGLE_ROW_SIZE = 6144;
@@ -122,8 +124,25 @@ ge::graphStatus AdaLayerNormTiling::Init(uint8_t theCode = 0)
 
 ge::graphStatus AdaLayerNormTiling::RunBigKernelTiling()
 {
-    auto xShape = tilingContext->GetInputShape(INDEX_ZERO)->GetOriginShape();
+    auto xInputShape = tilingContext->GetInputShape(INDEX_ZERO);
+    OP_CHECK_IF(xInputShape == nullptr,
+                ReportTilingStageError(tilingContext->GetNodeName(), "GetInputShape: x shape is null"),
+                return ge::GRAPH_FAILED);
+    auto xShape = xInputShape->GetOriginShape();
     int64_t xDim = xShape.GetDimNum();
+    OP_CHECK_IF(xDim < MIN_X_DIM_NUM || xDim > MAX_X_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(tilingContext->GetNodeName(), "x",
+                                                         (std::to_string(xDim) + "D").c_str(),
+                                                         "the number of dims of x should be between 2 and 8"),
+                return ge::GRAPH_FAILED);
+    for (int64_t i = 0; i < xDim; ++i) {
+        OP_CHECK_IF(xShape.GetDim(i) <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x",
+                                                          Ops::Base::ToString(xShape).c_str(),
+                                                          "all dimensions of x should be greater than 0"),
+                    return ge::GRAPH_FAILED);
+    }
+
     batchSize = 1;
     for (int64_t i = 0; i < xDim - INDEX_TWO; i++) {
         batchSize *= xShape.GetDim(i);

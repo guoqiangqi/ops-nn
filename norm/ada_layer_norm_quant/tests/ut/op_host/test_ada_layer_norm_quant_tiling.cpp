@@ -147,6 +147,75 @@ TEST_F(AdaLayerNormQuantTiling, AdaLayerNormQuantTiling_001)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
 }
+
+TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
+{
+    auto* op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaLayerNormQuant");
+    ASSERT_NE(op_impl, nullptr);
+    ASSERT_NE(op_impl->tiling, nullptr);
+
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(tiling_data, nullptr);
+    auto workspace_holder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    string compile_info_string = R"({
+            "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                              "Intrinsic_fix_pipe_l0c2out": false,
+                              "Intrinsic_data_move_l12ub": true,
+                              "Intrinsic_data_move_l0c2ub": true,
+                              "Intrinsic_data_move_out2l1_nd2nz": false,
+                              "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                              "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                              "CORE_NUM": 64}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    struct AdaLayerNormCompileInfo {
+        int32_t coreNum = 64;
+        uint64_t ubSizePlatForm = 0;
+        bool isRegBase = false;
+    } compile_info;
+
+    gert::StorageShape x = {{4, 4, 0}, {4, 4, 0}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape shift = {{1}, {1}};
+    gert::StorageShape weight = {{1}, {1}};
+    gert::StorageShape bias = {{1}, {1}};
+    gert::StorageShape smooth_scales = {{1}, {1}};
+    gert::StorageShape out = {{4, 4, 0}, {4, 4, 0}};
+    gert::StorageShape quant_scale = {{4, 4}, {4, 4}};
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&x, &scale, &shift, &weight, &bias, &smooth_scales})
+                      .OutputShapes({&out, &quant_scale})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001)}})
+                      .TilingData(tiling_data.get())
+                      .Workspace(workspace)
+                      .Build();
+
+    auto* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_FAILED);
+}
 // namespace error_message
 
 #define EXPECT_ERROR_CODE(expected) EXPECT_TRUE(HasEZCode(expected)) << "Expected error code " << expected
