@@ -689,10 +689,9 @@ private:
                 uint32_t activeCount = remaining < V_LENGTH ? remaining : V_LENGTH;
                 MaskReg pregLoop = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
                 LoadRegForDtype<T>(inputAddr, xReg, pregLoop, static_cast<uint32_t>(inputOffset) + offset);
-                Duplicate(hiReg, meanHi, pregLoop);
+                Duplicate(hiReg, -meanHi, pregLoop);
                 Duplicate(loReg, meanLo, pregLoop);
-                Sub(xReg, xReg, hiReg, pregLoop);
-                Sub(xReg, xReg, loReg, pregLoop);
+                SubtractMeanWithResidual(xReg, hiReg, loReg, pregLoop);
                 StoreRegForDtype<T>(outputAddr, xReg, pregLoop, static_cast<uint32_t>(outputOffset) + offset);
             }
         }
@@ -701,6 +700,7 @@ private:
 #include "centralization_generic_contiguous_impl.h"
 #include "centralization_generic_large_impl.h"
 #include "centralization_generic_irregular_impl.h"
+#include "centralization_generic_strided_impl.h"
 #include "centralization_generic_group_vector_impl.h"
 
     TPipe* pipe_;

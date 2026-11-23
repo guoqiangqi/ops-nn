@@ -12,6 +12,10 @@
 
 __aicore__ inline void ProcessLarge(uint32_t core, uint32_t cores)
 {
+    if (tiling_->largePath == kStridedSuffixPath) {
+        ProcessStridedSuffix(core);
+        return;
+    }
     if (tiling_->largePlane != 0) {
         ProcessLargePlane(core, cores);
         return;
@@ -523,7 +527,7 @@ __aicore__ inline void ProcessOutputBlocks(uint32_t core, uint32_t cores, bool u
     }
 }
 
-__aicore__ inline void LoadWorkspacePair(int64_t offset, float& first, float& second)
+__aicore__ inline void LoadWorkspacePair(int64_t offset, float& first, float& second, uint32_t pair = 0)
 {
     constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
     LocalTensor<float> input = inQueue_.AllocTensor<float>();
@@ -533,20 +537,23 @@ __aicore__ inline void LoadWorkspacePair(int64_t offset, float& first, float& se
     input = inQueue_.DeQue<float>();
     SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
-    first = input.GetValue(0);
-    second = input.GetValue(1);
+    first = input.GetValue(2 * pair);
+    second = input.GetValue(2 * pair + 1);
     inQueue_.FreeTensor(input);
 }
 
-__aicore__ inline void StoreWorkspacePair(int64_t offset, float first, float second)
+__aicore__ inline void StoreWorkspacePair(int64_t offset, float first, float second, float scaledFirst = 0.0f,
+                                          float scaledSecond = 0.0f)
 {
     constexpr int64_t kWorkspaceElements = 32 / sizeof(float);
     LocalTensor<float> output = outQueue_.AllocTensor<float>();
-    for (int64_t i = 0; i < kWorkspaceElements; ++i) {
-        output.SetValue(i, 0.0f);
-    }
     output.SetValue(0, first);
     output.SetValue(1, second);
+    output.SetValue(2, scaledFirst);
+    output.SetValue(3, scaledSecond);
+    for (int64_t i = 4; i < kWorkspaceElements; ++i) {
+        output.SetValue(i, 0.0f);
+    }
     outQueue_.EnQue(output);
     output = outQueue_.DeQue<float>();
     SetFlag<HardEvent::S_MTE3>(eventSToMte3_);

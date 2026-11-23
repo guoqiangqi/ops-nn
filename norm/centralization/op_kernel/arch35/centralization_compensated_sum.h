@@ -62,6 +62,24 @@ __simd_callee__ inline void AddWithResidual(AscendC::Reg::RegTensor<float>& sum,
     sum = next;
 }
 
+// Retain the rounding residual of x - meanHi until the low part of the mean is subtracted.
+__simd_callee__ inline void SubtractMeanWithResidual(AscendC::Reg::RegTensor<float>& value,
+                                                     AscendC::Reg::RegTensor<float>& negativeHi,
+                                                     AscendC::Reg::RegTensor<float>& low, AscendC::Reg::MaskReg& active)
+{
+    using namespace AscendC::Reg;
+    RegTensor<float> residual;
+    Duplicate(residual, 0.0f, active);
+    AddWithResidual(value, residual, negativeHi, active);
+    Sub(residual, residual, low, active);
+    Add(residual, value, residual, active);
+    RegTensor<float> magnitude;
+    Abs(magnitude, value, active);
+    MaskReg finite;
+    Compares<float, CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, active);
+    Select(value, residual, value, finite);
+}
+
 // Leave one additional bit of headroom for the compensated sum.
 __aicore__ inline float ShortRowRestoreFactor(int64_t count)
 {
@@ -146,16 +164,7 @@ __aicore__ inline void CenterPackedRows(AscendC::LocalTensor<float>& input, Asce
             for (uint16_t col = 0; col < cols; ++col) {
                 Adds(offsets, rowOffsets, col * columnStride + firstColumn, active);
                 AscendC::Reg::Gather(value, inputAddr + base, offsets, active);
-                // Retain the subtraction residual before rounding the final centered value.
-                RegTensor<float> residual;
-                Duplicate(residual, 0.0f, active);
-                AddWithResidual(value, residual, negMean, active);
-                Sub(residual, residual, meanLo, active);
-                Add(residual, value, residual, active);
-                RegTensor<float> magnitude;
-                Abs(magnitude, value, active);
-                Compares<float, CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, active);
-                Select(value, residual, value, finite);
+                SubtractMeanWithResidual(value, negMean, meanLo, active);
                 AscendC::Reg::Scatter(outputAddr + base, value, offsets, active);
             }
         }

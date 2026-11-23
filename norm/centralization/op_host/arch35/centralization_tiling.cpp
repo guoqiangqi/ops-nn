@@ -1047,6 +1047,28 @@ static bool ContiguousUbFits(const CentralizationTilingData* tiling, size_t elem
            perBuffer >= static_cast<size_t>(kGenericContiguousTileElements) * sizeof(float) * 2;
 }
 
+// Batch short suffixes along a long reduced axis; a very long suffix can itself be split between cores.
+static int64_t StridedSuffixAxis(const CentralizationTilingData* tiling, int64_t coreNum, size_t elementBytes)
+{
+    if (tiling->reduceRank < 2 || tiling->groupCount > coreNum || tiling->reduceCount <= kLargeReduceThreshold ||
+        tiling->reduceStrides[tiling->reduceRank - 1] != 1) {
+        return -1;
+    }
+    const int64_t suffix = tiling->reduceDims[tiling->reduceRank - 1];
+    int64_t axis = 0;
+    for (int64_t i = 1; i < tiling->reduceRank - 1; ++i) {
+        if (tiling->reduceDims[i] > tiling->reduceDims[axis]) {
+            axis = i;
+        }
+    }
+    constexpr int64_t kMinStridedRows = 512;
+    const bool shortRows = suffix <= kRegbaseVectorElements && tiling->reduceDims[axis] >= kMinStridedRows &&
+                           static_cast<uint64_t>(tiling->reduceStrides[axis]) <= UINT32_MAX / elementBytes;
+    const bool splitWithinSuffix = suffix >= kLargeReduceThreshold &&
+                                   tiling->reduceCount / suffix < coreNum / tiling->groupCount;
+    return shortRows || splitWithinSuffix ? axis : -1;
+}
+
 static bool IrregularUbFits(const CentralizationTilingData* tiling, size_t elementBytes, uint64_t ubSize)
 {
     // depth=2：in/out 各 2 份 + sum 1 份；不规则 vector 的 sum 按 keepTile 的 sum/correction 双区分配
@@ -1245,6 +1267,10 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
                              tiling->irregularReduceOuterCount > 1 && tiling->irregularVectorInnerCount == 1 &&
                              tiling->irregularReduceSuffixElements >= blockElems;
     const int64_t planeWidth = RepeatingPlaneWidth(tiling, blockElems);
+    const bool stridedUbFits = AlignDownBytes(UbUsableBytes(ubSize) / 5) >= kRegbaseVectorElements * sizeof(float);
+    const int64_t stridedAxis = stridedUbFits && (dtype == DT_FLOAT || dtype == DT_FLOAT16) ?
+                                    StridedSuffixAxis(tiling, coreNum, elementBytes) :
+                                    -1;
     size_t fastPerBufferBytes = 0;
     if (planeWidth > 0 && LargePlaneRowFits(ubSize, elementBytes, planeWidth)) {
         tiling->contiguousOuterCount = 1;
@@ -1256,6 +1282,14 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
         ApplySmallContiguousPath(tiling, coreNum, smallContiguousBlockElements, workspace, key, blockDim);
     } else if (useContiguousGeneric) {
         ApplyContiguousGenericPath(tiling, coreNum, contiguousTaskCount, lcsiFits, workspace, key, blockDim);
+    } else if (stridedAxis >= 0) {
+        const int64_t chunks = std::min(largeCoresPerRow, coreNum / tiling->groupCount);
+        if (ConfigureLargePath(context, tiling, coreNum, false, chunks, workspace, key, blockDim) != GRAPH_SUCCESS) {
+            return GRAPH_FAILED;
+        }
+        tiling->largePath = Centralization::kStridedSuffixPath;
+        tiling->stridedReduceAxis = static_cast<uint32_t>(stridedAxis);
+        return FinalizePath(context, tiling, dtype, key, blockDim, ubSize);
     } else if (splitSuffix) {
         const int64_t chunks = std::min(largeCoresPerRow, tiling->irregularReduceOuterCount);
         if (ConfigureLargePath(context, tiling, coreNum, false, chunks, workspace, key, blockDim) != GRAPH_SUCCESS) {
@@ -1264,6 +1298,19 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
         tiling->irregularReduceChunks = chunks;
     } else if (useIrregularVector) {
         ApplyIrregularVectorPath(tiling, coreNum, workspace, key, blockDim);
+        const int64_t tasks = tiling->irregularVectorTaskCount;
+        if (dtype == DT_FLOAT && tiling->irregularVectorInnerCount > 1 &&
+            tiling->irregularVectorInnerCount <= kRegbaseVectorElements && tiling->irregularKeepTileElements == 1 &&
+            tiling->reduceCount > kLargeReduceThreshold && tasks <= coreNum / 2 &&
+            tiling->reduceSegmentCount >= coreNum) {
+            const int64_t chunks = coreNum / tasks;
+            const int64_t stride = 2 * AlignToVectorElements(tiling->irregularVectorInnerCount);
+            tiling->irregularReduceChunks = chunks;
+            tiling->irregularPartialStride = stride;
+            workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(tasks * (chunks + 1) * stride) * sizeof(float);
+            blockDim = static_cast<uint32_t>(tasks * chunks);
+            context->SetScheduleMode(1);
+        }
     } else if (tiling->largePath) {
         // LargeTrailing 的 tile 固定 1024 元素；放不下时回退到 Generic large（7020）。
         const bool useLargeTrailing = trailing && LargeTrailingUbFits(elementBytes, ubSize);

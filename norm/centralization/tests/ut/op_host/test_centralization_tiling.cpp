@@ -515,6 +515,42 @@ TEST(CentralizationTiling, RepeatingGroupsUseWholePhysicalPeriods)
     EXPECT_GT(r.td.coresPerRow, 1);
 }
 
+TEST(CentralizationTiling, BatchesStridedReductionAlongLongestOuterAxis)
+{
+    auto r = RunTiling({2, 1201, 2, 3, 2, 3}, ge::DT_FLOAT16, {1, 3, 5});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, 7020U);
+    EXPECT_EQ(r.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 0U);
+    EXPECT_EQ(r.td.irregularReduceSuffixElements, 3);
+    EXPECT_GT(r.td.coresPerRow, 1);
+
+    auto inner = RunTiling({3, 2, 3001, 3, 3}, ge::DT_FLOAT, {0, 2, 4});
+    ASSERT_TRUE(inner.ok);
+    EXPECT_EQ(inner.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(inner.td.stridedReduceAxis, 1U);
+}
+
+TEST(CentralizationTiling, DividesLongSuffixWithinEachPhysicalSegment)
+{
+    auto r = RunTiling({2, 2, 131073}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, 7020U);
+    EXPECT_EQ(r.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 0U);
+    EXPECT_GT(r.td.coresPerRow, r.td.reduceSegmentCount);
+}
+
+TEST(CentralizationTiling, SplitsSegmentsForInterleavedKeptColumns)
+{
+    auto r = RunTiling({2, 149, 2, 71, 2}, ge::DT_FLOAT, {1, 3});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.irregularVectorizable, 1);
+    EXPECT_GT(r.td.irregularReduceChunks, 1);
+    EXPECT_GE(r.td.irregularPartialStride, 2 * r.td.irregularVectorInnerCount);
+    EXPECT_GT(r.workspace, 0U);
+}
+
 TEST(CentralizationTiling, EmptyAxesNoReduce)
 {
     auto r = RunTiling({2, 3, 4}, ge::DT_FLOAT, {});

@@ -72,17 +72,28 @@ __aicore__ inline void ProcessSmallWholeBlockBatchTask(int64_t outerStart, int64
     CopyInContiguous(base, totalElements);
     LocalTensor<T> input = inQueue_.DeQue<T>();
     LocalTensor<T> output = outQueue_.AllocTensor<T>();
-    if constexpr (IsSameType<T, float>::value) {
-        if (packed) {
-            for (uint32_t col = 0; col < static_cast<uint32_t>(innerCount); ++col) {
-                CenterPackedRows(input, output, static_cast<uint32_t>(outerCount), static_cast<uint16_t>(reduceCount),
-                                 static_cast<uint32_t>(innerCount), col);
-            }
-            outQueue_.EnQue(output);
-            inQueue_.FreeTensor(input);
-            CopyOutContiguous(base, totalElements);
-            return;
+    if (packed) {
+        LocalTensor<float> values = input.template ReinterpretCast<float>();
+        LocalTensor<float> centered = output.template ReinterpretCast<float>();
+        if constexpr (IsSameType<T, half>::value) {
+            // Once converted, the input buffer can hold the FP32 result for the final cast.
+            values = sumBuf_.Get<float>();
+            centered = input.template ReinterpretCast<float>();
+            Cast(values, input, RoundMode::CAST_NONE, static_cast<uint32_t>(totalElements));
+            PipeBarrier<PIPE_V>();
         }
+        for (uint32_t col = 0; col < static_cast<uint32_t>(innerCount); ++col) {
+            CenterPackedRows(values, centered, static_cast<uint32_t>(outerCount), static_cast<uint16_t>(reduceCount),
+                             static_cast<uint32_t>(innerCount), col);
+        }
+        if constexpr (IsSameType<T, half>::value) {
+            PipeBarrier<PIPE_V>();
+            Cast(output, centered, RoundMode::CAST_RINT, static_cast<uint32_t>(totalElements));
+        }
+        outQueue_.EnQue(output);
+        inQueue_.FreeTensor(input);
+        CopyOutContiguous(base, totalElements);
+        return;
     }
     SetFlag<HardEvent::MTE2_S>(eventMte2ToS_);
     WaitFlag<HardEvent::MTE2_S>(eventMte2ToS_);
@@ -134,8 +145,20 @@ __aicore__ inline void ProcessSmallContiguous(uint32_t core, uint32_t cores)
     }
     const int64_t blockRows = 32 / sizeof(T);
     const int64_t width = tiling_->reduceCount;
-    const bool packed = IsSameType<T, float>::value && (width <= 4 || width == 6) && blockElements <= 2 * V_LENGTH &&
-                        tiling_->contiguousOuterCount >= V_LENGTH && targetBatch >= blockRows;
+    const bool packedWidth = (IsSameType<T, float>::value && (width <= 4 || width == 6)) ||
+                             (IsSameType<T, half>::value && width <= 8);
+    if constexpr (IsSameType<T, half>::value) {
+        if (packedWidth && blockElements <= 2 * V_LENGTH) {
+            // Both the converted input and the centered tile occupy FP32 storage.
+            const int64_t floatBatch = Min(tiling_->genericInputBufferBytes, tiling_->genericSumBufferBytes) /
+                                       static_cast<int64_t>(sizeof(float)) / blockElements;
+            const int64_t outerPerCore = (tiling_->contiguousOuterCount + cores - 1) / cores;
+            targetBatch = Min(targetBatch, Min(floatBatch, AlignToBlock(outerPerCore)));
+            targetBatch = targetBatch > 0 ? targetBatch : 1;
+        }
+    }
+    const bool packed = packedWidth && blockElements <= 2 * V_LENGTH && tiling_->contiguousOuterCount >= V_LENGTH &&
+                        targetBatch >= blockRows;
     const int64_t outerBatch = packed ? targetBatch / blockRows * blockRows : targetBatch;
     const int64_t taskCount = (tiling_->contiguousOuterCount + outerBatch - 1) / outerBatch;
     for (int64_t task = core; task < taskCount; task += cores) {

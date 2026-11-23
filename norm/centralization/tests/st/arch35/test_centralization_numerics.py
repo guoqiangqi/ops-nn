@@ -51,15 +51,16 @@ class TestCentralizationNumerics(unittest.TestCase):
                     self.assert_centered(x, 1)
 
     def test_short_reduction_between_kept_axes(self):
-        for width, inner in ((2, 4), (3, 3), (4, 5), (6, 12)):
-            with self.subTest(width=width, inner=inner):
-                x = (np.arange(2053 * width * inner, dtype=np.int32) % 173 - 86).astype(
-                    np.float32
-                )
-                x = x.reshape(-1, width, inner)
-                x[0, 0, 0] = np.inf
-                x[-1, :, -1] = np.finfo(np.float32).max
-                self.assert_centered(x, 1)
+        layouts = ((2, 4), (3, 3), (4, 5), (6, 12))
+        for dtype in (np.float16, np.float32):
+            extra = ((5, 8), (7, 4), (8, 5)) if dtype == np.float16 else ()
+            for width, inner in layouts + extra:
+                with self.subTest(dtype=dtype, width=width, inner=inner):
+                    x = (np.arange(2053 * width * inner, dtype=np.int32) % 173 - 86).astype(dtype)
+                    x = x.reshape(-1, width, inner)
+                    x[0, 0, 0] = np.inf
+                    x[-1, :, -1] = np.finfo(dtype).max
+                    self.assert_centered(x, 1)
 
     def test_segmented_suffix_cancels_before_overflow(self):
         x = np.zeros((7, 6, 2, 7, 4, 3, 8, 2), dtype=np.float32)
@@ -81,6 +82,41 @@ class TestCentralizationNumerics(unittest.TestCase):
                     self.assert_centered(x, (0, 2))
                     x[-1, 0, -1] = np.inf
                     self.assert_centered(x, (0, 2))
+
+    def test_strided_suffix_partial_rows_and_kept_coordinates(self):
+        layouts = (
+            ((513, 3, 17), (0, 2)),
+            ((2, 1201, 2, 3, 2, 3), (1, 3, 5)),
+            ((3, 2, 3001, 3, 3), (0, 2, 4)),
+            ((3, 3, 8201), (0, 2)),
+            ((2, 149, 2, 71, 2), (1, 3)),
+        )
+        for dtype in (np.float16, np.float32):
+            for shape, axes in layouts:
+                with self.subTest(dtype=dtype, shape=shape):
+                    values = np.arange(np.prod(shape), dtype=np.int32)
+                    x = ((values * 13 % 181) - 90).astype(dtype).reshape(shape)
+                    self.assert_centered(x, axes)
+                    x.flat[0] = np.inf
+                    x.flat[-1] = np.nan
+                    self.assert_centered(x, axes)
+
+    def test_strided_suffix_sum_at_float_limit(self):
+        shape = (513, 3, 17)
+        x = np.zeros(shape, dtype=np.float32)
+        peak = np.finfo(x.dtype).max
+        x[:, 0, :] = peak
+        x[:, 1, :] = -peak
+        x[0, 2, :4] = [peak, peak, -peak, -peak]
+        self.assert_centered(x, (0, 2))
+
+        # A later chunk sees two positive peaks before their cancellation; the whole group sums to zero.
+        x = np.zeros((2, 149, 2, 71, 2), dtype=np.float32)
+        peak = np.float32(peak * 0.75)
+        x[0, 0, 0, 0, 0] = -peak
+        x[0, 10, 0, :3, 0] = [peak, peak, -peak]
+        x[0, :, 0, :, 1] = np.float32(2.0**-105)
+        self.assert_centered(x, (1, 3))
 
     def test_repeating_physical_groups(self):
         for dtype in (np.float16, np.float32):
