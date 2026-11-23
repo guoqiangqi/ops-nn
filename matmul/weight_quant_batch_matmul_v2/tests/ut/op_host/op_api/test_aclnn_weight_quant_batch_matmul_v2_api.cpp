@@ -3333,6 +3333,31 @@ TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, AntiquantLayoutsMatchDav3510)
     }
 }
 
+TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, Float8NdPerGroupKeepsLegacyValidation)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    for (auto arch : {NpuArch::DAV_9201, Ops::Base::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        auto param = MakeDav9201BlazeApiParam();
+        param.caseName = "NT HIFLOAT8 ND Per-Group with FP16 antiquantScale";
+        param.x = {64, 256};
+        param.weight = {256, 256};
+        param.y = {64, 256};
+        param.antiquantScale = {4, 256};
+        param.antiquantGroupSize = 64;
+        param.ctgsWeight = TRANSPOSE_LAST_TWO_DIMS;
+        param.weightType = ACL_HIFLOAT8;
+        param.expectRet = ACLNN_SUCCESS;
+        TestOneParamCase(param);
+
+        param.caseName = "NT E4M3FN ND Per-Group with FP16 antiquantScale";
+        param.weightType = ACL_FLOAT8_E4M3FN;
+        param.expectRet = ACLNN_ERR_PARAM_INVALID;
+        TestOneParamCase(param);
+    }
+}
+
 TEST(WeightQuantBatchMatmulV2Dav9201BlazeApi, InvalidInputsMatchDav3510)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);

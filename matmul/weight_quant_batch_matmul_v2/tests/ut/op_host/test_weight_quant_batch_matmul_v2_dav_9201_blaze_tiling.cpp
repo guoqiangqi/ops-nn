@@ -14,17 +14,106 @@
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../../../op_host/op_tiling/weight_quant_batch_matmul_v2_tiling.h"
-#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_checker_for_920r1.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace {
-using namespace Ops::NN::WqbmmV2;
+enum class BlazeB8Status { NOT_CANDIDATE, INVALID, VALID };
+
+struct CheckerTensor {
+    bool present = false;
+    ge::DataType dtype = ge::DT_UNDEFINED;
+    ge::Format format = ge::FORMAT_ND;
+    std::vector<int64_t> shape;
+    bool shapeValid = true;
+};
+
+struct BlazeB8Contract {
+    bool transA = false;
+    bool transB = false;
+    int64_t groupSize = 0;
+    int64_t innerPrecise = 0;
+    CheckerTensor x, weight, scale, offset, quantScale, quantOffset, bias, y;
+};
+
+gert::StorageShape MakeStorageShape(const CheckerTensor& tensor)
+{
+    gert::StorageShape shape;
+    for (const auto dim : tensor.shape) {
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    shape.MutableOriginShape() = shape.GetStorageShape();
+    if (!tensor.shapeValid && !tensor.shape.empty()) {
+        shape.MutableOriginShape().SetDim(0, tensor.shape[0] + 1);
+    }
+    return shape;
+}
+
+BlazeB8Status CheckBlazeB8(const BlazeB8Contract& testCase)
+{
+    const std::array<const CheckerTensor*, 7> tensors = {&testCase.x, &testCase.weight, &testCase.scale, &testCase.offset,
+                                                         &testCase.quantScale, &testCase.quantOffset, &testCase.bias};
+    std::array<gert::StorageShape, tensors.size()> shapes;
+    std::vector<gert::StorageShape*> inputs;
+    std::vector<const CheckerTensor*> inputDescriptors;
+    std::vector<uint32_t> irInstanceNum;
+    for (size_t i = 0; i < tensors.size(); ++i) {
+        const auto& tensor = *tensors[i];
+        irInstanceNum.push_back(tensor.present);
+        if (!tensor.present) {
+            continue;
+        }
+        shapes[i] = MakeStorageShape(tensor);
+        if (i == 1 && testCase.transB && tensor.shape.size() == 2 && tensor.format == ge::FORMAT_ND) {
+            const gert::Shape transposedShape = {tensor.shape[1], tensor.shape[0]};
+            shapes[i].MutableOriginShape() = transposedShape;
+            shapes[i].MutableStorageShape() = transposedShape;
+        }
+        inputs.push_back(&shapes[i]);
+        inputDescriptors.push_back(&tensor);
+    }
+    auto output = MakeStorageShape(testCase.y);
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(1);
+    optiling::WeightQuantBatchMatmulV2CompileInfo compileInfo{};
+    fe::PlatFormInfos platform;
+    platform.Init();
+    gert::TilingContextFaker faker;
+    faker.NodeIoNum(inputs.size(), 1);
+    for (size_t i = 0; i < inputDescriptors.size(); ++i) {
+        const auto& tensor = *inputDescriptors[i];
+        faker.NodeInputTd(i, tensor.dtype, tensor.format, tensor.format);
+    }
+    auto holder = faker.IrInstanceNum(irInstanceNum)
+                      .InputShapes(inputs)
+                      .OutputShapes({&output})
+                      .NodeOutputTd(0, testCase.y.dtype, testCase.y.format, testCase.y.format)
+                      .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(testCase.transA)},
+                                  {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(testCase.transB)},
+                                  {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.groupSize)},
+                                  {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
+                                  {"inner_precise", Ops::NN::AnyValue::CreateFrom<int64_t>(testCase.innerPrecise)}})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform))
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .TilingData(tilingData.get())
+                      .SetOpType("WeightQuantBatchMatmulV2")
+                      .Build();
+    auto* context = holder.GetContext<gert::TilingContext>();
+    if (context == nullptr) {
+        ADD_FAILURE() << "Failed to construct tiling context";
+        return BlazeB8Status::INVALID;
+    }
+    using Checker = optiling::WeightQuantBatchMatmulV2CheckerFor920R1;
+    if (!Checker::IsBlazeB8Candidate(context)) {
+        return BlazeB8Status::NOT_CANDIDATE;
+    }
+    return Checker(context).Check() == ge::GRAPH_SUCCESS ? BlazeB8Status::VALID : BlazeB8Status::INVALID;
+}
 
 BlazeB8Contract ValidContract()
 {
     BlazeB8Contract c;
-    c.isDav960 = true;
     c.x = {true, ge::DT_FLOAT16, ge::FORMAT_ND, {17, 97}};
     c.weight = {true, ge::DT_INT8, ge::FORMAT_ND, {97, 65}};
     c.scale = {true, ge::DT_FLOAT16, ge::FORMAT_ND, {65}};
@@ -60,7 +149,7 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, All56LegalCombinations)
                             if (bias != ge::DT_UNDEFINED) {
                                 c.bias = {true, bias, ge::FORMAT_ND, {65}};
                             }
-                            EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::VALID) << count;
+                            EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID) << count;
                             ++count;
                         }
                     }
@@ -77,15 +166,15 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, LegacyFamiliesStayOutsideNewContract)
     for (auto dtype : {ge::DT_UINT64, ge::DT_INT64, ge::DT_FLOAT8_E8M0}) {
         auto c = valid;
         c.scale.dtype = dtype;
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::NOT_CANDIDATE);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::NOT_CANDIDATE);
     }
-    auto check = [](const BlazeB8Contract& c) { EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::NOT_CANDIDATE); };
+    auto check = [](const BlazeB8Contract& c) { EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::NOT_CANDIDATE); };
     auto c = valid;
-    c.isDav960 = false;
-    check(c);
-    c = valid;
-    c.groupSize = 32;
-    check(c);
+    for (auto dtype : {ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8}) {
+        c.weight.dtype = dtype;
+        c.groupSize = 64;
+        check(c);
+    }
     c = valid;
     c.weight.format = ge::FORMAT_FRACTAL_NZ;
     check(c);
@@ -107,31 +196,28 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
 {
     auto c = ValidContract();
     c.scale.dtype = ge::DT_FLOAT;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c = ValidContract();
     c.y.shape[1] = 64;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c = ValidContract();
     c.x.shapeValid = false;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     for (auto w : {ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8}) {
         c = ValidContract();
         c.weight.dtype = w;
         c.scale.shape = {1};
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.scale.shape = {65};
-        c.groupSize = 32;
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
-        c.groupSize = 0;
         c.offset = c.scale;
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.offset = {};
         c.bias = {true, ge::DT_FLOAT, ge::FORMAT_ND, {65}};
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.bias = {};
         c.weight.shape[1] = c.y.shape[1] = 1;
         c.scale.shape = {1};
-        EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::VALID);
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
     }
 }
 
@@ -142,27 +228,27 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PhysicalLayoutAndOptionalInputsMatchD
     c.scale.shape = {65, 1};
     c.offset = c.scale;
     c.bias = {true, ge::DT_FLOAT16, ge::FORMAT_ND, {0}};
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::VALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
 
     c.scale.shape = c.offset.shape = {1, 65};
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c.transB = false;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::VALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
 
     c.innerPrecise = 1;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::VALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
     c.innerPrecise = 2;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c.innerPrecise = 0;
 
     c.transA = true;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c.transA = false;
     c.quantScale = c.scale;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c.quantScale = {};
     c.quantOffset = c.scale;
-    EXPECT_EQ(ClassifyBlazeB8(c).status, BlazeB8Status::INVALID);
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
 }
 
 struct RouteResult {
@@ -177,7 +263,7 @@ RouteResult RunRoute(int arch, bool supportS8S4, bool compileInfoPresent = true,
                      ge::DataType wType = ge::DT_INT8, bool transB = false, bool tensorScale = false,
                      int64_t logicalN = 65, bool platformPresent = true, uint64_t ubSize = 248 * 1024,
                      bool hasOffset = false, ge::DataType biasType = ge::DT_UNDEFINED, int64_t logicalM = 17,
-                     int64_t logicalK = 97)
+                     int64_t logicalK = 97, int64_t groupSize = 0)
 {
     const bool packedScale = scaleType == ge::DT_UINT64;
     const int64_t k = packedScale ? 96 : logicalK;
@@ -187,6 +273,10 @@ RouteResult RunRoute(int arch, bool supportS8S4, bool compileInfoPresent = true,
     gert::StorageShape x({logicalM, k}, {logicalM, k});
     gert::StorageShape w = transB ? gert::StorageShape({n, k}, {n, k}) : gert::StorageShape({k, n}, {k, n});
     gert::StorageShape scale({scaleSize}, {scaleSize}), y({logicalM, n}, {logicalM, n});
+    if (groupSize > 0) {
+        const int64_t groups = (k + groupSize - 1) / groupSize;
+        scale = gert::StorageShape({groups, n}, {groups, n});
+    }
     gert::StorageShape bias({n}, {n});
     const bool hasBias = biasType != ge::DT_UNDEFINED;
     std::vector<gert::StorageShape*> inputs = {&x, &w, &scale};
@@ -238,7 +328,7 @@ RouteResult RunRoute(int arch, bool supportS8S4, bool compileInfoPresent = true,
         .NodeOutputTd(0, xType, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeAttrs({{"transpose_x", Ops::NN::AnyValue::CreateFrom<bool>(false)},
                     {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
-                    {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                    {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
         .TilingData(tilingData.get())
         .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get()))
         .SetOpType("WeightQuantBatchMatmulV2");
@@ -455,10 +545,6 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, CompileInfoOnlyAndInvalidResource)
         ASSERT_EQ(onePair.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(onePair.blockDim, 1U);
         EXPECT_NE(RunRoute(arch, true, true, ge::DT_FLOAT16, false, 0).status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(
-            RunRoute(arch, true, true, ge::DT_FLOAT16, false, 64, ge::DT_INT8, false, false, 65, true, 248 * 1024 - 1)
-                .status,
-            ge::GRAPH_FAILED);
     }
 }
 
@@ -506,5 +592,50 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PackedScaleKeepsAsw)
     EXPECT_EQ(pr.key, result.key);
     EXPECT_EQ(pr.data, result.data);
     EXPECT_EQ(pr.blockDim, result.blockDim);
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, Int8NnPerGroupKeepsAswGeneral)
+{
+    for (int32_t arch : {9201, 9202}) {
+        SCOPED_TRACE(arch);
+        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_INT8, false, false, 256,
+                                     true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
+        const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, ge::DT_INT8, false, false, 256,
+                                  true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        ASSERT_EQ(asw.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.key, asw.key);
+        EXPECT_EQ(result.data, asw.data);
+        EXPECT_EQ(result.blockDim, asw.blockDim);
+        EXPECT_EQ((result.key >> 12) & 0xF, 4U); // ASW.
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, RealEntryRejectsHif8ScalarScaleWithMultipleChannels)
+{
+    for (int32_t arch : {9201, 9202}) {
+        SCOPED_TRACE(arch);
+        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_HIFLOAT8, false, true);
+        EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    }
+}
+
+TEST(WeightQuantBatchMatmulV2Dav9201Blaze, Float8NtPerGroupKeepsAsw)
+{
+    for (int32_t arch : {9201, 9202}) {
+        for (auto weightType : {ge::DT_HIFLOAT8, ge::DT_FLOAT8_E4M3FN}) {
+            SCOPED_TRACE(arch);
+            SCOPED_TRACE(weightType);
+            const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, weightType, true, false, 256,
+                                         true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 256, 64);
+            const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, weightType, true, false, 256,
+                                      true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 256, 64);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(asw.status, ge::GRAPH_SUCCESS);
+            EXPECT_EQ(result.key, asw.key);
+            EXPECT_EQ(result.data, asw.data);
+            EXPECT_EQ(result.blockDim, asw.blockDim);
+        }
+    }
 }
 } // namespace

@@ -38,7 +38,7 @@
 #include "asw/weight_quant_batch_matmul_v2_adaptive_sliding_window_general.h"
 #endif
 
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
 #if defined(A16) && (defined(WQBMMV2_S4) || defined(FP4) || (defined(WQBMMV2_S8) && defined(WEIGHT_ND)))
 #include "weight_quant_batch_matmul_v2_reg_base.h"
 #endif
@@ -62,10 +62,6 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 #endif
 #endif
 
-#if defined(__DAV_310R6__)
-#include "n_first/weight_quant_batch_matmul_v2_basic_block_controller.h"
-#endif
-
 #if __CUBE_S8S4_S4S4__
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "weight_quant_batch_matmul_v2_iterbatch.h"
@@ -82,31 +78,7 @@ constexpr MatmulBatchParams batchParamsNoBatchOut{false, BatchMode::BATCH_LESS_T
                                                   BatchOutMode::SINGLE_BATCH};
 constexpr MatmulConfig MM_CFG_MULTI_BATCH_NO_BATCH_OUT = GetMMConfig<configMode>(batchParamsNoBatchOut);
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
-static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIGS[] = {
-    {2, 512},  // idx 0
-    {4, 512},  // idx 1
-    {2, 1024}, // idx 2
-    {4, 256},  // idx 3
-    {2, 512},  // idx 4, int8 {2, 512}, int4 {4, 512}
-    {2, 256},  // idx 5
-    {4, 1024}, // idx 6
-};
-static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_0 = VEC_ANTIQUANT_CONFIGS[0];
-static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_1 = VEC_ANTIQUANT_CONFIGS[1];
-static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFIGS[5];
-#define INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, templateClass, ...)                                  \
-    do {                                                                                                               \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling); \
-        AscendC::TPipe tPipe;                                                                                          \
-        templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DtypeBias, DTYPE_Y, __VA_ARGS__> op;               \
-        op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,               \
-                &tilingDataIn, &tPipe);                                                                                \
-        op.Process();                                                                                                  \
-    } while (0)
-#endif
-
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
 #define INVOKE_WEIGHT_QUANT_BMM_OP_REG_BASE_IMPL(DtypeBias, templateClass, ...)                                    \
     do {                                                                                                           \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams, tilingDataIn, \
@@ -192,7 +164,7 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                                         GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                                         GM_ADDR tiling)
 {
-#if !defined(__DAV_310R6__) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && !defined(WQBMMV2_ARCH_960)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
     using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
@@ -217,115 +189,6 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                                         HAS_ANTIQUANT_OFFSET, quantType);
 #endif
     }
-#elif defined(__DAV_310R6__)
-    using DtypeBias = AscendC::Std::conditional_t<IS_BIAS_FP32, float, DTYPE_X>;
-    // 该分支处理bias与A类型一致的情况
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
-    REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams);
-#if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
-    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                  ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                  TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
-                  API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
-                  ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL && QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR &&
-                  HAS_ANTIQUANT_OFFSET == false && HAS_BIAS == false && IS_BIAS_FP32 == false &&
-                  IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_0);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == true &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {false,         true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
-                                               CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_0);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_5);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == true &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_5);
-    }
-#endif
-#if defined(ORIG_DTYPE_X) && defined(DT_BF16) && ORIG_DTYPE_X == DT_BF16
-#undef DTYPE_BIAS
-#define DTYPE_BIAS float
-    // 该分支处理A数据类型为BF16且bias为fp32的情况
-    if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                  ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                  TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
-                  API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
-                  ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL && QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR &&
-                  HAS_ANTIQUANT_OFFSET == false && HAS_BIAS == false && IS_BIAS_FP32 == true && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, true, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_0);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == true &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == true && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {false,         true, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR,
-                                               CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_0);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == true && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, false, QuantType::PER_CHANNEL, false, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_5);
-    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_ASCEND910_55 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
-                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_VECTOR_ANTIQUANT &&
-                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_N_FIRST_BASIC_BLOCK &&
-                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_256_BUF_NUM_2 &&
-                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
-                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
-                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == true &&
-                         HAS_BIAS == false && IS_BIAS_FP32 == true && IS_WEIGHT_NZ == false) {
-        static constexpr WqmmConfig wqmmCfg = {
-            false, false, QuantType::PER_CHANNEL, true, QuantType::PER_TENSOR, CubeFormat::ND};
-        INVOKE_WEIGHT_QUANT_BMM_ADAPTIVE_SPLIT_OP_IMPL(DtypeBias, WeightQuantBatchMatmulV2BasicBlockController, wqmmCfg,
-                                                       VEC_ANTIQUANT_CONFIG_5);
-    }
-#endif
 #elif defined(WQBMMV2_ARCH_960)
     // AS and ASW have different binary layouts. Explicit key registration overrides
     // the legacy default without registering two competing default structures.

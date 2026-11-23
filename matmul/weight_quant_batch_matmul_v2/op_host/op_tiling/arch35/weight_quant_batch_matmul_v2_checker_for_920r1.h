@@ -19,6 +19,7 @@
  * \brief
  */
 #pragma once
+
 #include "../weight_quant_batch_matmul_v2_tiling.h"
 
 namespace optiling {
@@ -30,14 +31,17 @@ public:
     ~WeightQuantBatchMatmulV2CheckerFor920R1() {};
 
     ge::graphStatus Check();
+    static bool IsBlazeB8Candidate(const gert::TilingContext* context);
 
 private:
+    bool isBlazeB8_ = false;
     bool isA16MxFp4_ = false;
     bool isA16HiF4_ = false;
     bool isA16W4C016PerG_ = false;
     bool isNZC016_ = false;
     ge::graphStatus CheckContext();
     bool CheckDtype();
+    bool CheckBiasDtype() const;
     bool CheckAttr();
     bool CheckShape();
     bool CheckInputShape(const gert::StorageShape* xShape, const gert::StorageShape* weightShape);

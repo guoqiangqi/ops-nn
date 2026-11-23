@@ -14,7 +14,6 @@
  */
 
 #include "weight_quant_batch_matmul_v2_tiling.h"
-#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 #include "common/inc/op_host/op_const_def_nn.h"
 
 #include "op_cache_tiling.h"
@@ -410,7 +409,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetPlatformInfo()
             platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetCurNpuArch());
     }
 
-    if (Ops::NN::WqbmmV2::IsDav960Arch(static_cast<NpuArch>(compileInfoPtr_->npuArch))) {
+    if (isNpuArch92(static_cast<NpuArch>(compileInfoPtr_->npuArch))) {
         compileInfoPtr_->l2Size = compileInfoPtr->l2Size;
     }
 

@@ -23,9 +23,10 @@
 #include "weight_quant_batch_matmul_v2_weight_nz_tiling.h"
 #include "op_cache_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window_general_tiling.h"
+#include "arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window_mix_tiling.h"
 #include "arch35/weight_quant_batch_matmul_v2_checker_for_920r1.h"
 #include "op_common/op_host/util/op_const_def.h"
-#include "matmul/weight_quant_batch_matmul_v2/op_host/weight_quant_batch_matmul_v2_blaze_host_checker.h"
 
 using Ops::NN::TilingPrepareForOpCache;
 using Ops::NN::Optiling::TilingRegistry;
@@ -55,6 +56,17 @@ REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2Cus
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingCustom, CUSTOM_PRIORITY);
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingFixpipe, FIXPIPE_PRIORITY);
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2WeightNz, WEIGHT_NZ_PRIORITY);
+
+namespace weight_quant_batch_matmul_v2 {
+const std::vector<int32_t> ASW_ARCHS = {
+    static_cast<int32_t>(Ops::Base::DAV_9201),
+    static_cast<int32_t>(Ops::Base::DAV_9202),
+};
+REGISTER_TILING_TEMPLATE_WITH_ARCH(WeightQuantBatchMatmulV2, WeightQuantBatchMatmulV2TilingASWMix, ASW_ARCHS,
+                                   ASW_MIX_PRIORITY);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(WeightQuantBatchMatmulV2, WeightQuantBatchMatmulV2TilingASWGeneral, ASW_ARCHS,
+                                   ASW_GENERAL_PRIORITY);
+} // namespace weight_quant_batch_matmul_v2
 
 static ge::graphStatus ArchNotSupportMmadS8S4(gert::TilingContext* context, platform_ascendc::SocVersion socVersion)
 {
@@ -102,23 +114,14 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
                                 static_cast<int32_t>(
                                     platform_ascendc::PlatformAscendC(platformInfoPtr).GetCurNpuArch()) :
                                 compileInfoPtr->npuArch;
-    if (Ops::NN::WqbmmV2::IsDav960Arch(static_cast<NpuArch>(npuArch))) {
-        const auto blaze = weight_quant_batch_matmul_v2::ClassifyBlazeB8Tiling(context, true);
-        OP_TILING_CHECK(
-            blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::INVALID,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "Blaze B8 inputs", "invalid", blaze.reason),
-            return ge::GRAPH_FAILED);
-        if (blaze.status == Ops::NN::WqbmmV2::BlazeB8Status::VALID) {
-            OP_LOGI(context->GetNodeName(), "DAV_9201/DAV_9202 B8 ND uses Blaze adaptive split tiling");
-            return TilingRegistryArch::GetInstance().DoTilingImpl(context, {ADAPTIVE_SPLIT_PRIORITY}, npuArch);
-        }
+    if (isNpuArch92(static_cast<NpuArch>(npuArch))) {
         WeightQuantBatchMatmulV2CheckerFor920R1 wqbmmv2Checker(context);
         OP_TILING_CHECK(
             wqbmmv2Checker.Check() != ge::GRAPH_SUCCESS,
             VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "WeightQuantBatchMatMul para is illegal"),
             return ge::GRAPH_FAILED);
-        std::vector<int32_t> registerList = {ASW_MIX_PRIORITY, ASW_GENERAL_PRIORITY};
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+        const std::vector<int32_t> registerList = {ADAPTIVE_SPLIT_PRIORITY, ASW_MIX_PRIORITY, ASW_GENERAL_PRIORITY};
+        return TilingRegistryArch::GetInstance().DoTilingImpl(context, registerList, npuArch);
     } else if (socVersion != platform_ascendc::SocVersion::ASCEND310P) {
         OP_LOGI(context->GetNodeName(), "Platform support Intrinsic_fix_pipe_l0c2out");
         if (supportMmadS8S4) {

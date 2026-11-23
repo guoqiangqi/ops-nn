@@ -56,25 +56,18 @@ private:
     OptimizationAlgorithmSubCategory algorithmSubCategory_ = OptimizationAlgorithmSubCategory::N_FIRST_TAIL_RESPLIT;
     Mte2Configuration mte2Config_ = Mte2Configuration::MTE2_INNER_SIZE_512_BUF_NUM_2;
     uint64_t l1NMaxSize_ = 0;
+    bool isDav92_ = false;
     bool weightMxFp4Flag_ = false;
     bool weightInt4Flag_ = false;
     bool nzSceneFlag_ = false;
 
-    bool IsDav960Blaze() const;
-    ge::graphStatus CheckBlazePlatform();
-    ge::graphStatus CheckBlazeTile() const;
-    ge::graphStatus FitDav960BlazeTile(bool highPerfFlag);
-
     bool CheckHighPerfScene() const;
     bool CheckWeightMicroscalingFp4Scene() const;
     void ComputeCubeTiling(bool highPerfFlag);
-    void ComputeBlockTiling(bool highPerfFlag);
     void ComputeCubeSplit(bool highPerfFlag);
-    void SetAttrs();
     void ComputeHighPerfSceneCubeSplit();
     void ComputeBasicTiling();
     void ComputeTailResplitTiling();
-    void SetCoreTileShape();
     void OptimizeMatmulTiling();
     void OptimizeMatmulTilingInA16W4Nz();
     bool CheckL1SizeAfterExtending(uint64_t extendedBaseN) const;
