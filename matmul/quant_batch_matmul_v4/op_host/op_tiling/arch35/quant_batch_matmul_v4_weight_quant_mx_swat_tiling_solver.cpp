@@ -274,8 +274,7 @@ bool WeightQuantMxSwatTilingSolver::FindFullCoreBasicBlock(uint64_t& baseM, uint
         const uint64_t candidateNCnt = CeilDiv(shape_.n, candidateN);
         const uint64_t candidateCnt = candidateMCnt * candidateNCnt;
         if (candidateCnt != platform_.aicNum || candidateN > candidateM * BASEM_BASEN_RATIO ||
-            candidateM >= candidateN * BASEM_BASEN_RATIO ||
-            !IsL0Feasible(candidateM, candidateN, runInfo_.baseK)) {
+            candidateM >= candidateN * BASEM_BASEN_RATIO || !IsL0Feasible(candidateM, candidateN, runInfo_.baseK)) {
             continue;
         }
         const uint64_t blockArea = candidateM * candidateN;
@@ -292,8 +291,7 @@ bool WeightQuantMxSwatTilingSolver::FindFullCoreBasicBlock(uint64_t& baseM, uint
         return false;
     }
     const uint64_t currentScore = currentBlockArea * platform_.aicNum * PERCENT_SCALE;
-    const uint64_t fullCoreScore =
-        bestBlockArea * currentBlockCnt * (PERCENT_SCALE + FULL_CORE_MIN_GAIN_PERCENT);
+    const uint64_t fullCoreScore = bestBlockArea * currentBlockCnt * (PERCENT_SCALE + FULL_CORE_MIN_GAIN_PERCENT);
     if (currentScore <= fullCoreScore) {
         return false;
     }
@@ -450,9 +448,8 @@ uint64_t WeightQuantMxSwatTilingSolver::CalcMaxScaleFactor(uint64_t stepK) const
 bool WeightQuantMxSwatTilingSolver::ShouldUseK256NSplit() const
 {
     // Wide-N short-K decode reuses A across two N128 fragments on each K256 stage.
-    return weightNz_ && !hasBias_ && shape_.m <= K256_N_SPLIT_MAX_M &&
-           shape_.n >= K256_N_SPLIT_MIN_N && shape_.n % K256_N_SPLIT_N == 0UL &&
-           shape_.k > K256_N_SPLIT_K && shape_.k <= K256_N_SPLIT_MAX_K &&
+    return weightNz_ && !hasBias_ && shape_.m <= K256_N_SPLIT_MAX_M && shape_.n >= K256_N_SPLIT_MIN_N &&
+           shape_.n % K256_N_SPLIT_N == 0UL && shape_.k > K256_N_SPLIT_K && shape_.k <= K256_N_SPLIT_MAX_K &&
            shape_.k % K256_N_SPLIT_K == 0UL && runInfo_.baseN == K256_N_SPLIT_N &&
            runInfo_.baseK == K256_N_SPLIT_BASE_K;
 }
