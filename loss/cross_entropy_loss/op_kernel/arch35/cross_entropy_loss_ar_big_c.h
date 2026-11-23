@@ -96,6 +96,7 @@ private:
     __aicore__ inline void ComputeLogProbOut(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void GatherLossBatch(int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb);
     // labelS==0 行段化 UB 驻留：驻留前缀装载（GM->UB 直拷）、chunk 粒度在线统计与 chunk 输出 helper
+    __aicore__ inline void PrefetchResidentSeg(int64_t rowBase);
     __aicore__ inline void LoadResidentSeg(int64_t rowBase);
     __aicore__ inline void ChunkMaxSum(LocalTensor<T1>& xUb, int32_t off, int32_t elems, LocalTensor<float>& maxUb,
                                        LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb);
@@ -136,6 +137,7 @@ private:
     TBuf<QuePosition::VECCALC> weightUb_; // 此ub存放weight gather后的结果
     TBuf<QuePosition::VECCALC> residentUb_; // labelS==0: 行前缀驻留缓冲，贯穿 pass1 统计与 pass2 输出
     TBuf<QuePosition::VECCALC> mPrevUb_; // labelS==0: chunk 递推 m_prev 暂存槽（GetRowMax 前自 maxUb 读出）
+    int64_t residentIssuedRowBase_ = -1; // labelS==0: residentUb_ 当前已装载/在途的行基址（-1=无）
     int32_t c_ = 0;
     int32_t blockIdx_ = 0;
     int32_t nLoopNum_ = 0;
@@ -1326,11 +1328,12 @@ __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labe
     return cap / ALIGN32_ELEMS * ALIGN32_ELEMS;
 }
 
-// labelS==0 驻留段装载：行前缀 [0,resElems) 一次 GM->UB 直拷后 Mte2ToV 交给向量侧（文件内 ComputeNLast 同模式）。
-// residentUb_ 为裸 TBuf（无 TQue 自动跨管道同步），重写前须显式等待向量侧历史读完成（V->MTE2 drain，与 TQue
-// freeBufEvt 同语义），否则行批内下一行装载会与本行 pass2 的驻留读竞争（实测输出行错位一行/混写）。
+// labelS==0 驻留段装载（预取形式）：行前缀 [0,resElems) 一次 GM->UB 直拷，仅发出不等待（文件内 ComputeNLast 同
+// 模式的 DataCopyPad）。residentUb_ 为裸 TBuf（无 TQue 自动跨管道同步），重写前须显式等待向量侧历史读完成
+// （V->MTE2 drain，与 TQue freeBufEvt 同语义），否则行批内下一行装载会与本行 pass2 的驻留读竞争（实测输出行错位
+// 一行/混写）。预取时机选在 pass2 流区尾段，使拷贝与流区尾 chunk 计算/标量 gather 段重叠，消除行界 MTE2 空泡。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LoadResidentSeg(
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::PrefetchResidentSeg(
     int64_t rowBase)
 {
     const int32_t resCap = ResidentCapElems();
@@ -1341,6 +1344,17 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     copyParams.blockLen = resElems * sizeof(T1);
     AscendC::DataCopyPad(residentUb, inputGm_[rowBase], copyParams, padParams_);
+    residentIssuedRowBase_ = rowBase;
+}
+
+// labelS==0 驻留段装载（同步形式）：预取 + Mte2ToV 等待拷贝完成后再交向量侧使用。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LoadResidentSeg(
+    int64_t rowBase)
+{
+    if (residentIssuedRowBase_ != rowBase) {
+        PrefetchResidentSeg(rowBase);
+    }
     Mte2ToV();
 }
 
@@ -1551,6 +1565,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
                 DataCopyInputx(remain >= CHUNK_ELEMS ? CHUNK_ELEMS : remain, streamBase + (ck + 1) * CHUNK_ELEMS,
                                nextUB);
                 inputQueue_.EnQue(nextUB);
+            } else if (j + 1 < nOnceCore_) {
+                // 行尾预取下一行驻留段：拷贝在 MTE2 队列中位于全部流区拷贝之后，与流区尾 chunk 计算及批尾
+                // 标量 gather 段重叠，消除行界驻留装载的 MTE2 空泡
+                PrefetchResidentSeg((nOffset + j + 1) * c_);
             }
             LocalTensor<T1> yLocal = outQueue_.AllocTensor<T1>();
             if constexpr (sizeof(T1) == sizeof(float)) {
