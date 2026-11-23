@@ -60,8 +60,8 @@ constexpr AscendC::Reg::CastTrait CEL_CAST_TO_FP32 = {
 };
 
 template <typename T>
-__simd_vf__ inline void CountOutOfRangeVf(__ubuf__ T* src, __ubuf__ float* result, uint32_t count,
-                                       uint16_t repeats, float lower, float upper)
+__simd_vf__ inline void CountOutOfRangeVf(__ubuf__ T* src, __ubuf__ float* result, uint32_t count, uint16_t repeats,
+                                          float lower, float upper)
 {
     AscendC::Reg::RegTensor<float> values, zero, one, total, bad, reduced;
     AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
@@ -173,8 +173,7 @@ __simd_vf__ inline void ComputeFeaturePartialVf(__ubuf__ X1T* x1, __ubuf__ X2T* 
 
 __simd_callee__ inline void AddColumnTerm(AscendC::Reg::RegTensor<float>& total,
                                           AscendC::Reg::RegTensor<float>& correction,
-                                          AscendC::Reg::RegTensor<float>& term,
-                                          AscendC::Reg::MaskReg& mask)
+                                          AscendC::Reg::RegTensor<float>& term, AscendC::Reg::MaskReg& mask)
 {
     AscendC::Reg::RegTensor<float> addend, next;
     AscendC::Reg::Sub<float>(addend, term, correction, mask);
@@ -216,7 +215,7 @@ __simd_callee__ inline void LoadColumnVector(AscendC::Reg::RegTensor<float>& dst
 
 template <typename T>
 __simd_vf__ inline void AccumulateLongFeatureVf(__ubuf__ T* x1, __ubuf__ float* x2, __ubuf__ float* state,
-                                              uint32_t columns, uint32_t pitch, uint32_t features)
+                                                uint32_t columns, uint32_t pitch, uint32_t features)
 {
     uint32_t remaining = columns;
     const uint32_t vectors = (columns + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH;
@@ -245,8 +244,8 @@ __simd_vf__ inline void AccumulateLongFeatureVf(__ubuf__ T* x1, __ubuf__ float* 
 }
 
 template <bool BroadcastX2>
-__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int32_t* x2,
-                                             __ubuf__ float* state, uint32_t columns, uint32_t features)
+__simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int32_t* x2, __ubuf__ float* state,
+                                              uint32_t columns, uint32_t features)
 {
     constexpr uint32_t pitch = CEL_STREAM_COLUMNS;
     uint32_t remaining = columns;
@@ -289,10 +288,11 @@ __simd_vf__ inline void AccumulateIntStreamVf(__ubuf__ int32_t* x1, __ubuf__ int
 }
 
 template <typename T, typename TargetT, bool DenseTarget>
-__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2,
-    __ubuf__ TargetT* target, __ubuf__ float* constants, __ubuf__ float* output, uint32_t columns,
-    uint32_t x1Pitch, uint32_t pitch, uint32_t features, ColumnX2Layout layout,
-    bool negative, bool reduce, float margin, float eps, const X2ColumnGather gather)
+__simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ TargetT* target,
+                                                     __ubuf__ float* constants, __ubuf__ float* output,
+                                                     uint32_t columns, uint32_t x1Pitch, uint32_t pitch,
+                                                     uint32_t features, ColumnX2Layout layout, bool negative,
+                                                     bool reduce, float margin, float eps, const X2ColumnGather gather)
 {
     AscendC::Reg::MaskReg all = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<float> zero, one, total, totalCorrection;
@@ -314,8 +314,7 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
             AscendC::Reg::LoadAlign(x2Indices, gather.indices + phase * CEL_VF_LENGTH);
             if (layout == ColumnX2Layout::GROUPED) {
                 AscendC::Reg::Adds(x2Indices, x2Indices, static_cast<int32_t>(groupBase), valid);
-                groupBase += gather.groupStep +
-                             (phase + gather.phaseStep >= gather.width ? gather.packedColumns : 0);
+                groupBase += gather.groupStep + (phase + gather.phaseStep >= gather.width ? gather.packedColumns : 0);
             }
             phase += gather.phaseStep;
             phase -= phase >= gather.width ? gather.width : 0;
@@ -339,12 +338,13 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
             } else if (layout == ColumnX2Layout::PAIRED) {
                 AscendC::Reg::RegTensor<float> first, second, unused;
                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(first, constants + feature * 2);
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(second, constants + feature * 2 + 1);
+                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(second,
+                                                                                    constants + feature * 2 + 1);
                 AscendC::Reg::Interleave(b, unused, first, second);
             } else if (layout == ColumnX2Layout::PERIODIC) {
                 auto& indices = reinterpret_cast<AscendC::Reg::RegTensor<uint32_t>&>(x2Indices);
-                AscendC::Reg::Gather<float, float, uint32_t>(
-                    b, constants + feature * gather.constantPitch, indices, valid);
+                AscendC::Reg::Gather<float, float, uint32_t>(b, constants + feature * gather.constantPitch, indices,
+                                                             valid);
             } else if (layout == ColumnX2Layout::GROUPED) {
                 auto& indices = reinterpret_cast<AscendC::Reg::RegTensor<uint32_t>&>(x2Indices);
                 if constexpr (IsSameType<T, float>::value) {
@@ -509,7 +509,8 @@ public:
             const int64_t pitch = LongFeaturePitch();
             const int64_t stats = pitch * COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES;
             const int64_t reductionSlot = td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ?
-                0 : COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
+                                              0 :
+                                              COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
             pipe_->InitBuffer(scalarBuf_, pitch * sizeof(float));
             pipe_->InitBuffer(columnX1Buf_, (td_->featureTile * pitch + CEL_VF_LENGTH) * sizeof(X1T));
             pipe_->InitBuffer(columnX2Buf_, (pitch + CEL_VF_LENGTH) * sizeof(float));
@@ -519,10 +520,10 @@ public:
                                   td_->usedCoreNum * (stats + reductionSlot));
             return;
         }
-        const uint32_t reducedStageBytes = IsSameType<X1T, float>::value ?
-            2 * MAX_COLUMN_FEATURES * sizeof(float) : CEL_UB_BLOCK_BYTES;
-        const uint32_t stagingBytes = UseGenericNone() ?
-            static_cast<uint32_t>(CEL_OUTPUT_TILE_ROWS * sizeof(float)) : reducedStageBytes;
+        const uint32_t reducedStageBytes = IsSameType<X1T, float>::value ? 2 * MAX_COLUMN_FEATURES * sizeof(float) :
+                                                                           CEL_UB_BLOCK_BYTES;
+        const uint32_t stagingBytes = UseGenericNone() ? static_cast<uint32_t>(CEL_OUTPUT_TILE_ROWS * sizeof(float)) :
+                                                         reducedStageBytes;
         pipe_->InitBuffer(scalarBuf_, stagingBytes);
         PrepareShortFeatureColumns();
         PrepareRepeatedNone();
@@ -533,7 +534,7 @@ public:
             pipe_->InitBuffer(columnX1Buf_, CEL_STREAM_TILE_FEATURES * CEL_STREAM_COLUMNS * sizeof(X1T));
             pipe_->InitBuffer(columnX2Buf_, CEL_STREAM_COLUMNS * sizeof(float));
             pipe_->InitBuffer(featurePartialBuf_,
-                COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES * CEL_STREAM_COLUMNS * sizeof(float));
+                              COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES * CEL_STREAM_COLUMNS * sizeof(float));
         } else if (intStream_.span != 0) {
             const uint32_t x2Pitch = intStream_.broadcastX2 ? CEL_INT_STREAM_SCALAR_PITCH : CEL_STREAM_COLUMNS;
             pipe_->InitBuffer(columnX1Buf_, CEL_STREAM_TILE_FEATURES * CEL_STREAM_COLUMNS * sizeof(X1T));
@@ -553,8 +554,7 @@ public:
             const int64_t workspaceElements = td_->usedCoreNum * COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
             wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace), workspaceElements);
             if (CanScanZeroReduction() ||
-                (columnCheckUniform_ && td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE) ||
-                streamRepeat_ > 1) {
+                (columnCheckUniform_ && td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE) || streamRepeat_ > 1) {
                 pipe_->InitBuffer(zeroScanBuf_, CEL_ZERO_SCAN_TILE * sizeof(float));
             }
             pipe_->InitBuffer(corePartialBuf_,
@@ -754,16 +754,14 @@ private:
     // Only scan original data when doing so is small relative to the broadcasted reduction.
     __aicore__ inline bool CanProveUnitFeatureZero() const
     {
-        return td_->d == 1 && td_->eps >= 0.0f && td_->eps <= 1e-12f &&
-               td_->margin >= -0.99f && td_->margin < 0.0f;
+        return td_->d == 1 && td_->eps >= 0.0f && td_->eps <= 1e-12f && td_->margin >= -0.99f && td_->margin < 0.0f;
     }
 
     __aicore__ inline bool CanScanZeroReduction() const
     {
         if (td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ||
             td_->fastPath == COSINE_EMBEDDING_LOSS_CONTIG_2D_PATH || td_->n <= 0 || td_->d <= 0 ||
-            td_->usedCoreNum <= 0 || td_->x1Num <= 0 ||
-            td_->x2Num <= 0 || td_->targetNum <= 0) {
+            td_->usedCoreNum <= 0 || td_->x1Num <= 0 || td_->x2Num <= 0 || td_->targetNum <= 0) {
             return false;
         }
         if (CanProveUnitFeatureZero()) {
@@ -802,7 +800,8 @@ private:
             SetFlag<HardEvent::MTE2_V>(loaded);
             WaitFlag<HardEvent::MTE2_V>(loaded);
             const auto repeats = static_cast<uint16_t>((length + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH);
-            asc_vf_call<CountOutOfRangeVf<T>>(tileAddr, verdictAddr, static_cast<uint32_t>(length), repeats, lower, upper);
+            asc_vf_call<CountOutOfRangeVf<T>>(tileAddr, verdictAddr, static_cast<uint32_t>(length), repeats, lower,
+                                              upper);
             SetFlag<HardEvent::V_S>(checked);
             WaitFlag<HardEvent::V_S>(checked);
             SetFlag<HardEvent::V_MTE2>(consumed);
@@ -838,10 +837,10 @@ private:
         // before rounding. The margin guard leaves room for FP32 rounding.
         const float lowerBound = CanProveUnitFeatureZero() ? 1e-3f : 0.0f;
         const bool localZero = CheckBounds(tgtGm_, td_->targetNum, -1.0f, -1.0f) &&
-            CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? lowerBound : -limit,
-                        x1Nonnegative ? limit : -lowerBound) &&
-            CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : lowerBound,
-                        x1Nonnegative ? -lowerBound : limit);
+                               CheckBounds(x1Gm_, td_->x1Num, x1Nonnegative ? lowerBound : -limit,
+                                           x1Nonnegative ? limit : -lowerBound) &&
+                               CheckBounds(x2Gm_, td_->x2Num, x1Nonnegative ? -limit : lowerBound,
+                                           x1Nonnegative ? -lowerBound : limit);
         if (!ReduceWorkspaceBoolean(localZero)) {
             return false;
         }
@@ -1189,8 +1188,8 @@ private:
     __aicore__ inline bool CanVectorizeRepeatedRow() const
     {
         return IsSameType<X1T, float>::value && IsSameType<X2T, float>::value &&
-               td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE && td_->n >= 4096 &&
-               td_->x1ReduceStride == 1 && td_->x2ReduceStride == 0 && td_->d >= REPEATED_FEATURE_TILE;
+               td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE && td_->n >= 4096 && td_->x1ReduceStride == 1 &&
+               td_->x2ReduceStride == 0 && td_->d >= REPEATED_FEATURE_TILE;
     }
 
     __aicore__ inline float ComputeRepeatedLoss(int64_t index, float label)
@@ -1214,7 +1213,8 @@ private:
                 float compensation[3] = {};
                 for (int64_t offset = 0; offset < td_->d; offset += REPEATED_FEATURE_TILE) {
                     const int64_t left = td_->d - offset;
-                    const auto count = static_cast<uint32_t>(left < REPEATED_FEATURE_TILE ? left : REPEATED_FEATURE_TILE);
+                    const auto count = static_cast<uint32_t>(left < REPEATED_FEATURE_TILE ? left :
+                                                                                            REPEATED_FEATURE_TILE);
                     LocalTensor<float> x1Local = x1Queue_.template AllocTensor<float>();
                     DataCopyPad(x1Local, x1Gm_[x1Base + offset],
                                 DataCopyExtParams{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0},
@@ -1329,8 +1329,7 @@ private:
         }
 
         const int64_t compactPerCore = (compactRows - 1) / td_->usedCoreNum + 1;
-        const int64_t alignedPerCore = (compactPerCore + NONE_OUTPUT_BLOCK - 1) /
-                                       NONE_OUTPUT_BLOCK * NONE_OUTPUT_BLOCK;
+        const int64_t alignedPerCore = (compactPerCore + NONE_OUTPUT_BLOCK - 1) / NONE_OUTPUT_BLOCK * NONE_OUTPUT_BLOCK;
         if (blockIdx_ > (compactRows - 1) / alignedPerCore) {
             return true;
         }
@@ -1398,10 +1397,10 @@ private:
     __aicore__ inline bool CanScanLargeTarget() const
     {
         const int64_t budget = td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ?
-            td_->n / COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_REUSE : td_->n;
+                                   td_->n / COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_REUSE :
+                                   td_->n;
         return td_->targetNum > COSINE_EMBEDDING_LOSS_MAX_SMALL_TARGET &&
-               td_->n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS &&
-               td_->targetNum <= budget;
+               td_->n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS && td_->targetNum <= budget;
     }
 
     __aicore__ inline bool TargetProducesOnlyZeros()
@@ -1477,10 +1476,9 @@ private:
             const int64_t x1Stride = td_->x1OutStrides[axis];
             if (x1Stride != span) {
                 // A 2-D copy packs short, block-aligned rows into a contiguous vector tile.
-                if (!tiledTarget && td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE &&
-                    span < CEL_VF_LENGTH && span * sizeof(X1T) % CEL_UB_BLOCK_BYTES == 0 &&
-                    x1Stride > span && x1Stride - span <= static_cast<int64_t>(UINT32_MAX / sizeof(X1T)) &&
-                    td_->x2OutStrides[axis] == 0 &&
+                if (!tiledTarget && td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE && span < CEL_VF_LENGTH &&
+                    span * sizeof(X1T) % CEL_UB_BLOCK_BYTES == 0 && x1Stride > span &&
+                    x1Stride - span <= static_cast<int64_t>(UINT32_MAX / sizeof(X1T)) && td_->x2OutStrides[axis] == 0 &&
                     (layout == ColumnX2Layout::SCALAR || layout == ColumnX2Layout::PAIRED)) {
                     plan.burstElements = span;
                     plan.burstGapBytes = static_cast<uint32_t>((x1Stride - span) * sizeof(X1T));
@@ -1509,20 +1507,21 @@ private:
                 layout = ColumnX2Layout::CONTIGUOUS;
             } else if (span == 2 && layout == ColumnX2Layout::CONTIGUOUS && x2Stride == 0) {
                 layout = ColumnX2Layout::PAIRED;
-            } else if (span >= 3 && span <= CEL_MAX_X2_COLUMN_PERIOD &&
-                       layout == ColumnX2Layout::CONTIGUOUS && x2Stride == 0) {
+            } else if (span >= 3 && span <= CEL_MAX_X2_COLUMN_PERIOD && layout == ColumnX2Layout::CONTIGUOUS &&
+                       x2Stride == 0) {
                 layout = ColumnX2Layout::PERIODIC;
                 plan.x2Period = static_cast<uint32_t>(span);
             } else if (span == 2 && layout == ColumnX2Layout::SCALAR && x2Stride == 1) {
                 layout = ColumnX2Layout::ADJACENT_PAIRS;
-            } else if (groupedSupported && span > 2 && span <= CEL_VF_LENGTH &&
-                       layout == ColumnX2Layout::SCALAR && x2Stride == 1) {
+            } else if (groupedSupported && span > 2 && span <= CEL_VF_LENGTH && layout == ColumnX2Layout::SCALAR &&
+                       x2Stride == 1) {
                 plan.x2Group = static_cast<uint32_t>(span);
                 layout = ColumnX2Layout::GROUPED;
             } else {
                 const int64_t expected = layout == ColumnX2Layout::ADJACENT_PAIRS ? span / 2 :
-                                         layout == ColumnX2Layout::GROUPED ? span / plan.x2Group * plan.x2Packed :
-                                         layout == ColumnX2Layout::CONTIGUOUS ? span : 0;
+                                         layout == ColumnX2Layout::GROUPED    ? span / plan.x2Group * plan.x2Packed :
+                                         layout == ColumnX2Layout::CONTIGUOUS ? span :
+                                                                                0;
                 if (x2Stride != expected) {
                     break;
                 }
@@ -1547,7 +1546,7 @@ private:
         ShortColumnPlan plan = PlanShortColumns(tiledTarget);
         const int64_t minParallelScanRows = td_->d >= 8 ? 32768 : 65536;
         const bool scanBudget = UseGenericNone() ? td_->targetNum <= 2048 :
-                                (td_->n >= minParallelScanRows && td_->targetNum <= td_->n / 4);
+                                                   (td_->n >= minParallelScanRows && td_->targetNum <= td_->n / 4);
         if (plan.span < CEL_VF_LENGTH && tiledTarget && scanBudget) {
             plan = PlanShortColumns(false);
             columnCheckUniform_ = plan.span >= CEL_VF_LENGTH;
@@ -1566,11 +1565,10 @@ private:
         // Bound each input arena to the same 32 KiB used by the eight-feature tile.
         constexpr uint32_t maxInputTileBytes = 32 * 1024;
         const uint32_t maxPitch = maxInputTileBytes / (td_->d * sizeof(X1T));
-        columnPitch_ = maxPitch < CEL_OUTPUT_TILE_ROWS ?
-            maxPitch / CEL_VF_LENGTH * CEL_VF_LENGTH : CEL_OUTPUT_TILE_ROWS;
+        columnPitch_ = maxPitch < CEL_OUTPUT_TILE_ROWS ? maxPitch / CEL_VF_LENGTH * CEL_VF_LENGTH :
+                                                         CEL_OUTPUT_TILE_ROWS;
         const uint32_t planeBytes = td_->d * columnPitch_ * sizeof(X1T);
-        pipe_->InitBuffer(columnX1Buf_, td_->x1ReduceStride == 0 ?
-            columnPitch_ * sizeof(X1T) : planeBytes);
+        pipe_->InitBuffer(columnX1Buf_, td_->x1ReduceStride == 0 ? columnPitch_ * sizeof(X1T) : planeBytes);
         const bool loadX2Columns = plan.x2Layout == ColumnX2Layout::CONTIGUOUS ||
                                    plan.x2Layout == ColumnX2Layout::ADJACENT_PAIRS;
         uint32_t x2Bytes = loadX2Columns ? planeBytes : MAX_COLUMN_FEATURES * 2 * sizeof(float);
@@ -1579,8 +1577,7 @@ private:
             const uint32_t x2Planes = td_->x2ReduceStride == 0 ? 1 : td_->d;
             x2Bytes = x2Planes * CEL_MAX_X2_COLUMN_PERIOD * sizeof(float);
         } else if (columnX2Group_ != 0) {
-            const uint32_t maxPacked = (columnPitch_ + 2 * (columnX2Group_ - 1)) /
-                                       columnX2Group_ * columnX2Packed_;
+            const uint32_t maxPacked = (columnPitch_ + 2 * (columnX2Group_ - 1)) / columnX2Group_ * columnX2Packed_;
             columnX2Pitch_ = (maxPacked + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH * CEL_VF_LENGTH;
             const uint32_t x2Planes = td_->x2ReduceStride == 0 ? 1 : td_->d;
             x2Bytes = x2Planes * columnX2Pitch_ * sizeof(X2T);
@@ -1658,8 +1655,7 @@ private:
                     uint32_t index = phase;
                     for (uint32_t lane = 0; lane < CEL_VF_LENGTH; ++lane) {
                         const uint32_t offset = phase + lane;
-                        const uint32_t packedIndex =
-                            offset / gather.width * columnX2Packed_ + offset % columnX2Packed_;
+                        const uint32_t packedIndex = offset / gather.width * columnX2Packed_ + offset % columnX2Packed_;
                         indices.SetValue(phase * CEL_VF_LENGTH + lane, periodicX2 ? index : packedIndex);
                         ++index;
                         index -= index == gather.width ? gather.width : 0;
@@ -1694,8 +1690,7 @@ private:
             if (columnBurstElements_ > 0) {
                 // Leading output axes that only come from a uniform target repeat the same loss.
                 for (uint32_t axis = 0; axis < td_->outputRank; ++axis) {
-                    if (td_->outputShape[axis] > 1 &&
-                        (td_->x1OutStrides[axis] != 0 || td_->x2OutStrides[axis] != 0)) {
+                    if (td_->outputShape[axis] > 1 && (td_->x1OutStrides[axis] != 0 || td_->x2OutStrides[axis] != 0)) {
                         break;
                     }
                     repeat *= td_->outputShape[axis];
@@ -1720,9 +1715,10 @@ private:
                 if (periodicX2 || groupedX2) {
                     gather.phase = static_cast<uint32_t>(base % gather.width);
                 }
-                const uint32_t x2Count = groupedX2 ?
-                    (gather.phase + count + columnX2Group_ - 1) / columnX2Group_ * columnX2Packed_ :
-                    adjacentPairs ? count / 2 : count;
+                const uint32_t x2Count = groupedX2 ? (gather.phase + count + columnX2Group_ - 1) / columnX2Group_ *
+                                                         columnX2Packed_ :
+                                         adjacentPairs ? count / 2 :
+                                                         count;
                 int64_t coords[COSINE_EMBEDDING_LOSS_MAX_RANK] = {};
                 LinearToOutputCoords(base, coords);
                 if (tiledTarget && !denseTarget) {
@@ -1745,14 +1741,14 @@ private:
                 bool safe = true;
                 for (int64_t k = 0; k < td_->d; ++k) {
                     if (!repeatedX1 || k == 0) {
-                        DataCopyPad(x1Local[k * columnPitch_], x1Gm_[x1Base + k * td_->x1ReduceStride],
-                                    load, padding);
+                        DataCopyPad(x1Local[k * columnPitch_], x1Gm_[x1Base + k * td_->x1ReduceStride], load, padding);
                     }
                     const int64_t offset = x2Base + k * td_->x2ReduceStride;
                     if (loadX2Columns) {
                         if (!repeatedX2 || k == 0) {
                             DataCopyPad(x2Local[k * x2Pitch], x2Gm_[offset],
-                                DataCopyExtParams{1, static_cast<uint32_t>(x2Count * sizeof(X2T)), 0, 0, 0}, padding);
+                                        DataCopyExtParams{1, static_cast<uint32_t>(x2Count * sizeof(X2T)), 0, 0, 0},
+                                        padding);
                         }
                     } else if (periodicX2) {
                         if (k != 0 && gather.constantPitch == 0) {
@@ -1768,21 +1764,20 @@ private:
                         }
                     } else {
                         const float first = ReadAsFloat(x2Gm_, offset);
-                        const float second = pairedX2 ?
-                            ReadAsFloat(x2Gm_, offset + ((base & 1) == 0 ? 1 : -1)) : first;
+                        const float second = pairedX2 ? ReadAsFloat(x2Gm_, offset + ((base & 1) == 0 ? 1 : -1)) : first;
                         constants.SetValue(k * 2, first);
                         constants.SetValue(k * 2 + 1, second);
                         if constexpr (IsSameType<X1T, float>::value) {
-                            safe = safe && first >= -safeFp32 && first <= safeFp32 &&
-                                   second >= -safeFp32 && second <= safeFp32;
+                            safe = safe && first >= -safeFp32 && first <= safeFp32 && second >= -safeFp32 &&
+                                   second <= safeFp32;
                         }
                     }
                 }
                 if (denseTarget) {
                     const int64_t offset = OffsetFromStrides(coords, td_->targetOutStrides);
                     DataCopyPad(targetLocal, tgtGm_[offset],
-                        DataCopyExtParams{1, static_cast<uint32_t>(count * sizeof(TargetT)), 0, 0, 0},
-                        DataCopyPadExtParams<TargetT>{false, 0, 0, 0});
+                                DataCopyExtParams{1, static_cast<uint32_t>(count * sizeof(TargetT)), 0, 0, 0},
+                                DataCopyPadExtParams<TargetT>{false, 0, 0, 0});
                 }
                 SetFlag<HardEvent::MTE2_V>(inputReady);
                 WaitFlag<HardEvent::MTE2_V>(inputReady);
@@ -1792,21 +1787,21 @@ private:
                     for (int64_t k = 0; safe && k < td_->d; ++k) {
                         const int64_t input = k * columnPitch_;
                         if (!repeatedX1 || k == 0) {
-                            asc_vf_call<CountOutOfRangeVf<float>>(x1Addr + input, stageAddr + k,
-                                count, repeats, -safeFp32, safeFp32);
+                            asc_vf_call<CountOutOfRangeVf<float>>(x1Addr + input, stageAddr + k, count, repeats,
+                                                                  -safeFp32, safeFp32);
                         }
                         if (loadX2Columns && (!repeatedX2 || k == 0)) {
                             const auto x2Repeats = static_cast<uint16_t>((x2Count + CEL_VF_LENGTH - 1) / CEL_VF_LENGTH);
-                            asc_vf_call<CountOutOfRangeVf<float>>(x2Addr + k * x2Pitch, stageAddr + MAX_COLUMN_FEATURES + k,
-                                x2Count, x2Repeats, -safeFp32, safeFp32);
+                            asc_vf_call<CountOutOfRangeVf<float>>(x2Addr + k * x2Pitch,
+                                                                  stageAddr + MAX_COLUMN_FEATURES + k, x2Count,
+                                                                  x2Repeats, -safeFp32, safeFp32);
                         }
                     }
                     SetFlag<HardEvent::V_S>(scalarReady);
                     WaitFlag<HardEvent::V_S>(scalarReady);
                     for (int64_t k = 0; safe && k < td_->d; ++k) {
                         safe = stage.GetValue(repeatedX1 ? 0 : k) == 0.0f &&
-                               (!loadX2Columns ||
-                                stage.GetValue(MAX_COLUMN_FEATURES + (repeatedX2 ? 0 : k)) == 0.0f);
+                               (!loadX2Columns || stage.GetValue(MAX_COLUMN_FEATURES + (repeatedX2 ? 0 : k)) == 0.0f);
                     }
                 }
                 if (safe) {
@@ -1870,12 +1865,11 @@ private:
         constexpr int64_t minRows = 4096;
         const int64_t span = td_->x1ReduceStride;
         if (td_->fastPath != COSINE_EMBEDDING_LOSS_GENERIC_PATH ||
-            td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->outputRank < 2 ||
-            td_->n < minRows || td_->d < minFeatures || td_->d > maxFeatures ||
-            td_->x2Num != 1 || td_->x2ReduceStride != 0 || td_->targetNum != 1 ||
-            span < CEL_STREAM_COLUMNS || span > UINT32_MAX / sizeof(X1T) ||
-            td_->n % span != 0 || td_->n / span != td_->outputShape[0] ||
-            td_->x1Num % td_->d != 0 || td_->x1Num / td_->d != td_->n || td_->x1OutStrides[0] != td_->d * span) {
+            td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->outputRank < 2 || td_->n < minRows ||
+            td_->d < minFeatures || td_->d > maxFeatures || td_->x2Num != 1 || td_->x2ReduceStride != 0 ||
+            td_->targetNum != 1 || span < CEL_STREAM_COLUMNS || span > UINT32_MAX / sizeof(X1T) || td_->n % span != 0 ||
+            td_->n / span != td_->outputShape[0] || td_->x1Num % td_->d != 0 || td_->x1Num / td_->d != td_->n ||
+            td_->x1OutStrides[0] != td_->d * span) {
             return false;
         }
 
@@ -1901,17 +1895,15 @@ private:
             // With INT32 inputs the compensated FP32 norms remain finite over this feature range.
             const int64_t maxFeatures = intInputs ? 4096 : 255;
             const int64_t targetBudget = scalarX2 ? td_->n : td_->n / 4;
-            if (!generic || td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ||
-                td_->d < 64 || td_->d > maxFeatures ||
-                td_->x1ReduceStride < CEL_VF_LENGTH || td_->x1ReduceStride > UINT32_MAX / sizeof(X1T) ||
-                td_->x2ReduceStride != 0 || (intInputs && !scalarX2) ||
-                td_->targetNum <= 0 || td_->targetNum > targetBudget) {
+            if (!generic || td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE || td_->d < 64 ||
+                td_->d > maxFeatures || td_->x1ReduceStride < CEL_VF_LENGTH ||
+                td_->x1ReduceStride > UINT32_MAX / sizeof(X1T) || td_->x2ReduceStride != 0 ||
+                (intInputs && !scalarX2) || td_->targetNum <= 0 || td_->targetNum > targetBudget) {
                 return;
             }
             int64_t repeat = 1;
             for (uint32_t axis = 0; axis < td_->outputRank; ++axis) {
-                if (td_->outputShape[axis] > 1 &&
-                    (td_->x1OutStrides[axis] != 0 || td_->x2OutStrides[axis] != 0)) {
+                if (td_->outputShape[axis] > 1 && (td_->x1OutStrides[axis] != 0 || td_->x2OutStrides[axis] != 0)) {
                     break;
                 }
                 repeat *= td_->outputShape[axis];
@@ -1938,14 +1930,14 @@ private:
     }
 
     template <typename T>
-    __aicore__ inline void LoadStreamInputTile(const LocalTensor<T>& local, GlobalTensor<T>& global,
-        int64_t base, int64_t featureStride, uint32_t columns, uint32_t pitch, uint32_t features)
+    __aicore__ inline void LoadStreamInputTile(const LocalTensor<T>& local, GlobalTensor<T>& global, int64_t base,
+                                               int64_t featureStride, uint32_t columns, uint32_t pitch,
+                                               uint32_t features)
     {
         // GM pitch is exact bytes. UB pitch includes DataCopyPad's block alignment and a block gap.
         const uint32_t pitchBytes = pitch * sizeof(T);
         const uint32_t columnBytes = columns * sizeof(T);
-        const uint32_t alignedBytes = (columnBytes + CEL_UB_BLOCK_BYTES - 1) /
-                                      CEL_UB_BLOCK_BYTES * CEL_UB_BLOCK_BYTES;
+        const uint32_t alignedBytes = (columnBytes + CEL_UB_BLOCK_BYTES - 1) / CEL_UB_BLOCK_BYTES * CEL_UB_BLOCK_BYTES;
         const uint32_t srcGap = static_cast<uint32_t>((featureStride - columns) * sizeof(T));
         const uint32_t dstGap = (pitchBytes - alignedBytes) / CEL_UB_BLOCK_BYTES;
         const DataCopyPadExtParams<T> noPad{false, 0, 0, 0};
@@ -1958,7 +1950,7 @@ private:
     }
 
     __aicore__ inline void LoadStreamFeatureTile(const LocalTensor<X1T>& x1, int64_t base, int64_t span,
-                                                  uint32_t columns, uint32_t features)
+                                                 uint32_t columns, uint32_t features)
     {
         LoadStreamInputTile(x1, x1Gm_, base, span, columns, CEL_STREAM_COLUMNS, features);
     }
@@ -1973,8 +1965,8 @@ private:
         if constexpr (IsSameType<X1T, float>::value) {
             constexpr float bound = 1.0e12f;
             const bool localSafe = CheckBounds(tgtGm_, td_->targetNum, label, label) &&
-                CheckBounds(x1Gm_, td_->x1Num, -bound, bound) &&
-                CheckBounds(x2Gm_, td_->x2Num, -bound, bound);
+                                   CheckBounds(x1Gm_, td_->x1Num, -bound, bound) &&
+                                   CheckBounds(x2Gm_, td_->x2Num, -bound, bound);
             if (!ReduceWorkspaceBoolean(localSafe)) {
                 return false;
             }
@@ -2047,7 +2039,8 @@ private:
                 LoadStreamFeatureTile(x1, base + feature * span, span, columns, count);
                 SetFlag<HardEvent::MTE2_V>(inputReady);
                 WaitFlag<HardEvent::MTE2_V>(inputReady);
-                asc_vf_call<AccumulateLongFeatureVf<X1T>>(x1Addr, x2Addr, stateAddr, columns, CEL_STREAM_COLUMNS, count);
+                asc_vf_call<AccumulateLongFeatureVf<X1T>>(x1Addr, x2Addr, stateAddr, columns, CEL_STREAM_COLUMNS,
+                                                          count);
                 SetFlag<HardEvent::V_MTE2>(inputConsumed);
                 WaitFlag<HardEvent::V_MTE2>(inputConsumed);
             }
@@ -2087,8 +2080,8 @@ private:
         const bool reduce = td_->reduction != COSINE_EMBEDDING_LOSS_REDUCTION_NONE;
         if (td_->fastPath != COSINE_EMBEDDING_LOSS_GENERIC_PATH || columnSpan_ != 0 || repeatedNoneRows_ != 0 ||
             td_->n < minRows || td_->d < minFeatures || td_->d > maxFeatures || td_->targetNum <= 0 ||
-            td_->x1ReduceStride <= 0 || td_->x1ReduceStride > maxFeatureStride ||
-            td_->x2ReduceStride <= 0 || td_->x2ReduceStride > maxFeatureStride ||
+            td_->x1ReduceStride <= 0 || td_->x1ReduceStride > maxFeatureStride || td_->x2ReduceStride <= 0 ||
+            td_->x2ReduceStride > maxFeatureStride ||
             (!reduce && td_->usedCoreNum > 1 && td_->rowsPerCore % NONE_OUTPUT_BLOCK != 0)) {
             return {};
         }
@@ -2105,8 +2098,7 @@ private:
                 broadcastX2 = td_->x2OutStrides[axis] == 0;
             }
             // The DMA must stay within contiguous feature rows of both source tensors.
-            if (dim <= 0 || td_->x1OutStrides[axis] != span ||
-                td_->x2OutStrides[axis] != (broadcastX2 ? 0 : span) ||
+            if (dim <= 0 || td_->x1OutStrides[axis] != span || td_->x2OutStrides[axis] != (broadcastX2 ? 0 : span) ||
                 dim > td_->x1ReduceStride / span || (!broadcastX2 && dim > td_->x2ReduceStride / span)) {
                 break;
             }
@@ -2124,8 +2116,8 @@ private:
         return {span, targetRepeat, broadcastX2};
     }
 
-    __aicore__ inline float FinishIntStreamLoss(const LocalTensor<float>& state, uint32_t lane,
-        float label, int64_t output)
+    __aicore__ inline float FinishIntStreamLoss(const LocalTensor<float>& state, uint32_t lane, float label,
+                                                int64_t output)
     {
         if (label != -1.0f && label != 1.0f) {
             return 0.0f;
@@ -2180,8 +2172,8 @@ private:
             for (int64_t feature = 0; feature < td_->d; feature += CEL_STREAM_TILE_FEATURES) {
                 const int64_t remaining = td_->d - feature;
                 const uint32_t count = remaining < CEL_STREAM_TILE_FEATURES ? remaining : CEL_STREAM_TILE_FEATURES;
-                LoadStreamInputTile(x1, x1Gm_, aBase + feature * td_->x1ReduceStride, td_->x1ReduceStride,
-                                    columns, CEL_STREAM_COLUMNS, count);
+                LoadStreamInputTile(x1, x1Gm_, aBase + feature * td_->x1ReduceStride, td_->x1ReduceStride, columns,
+                                    CEL_STREAM_COLUMNS, count);
                 LoadStreamInputTile(x2, x2Gm_, bBase + feature * td_->x2ReduceStride, td_->x2ReduceStride,
                                     BroadcastX2 ? 1 : columns, x2Pitch, count);
                 SetFlag<HardEvent::MTE2_V>(inputReady);
@@ -2227,8 +2219,8 @@ private:
 
     __aicore__ inline int64_t LongFeaturePitch() const
     {
-        return td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ?
-            td_->x1ReduceStride : COSINE_EMBEDDING_LOSS_LONG_FEATURE_MEAN_PITCH;
+        return td_->reduction == COSINE_EMBEDDING_LOSS_REDUCTION_NONE ? td_->x1ReduceStride :
+                                                                        COSINE_EMBEDDING_LOSS_LONG_FEATURE_MEAN_PITCH;
     }
 
     __aicore__ inline void ProcessLongFeatureColumns()
@@ -2272,21 +2264,21 @@ private:
         const int64_t end = td_->d * (part + 1) / splits;
         const int64_t groupBase = group * td_->d * columns;
         const uint32_t columnBytes = static_cast<uint32_t>(columns * sizeof(X1T));
-        const uint32_t alignedColumnBytes = (columnBytes + CEL_UB_BLOCK_BYTES - 1) /
-            CEL_UB_BLOCK_BYTES * CEL_UB_BLOCK_BYTES;
-        const uint32_t ubGap = pitch == columns ? 0 :
-            (pitch * sizeof(X1T) - alignedColumnBytes) / CEL_UB_BLOCK_BYTES;
+        const uint32_t alignedColumnBytes = (columnBytes + CEL_UB_BLOCK_BYTES - 1) / CEL_UB_BLOCK_BYTES *
+                                            CEL_UB_BLOCK_BYTES;
+        const uint32_t ubGap = pitch == columns ? 0 : (pitch * sizeof(X1T) - alignedColumnBytes) / CEL_UB_BLOCK_BYTES;
         for (int64_t row = first; row < end;) {
             const int64_t count = end - row < td_->featureTile ? end - row : td_->featureTile;
             const DataCopyExtParams load = pitch == columns ?
-                DataCopyExtParams{1, static_cast<uint32_t>(count * columnBytes), 0, 0, 0} :
-                DataCopyExtParams{static_cast<uint16_t>(count), columnBytes, 0, ubGap, 0};
+                                               DataCopyExtParams{1, static_cast<uint32_t>(count * columnBytes), 0, 0,
+                                                                 0} :
+                                               DataCopyExtParams{static_cast<uint16_t>(count), columnBytes, 0, ubGap,
+                                                                 0};
             DataCopyPad(x1, x1Gm_[groupBase + row * columns], load, noPad);
             SetFlag<HardEvent::MTE2_V>(inputReady);
             WaitFlag<HardEvent::MTE2_V>(inputReady);
             asc_vf_call<AccumulateLongFeatureVf<X1T>>(x1Addr, x2Addr, stateAddr, static_cast<uint32_t>(columns),
-                                                     static_cast<uint32_t>(pitch),
-                                                     static_cast<uint32_t>(count));
+                                                      static_cast<uint32_t>(pitch), static_cast<uint32_t>(count));
             SetFlag<HardEvent::V_MTE2>(inputConsumed);
             WaitFlag<HardEvent::V_MTE2>(inputConsumed);
             row += count;
@@ -2356,7 +2348,7 @@ private:
             const float b = x2.GetValue(col);
             const float square2 = (b * b) * static_cast<float>(td_->d);
             const bool safe = dot >= -safeSum && dot <= safeSum && square >= 0.0f && square <= safeSum &&
-                square2 >= 0.0f && square2 <= safeSum;
+                              square2 >= 0.0f && square2 <= safeSum;
             const float cosine = safe ? dot / (sqrt(square + td_->eps) * sqrt(square2 + td_->eps)) : 0.0f;
             // Each target-only prefix maps back to this same physical column, but has its own label.
             for (int64_t outputIndex = outputBase + col; outputIndex < td_->n; outputIndex += physicalOutputs) {
@@ -2435,8 +2427,8 @@ private:
     };
 
     template <bool Rescale = false>
-    __aicore__ inline FeatureStats AccumulateGenericFeatures(
-        int64_t x1Base, int64_t x2Base, float scale1 = 1.0f, float scale2 = 1.0f)
+    __aicore__ inline FeatureStats AccumulateGenericFeatures(int64_t x1Base, int64_t x2Base, float scale1 = 1.0f,
+                                                             float scale2 = 1.0f)
     {
         float dot = 0.0f;
         float s1 = 0.0f;
@@ -2496,8 +2488,7 @@ private:
                 // 2^-100 keeps FP32 products and their sums in range even for very long rows.
                 // The scaled epsilon rounds to zero. Keep epsilon on any unscaled input.
                 constexpr float scale = 0x1p-100f;
-                stats = AccumulateGenericFeatures<true>(
-                    x1Base, x2Base, scaleX1 ? scale : 1.0f, scaleX2 ? scale : 1.0f);
+                stats = AccumulateGenericFeatures<true>(x1Base, x2Base, scaleX1 ? scale : 1.0f, scaleX2 ? scale : 1.0f);
                 const float eps1 = scaleX1 ? 0.0f : td_->eps;
                 const float eps2 = scaleX2 ? 0.0f : td_->eps;
                 denominator = sqrt(stats.square1 + eps1) * sqrt(stats.square2 + eps2);

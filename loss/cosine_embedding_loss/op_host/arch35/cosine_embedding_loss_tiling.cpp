@@ -211,18 +211,18 @@ bool ConfigureLongFeaturePath(CosineEmbeddingLossTilingData& tiling, ge::DataTyp
     const uint64_t x1RowBytes = pitch * x1Bytes;
     const uint64_t statBytes = pitch * COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES * sizeof(float);
     if (splits < 2 || (!reduced && (x1RowBytes % (OUTPUT_BLOCK_ELEMENTS_FP32 * sizeof(float)) != 0 ||
-        columns % OUTPUT_BLOCK_ELEMENTS_FP32 != 0))) {
+                                    columns % OUTPUT_BLOCK_ELEMENTS_FP32 != 0))) {
         return false;
     }
 
     // Input tile, broadcast values, and statistics each have a VF read guard for their last column vector.
     const uint64_t fixedBytes = UB_RESERVED_BYTES + 2 * pitch * sizeof(float) + (splits + 1) * statBytes +
-        VECTOR_LENGTH_FP32 * (x1Bytes + 2 * sizeof(float));
+                                VECTOR_LENGTH_FP32 * (x1Bytes + 2 * sizeof(float));
     if (ubSize <= fixedBytes) {
         return false;
     }
     const int64_t tile = std::min<int64_t>(Ops::Base::CeilDiv(tiling.d, splits),
-        std::min(ubSize - fixedBytes, LONG_FEATURE_MAX_INPUT_BYTES) / x1RowBytes);
+                                           std::min(ubSize - fixedBytes, LONG_FEATURE_MAX_INPUT_BYTES) / x1RowBytes);
     if (tile <= 0) {
         return false;
     }
@@ -449,10 +449,10 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
         tiling->tailRows = tailRows;
     }
     const bool targetAddsPrefix = outputDims.size() > xReducedDims.size() &&
-        std::equal(xReducedDims.rbegin(), xReducedDims.rend(), outputDims.rbegin());
+                                  std::equal(xReducedDims.rbegin(), xReducedDims.rend(), outputDims.rbegin());
     const bool longFeatureOutput = reduction == cel::kReductionNone ? outputDims == xReducedDims : targetAddsPrefix;
     const bool splitLongFeature = x1Dims == xBroadcastDims && longFeatureOutput &&
-        ConfigureLongFeaturePath(*tiling, x1Dt, availableCoreNum, ubSize);
+                                  ConfigureLongFeaturePath(*tiling, x1Dt, availableCoreNum, ubSize);
     if (splitLongFeature) {
         usedCoreNum = tiling->usedCoreNum;
     }
@@ -467,18 +467,18 @@ static ge::graphStatus TilingForCosineEmbeddingLoss(gert::TilingContext* context
     auto workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     const bool reduceLongFeature = splitLongFeature && reduction != cel::kReductionNone;
-    const int64_t featurePitch = reduceLongFeature ?
-        COSINE_EMBEDDING_LOSS_LONG_FEATURE_MEAN_PITCH : tiling->x1ReduceStride;
+    const int64_t featurePitch = reduceLongFeature ? COSINE_EMBEDDING_LOSS_LONG_FEATURE_MEAN_PITCH :
+                                                     tiling->x1ReduceStride;
     const int64_t reductionStride = reduceLongFeature ? COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE : 0;
     const int64_t workspaceStride = splitLongFeature ?
-        featurePitch * COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES + reductionStride :
-        COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
+                                        featurePitch * COSINE_EMBEDDING_LOSS_LONG_FEATURE_ACC_PLANES + reductionStride :
+                                        COSINE_EMBEDDING_LOSS_WS_CORE_STRIDE;
     workspaces[0] = SYS_WORKSPACE_BYTES + static_cast<size_t>(usedCoreNum) * workspaceStride * sizeof(float);
     context->SetBlockDim(usedCoreNum);
     const bool scanTargetForNone = tiling->fastPath == COSINE_EMBEDDING_LOSS_GENERIC_PATH &&
-        targetNum > COSINE_EMBEDDING_LOSS_MAX_SMALL_TARGET &&
-        n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS &&
-        targetNum <= n / COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_REUSE;
+                                   targetNum > COSINE_EMBEDDING_LOSS_MAX_SMALL_TARGET &&
+                                   n >= COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_ROWS &&
+                                   targetNum <= n / COSINE_EMBEDDING_LOSS_TARGET_SCAN_MIN_REUSE;
     if (reduction != cel::kReductionNone || scanTargetForNone || splitLongFeature) {
         // Cross-core reductions and the parallel target scan need co-resident AIVs for SyncAll.
         context->SetScheduleMode(1);
