@@ -31,6 +31,7 @@
 #include "mat_mul_fixpipe.h"
 #include "mat_mul_streamk.h"
 #include "mat_mul_streamk_split_k.h"
+#include "mat_mul_underfilled_output_splitk.h"
 #include "mat_mul_al1_full_load.h"
 #endif
 
@@ -131,6 +132,15 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
         MatmulV3Advanced::MatMulBasicSplitKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB, layoutC>(
             aGM, bGM, biasGM, cGM, nullptr, tilingData);
+    } else if constexpr (AscendC::Std::is_same_v<DTYPE_X1, half> && AscendC::Std::is_same_v<DTYPE_X2, half> &&
+                         AscendC::Std::is_same_v<DTYPE_Y, half> &&
+                         API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+                         MODEL == MAT_MUL_UNDERFILLED_OUTPUT_SPLIT_K &&
+                         L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
+        GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+        MatmulV3Advanced::MatMulUnderfilledOutputSplitKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA,
+                                                              layoutB, layoutC>(aGM, bGM, biasGM, cGM, workspaceGM,
+                                                                                tilingData);
     } else if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
                          MODEL == MAT_MUL_STREAM_K && L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY) {
         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
