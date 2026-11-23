@@ -66,6 +66,8 @@ def cosine_embedding_loss_golden(
     x1, x2, target, margin=0.0, reduction="mean", **kwargs
 ):
     margin, reduction = _resolve(kwargs, margin, reduction)
+    # GE stores the Float attribute at FP32 precision before any FP64 computation.
+    margin = float(np.float32(margin))
     a = torch.as_tensor(np.asarray(x1))
     b = torch.as_tensor(np.asarray(x2))
     t = torch.as_tensor(np.asarray(target))
@@ -75,7 +77,6 @@ def cosine_embedding_loss_golden(
     if a.dtype == torch.int32 and b.dtype == torch.int32:
         # TTK does not promote integer inputs. Keep the CPU oracle independent of FP32 kernels.
         compute_dtype = torch.float64
-        margin = float(np.float32(margin))
     chunked = _maybe_chunked_loss(a, b, t, margin, reduction, compute_dtype, out_dtype)
     if chunked is not None:
         return chunked.numpy()

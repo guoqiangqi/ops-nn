@@ -367,7 +367,15 @@ __simd_vf__ inline void ComputeShortFeatureColumnsVf(__ubuf__ T* x1, __ubuf__ T*
             AddColumnTerm(bb, bbComp, term, valid);
         }
         AscendC::Reg::Adds<float>(aa, aa, eps, valid);
-        AscendC::Reg::Adds<float>(bb, bb, eps, valid);
+        if (IsSameType<T, float>::value && !DenseTarget && reduce && negative &&
+            layout == ColumnX2Layout::CONTIGUOUS) {
+            // Preserve the X2 square-sum compensation when adding epsilon.
+            AscendC::Reg::RegTensor<float> epsTerm;
+            AscendC::Reg::Duplicate(epsTerm, eps);
+            AddColumnTerm(bb, bbComp, epsTerm, valid);
+        } else {
+            AscendC::Reg::Adds<float>(bb, bb, eps, valid);
+        }
         AscendC::Reg::Sqrt<float>(aa, aa, valid);
         AscendC::Reg::Sqrt<float>(bb, bb, valid);
         AscendC::Reg::Mul<float>(aa, aa, bb, valid);
