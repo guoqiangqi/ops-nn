@@ -220,13 +220,34 @@ static ge::graphStatus SetBlockTiling(const gert::TilingContext* context, GroupN
     return ge::GRAPH_SUCCESS;
 }
 
-static void SetUbTiling(GroupNormSiluQuantTilingData& tilingData)
+static ge::graphStatus SetUbTiling(const gert::TilingContext* context, GroupNormSiluQuantTilingData& tilingData)
 {
+    const auto compileInfo = context->GetCompileInfo<GroupNormSiluQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    constexpr uint64_t b16ElementsPerBlock = BLOCK_SIZE / sizeof(uint16_t);
+    constexpr uint64_t channelBytesPerElement = 16;
+    constexpr uint64_t statisticsBytesPerGroup = 12;
+    // Match every InitBuffer in GroupNormSiluQuantB16::Init, including queue depth and 32-byte alignment:
+    // streaming = 20 * processSize; fixed = 16 * alignedC + 12 * alignedNumPerCore + 32.
+    const uint64_t alignedChannels = CeilDiv(tilingData.get_shapeC(), b16ElementsPerBlock) * b16ElementsPerBlock;
+    const uint64_t alignedGroups = CeilDiv(tilingData.get_numPerCore(), b16ElementsPerBlock) * b16ElementsPerBlock;
+    const uint64_t fixedUbBytes = alignedChannels * channelBytesPerElement + alignedGroups * statisticsBytesPerGroup +
+                                  BLOCK_SIZE;
+    OP_CHECK_IF(compileInfo->ubSizePlatForm <= fixedUbBytes,
+                OP_LOGE(context, "Insufficient UB for channel and statistics buffers."), return ge::GRAPH_FAILED);
+    uint64_t maxProcessSize = (compileInfo->ubSizePlatForm - fixedUbBytes) / INPUT_OUTPUT_UB_NUM;
+    maxProcessSize = maxProcessSize / PROCESS_SIZE_ALIGNMENT * PROCESS_SIZE_ALIGNMENT;
+    OP_CHECK_IF(maxProcessSize == 0, OP_LOGE(context, "Insufficient UB for the minimum aligned streaming buffers."),
+                return ge::GRAPH_FAILED);
+    if (static_cast<uint64_t>(tilingData.get_processSize()) > maxProcessSize) {
+        tilingData.set_processSize(maxProcessSize);
+    }
     tilingData.set_loopNum(CeilDiv(tilingData.get_elemNum(), tilingData.get_processSize()));
     tilingData.set_loopTail(tilingData.get_elemNum() - tilingData.get_processSize() * (tilingData.get_loopNum() - 1));
     tilingData.set_innerLoopNum(CeilDiv(tilingData.get_hwNum(), tilingData.get_processSize()));
     tilingData.set_innerLoopTail(tilingData.get_hwNum() -
                                  tilingData.get_processSize() * (tilingData.get_innerLoopNum() - 1));
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SetTiling(const gert::TilingContext* context, GroupNormSiluQuantTilingData& tilingData)
@@ -265,7 +286,8 @@ static ge::graphStatus Tiling4GroupNormSiluQuant(gert::TilingContext* context)
     OP_CHECK_IF((SetTiling(context, tilingData) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeType(), "SetTiling is invalid."), return ge::GRAPH_FAILED);
     // ub tiling
-    SetUbTiling(tilingData);
+    OP_CHECK_IF((SetUbTiling(context, tilingData) != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetUbTiling is invalid."),
+                return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
