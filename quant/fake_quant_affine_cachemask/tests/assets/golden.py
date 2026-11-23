@@ -49,11 +49,13 @@ __golden__ = {
 
 
 def _to_numpy(t):
-    """Torch → NumPy：bfloat16 经 uint16 位视图无损转 ml_dtypes.bfloat16 载体。"""
+    """Torch → NumPy：bfloat16 经 uint16 位视图无损转 numpy bf16 载体。
+    numpy bf16 载体经 ttk resolve_numpy_dtype 解析（ml_dtypes 缺失时自动
+    兜底 tensorflow.bfloat16），不硬依赖单一第三方包。"""
     if t.dtype == torch.bfloat16:
-        import ml_dtypes
+        from ttk.utilities.dtypes import resolve_numpy_dtype
 
-        return t.view(torch.uint16).numpy().view(ml_dtypes.bfloat16)
+        return t.view(torch.uint16).numpy().view(resolve_numpy_dtype("bfloat16"))
     return t.numpy()
 
 
@@ -223,6 +225,8 @@ __spec__ = {
     "FakeQuantAffineCachemask": "FakeQuantAffineCachemaskKernelSpec",
     "aclnnFakeQuantPerTensorAffineCachemask": "AclnnFakeQuantPerTensorSpec",
     "aclnnFakeQuantPerChannelAffineCachemask": "AclnnFakeQuantPerChannelSpec",
+    "torch.ops.aten.fake_quantize_per_tensor_affine_cachemask": "TorchFakeQuantPerTensorAffineCachemaskTestSpec",
+    "torch.ops.aten.fake_quantize_per_channel_affine_cachemask": "TorchFakeQuantPerChannelAffineCachemaskTestSpec",
 }
 
 _TOLERANCE = {
@@ -378,3 +382,108 @@ def _aten_per_tensor(x, scale, zero_point, quant_min, quant_max):
         y = y.reshape(())
         m = m.reshape(())
     return y, m
+
+
+# ====================================================================
+# Torch Single / Graph 通路（从 opencann/operator-artifacts 旧版 golden 移植）
+# ====================================================================
+
+
+def _torch_norm_scale_dtype(scale_t):
+    """aten fake_quant 系列要求 scale 为 Float/BFloat16；FP16 scale 无损升到 FP32。"""
+    if scale_t.dtype not in (torch.float32, torch.bfloat16):
+        return scale_t.to(torch.float32)
+    return scale_t
+
+
+def _torch_norm_zp_dtype(zp_t):
+    """aten per-channel 要求 zero_point 为 Int32/Float/Half；其他整型无损收敛到 INT32。"""
+    if zp_t.dtype not in (torch.int32, torch.float32, torch.float16):
+        return zp_t.to(torch.int32)
+    return zp_t
+
+
+def torch_fake_quant_per_tensor_golden(
+    self, scale, zero_point, quant_min=-128, quant_max=127, **kwargs
+):
+    """Torch Single golden：直调 ATen per-tensor 原生算子。
+
+    签名对齐 torch.ops.aten.fake_quantize_per_tensor_affine_cachemask
+    (Tensor self, float scale, int zero_point, int quant_min, int quant_max)
+    -> (Tensor output, Tensor mask)。
+    """
+    out_t, mask_t = _ATEN_PT(
+        _to_fp32(self), float(scale), int(zero_point), int(quant_min), int(quant_max)
+    )
+    return [out_t, mask_t]
+
+
+def torch_fake_quant_per_channel_golden(
+    self, scale, zero_point, axis=0, quant_min=-128, quant_max=127, **kwargs
+):
+    """Torch Single golden：直调 ATen per-channel 原生算子。
+
+    签名对齐 torch.ops.aten.fake_quantize_per_channel_affine_cachemask
+    (Tensor self, Tensor scale, Tensor zero_point, int axis, int quant_min, int quant_max)
+    -> (Tensor output, Tensor mask)。
+    """
+    out_t, mask_t = _ATEN_PC(
+        _to_fp32(self),
+        _torch_norm_scale_dtype(_to_fp32(scale)),
+        _torch_norm_zp_dtype(
+            _to_fp32(zero_point).to(zero_point.dtype)
+            if zero_point.dtype in (torch.int32, torch.int64, torch.int16, torch.uint8)
+            else zero_point
+        ),
+        int(axis),
+        int(quant_min),
+        int(quant_max),
+    )
+    return [out_t, mask_t]
+
+
+class FakeQuantPerTensorAffineCachemaskGraph(torch.nn.Module):
+    """Graph module consumed by TTK E2E torch.compile modes."""
+
+    def __init__(self, quant_min=-128, quant_max=127, **kwargs):
+        super().__init__()
+        self.quant_min = int(quant_min)
+        self.quant_max = int(quant_max)
+
+    def forward(self, input, scale, zero_point):
+        return _ATEN_PT(
+            input, float(scale), int(zero_point), self.quant_min, self.quant_max
+        )
+
+
+class FakeQuantPerChannelAffineCachemaskGraph(torch.nn.Module):
+    """Graph module consumed by TTK E2E torch.compile modes."""
+
+    def __init__(self, axis=0, quant_min=-128, quant_max=127, **kwargs):
+        super().__init__()
+        self.axis = int(axis)
+        self.quant_min = int(quant_min)
+        self.quant_max = int(quant_max)
+
+    def forward(self, input, scale, zero_point):
+        return _ATEN_PC(
+            input, scale, zero_point, self.axis, self.quant_min, self.quant_max
+        )
+
+
+class TorchFakeQuantPerTensorAffineCachemaskTestSpec:
+    """Shared Torch Single/Graph spec registered by CSV ``api_name``."""
+
+    golden = staticmethod(torch_fake_quant_per_tensor_golden)
+    third_party = {"torch": "torch.ops.aten.fake_quantize_per_tensor_affine_cachemask"}
+    torch_graph = FakeQuantPerTensorAffineCachemaskGraph
+    tolerance = _TOLERANCE
+
+
+class TorchFakeQuantPerChannelAffineCachemaskTestSpec:
+    """Shared Torch Single/Graph spec registered by CSV ``api_name``."""
+
+    golden = staticmethod(torch_fake_quant_per_channel_golden)
+    third_party = {"torch": "torch.ops.aten.fake_quantize_per_channel_affine_cachemask"}
+    torch_graph = FakeQuantPerChannelAffineCachemaskGraph
+    tolerance = _TOLERANCE
