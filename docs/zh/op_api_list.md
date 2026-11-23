@@ -384,6 +384,8 @@
 | [aclnnQuantMatmulWeightNz](../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulWeightNz.md) | 完成量化的矩阵乘计算。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnQuantMatmulActivationQuant](../../matmul/quant_matmul_activation_quant/docs/aclnnQuantMatmulActivationQuant.md) | 融合量化的矩阵乘、激活以及动态量化计算，weight仅支持ND格式。 | - | 默认确定性实现 |
 | [aclnnQuantMatmulActivationQuantWeightNz](../../matmul/quant_matmul_activation_quant/docs/aclnnQuantMatmulActivationQuantWeightNz.md) | 融合量化的矩阵乘、激活以及动态量化计算，weight仅支持NZ格式。 | - | 默认确定性实现 |
+| [aclnnQuantMatmulActivationQuantV2](../../matmul/quant_matmul_activation_quant/docs/aclnnQuantMatmulActivationQuantV2.md) | 融合量化矩阵乘、激活及动态MX量化；相比V1新增可选输入x3Optional，支持sigmoid后与其逐元素相乘。weight仅支持ND格式。 | - | 默认确定性实现 |
+| [aclnnQuantMatmulActivationQuantWeightNzV2](../../matmul/quant_matmul_activation_quant/docs/aclnnQuantMatmulActivationQuantWeightNzV2.md) | 融合量化矩阵乘、激活及动态MX量化；相比V1新增可选输入x3Optional，支持sigmoid后与其逐元素相乘。weight仅支持NZ格式。 | - | 默认确定性实现 |
 | [aclnnQuantMatmulDequant](../../matmul/quant_matmul_dequant/docs/aclnnQuantMatmulDequant.md) | 对输入x进行量化，矩阵乘以及反量化。 | - | - |
 | [aclnnQuantMax](../../quant/quant_max/docs/aclnnQuantMax.md) | 完成输入的量化计算并得到输入绝对值的最大值。 | - | 默认确定性实现 |
 | [aclnnGroupedQuantMax](../../quant/grouped_quant_max/docs/aclnnGroupedQuantMax.md) | 完成输入分组的量化计算并得到输入分组绝对值的最大值。 | - | 默认确定性实现 |
@@ -427,6 +429,7 @@
 | [aclnnSituGlu](../../activation/situ_glu/docs/aclnnSituGlu.md) | SiTU门控线性单元激活函数，对输入张量沿指定维度切分为门控与上路径两半，按SiTU公式计算输出。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnSituGluGroup](../../activation/situ_glu_group/docs/aclnnSituGluGroup.md) | SiTU门控线性单元激活函数，对输入张量沿指定维度切分为门控与上路径两半，按SiTU公式计算输出，支持可选的逐行权重weight与分组索引group_index。 | - | 默认确定性实现 |
 | [aclnnSituGluGrad](../../activation/situ_glu_grad/docs/aclnnSituGluGrad.md) | SiTU门控线性单元激活函数的反向梯度计算，根据上游梯度和前向输入计算输入梯度。 | 默认确定性实现 | 默认确定性实现 |
+| [aclnnSituGluGroupGrad](../../activation/situ_glu_group_grad/docs/aclnnSituGluGroupGrad.md) | SiTU门控线性单元激活函数的反向梯度计算，根据上游梯度和前向输入计算输入梯度与权重梯度，支持可选的逐行权重weight与分组索引group_index。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnSleep](../../control/sleep/docs/aclnnSleep.md) | 设备休眠指定的时钟周期数。 | - | 默认确定性实现 |
 | [aclnnSmoothL1Loss](../../loss/smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md) | 计算SmoothL1损失函数。 | 默认确定性实现 | 默认确定性实现 |
 | [aclnnSmoothL1LossBackward](../../loss/smooth_l1_loss_grad_v2/docs/aclnnSmoothL1LossBackward.md) | 计算aclnnSmoothL1Loss api的反向传播。 | 默认确定性实现 | 默认确定性实现 |

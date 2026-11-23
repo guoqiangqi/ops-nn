@@ -477,7 +477,7 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/conv3d_v2/op_graph/conv3d_v2_proto.h
         - ops/ops-nn/conv/extend_conv2d/op_graph/extend_conv2d_proto.h
         - ops/ops-nn/conv/quant_conv3d/op_graph/quant_conv3d_proto.h
-        - ops/ops-nn/conv/quant_conv2d/graph/quant_conv2d_proto.h
+        - ops/ops-nn/conv/quant_conv2d/op_graph/quant_conv2d_proto.h
         - ops/ops-nn/conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h
         - ops/ops-nn/conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h
         - ops/ops-nn/conv/conv2d_v2/op_graph/fusion_pass/*.h
@@ -687,11 +687,7 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/swish_grad/op_graph/
         - ops/ops-nn/activation/swish_grad/op_host/swish_grad_def.cpp
         - ops/ops-nn/activation/swish_grad/op_host/swish_grad_infershape.cpp
-        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_hifp8_tiling.cpp
-        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_hifp8_tiling.h
-        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_dynamic_group_quant_hifp8.h
-        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_hifp8_base.h
-        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_static_group_quant_hifp8.h
+        - ops/ops-nn/activation/swiglu_group_quant/
         - ops/ops-nn/activation/threshold/
         - ops/ops-nn/activation/threshold_grad_v2_d/op_api/
         - ops/ops-nn/activation/threshold_v2/op_api/
@@ -1235,7 +1231,8 @@ matmul@ops-nn:
       style:
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_kernel/arch35/
-        - ops/ops-nn/matmul/fused_mat_mul/
+        - ops/ops-nn/matmul/fused_mat_mul/op_host/op_tiling/arch35/
+        - ops/ops-nn/matmul/fused_mat_mul/op_kernel/arch35/
         - ops/ops-nn/matmul/matmul_emu_split_weight/op_api/
         - ops/ops-nn/matmul/matmul_emu_split_weight/op_graph/
         - ops/ops-nn/matmul/matmul_emu_split_weight/op_host/op_tiling/arch35/
@@ -2155,6 +2152,7 @@ VC1@ops-nn:
         - ops/ops-nn/activation/swish/
         - ops/ops-nn/activation/swish_grad/
         - ops/ops-nn/activation/situ_glu_group/
+        - ops/ops-nn/activation/situ_glu_group_grad/
         - ops/ops-nn/quant/ascend_quant/
         - ops/ops-nn/quant/ascend_quant_v2/framework/
         - ops/ops-nn/quant/ascend_quant_v2/op_graph/
@@ -2269,6 +2267,8 @@ VC1@ops-nn:
         - ops/ops-nn/activation/swish_grad/tests/
         - ops/ops-nn/activation/situ_glu_group/tests/
         - ops/ops-nn/activation/situ_glu_group/examples/
+        - ops/ops-nn/activation/situ_glu_group_grad/tests/
+        - ops/ops-nn/activation/situ_glu_group_grad/examples/
         - ops/ops-nn/quant/ascend_quant/tests/
         - ops/ops-nn/quant/ascend_quant_v2/examples/
         - ops/ops-nn/quant/ascend_quant_v2/tests/
