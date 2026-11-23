@@ -25,7 +25,7 @@
 
 ## Function
 
-- Description: backward propagation of [aclnnMaxUnpool3d](../../scatter_elements/docs/aclnnMaxUnpool3d.md), the inverse operation of MaxPool3d. Elements of gradOutput are filled into out based on indices.
+- Description: backward propagation of [aclnnMaxUnpool3d](../../scatter_elements/docs/aclnnMaxUnpool3d_en.md), the inverse operation of MaxPool3d. Elements of gradOutput are filled into out based on indices.
 - Formula:
   - When the input is 4-dimensional, the dimensions represent (N, D, H, W):
   $$
