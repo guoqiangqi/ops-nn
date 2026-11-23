@@ -129,6 +129,9 @@ public:
         uint32_t mteLeft = this->N - mteTimes * leftUbSizeAligned;
         for (uint32_t i = 0; i < indexNums; i++) {
             uint32_t indexValue = this->indicesLocal.GetValue(i);
+            if (!IsValidScatterIndex(indexValue, this->M)) {
+                continue;
+            }
             uint32_t posIdxValue = posIdxLocalTensor.GetValue(i);
             for (uint32_t j = 0; j < mteTimes; j++) {
                 DataCopyExtParams copyParams{1, static_cast<uint32_t>(leftUbSizeAligned * sizeof(VT)), 0, 0, 0};
@@ -172,7 +175,9 @@ public:
                     SameIndexAdd(pre, i - 1, dst);
                     this->PIPE_V_S();
                 }
-                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[pre * this->NAligned], copyParams);
+                if (IsValidScatterIndex(preIndexValue, this->M)) {
+                    DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[pre * this->NAligned], copyParams);
+                }
                 pre = i;
                 preIndexValue = iIndexValue;
             }
@@ -182,8 +187,10 @@ public:
         if (lastIndexValue == preIndexValue) {
             SameIndexAdd(pre, last, dst);
             this->PIPE_V_S();
-            DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[pre * this->NAligned], copyParams);
-        } else {
+            if (IsValidScatterIndex(preIndexValue, this->M)) {
+                DataCopyPad(this->varGm[preIndexValue * this->N], updatesLocal[pre * this->NAligned], copyParams);
+            }
+        } else if (IsValidScatterIndex(lastIndexValue, this->M)) {
             DataCopyPad(this->varGm[lastIndexValue * this->N], updatesLocal[last * this->NAligned], copyParams);
         }
         SetAtomicNone();

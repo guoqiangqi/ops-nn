@@ -27,6 +27,11 @@ constexpr uint32_t SMALL_TAIL_OP_MAX_SORT_NUMS = 4064;
 constexpr uint32_t MAX_BATCH_SIZE = 128;
 constexpr uint32_t DOUBLE = 2;
 
+__aicore__ inline bool IsValidScatterIndex(uint32_t index, uint32_t rowCount)
+{
+    return index <= INT32_MAX && index < rowCount;
+}
+
 template <typename VT, typename IT>
 class BaseOp {
 public:
