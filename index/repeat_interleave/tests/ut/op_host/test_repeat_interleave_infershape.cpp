@@ -42,7 +42,8 @@ gert::Tensor* CreateConstTensor(const std::vector<T>& data, ge::DataType dataTyp
 }
 
 template <typename T>
-void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>& repeats, ge::DataType repeatsDtype, int64_t expectedOutputSize)
+void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>& repeats, ge::DataType repeatsDtype,
+                         int64_t expectedOutputSize)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
