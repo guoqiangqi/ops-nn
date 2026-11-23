@@ -18,6 +18,11 @@
 
 #include "../../foreach_utils/arch35/foreach_regbase_unary.h"
 
+// Tiling keys for the two dtypes only foreach_sign uses; the other four share
+// the FOREACH_TILING_KEY_* numbering of the common RegBase header above.
+#define FOREACH_TILING_KEY_INT8 10007
+#define FOREACH_TILING_KEY_INT64 10010
+
 namespace ForeachSign {
 using namespace AscendC;
 
