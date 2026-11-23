@@ -177,10 +177,6 @@ aclnnStatus aclnnUniqueDimGetWorkspaceSize(const aclTensor* self, bool sorted, b
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    if (uniqueExecutor.get() == nullptr) {
-        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "Create op executor failed.");
-        return ACLNN_ERR_INNER_CREATE_EXECUTOR;
-    }
 
     // 固定写法，参数检查
     auto ret = CheckParams(self, valueOut, inverseOut, countsOut, dim);
