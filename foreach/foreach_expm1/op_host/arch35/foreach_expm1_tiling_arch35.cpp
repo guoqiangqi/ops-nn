@@ -67,7 +67,15 @@ static ge::graphStatus ForeachExpm1TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    if (inputDesc == nullptr) {
+        if (tensorNum == 0) {
+            OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context), "x",
+                                                     "Tiling requires at least one tensor in x");
+        } else {
+            OP_LOGE(context, "The descriptor for x[0] is missing from the tiling context.");
+        }
+        return ge::GRAPH_FAILED;
+    }
     ge::DataType dataType = inputDesc->GetDataType();
 
     ForeachExpm1TilingData* tiling = context->GetTilingData<ForeachExpm1TilingData>();

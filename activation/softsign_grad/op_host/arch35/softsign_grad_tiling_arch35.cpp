@@ -84,8 +84,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     // 到达 tiling 的含 -1 维 shape 说明框架尚未定值，无法规划切分，显式拒绝。
     // 参照 TF "Dimension must be >= 0" + 基线 TBE 逐维域检查。
     if (Ops::Base::IsUnknownShape(gradientsShape) || Ops::Base::IsUnknownShape(featuresShape)) {
-        OP_LOGE(context, "SoftsignGrad: shape with unknown dim (-1) reached tiling; "
-                         "shape must be resolved before tiling");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            Ops::Base::GetOpInfo(context), "gradients", Ops::Base::ToString(gradientsShape),
+            "All dimensions must be resolved before tiling");
         return ge::GRAPH_FAILED;
     }
 
@@ -127,12 +128,15 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto outputDescInfo = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputDescInfo);
     OP_CHECK_IF(supportedDtype.count(outputDescInfo->GetDataType()) == 0,
-                OP_LOGE(context, "SoftsignGrad: output dtype=%d not supported: only FP16/FP32/BF16",
-                        static_cast<int>(outputDescInfo->GetDataType())),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    Ops::Base::GetOpInfo(context), "output", Ops::Base::ToString(outputDescInfo->GetDataType()),
+                    "Supported data types are float16, float32 and bfloat16"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(outputDescInfo->GetDataType() != dataType,
-                OP_LOGE(context, "SoftsignGrad: output dtype=%d mismatch with gradients dtype=%d",
-                        static_cast<int>(outputDescInfo->GetDataType()), static_cast<int>(dataType)),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                    Ops::Base::GetOpInfo(context), "gradients, output",
+                    Ops::Base::ToString(dataType) + ", " + Ops::Base::ToString(outputDescInfo->GetDataType()),
+                    "The output must have the same data type as gradients"),
                 return ge::GRAPH_FAILED);
 
     // format 三向 ND（README/spec ND-only 契约；家族先例 relu6_d_tiling 同款校验；

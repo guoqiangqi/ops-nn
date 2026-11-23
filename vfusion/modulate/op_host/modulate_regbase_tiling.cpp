@@ -65,8 +65,10 @@ ge::graphStatus ModulateTilingForRegbase::GetShapeAttrsInfo()
     xDType_ = xDesc->GetDataType();
     xDtypeSize_ = ge::GetSizeByDataType(xDType_);
     OP_CHECK_IF(xDtypeSize_ <= 0,
-                OP_LOGE(opName_, "Get invalid dtype size. x dtype [%s], size: %u.",
-                        Ops::Base::ToString(xDType_).c_str(), xDtypeSize_),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    Ops::Base::GetOpInfo(context_), "x", Ops::Base::ToString(xDType_),
+                    "Tiling requires a positive size in bytes for this data type, but its size is " +
+                        std::to_string(xDtypeSize_)),
                 return ge::GRAPH_FAILED);
     xAlign_ = BLOCK_SIZE / xDtypeSize_;
     isScale_ = (scaleShape != nullptr);

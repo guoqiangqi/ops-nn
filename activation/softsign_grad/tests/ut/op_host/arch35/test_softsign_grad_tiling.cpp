@@ -25,6 +25,7 @@ struct InvalidInput {
     ge::Format outputFormat;
     const char* code;
     const char* detail;
+    ge::DataType outputType = gradientsType;
 };
 
 class SoftsignGradTilingErrors : public testing::TestWithParam<InvalidInput> {};
@@ -48,7 +49,7 @@ TEST_P(SoftsignGradTilingErrors, reports_the_invalid_parameter_once)
                       .OutputShapes({&inputs.gradients})
                       .NodeInputTd(0, inputs.gradientsType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, inputs.featuresType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, inputs.gradientsType, inputs.outputFormat, inputs.outputFormat)
+                      .NodeOutputTd(0, inputs.outputType, inputs.outputFormat, inputs.outputFormat)
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platform))
                       .TilingData(tilingData.get())
@@ -75,6 +76,7 @@ TEST_P(SoftsignGradTilingErrors, reports_the_invalid_parameter_once)
 
 const gert::StorageShape normal{{2}, {2}};
 const gert::StorageShape rankNine{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+const gert::StorageShape unresolved{{-1, 3}, {-1, 3}};
 const gert::StorageShape negative{{2, -3}, {2, -3}};
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SoftsignGradTilingErrors,
@@ -82,6 +84,9 @@ INSTANTIATE_TEST_SUITE_P(
         InvalidInput{
             normal, {{3}, {3}}, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0010", "gradients, features, output"},
         InvalidInput{rankNine, rankNine, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0012", "9"},
+        InvalidInput{unresolved, unresolved, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0009", "[-1, 3]"},
+        InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0020", "INT32", ge::DT_INT32},
+        InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0021", "FLOAT16", ge::DT_FLOAT16},
         InvalidInput{negative, negative, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0009", "Dimension 1"},
         InvalidInput{normal, normal, ge::DT_INT32, ge::DT_INT32, ge::FORMAT_ND, "EZ0020", "INT32"},
         InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT16, ge::FORMAT_ND, "EZ0021", "FLOAT16"},

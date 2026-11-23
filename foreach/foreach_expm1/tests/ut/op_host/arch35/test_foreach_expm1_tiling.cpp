@@ -98,18 +98,21 @@ static ForeachExpm1TilingResult RunScalarListTiling(uint32_t tensorNum, const st
     std::vector<gert::StorageShape*> inputShapes(tensorNum, &scalarShape);
     int32_t compileInfo = 0;
 
-    auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({tensorNum})
-                      .InputShapes(inputShapes)
-                      .OutputShapes({&scalarShape})
-                      .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(tilingData.get())
-                      .Workspace(workspace)
-                      .Build();
+    gert::TilingContextFaker faker;
+    faker.SetOpType("ForeachExpm1")
+        .NodeIoNum(1, 1)
+        .IrInstanceNum({tensorNum}, {1})
+        .InputShapes(inputShapes)
+        .OutputShapes({&scalarShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .TilingData(tilingData.get())
+        .Workspace(workspace);
+    if (tensorNum > 0) {
+        faker.NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
 
     auto context = holder.GetContext<gert::TilingContext>();
     ForeachExpm1TilingResult result;
@@ -414,6 +417,17 @@ TEST_F(ForeachExpm1Arch35Tiling, rejects_tensor_list_over_capacity)
                       .Build();
 
     EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(ForeachExpm1Arch35Tiling, rejects_empty_list_at_tiling)
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    const auto result = RunScalarListTiling(0, "Ascend950");
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0037") << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("at least one tensor in x"), std::string::npos);
 }
 
 TEST_F(ForeachExpm1Arch35Tiling, accepts_tensor_list_at_capacity)
