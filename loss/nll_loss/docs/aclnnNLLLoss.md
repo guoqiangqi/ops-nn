@@ -124,7 +124,7 @@ aclnnStatus aclnnNLLLoss(
       <td>weight（aclTensor*）</td>
       <td>输入</td>
       <td>表示每个类别的缩放权重。</td>
-      <td>-</td>
+      <td>图模式下该输入可缺省</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>(C)</td>
