@@ -1,0 +1,1067 @@
+{
+  "schema": "conv3d_backprop_input_v2.determinism.v1",
+  "description": "2.1 §2.4: 同 context 3 次 + 2 进程 x 2 次 = 7 份缓冲，逐字节相等；launch 前 aclrtMemset(0x7F)",
+  "buffers_required": 7,
+  "same_process_launches": 3,
+  "cross_processes": 2,
+  "launches_per_process": 2,
+  "prefill_byte": "0x7F",
+  "compare": "all-pairs byte equality, n_diff_bytes == 0",
+  "scenarios": [
+    {
+      "id": "L0-N-08",
+      "case": "L0-N-08",
+      "launches": 3,
+      "processes": 1,
+      "prefill": "0x7F",
+      "assertions": [
+        "P5"
+      ]
+    },
+    {
+      "id": "L1-E-01",
+      "sequence": [
+        "L0-N-01",
+        "L0-N-04",
+        "L0-N-01"
+      ],
+      "prefill": "0x7F",
+      "assertions": [
+        "P5",
+        "first==third",
+        "T-S1",
+        "O7:no-prezero"
+      ]
+    },
+    {
+      "id": "L1-E-02",
+      "case": "L0-N-01",
+      "launches": 1,
+      "memory_check": true,
+      "assertions": [
+        "memcheck",
+        "no-deadlock",
+        "barrier:32"
+      ]
+    },
+    {
+      "id": "L1-E-03",
+      "case": "L0-N-01",
+      "launches": 5,
+      "prefill": "0x7F",
+      "assertions": [
+        "P5",
+        "plog:no-flag-overflow"
+      ]
+    },
+    {
+      "id": "L1-E-04",
+      "case": "L0-N-01",
+      "launches": 3,
+      "prefill": "0x7F",
+      "concurrent_stream_on": 2,
+      "assertions": [
+        "P5"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "L0-N-08",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "meta:8fields",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-D-01",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "meta:8fields",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-D-02",
+      "dtype": "bfloat16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "meta:8fields",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-D-03",
+      "dtype": "float32",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "meta:8fields",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-D-04",
+      "dtype": "float16",
+      "y": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter": [
+        256,
+        256,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "D4"
+      },
+      "assertions": [
+        "P5",
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "reject:D4"
+      ]
+    },
+    {
+      "id": "L1-D-05",
+      "dtype": "bfloat16",
+      "y": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter": [
+        256,
+        256,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "D4"
+      },
+      "assertions": [
+        "P5",
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "reject:D4"
+      ]
+    },
+    {
+      "id": "L1-D-06",
+      "dtype": "float32",
+      "y": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter": [
+        256,
+        256,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        256,
+        7,
+        56,
+        56
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "D4"
+      },
+      "assertions": [
+        "P5",
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "record:enableSplitK",
+        "reject:D4"
+      ]
+    },
+    {
+      "id": "L1-D-07",
+      "dtype": "float16",
+      "y": [
+        1,
+        256,
+        8,
+        56,
+        56
+      ],
+      "filter": [
+        4096,
+        256,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        8,
+        56,
+        56
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        256,
+        8,
+        56,
+        56
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "d5p"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P3",
+        "prefill:0x7F",
+        "meta:8fields",
+        "P0",
+        "reject:d5p"
+      ]
+    },
+    {
+      "id": "L1-E-01",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "prefill:0x7F",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-E-02",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P1",
+        "P2",
+        "memcheck",
+        "barrier:32-lanes",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-E-03",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "plog:no-flag-overflow",
+        "P0",
+        "reject:ai-gate"
+      ]
+    },
+    {
+      "id": "L1-E-04",
+      "dtype": "float16",
+      "y": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "filter": [
+        4096,
+        64,
+        3,
+        3,
+        3
+      ],
+      "out_backprop": [
+        1,
+        4096,
+        1,
+        32,
+        32
+      ],
+      "filter_format": "NCDHW",
+      "dy_format": "NCDHW",
+      "y_format": "NCDHW",
+      "strides": [
+        1,
+        1,
+        1
+      ],
+      "pads": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "dilations": [
+        1,
+        1,
+        1
+      ],
+      "groups": 1,
+      "data_format": "NCDHW",
+      "input_size": [
+        1,
+        64,
+        1,
+        32,
+        32
+      ],
+      "input_size_dtype": "int32",
+      "ranges": [
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ],
+        [
+          0,
+          0.25
+        ]
+      ],
+      "expect": {
+        "enable": 0,
+        "reject": "ai-gate"
+      },
+      "assertions": [
+        "P5",
+        "P1",
+        "P2",
+        "P0",
+        "reject:ai-gate"
+      ]
+    }
+  ]
+}

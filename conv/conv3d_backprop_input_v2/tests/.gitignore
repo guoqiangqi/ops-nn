@@ -1,0 +1,25 @@
+# Test runtime artifacts — generated at run time, never committed.
+__pycache__/
+*.py[cod]
+*.o
+*.so
+
+# ELF harnesses built on demand by run_inject.sh / run_determinism.sh
+dl_host
+det_launch
+
+# CANN runtime leftovers
+kernel_meta*/
+kernel_meta*.lock
+*.log
+
+# Default output trees (scripts write here unless --out/--work-dir is given)
+tmp/
+perf/out/
+
+# Generated inputs / buffers
+*.bin
+*.npy
+*.npz
+data/
+blobs/

@@ -1,0 +1,5 @@
+case,branches,purpose,expected,driver
+WB-04,K-TAIL;K-SPLITK0;M-6,T 类 + groups>1：尾轮切片相且 enableSplitK 被 groups 强制为 0,enable=0（ai-gate/d5p 后的 D0 默认；T 类由 D5' 拒，reject=d5p）；wspK=0、workspace=基线,ttk 待上板（D0/基线逐字节）
+WB-06,K-IDLE;K-BARRIER;K-TAIL,T 类 r=5、kSplit=6 → r×kSplit=30<36：6 个 t>=r 空闲 lane 不搬不算但仍跑 1 次 barrier（v1.4 单轮）,enable=0（T 类 D5' 拒，reject=d5p）；8 字段 D0 默认、wspK=0,ttk 待上板
+WB-07,K-NDHWC;K-STORE-M;K-READ-SEG,NDHWC y/dy + 切K：CoreKSplitYIsNdhwc 为真，切片 [m][n] 布局与 y 的 m 步长 = cin,enable=0（U 类 AI<282 拒，reject=ai-gate）；8 字段 D0 默认、wspK=0,ttk 待上板
+WB-13,TK-99;D0,kValue=32256<=32768 → 模板 99 接管，切K 判定不执行（与 C-U1 的 kValue=36864 成阈值对）,enable=0（模板 99，reject=not_101）；8 字段全默认,ttk 待上板

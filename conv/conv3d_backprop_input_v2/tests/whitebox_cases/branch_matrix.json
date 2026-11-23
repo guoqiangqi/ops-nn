@@ -1,0 +1,1272 @@
+{
+  "schema": "coresplit.branch.v2",
+  "anchored": true,
+  "line_numbers": false,
+  "groups": {
+    "D0-D2": "默认值 / KB / SoC 门",
+    "D3": "路径与特性互斥",
+    "GEO": "几何与 group 门槛",
+    "D4-D6": "类判定 / 切片 / UB / 代价模型",
+    "D5B-D5P": "D5b 物理核数 / D5' 语义门 / D5'' AI 门",
+    "D7-D8": "workspace 双门 / 落值 / 回退",
+    "WS": "workspace 分区 / 启动",
+    "TK": "tilingkey / 模板",
+    "K-PHASE": "U/T 相与尾轮调度",
+    "K-RED": "单轮行段归约 / barrier / 写 y",
+    "K-SPLIT": "enableSplitK 0/1 子路径",
+    "K-EPI": "epilogue 抑制与 AIV 早退",
+    "K-LAYOUT": "切片布局（NCDHW/NDHWC）",
+    "INJ": "验证构建（VB，设备侧切K证据）+ 可选 INJ 注入"
+  },
+  "stats": {
+    "total": 99,
+    "by_status": {
+      "offline": 46,
+      "static": 7,
+      "unreachable": 3,
+      "kernel-model": 31,
+      "onboard": 6,
+      "deprecated": 6
+    },
+    "by_group": {
+      "D0-D2": 6,
+      "D3": 15,
+      "GEO": 6,
+      "D4-D6": 8,
+      "D5B-D5P": 4,
+      "D7-D8": 5,
+      "WS": 7,
+      "TK": 5,
+      "K-PHASE": 8,
+      "K-RED": 6,
+      "K-SPLIT": 3,
+      "K-EPI": 7,
+      "K-LAYOUT": 6,
+      "K-IDX": 1,
+      "INJ": 12
+    },
+    "offline_covered": 77,
+    "onboard_pending": 6,
+    "unreachable": 3,
+    "static": 7,
+    "deprecated": 6,
+    "declared_coverage_pct": 100.0
+  },
+  "entries": [
+    {
+      "id": "D0-RESET",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "void Conv3DDXV2InnerProductTiling::Reset()",
+      "condition": "Reset() 显式写 8 字段 + reservedK 默认值（buffer 被 memset 1）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.reset_writes_d0_defaults"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D0-SETTILING",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "void Conv3DDXV2InnerProductTiling::SetTilingData",
+      "condition": "SetTilingData()/SetSingleShape 先写 D0 默认值",
+      "status": "offline",
+      "evidence": [
+        "UT-U1.non_split_candidates_keep_defaults",
+        "UT-U2.tiling_data_prefix_and_new_segment"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D0-KB",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "void Conv3DDXV2InnerProductTiling::TranslateTilingData",
+      "condition": "KB 命中在 TranslateTilingData/RunInfo 末尾显式写默认值",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.kb_translate_resets_defaults"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D1-KB",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "if (isGetTilingFromRepo)",
+      "condition": "KB 命中 -> 恒不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d1_kb_hit_never_splits"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D2-NPUARCH",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "compileInfo->npuArch != NpuArch::DAV_3510",
+      "condition": "npuArch != DAV_3510 -> 不切（排除 960dt/960pr）",
+      "status": "offline",
+      "evidence": [
+        "UT-U3.soc_dual_condition"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D2-SHORTSOC",
+      "group": "D0-D2",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "compileInfo->shortSocVersion != platform_ascendc::SocVersion::ASCEND950",
+      "condition": "shortSocVersion != ASCEND950 -> 不切（排除 ascend350）",
+      "status": "offline",
+      "evidence": [
+        "UT-U3.soc_dual_condition"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-VEC-ALONE",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "enableVecTransFlag && !tilingRunInfo_.enableSplitK",
+      "condition": "vecTrans 独立生效 -> 不切（条件互斥）",
+      "status": "offline",
+      "evidence": [
+        "WbD3.vectrans_alone_is_mutex"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-VEC-SPLITK",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "enableVecTransFlag && !tilingRunInfo_.enableSplitK",
+      "condition": "vecTrans + splitK -> 允许（条件互斥的另一侧）",
+      "status": "offline",
+      "evidence": [
+        "WbD3.vectrans_with_splitk_is_allowed"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-FULLLOAD",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "tilingRunInfo_.enableFullLoadTiling",
+      "condition": "fullLoad -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-C04",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "tilingRunInfo_.enableC04Flag",
+      "condition": "C04 -> 不切",
+      "status": "offline",
+      "evidence": [
+        "WbD3.c04_mutex"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-SPLITKERNEL",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "tilingRunInfo_.enableSplitKernelFlag",
+      "condition": "enableSplitKernelFlag -> 不切（M-1）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-KSMODE",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "kernelSplitMode_ != TPL_NO_SPLIT_KERNEL",
+      "condition": "kernelSplitMode != 0 -> 不切（M-1）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix",
+        "L1-B-01"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-FUSE",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "IsSocVersionFuse(context_)",
+      "condition": "Fuse SoC -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U3.soc_dual_condition"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-OPTYPE",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "opType_ != optiling::OpTypeV2::kConv3DBackpropInputV2",
+      "condition": "非 dx opType -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U3.optype_gate"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-GROUPENL",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "groupConvMode_ != TILING_GROUP_MODE_ORIGIN",
+      "condition": "ENLARGE group mode -> 不切（M-7）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-LOCALW",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "enableLocalWSplit_",
+      "condition": "localW split -> 不切（M-10）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-SMALLKERNEL",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "loadB1Condition_ == ENABLE_SMALL_KERNEL",
+      "condition": "small-kernel 模板 -> 不切（M-11）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-YNULL",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "yDesc == nullptr",
+      "condition": "输出 desc 缺失 -> 不切",
+      "status": "static",
+      "evidence": [
+        "源码防御分支；tiling 上下文恒有 y desc"
+      ],
+      "note": "防御分支"
+    },
+    {
+      "id": "D3-INT8",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "yDesc->GetDataType() == ge::DT_INT8",
+      "condition": "INT8 y -> 不切",
+      "status": "offline",
+      "evidence": [
+        "WbD3.int8_output_mutex"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-BIAS",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "hasBiasFlag_",
+      "condition": "bias -> 不切（epilogue 逐块一次）",
+      "status": "offline",
+      "evidence": [
+        "WbD3.bias_mutex"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D3-RELU",
+      "group": "D3",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "runInfo_.enRelu0 != 0 || runInfo_.enRelu1 != 0",
+      "condition": "relu0/relu1 -> 不切",
+      "status": "offline",
+      "evidence": [
+        "WbD3.relu1_mutex",
+        "UT-U2.m1_to_m10_matrix"
+      ],
+      "note": ""
+    },
+    {
+      "id": "GEO-ZERO",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "batch == 0 || group == 0 || din == 0",
+      "condition": "几何量任一为 0 -> 不切",
+      "status": "static",
+      "evidence": [
+        "源码防御；前序 shape 校验保证"
+      ],
+      "note": "防御分支"
+    },
+    {
+      "id": "GEO-DIN",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "singleCoreDin != 1",
+      "condition": "singleCoreDin != 1 -> 不切（M-12）",
+      "status": "offline",
+      "evidence": [
+        "WbGeo.single_core_din_not_one_rejected"
+      ],
+      "note": ""
+    },
+    {
+      "id": "GEO-CIN",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "cinAll % cinG != 0",
+      "condition": "group>1 && cin%cinG != 0 -> 不切（M-13）",
+      "status": "offline",
+      "evidence": [
+        "WbGroup.cin_not_divisible_rejected"
+      ],
+      "note": ""
+    },
+    {
+      "id": "GEO-COUT",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "coutAll % group != 0",
+      "condition": "group>1 && cout%group != 0 -> 不切（M-13）",
+      "status": "offline",
+      "evidence": [
+        "WbGroup.cout_not_divisible_rejected"
+      ],
+      "note": ""
+    },
+    {
+      "id": "GEO-GROUPOK",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "coutAll % group != 0",
+      "condition": "group>1 且可整除 -> 允许（M-6）",
+      "status": "offline",
+      "evidence": [
+        "WbGroup.group_divisible_is_allowed"
+      ],
+      "note": ""
+    },
+    {
+      "id": "GEO-CORENUM",
+      "group": "GEO",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "coreNum < 4",
+      "condition": "coreNum < 4 -> 不切",
+      "status": "offline",
+      "evidence": [
+        "WbGeo.core_num_lt4_rejected"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D4-U",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "totalCnt <= coreNum / 2",
+      "condition": "U 类：kSplitReq=coreNum/totalCnt",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d4_class_boundary"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D4-T",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "r == 0 || coreNum / r < 2",
+      "condition": "T 类结构门与 r 解码",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d4_class_boundary"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D4-KSPLITREQ",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "kSplitReq < 2",
+      "condition": "kSplitReq < 2 -> 不切",
+      "status": "unreachable",
+      "evidence": [
+        "D4-U/D4-T 已保证 >=2"
+      ],
+      "note": "防御分支"
+    },
+    {
+      "id": "D5-COUT",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "coutG / c0 < 2",
+      "condition": "coutG/c0 < 2 -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d5_slice_legality"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5-SLICE",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "CeilAlign(Ops::Base::CeilDiv(coutG, kSplitReq)",
+      "condition": "sliceCout c0 对齐 + kSplit=CeilDiv(coutG, sliceCout)",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d5_slice_legality"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5-KSPLIT2",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "kSplit < 2",
+      "condition": "kSplit < 2 -> 不切",
+      "status": "unreachable",
+      "evidence": [
+        "D5-COUT 后 coutG>=2c0，对齐后 kSplit>=2"
+      ],
+      "note": "防御分支"
+    },
+    {
+      "id": "UB-BUDGET",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "ub-budget reject",
+      "condition": "AIV 归约 UB 预算校验（host 保守口径）",
+      "status": "static",
+      "evidence": [
+        "CoresplitKernelLayout.redseg_budget_and_nseg",
+        "VB-CG1-fp16"
+      ],
+      "note": "kernel 侧同式由 kernel-model 覆盖"
+    },
+    {
+      "id": "D6-U",
+      "group": "D4-D6",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "estGain < 0.13",
+      "condition": "D6 estGain<0.13 -> 不切（U/T 共用）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d6_estgain_threshold",
+        "WbMeasure.c_u6_estgain_model"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5B",
+      "group": "D5B-D5P",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "d5b reject",
+      "condition": "totalCnt*kSplit > coreNum -> 不切（barrier 跨波次）",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d4_class_boundary"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5P-MODE",
+      "group": "D5B-D5P",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "v1.5：coreK 替代 splitK 只对 U 类开放",
+      "condition": "mode != U -> 不切（T 类全部 reject=d5p）",
+      "status": "offline",
+      "evidence": [
+        "UT-U1.l2_16_boundary_measured",
+        "WbMeasure.round2_target_fields"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5P-SLICEK",
+      "group": "D5B-D5P",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "d5p reject",
+      "condition": "sliceCout*hkWk > 32768 -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d4_class_boundary"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D5PP-AI",
+      "group": "D5B-D5P",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "ai-gate reject",
+      "condition": "AI=macs/flow < 282 -> 不切（全部现网 shape）",
+      "status": "offline",
+      "evidence": [
+        "UT-U1.u_class_matches_model",
+        "UT-U2.d4_class_boundary"
+      ],
+      "note": "AI 实测 5.2~56.9 < 282；26 条 U/部分 T 由该门拒"
+    },
+    {
+      "id": "D7-WSPK",
+      "group": "D7-D8",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "wspK > MAX_USR_WSP_BYTES",
+      "condition": "wspK > 64MB -> 不切",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d7_workspace_budget_gate",
+        "UT-U1.d7_budget_gate_reverts_on_mock_l0c"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D7-BASE",
+      "group": "D7-D8",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "CalcUsrWorkspaceSizeWithoutCoreKSplit",
+      "condition": "64MB 门只约束新增 wspK；基线 Wv/Ws' 不计入",
+      "status": "offline",
+      "evidence": [
+        "WbD7.base_usr_over_64mb_still_splits_when_wspk_small"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D7-TOTAL",
+      "group": "D7-D8",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "totalCand > MAX_USR_WSP_TOTAL_BYTES",
+      "condition": "usr 总申报 > 256MB -> gate2 回退",
+      "status": "offline",
+      "evidence": [
+        "UT-U1.d7b_total_workspace_gate_reverts"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D7-ROLLBACK",
+      "group": "D7-D8",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "void Conv3DDXV2InnerProductTiling::RollbackCoreKSplit",
+      "condition": "回退只清 8 字段 + wspOffset，不动 baseM/baseN/key",
+      "status": "offline",
+      "evidence": [
+        "UT-U1.d7b_total_workspace_gate_reverts"
+      ],
+      "note": ""
+    },
+    {
+      "id": "D8",
+      "group": "D7-D8",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "plan.enabled = true",
+      "condition": "D8 落值 mode/kSplit/rounds=1/used/tail/slice/wspBytes",
+      "status": "offline",
+      "evidence": [
+        "UT-U2.d4_class_boundary",
+        "UT-U2.d5_slice_legality"
+      ],
+      "note": ""
+    },
+    {
+      "id": "WS-U",
+      "group": "WS",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "skipSplitKRegion",
+      "condition": "U 类跳过原 splitK 区（Ws'=0）",
+      "status": "offline",
+      "evidence": [
+        "WbWorkspace.u_class_skips_splitk_region_offset_zero"
+      ],
+      "note": ""
+    },
+    {
+      "id": "WS-T",
+      "group": "WS",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "skipSplitKRegion",
+      "condition": "T 类保留原 splitK 区",
+      "status": "offline",
+      "evidence": [
+        "WbWorkspace.t_class_keeps_splitk_region"
+      ],
+      "note": ""
+    },
+    {
+      "id": "WS-VEC",
+      "group": "WS",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "CalcSplitKUsrWorkspaceSize",
+      "condition": "Wv 位于 K 切片区之前并计入 offset",
+      "status": "offline",
+      "evidence": [
+        "WbWorkspace.fp32_vectrans_offset_is_wv"
+      ],
+      "note": ""
+    },
+    {
+      "id": "WS-OFFSET",
+      "group": "WS",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "tilingData_.set_coreKSplitWspOffset(offset)",
+      "condition": "offset=CeilAlign(usrBase,512)，total=sys+offset+wspK",
+      "status": "offline",
+      "evidence": [
+        "WbWorkspace.*",
+        "UT-U1.d7b_total_workspace_gate_reverts"
+      ],
+      "note": ""
+    },
+    {
+      "id": "WS-ABS",
+      "group": "WS",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "kSplitWspGm_.SetGlobalBuffer",
+      "condition": "kSplitWspGm_ 取未偏移 usrWsp 作绝对基址",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.slice_stride_and_base_are_4byte_aligned_and_disjoint"
+      ],
+      "note": ""
+    },
+    {
+      "id": "BD",
+      "group": "WS",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "context_->SetBlockDim",
+      "condition": "SetBlockDim=usedCore（切K）否则 coreNum",
+      "status": "offline",
+      "evidence": [
+        "WbBlockDim.blockdim_equals_usedcore_when_split"
+      ],
+      "note": ""
+    },
+    {
+      "id": "MAIN-GUARD",
+      "group": "WS",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2_arch35.h",
+      "anchor": "tilingData.enableCoreKSplit != 0",
+      "condition": "无 workspace 且切K开启 -> 入口直接 return",
+      "status": "static",
+      "evidence": [
+        "入口防御；tiling 已申报 workspace"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TK-101",
+      "group": "TK",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "REGISTER_TILING_TEMPLATE(\"Conv3DBackpropInputV2\", Conv3DDXV2InnerProductTiling",
+      "condition": "切K唯一落点模板 101",
+      "status": "static",
+      "evidence": [
+        "tilingkey_matrix.py",
+        "WbMeasure.inj_shape_keys"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TK-99",
+      "group": "TK",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.cpp",
+      "anchor": "REGISTER_TILING_TEMPLATE(\"Conv3DBackpropInputV2\", Conv3DDXV2SmallShapeTiling",
+      "condition": "kValue<=32768 -> 模板 99 接管，切K判定不执行",
+      "status": "offline",
+      "evidence": [
+        "WB-13"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TK-98",
+      "group": "TK",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.cpp",
+      "anchor": "REGISTER_TILING_TEMPLATE(\"Conv3DBackpropInputV2\", Conv3DDXV2KernelSplitTiling",
+      "condition": "98 kernel_split（D3 互斥）",
+      "status": "offline",
+      "evidence": [
+        "L0-R-03/05/12/14/15",
+        "L1-B-01"
+      ],
+      "note": ""
+    },
+    {
+      "id": "TK-96-97-100",
+      "group": "TK",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_kernel_tiling.cpp",
+      "anchor": "REGISTER_TILING_TEMPLATE",
+      "condition": "96/97/100 模板（D3 互斥，无 ST 可达）",
+      "status": "unreachable",
+      "evidence": [
+        "D3-SMALLKERNEL/D3-SPLITKERNEL/D3-FULLLOAD"
+      ],
+      "note": "非覆盖缺口"
+    },
+    {
+      "id": "TK-NOKEY",
+      "group": "TK",
+      "file": "op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.cpp",
+      "anchor": "GET_TPL_TILING_KEY(loadB2Condition_, 0, keyLoadB1)",
+      "condition": "coreK 不是 tilingKey 分量（不新增/不漂移 key）",
+      "status": "static",
+      "evidence": [
+        "tilingkey_matrix.py"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-PHASE-U",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "coreKSplitMode_ == CORE_KSPLIT_MODE_U",
+      "condition": "U 类只跑 CoreKSplitPhase，b=blockIdx/kSplit",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.u_phase_covers_every_block_exactly_once"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-PHASE-T",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "laneActive = (t < static_cast<uint64_t>(this->coreKSplitTailBlocks_))",
+      "condition": "T 类先主轮整K再尾轮切片相；t>=r 空闲",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.t_phase_main_round_and_tail_partition_total"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-TAILSUP",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "this->tailCnt_ = 0",
+      "condition": "切K抑制基线尾轮、重算 calRound",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.tailcnt_suppressed_and_usedcore_overridden"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-TAILSLICE",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "ctx.isTailSlice_ = 1",
+      "condition": "isTailSlice_ 仅 laneActive 分支置 1",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.tail_slice_and_lane_active_combinations"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-IDLE",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "args.idle = (!args.laneActive) || (args.rowCnt == 0U)",
+      "condition": "空闲 lane 不搬不算但仍执行唯一 barrier",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.tail_slice_and_lane_active_combinations",
+        "CoresplitReduceUt.barrier_count_per_lane"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-HANDOFF",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>",
+      "condition": "AIC 对每个 lane（含 idle）各发 2 次 mode4 handoff",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitReduceUt.aic_handoff_independent_of_lane_active"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-ITERGATE",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "enableCoreKSplit_ && self->ctx.isTailSlice_",
+      "condition": "IterateAll 相门：切K且 isTailSlice_ -> CalcCoreKSplit_",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.iterate_all_dispatch_gate"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-DISPATCH",
+      "group": "K-PHASE",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "if (this->enableCoreKSplit_ != 0)",
+      "condition": "CalBasicBlock：coreK off->基线；U->切片；T->主轮+切片",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.calbasicblock_dispatch"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-RED-AIV",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "if ASCEND_IS_AIV_SCALAR",
+      "condition": "归约仅 AIV scalar 进入（AIC 只 handoff）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitReduceUt.bounded_tree_covers_all_slices"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-BARRIER",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "CoreKSplitBarrier<Intf>(self)",
+      "condition": "v1.4：每次 launch 恒 1 次 mode0 全 AIV barrier（含 idle）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitReduceUt.barrier_count_per_lane"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-ROWSEG",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "CoreKSplitReadRowSeg<Intf>",
+      "condition": "laneIdx=kIdx*2+subBlock 行段认领，rowLo/rowCnt 推导",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.read_write_seg_params_both_layouts"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-ASCEND",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "for (uint32_t s = 0; s < kSplit; ++s)",
+      "condition": "片升序 0..kSplit-1 串行读 + fp32 Add（确定性加法次序）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.read_write_seg_params_both_layouts",
+        "CoresplitReduceUt.bounded_tree_covers_all_slices"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-WRITEY",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "CoreKSplitStoreRowSeg<Intf>",
+      "condition": "Cast(CAST_RINT) 后各 lane 只写自己行段（唯一写者）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.tail_slice_and_lane_active_combinations"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-IDLE-SKIP",
+      "group": "K-RED",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "if (!args.idle)",
+      "condition": "idle lane 跳过搬/算/写，只跑 barrier",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelPhase.tail_slice_and_lane_active_combinations"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-SPLITK1",
+      "group": "K-SPLIT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "if (self->ctx.enableSplitK_)",
+      "condition": "enableSplitK==1：按 kSegment 分段、首段直写其余 atomic",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelSplit.enable_splitk_subpath_segments_and_atomic"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-SPLITK0",
+      "group": "K-SPLIT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "整片一段",
+      "condition": "enableSplitK==0：整片一段、enAtomic=0",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelSplit.no_splitk_single_segment_path",
+        "WB-04"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-ATOMIC",
+      "group": "K-SPLIT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c_dispatch.h",
+      "anchor": "self->ctx.enableCoreKSplit_",
+      "condition": "enAtomic==1 -> SetAtomicAdd<float>（片内非首段）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelSplit.enable_splitk_subpath_segments_and_atomic"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-EPI-CAST",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_splitk_cast.h",
+      "anchor": "CastToDstType",
+      "condition": "切K抑制既有 splitK cast 链",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.four_suppression_sites_when_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-EPI-UB",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_splitk_cast.h",
+      "anchor": "MoveFromUsrSpaceToUbCast",
+      "condition": "切K抑制 workspace->UB cast",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.four_suppression_sites_when_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-EPI-ACC",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_splitk_cast.h",
+      "anchor": "AccumulateSegmentOnWorkspace",
+      "condition": "切K抑制 workspace 累加链",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.four_suppression_sites_when_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-EPI-WS",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "static __aicore__ inline void CalcInWorkspace",
+      "condition": "CalcInWorkspace 切K early return",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.four_suppression_sites_when_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-EPI-VECPOST",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "useUbAccumForSplitK_ && !self->ctx.enableCoreKSplit_",
+      "condition": "VecPostProcess 搬出链门",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.four_suppression_sites_when_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-AIV-EXIT",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_rowc_block.h",
+      "anchor": "!this->enableCoreKSplit_",
+      "condition": "AIV 早退/子块门加入 !enableCoreKSplit_（两 subblock 存活）",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelEpilogue.aiv_early_exit_released_by_corek"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-UBINIT",
+      "group": "K-EPI",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_ub_init.h",
+      "anchor": "self->ctx.enableCoreKSplit_",
+      "condition": "切K时 acc/peer/store 按 chunkM 缩容",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.redseg_budget_and_nseg"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-LAYOUT-NCDHW",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h",
+      "anchor": "self->ctx.kSplitSliceM_",
+      "condition": "NCDHW 切片 [n][m]：nStride=sliceM, mStride=1",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.ncdhw_slice_offsets_are_bijective"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-LAYOUT-NDHWC",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_store_l0c.h",
+      "anchor": "Convolution3DBackprop::CubeFormat::NDHWC",
+      "condition": "NDHWC 切片 [m][n]：nStride=1, mStride=singleCoreCin",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.ndhwc_slice_offsets_are_bijective",
+        "WB-07"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-READSHAPE",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "CoreKSplitReadRowSeg",
+      "condition": "读段 ext params：NCDHW blockCount=sCin / NDHWC 连续",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.read_write_seg_params_both_layouts"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-YNDHWC",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h",
+      "anchor": "self->ctx.tiling_->cin",
+      "condition": "NDHWC 写 y 的 m 步长是整通道 cin",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.storeout_y_address_uses_full_cin_on_ndhwc"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-CHUNKM",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "InitCoreKSplitParams",
+      "condition": "chunkM = AlignUp(DivCeil(sliceM, 2*kSplit), 8)，按 perElemBytes=(8+sizeof(DstT)) 与 UB(总UB-16KB)/2 反算兜底（kSplitChunkM_ 派生式）",
+      "status": "kernel-model",
+      "evidence": [
+        "InitCoreKSplitParams::kSplitChunkM_ 派生式（源码锚点）"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-SLICESTRIDE",
+      "group": "K-LAYOUT",
+      "file": "op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func_arch35.h",
+      "anchor": "kSplitSliceStride_",
+      "condition": "sliceM 8 对齐、sliceBytes 512 对齐、stride=bytes/4",
+      "status": "kernel-model",
+      "evidence": [
+        "CoresplitKernelLayout.slice_stride_and_base_are_4byte_aligned_and_disjoint"
+      ],
+      "note": ""
+    },
+    {
+      "id": "K-IDX",
+      "group": "K-IDX",
+      "file": "op_kernel/arch35/convolution_3d_backprop/impl/conv_bp_input_sub_func_index_calc.h",
+      "anchor": "enableSplitK_ || self->ctx.enableCoreKSplit_",
+      "condition": "Cout 起点加 curCoutStartIdx_（片内偏移）",
+      "status": "static",
+      "evidence": [
+        "IDX/L1A 静态核对；VB-CG1-fp16/bf16, VB-CG1b, VB-U1B, VB-U2B 真机 P4"
+      ],
+      "note": "设备侧由验证构建（VB）复核"
+    },
+    {
+      "id": "VB-CG1-fp16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-CG1-fp16",
+      "condition": "C-G1 fp16 验证构建切K：enable=1 kSplit=18 rounds=1 usedCore=36 tailBlocks=2 sliceCout=240 wspOffset=0 wspK=9,437,184；V-a~V-f",
+      "status": "onboard",
+      "evidence": [
+        "VB-CG1-fp16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": "VB-1 仅 host KSPLIT_AI_MIN=0；kernel .o 不变；走产品 aclnn 路径"
+    },
+    {
+      "id": "VB-CG1-bf16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-CG1-bf16",
+      "condition": "C-G1 bf16 验证构建切K（几何同 VB-CG1-fp16）",
+      "status": "onboard",
+      "evidence": [
+        "VB-CG1-bf16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": ""
+    },
+    {
+      "id": "VB-CG1b-fp16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-CG1b-fp16",
+      "condition": "CG1b fp16 验证构建切K：kSplit=9/tailBlocks=4/sliceCout=464/wspK=9,437,184",
+      "status": "onboard",
+      "evidence": [
+        "VB-CG1b-fp16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": ""
+    },
+    {
+      "id": "VB-U1B-fp16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-U1B-fp16",
+      "condition": "C-U1B fp16 验证构建切K：kSplit=3/tailBlocks=12/sliceCout=1376/enableSplitK=0/sliceK=12384<=32768/wspK=9,437,184",
+      "status": "onboard",
+      "evidence": [
+        "VB-U1B-fp16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": "VB-6 恢复后该 shape 因基线 splitK 原生缺陷 LAUNCH FAILED（已在报告登记）"
+    },
+    {
+      "id": "VB-U2B-fp16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-U2B-fp16",
+      "condition": "C-U2B fp16 验证构建切K：kSplit=2/usedCore=32/tailBlocks=16/sliceCout=2048/wspK=8,388,608",
+      "status": "onboard",
+      "evidence": [
+        "VB-U2B-fp16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": "VB-6 恢复后该 shape 因基线 splitK 原生缺陷 LAUNCH FAILED（已在报告登记）"
+    },
+    {
+      "id": "VB-M-fp16",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "VB-M-fp16",
+      "condition": "M 尾块 fp16 验证构建切K：realM=300 lane5 rowCnt=20 readCnt=56 chunkM=56 kSplit=3 wspK=11,059,200",
+      "status": "onboard",
+      "evidence": [
+        "VB-M-fp16 @ tests/whitebox_cases/VB_EVIDENCE.md",
+        "3.4-联调报告 v5.0 §2（VB-0~VB-7）"
+      ],
+      "note": ""
+    },
+    {
+      "id": "INJ-1",
+      "group": "INJ",
+      "file": "tests/st/arch35/coresplit_inject/cases.json",
+      "anchor": "\"id\": \"INJ-1\"",
+      "condition": "INJ-1 手工 tiling 注入（可选/降级）：I-a/c/e/f PASS、I-b/I-d FAIL（NaN），不作为证据",
+      "status": "deprecated",
+      "evidence": [
+        "INJ-1 (optional, not evidence)",
+        "2.1 §5.5.2 / 3.4 报告 v5.0"
+      ],
+      "note": "降级为可选/不阻断；若修复 MIX 成对调度可再启用"
+    },
+    {
+      "id": "INJ-2",
+      "group": "INJ",
+      "file": "tests/st/arch35/coresplit_inject/cases.json",
+      "anchor": "\"id\": \"INJ-2\"",
+      "condition": "INJ-2 手工 tiling 注入（可选/降级）：I-a/c/e/f PASS、I-b/I-d FAIL（NaN），不作为证据",
+      "status": "deprecated",
+      "evidence": [
+        "INJ-2 (optional, not evidence)",
+        "2.1 §5.5.2 / 3.4 报告 v5.0"
+      ],
+      "note": "降级为可选/不阻断；若修复 MIX 成对调度可再启用"
+    },
+    {
+      "id": "INJ-3",
+      "group": "INJ",
+      "file": "tests/st/arch35/coresplit_inject/cases.json",
+      "anchor": "\"id\": \"INJ-3\"",
+      "condition": "INJ-3 手工 tiling 注入（可选/降级）：I-a/c/e/f PASS、I-b/I-d FAIL（NaN），不作为证据",
+      "status": "deprecated",
+      "evidence": [
+        "INJ-3 (optional, not evidence)",
+        "2.1 §5.5.2 / 3.4 报告 v5.0"
+      ],
+      "note": "降级为可选/不阻断；若修复 MIX 成对调度可再启用"
+    },
+    {
+      "id": "INJ-4",
+      "group": "INJ",
+      "file": "tests/st/arch35/coresplit_inject/cases.json",
+      "anchor": "\"id\": \"INJ-4\"",
+      "condition": "INJ-4 手工 tiling 注入（可选/降级）：I-a/c/e/f PASS、I-b/I-d FAIL（NaN），不作为证据",
+      "status": "deprecated",
+      "evidence": [
+        "INJ-4 (optional, not evidence)",
+        "2.1 §5.5.2 / 3.4 报告 v5.0"
+      ],
+      "note": "降级为可选/不阻断；若修复 MIX 成对调度可再启用"
+    },
+    {
+      "id": "INJ-5",
+      "group": "INJ",
+      "file": "tests/st/arch35/coresplit_inject/cases.json",
+      "anchor": "\"id\": \"INJ-5\"",
+      "condition": "INJ-5 手工 tiling 注入（可选/降级）：I-a/c/e/f PASS、I-b/I-d FAIL（NaN），不作为证据",
+      "status": "deprecated",
+      "evidence": [
+        "INJ-5 (optional, not evidence)",
+        "2.1 §5.5.2 / 3.4 报告 v5.0"
+      ],
+      "note": "降级为可选/不阻断；若修复 MIX 成对调度可再启用"
+    },
+    {
+      "id": "INJ-MIX",
+      "group": "INJ",
+      "file": "tests/whitebox_cases/VB_EVIDENCE.md",
+      "anchor": "INJ-MIX",
+      "condition": "INJ 失败根因：MIX kernel 直调未成对调度 AIV 归约 + 仅补 8 字段不足以驱动最终 kernel；carrier 自身正常（enable=0 直调与产品逐字节一致）",
+      "status": "deprecated",
+      "evidence": [
+        "3.4-联调报告 v5.0 §2（INJ 失败记录）"
+      ],
+      "note": "不作为验收证据"
+    }
+  ]
+}
