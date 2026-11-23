@@ -985,10 +985,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_weight_
     }
 }
 
-// Grouped FRACTAL_Z storage shape must align total Cin (per-group Cin * groups) to c0, matching the
-// weight layout materialized by ReFormat constant folding. Case dwquant_0023: filter NCHW 161x11x6x6,
-// groups=23, int8 -> expected [288, 11, 16, 32], not the ungrouped [36, 11, 16, 32] which under-allocates
-// the folding buffer and causes heap overflow.
+// Grouped FRACTAL_Z storage shape follows the GroupOpt weight layout (Conv2dTiling::CalcOptGroupParams):
+// enlarge merges groups so cinOpt is c0-aligned and coutOpt is n0-aligned; storage is groupOpt consecutive
+// FZ blocks folded into dim0. Case dwquant_0023: filter NCHW 161x11x6x6, groups=23, int8, enlarge=23,
+// groupOpt=1 -> [288, 11, 16, 32], not the ungrouped [36, 11, 16, 32] which under-allocates the folding
+// buffer and causes heap overflow.
 TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_reformat_groups_fractalz_shape)
 {
     TestGraph builder("a16w8_reformat_groups");
@@ -1024,6 +1025,40 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_reforma
     ASSERT_EQ(fused.GetInputDesc(1, filterDesc), GRAPH_SUCCESS);
     EXPECT_EQ(filterDesc.GetFormat(), FORMAT_FRACTAL_Z);
     EXPECT_EQ(filterDesc.GetShape().GetDims(), (std::vector<int64_t>{288, 11, 16, 32}));
+}
+
+// Multi-block GroupOpt case: filter NCHW 64x32x3x3, groups=4, int8. cin_g=32 (c0-aligned) and
+// cout_g=16 (n0-aligned) keep enlarge=1, so groupOpt=4 blocks of [9, 1, 16, 32] fold into
+// dim0 -> [36, 1, 16, 32]. The naive total-Cin formula would give [36, 4, 16, 32] (4x oversized).
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_a16w8_reformat_groupopt_multiblock_shape)
+{
+    TestGraph builder("a16w8_reformat_groupopt_multiblock");
+    Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW, {1, 128, 9, 9},
+                                               {64, 32, 3, 3}, {1, 64, 7, 7});
+    convCfg.inputs[1].SetDtype(DT_INT8);
+    convCfg.inputs[1].tensorDesc.SetDataType(DT_INT8);
+    convCfg.SetAttr("groups", int64_t(4));
+    auto graph = builder.SetSocFuse()
+                     .AddConv2D(convCfg)
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NCHW))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
+
+    TestTotalPass("a16w8_reformat_groupopt_multiblock", graph, SUCCESS);
+
+    GNode reformat;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ReFormat", reformat));
+    TensorDesc outDesc;
+    ASSERT_EQ(reformat.GetOutputDesc(0, outDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(outDesc.GetFormat(), FORMAT_FRACTAL_Z);
+    EXPECT_EQ(outDesc.GetShape().GetDims(), (std::vector<int64_t>{36, 1, 16, 32}));
+
+    GNode fused;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConv2D", fused));
+    TensorDesc filterDesc;
+    ASSERT_EQ(fused.GetInputDesc(1, filterDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(filterDesc.GetShape().GetDims(), (std::vector<int64_t>{36, 1, 16, 32}));
 }
 
 // ==========================================================================================

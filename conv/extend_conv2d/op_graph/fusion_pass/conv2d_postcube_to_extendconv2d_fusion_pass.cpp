@@ -11,6 +11,7 @@
 #include "conv2d_postcube_to_extendconv2d_fusion_pass.h"
 
 #include <algorithm>
+#include <numeric>
 #include <sstream>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
@@ -749,9 +750,21 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::SetWeightFractalZDesc(TensorDesc& w
     weightDesc.SetFormat(FORMAT_FRACTAL_Z);
     int64_t c0 = (weightDesc.GetDataType() == DT_INT8 || weightDesc.GetDataType() == DT_UINT8) ? FRACTAL_Z_C0_INT8 :
                                                                                                  FRACTAL_Z_C0_FP16;
+    // GroupOpt weight layout (aligned with Conv2dTiling::CalcOptGroupParams and kernel CalcStartAddrOptGroup):
+    // groups are merged by enlarge so that cinOpt is k0(c0)-aligned and coutOpt is n0-aligned, storage is
+    // groupOpt consecutive FZ blocks folded into dim0.
+    int64_t groupsSafe = groups > 0 ? groups : 1;
+    int64_t coutPerGroup = (oriDims[nIdx] + groupsSafe - 1) / groupsSafe;
+    int64_t cinPerGroup = oriDims[cIdx];
+    int64_t enlarge = std::min(
+        std::lcm(std::lcm(cinPerGroup, c0) / cinPerGroup, std::lcm(coutPerGroup, FRACTAL_Z_N0) / coutPerGroup),
+        groupsSafe);
+    int64_t groupOpt = (groupsSafe + enlarge - 1) / enlarge;
+    int64_t cinOpt = cinPerGroup * enlarge;
+    int64_t coutOpt = coutPerGroup * enlarge;
     std::vector<int64_t> fzShape(FILTER_DIM_NUM);
-    fzShape[0] = oriDims[hIdx] * oriDims[wIdx] * ((oriDims[cIdx] * groups + c0 - 1) / c0);
-    fzShape[1] = (oriDims[nIdx] + FRACTAL_Z_N0 - 1) / FRACTAL_Z_N0;
+    fzShape[0] = oriDims[hIdx] * oriDims[wIdx] * ((cinOpt + c0 - 1) / c0) * groupOpt;
+    fzShape[1] = (coutOpt + FRACTAL_Z_N0 - 1) / FRACTAL_Z_N0;
     fzShape[2] = FRACTAL_Z_N0;
     fzShape[3] = c0;
     weightDesc.SetShape(Shape(fzShape));
