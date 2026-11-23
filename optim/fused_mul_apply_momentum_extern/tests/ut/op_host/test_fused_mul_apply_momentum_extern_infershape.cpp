@@ -128,7 +128,7 @@ TEST_F(FusedMulApplyMomentumExternInfershape, infershape_scalar_unknown_rank)
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
 }
 
-// —— 主 tensor 未知 rank(-2)：透传（DynamicRankSupportFlag=true），不做 0D/同形校验 ——
+// —— 主 tensor 未知 rank(-2)：DynamicRankSupportFlag(false) 下防御性透传（运行时 tiling 拒绝） ——
 TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_unknown_rank)
 {
     gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({-2}), MakeOutputs());
@@ -136,7 +136,7 @@ TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_unknown_rank)
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
 }
 
-// —— 主 tensor 以 0D(空 shape) 表达未知秩：透传 ——
+// —— 主张量 0D(空 shape)：与 TBE 参考实现一致，允许（运行时 tiling 归一化 {1} 按 1 元素处理） ——
 TEST_F(FusedMulApplyMomentumExternInfershape, infershape_tensor_zero_dim_passthrough)
 {
     gert::InfershapeContextPara para("FusedMulApplyMomentumExtern", MakeInputs({}), MakeOutputs());
