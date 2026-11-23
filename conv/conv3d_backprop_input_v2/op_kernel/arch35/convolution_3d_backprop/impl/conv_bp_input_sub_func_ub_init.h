@@ -24,6 +24,29 @@ template <class Intf>
 __aicore__ inline void InitUbByteSize(Intf* self)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
+    // 核间切K：最高优先级分支。acc / peer / store 三块按 redSegM 缩容，两个 AIV subblock 都要 InitBuffer
+    if (self->ctx.enableCoreKSplit_) {
+        if ASCEND_IS_AIV_SCALAR {
+            const uint32_t singleCoreCin = static_cast<uint32_t>(self->ctx.tiling_->singleCoreCin);
+            const uint32_t redSegM = self->ctx.kSplitChunkM_; // v1.4：行段累加器（chunkM 行）
+            if (redSegM > 0 && singleCoreCin > 0) {
+                const uint32_t redBytes = redSegM * singleCoreCin * static_cast<uint32_t>(sizeof(float));
+                const uint32_t storeBytes =
+                    redSegM * singleCoreCin * static_cast<uint32_t>(sizeof(typename Intf::DstT));
+                self->ctx.pipe_.InitBuffer(self->ctx.redAccBuf_, redBytes);
+                self->ctx.pipe_.InitBuffer(self->ctx.redPeerBuf_, redBytes);
+                // 切K路径下 vecBuf_ 缩容为 DstT 暂存（不再申请 UB_SIZE）
+                self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, storeBytes);
+#ifdef __CCE_KT_TEST__
+                ascendc_assert((redSegM * singleCoreCin * (8U + static_cast<uint32_t>(sizeof(typename Intf::DstT))) +
+                                32U * singleCoreCin) <= AscendC::TOTAL_UB_SIZE),
+                               "coreKSplit reduce UB budget exceeds limit");
+#endif
+            }
+        }
+        return;
+    }
+
     // 切K场景非fp32需要初始化AIV
     if (self->ctx.useUbAccumForSplitK_) {
         if (GetSubBlockIdx() != 0) {

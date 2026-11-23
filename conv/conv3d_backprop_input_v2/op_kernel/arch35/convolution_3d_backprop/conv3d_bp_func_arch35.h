@@ -317,6 +317,49 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
 }
 
 template <class Intf>
+__aicore__ inline void InitCoreKSplitParams(Intf* self)
+{
+    const auto* tiling = self->ctx.tiling_;
+    self->ctx.enableCoreKSplit_ = 0;
+    self->ctx.isTailSlice_ = 0;
+    self->ctx.coreKSplitMode_ = 0;
+    self->ctx.kSplitNum_ = 1;
+    self->ctx.kSplitSliceStride_ = 0;
+    self->ctx.kSplitBaseElems_ = 0;
+    // 双条件：防 KB / 旧二进制缺字段
+    if (tiling->enableCoreKSplit != 1 || tiling->coreKSplitNum < 2) {
+        self->ctx.kSplitSliceM_ = 0;
+        return;
+    }
+    self->ctx.enableCoreKSplit_ = 1;
+    self->ctx.coreKSplitMode_ = tiling->coreKSplitMode;
+    self->ctx.kSplitNum_ = tiling->coreKSplitNum;
+    self->ctx.kSplitSliceM_ = (tiling->singleCoreM + 7U) & ~static_cast<uint64_t>(7U); // CeilAlign(singleCoreM, 8)
+    // v1.4 §3.3：chunkM 由 lane 数决定（laneNum = 2×kSplit），UB 兜底再分段
+    {
+        const uint32_t sCin = static_cast<uint32_t>(tiling->singleCoreCin);
+        const uint32_t laneNum = 2U * static_cast<uint32_t>(self->ctx.kSplitNum_);
+        uint32_t chunkM = static_cast<uint32_t>(DivCeil(self->ctx.kSplitSliceM_, static_cast<uint64_t>(laneNum)));
+        chunkM = (chunkM + 7U) & ~7U;
+        if (chunkM < 8U) {
+            chunkM = 8U;
+        }
+        constexpr uint32_t ubBudget = AscendC::TOTAL_UB_SIZE - (16U * 1024U);
+        // P1-2：三块缓冲 = acc(4B) + peer(4B) + store(sizeof(DstT)) ⇒ 每元素 (8 + sizeof(DstT)) 字节
+        const uint32_t perElemBytes = 8U + static_cast<uint32_t>(sizeof(typename Intf::DstT));
+        if (sCin > 0) {
+            while (chunkM * sCin * perElemBytes > ubBudget / 2U && chunkM > 8U) {
+                chunkM = (chunkM / 2U + 7U) & ~7U;
+            }
+        }
+        self->ctx.kSplitChunkM_ = chunkM;
+    }
+    const uint64_t sliceBytes = AlignUp(self->ctx.kSplitSliceM_ * tiling->singleCoreCin * sizeof(float),
+                                        static_cast<uint64_t>(512));
+    self->ctx.kSplitSliceStride_ = sliceBytes / sizeof(float);
+}
+
+template <class Intf>
 __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
@@ -327,6 +370,7 @@ __aicore__ inline void InitParams(Intf* self)
     InitParamsForSplitDkSplit<Intf>(self);
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
+    InitCoreKSplitParams<Intf>(self);
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
@@ -908,7 +952,6 @@ static __aicore__ inline void UpdateSplitKTail(Intf* self, uint32_t kIdx)
     uint64_t tmpSingleCoreK = 0;
     uint32_t singleShapeCout1 = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
     tmpSingleCoreK = singleShapeCout1 * self->ctx.singleShapeHWk_ * self->ctx.tiling_->c0;
-
     self->ctx.kIter_ = DivCeil(tmpSingleCoreK, self->ctx.tiling_->baseK);
     self->ctx.tailK_ = tmpSingleCoreK - (self->ctx.kIter_ - 1) * self->ctx.tiling_->baseK;
     self->ctx.kIterStepKaTail = (DivCeil(self->ctx.kIter_, self->ctx.curStepKa_) - 1) * self->ctx.curStepKa_;
@@ -923,6 +966,10 @@ static __aicore__ inline void CalcInWorkspace(Intf* self, const GlobalTensor<typ
 {
     // 无需在workspace上累加的场景不需要搬出
     if (!self->ctx.useUbAccumForSplitK_) {
+        return;
+    }
+    // 核间切K：部分和由统一的归约阶段处理，抑制既有 splitK 的 workspace 累加链
+    if (self->ctx.enableCoreKSplit_) {
         return;
     }
     // 无需计算场景不需要搬出
@@ -990,6 +1037,21 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
         self->ctx.isFirstIter_ = true;
     }
     CalcInWorkspace<Intf>(self, output);
+}
+
+// 核间切K：本核 ksplit 片内的 K 计算（仅在 isTailSlice_ 为真时被驱动）
+// v1.5：D8 命中后恒 enableSplitK=0 ⇒ 片内就是「整片一段」（singleShapeCout_=sliceCout、一次 while(Iterate())、
+//       一次 Fixpipe、enAtomic=0）。原「片内按 kSegment 分段 + 片内 atomic」子路径已删除（不可达）。
+template <class Intf, bool sync>
+static __aicore__ inline void CalcCoreKSplit_(Intf* self, uint8_t& enAtomic,
+                                              const GlobalTensor<typename Intf::DstT>& output, bool hasBias)
+{
+    enAtomic = 0;
+    uint32_t iterCnt = 0;
+    while (self->template Iterate<sync>(false, hasBias)) {
+        self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
+        self->template GetTensorC<sync>(output, enAtomic);
+    }
 }
 
 template <class Intf>
@@ -1281,7 +1343,10 @@ struct IterateAll {
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if (self->ctx.enableSplitK_) {
+            // C-1: phase 门不可省——enableCoreKSplit_ 是全 launch 常量，isTailSlice_ 才标定本块是否切 K
+            if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+                CalcCoreKSplit_<Intf, sync>(self, enAtomic, output, hasBias);
+            } else if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
@@ -1363,8 +1428,8 @@ struct VecPostProcess {
                 CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
             }
         }
-        // workSpace累加UB cast搬出
-        if (self->ctx.useUbAccumForSplitK_) {
+        // workSpace累加UB cast搬出（核间切K时由统一归约阶段接管，此处抑制）
+        if (self->ctx.useUbAccumForSplitK_ && !self->ctx.enableCoreKSplit_) {
             if ASCEND_IS_AIC_SCALAR {
                 // splitK场景最后一段KSegment且需要计算搬出
                 if (self->ctx.isLastKSegment_ && self->ctx.needComputeFlag_) {

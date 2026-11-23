@@ -119,6 +119,16 @@ TILING_DATA_FIELD_DEF(uint8_t, polyphaseStrategy);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDense);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseDualAiv);
 TILING_DATA_FIELD_DEF(uint8_t, polyphaseBulkFilter);
+// ---- 核间切 K（K split across cores）新增字段，追加在结构末尾（352B -> 376B，仍 8 字节对齐）
+TILING_DATA_FIELD_DEF(uint8_t, enableCoreKSplit);      // 0=关（默认）, 1=开
+TILING_DATA_FIELD_DEF(uint8_t, coreKSplitMode);        // 0=off, 1=U(整轮), 2=T(尾轮)
+TILING_DATA_FIELD_DEF(uint8_t, coreKSplitNum);         // 协作核数 kSplit（T 为尾轮值），默认 1
+TILING_DATA_FIELD_DEF(uint8_t, coreKSplitRounds);      // 归约相 barrier 次数，恒 1（0=不切）；仅日志可观测，kernel 不读
+TILING_DATA_FIELD_DEF(uint32_t, coreKSplitUsedCore);   // 生效时的 blockDim
+TILING_DATA_FIELD_DEF(uint32_t, coreKSplitTailBlocks); // 参与归约的输出块数（U: totalCnt / T: r）
+TILING_DATA_FIELD_DEF(uint32_t, coreKSplitSliceCout);  // 每片 Cout 长度（c0 对齐）
+TILING_DATA_FIELD_DEF(uint32_t, coreKSplitWspOffset);  // K 切片区在 usr workspace 内的字节偏移
+TILING_DATA_FIELD_DEF_ARR(uint8_t, 4, reservedK);      // 预留 + 8 字节对齐补齐
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
