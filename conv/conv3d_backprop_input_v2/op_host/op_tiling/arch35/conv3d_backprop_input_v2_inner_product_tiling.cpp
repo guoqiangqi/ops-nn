@@ -55,6 +55,18 @@ const int32_t strideIndex = 0;
 const int32_t dilationIndex = 2;
 const int32_t groupIndex = 3;
 constexpr uint8_t SINGLE_CORE_DIN_SIZE = 1;
+// v1.5：coreK 替代基线 splitK 的两道准入常数
+constexpr uint64_t KSPLIT_MAX_ACC_K = 32768; // D5'：切片自承 K 轴 ⇒ 每核累加长度上限（与原 kSegment 阈值等价）
+// D5''：算术强度下限（MAC/byte）。推导依据（3.1 第 11 轮实测）：
+//   cube 峰值 = coreNum(36) × 4096 MAC/cycle × 1.8 GHz ≈ 265 TMAC/s
+//   实测有效 HBM 带宽 ≈ 0.94 TB/s（C-G1/C-U1B 实测 283MB/372µs ≈ 0.76 TB/s，上限取 0.94）
+//   ⇒ compute-bound 需 AI ≥ 265e12 / 0.94e12 ≈ 282 MAC/B
+//   原值 96 基于标称 64B/cycle×36 核≈4.1TB/s，高估有效带宽 4.4 倍，已按实测校准。
+constexpr double KSPLIT_AI_MIN = 282.0;
+// D7 门 1：本特性新增 K 切片区（wspK）上限（1.1 v1.3 O-9②）
+constexpr uint64_t MAX_USR_WSP_BYTES = static_cast<uint64_t>(64) * 1024 * 1024;
+// D7 门 2：本算子 usr workspace 总申报上限（1.1 v1.3 O-9①，算子级约束、非新增区）
+constexpr uint64_t MAX_USR_WSP_TOTAL_BYTES = static_cast<uint64_t>(256) * 1024 * 1024;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
 constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL_A16W8 = 13;
 constexpr uint32_t NO_SPLIT_KERNEL = 0;
@@ -269,6 +281,16 @@ void Conv3DDXV2InnerProductTiling::Reset()
     dxt.set_singleIterateDk(1);
     dxt.set_singleCoreBatch(1);
     dxt.set_singleCoreM(1);
+    // 核间切K：Reset 用 memset(...,1,...) 填 1，必须显式写安全默认值（D0）
+    dxt.set_enableCoreKSplit(0);
+    dxt.set_coreKSplitMode(0);
+    dxt.set_coreKSplitNum(1);
+    dxt.set_coreKSplitRounds(0);
+    dxt.set_coreKSplitUsedCore(0);
+    dxt.set_coreKSplitTailBlocks(0);
+    dxt.set_coreKSplitSliceCout(0);
+    dxt.set_coreKSplitWspOffset(0);
+    std::fill_n(dxt.get_reservedK(), 4, uint8_t{0});
     opName_ = nullptr;
 }
 
@@ -1445,6 +1467,17 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
     tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
+
+    // 核间切K：先写安全默认值（D0），任何非切K路径都保持关闭
+    tilingData_.set_enableCoreKSplit(0);
+    tilingData_.set_coreKSplitMode(0);
+    tilingData_.set_coreKSplitNum(1);
+    tilingData_.set_coreKSplitRounds(0);
+    tilingData_.set_coreKSplitUsedCore(0);
+    tilingData_.set_coreKSplitTailBlocks(0);
+    tilingData_.set_coreKSplitSliceCout(0);
+    tilingData_.set_coreKSplitWspOffset(0);
+    std::fill_n(tilingData_.get_reservedK(), 4, uint8_t{0});
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
@@ -1648,6 +1681,16 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     tilingData_.set_coreNum(tunerTiling->coreNum);
     tilingData_.set_kSCoutFullLoad(tunerTiling->kSCoutFullLoad);
     tilingData_.set_kSUseWorkSpace(tunerTiling->kSUseWorkSpace);
+    // 核间切K：KB 命中时显式写默认值（禁用切K），不依赖 JSON 缺省行为
+    tilingData_.set_enableCoreKSplit(0);
+    tilingData_.set_coreKSplitMode(0);
+    tilingData_.set_coreKSplitNum(1);
+    tilingData_.set_coreKSplitRounds(0);
+    tilingData_.set_coreKSplitUsedCore(0);
+    tilingData_.set_coreKSplitTailBlocks(0);
+    tilingData_.set_coreKSplitSliceCout(0);
+    tilingData_.set_coreKSplitWspOffset(0);
+    std::fill_n(tilingData_.get_reservedK(), 4, uint8_t{0});
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(
@@ -1726,6 +1769,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
                                                                   coreParams.singleCoreM);
     TryJointLocalWSplit(baselineCriticalWork);
 
+    // 核间切K（Cout 轴）判定：必须在 TryJointLocalWSplit 之后（localW 会改写 baseM/singleCoreM）
+    CalcCoreKSplit();
+
     PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
@@ -1737,6 +1783,41 @@ size_t Conv3DDXV2InnerProductTiling::GetSysWorkspaceSize()
         return static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
     }
     return 0;
+}
+
+uint64_t Conv3DDXV2InnerProductTiling::CalcSplitKUsrWorkspaceSize()
+{
+    // splitK非fp32场景需要额外workspace存储fp32中间结果
+    // workspace: singleCoreDin * singleCoreCin * singleCoreM * sizeof(float)
+    // 每个AICore block独立slice, 故需要乘以AICore数量
+    if (!(tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK)) {
+        return 0;
+    }
+    uint64_t singleCoreDin = static_cast<uint64_t>(SINGLE_CORE_DIN_SIZE);
+    uint64_t singleCoreCin = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
+                                                  static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t singleCoreM = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
+        static_cast<uint64_t>(tilingRunInfo_.m0));
+    uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
+    return static_cast<uint64_t>(tilingData_.get_coreNum()) * singleCoreUsrSpaceSize;
+}
+
+uint64_t Conv3DDXV2InnerProductTiling::CalcUsrWorkspaceSizeWithoutCoreKSplit(bool includeSplitKRegion)
+{
+    uint64_t total = 0;
+    // 前置transpose暂时与 kernel拆分、splitK 互斥
+    if (tilingRunInfo_.enableVecTransFlag) {
+        total += static_cast<uint64_t>(runInfo_.dedy_cout) * runInfo_.kernel_d * runInfo_.kernel_h *
+                 runInfo_.kernel_w *
+                 Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
+                                      static_cast<uint64_t>(tilingRunInfo_.n0)) *
+                 dtypeByteL0b_; // n0即Cin0
+    }
+    if (includeSplitKRegion) {
+        total += CalcSplitKUsrWorkspaceSize();
+    }
+    return total;
 }
 
 ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
@@ -1753,36 +1834,435 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
         return ge::GRAPH_SUCCESS;
     }
 
-    // 前置transpose暂时与 kernel拆分、splitK 互斥
+    // 切K生效时：U 类核内累加目标改为 ksplit 片，原 splitK 区不再需要（Ws'=0）；T 类主块仍走原路径，保留
+    const bool coreKSplitOn = CoreKSplitEnabled();
+    const bool skipSplitKRegion = coreKSplitOn && (tilingData_.get_coreKSplitMode() == 1);
+    const uint64_t usrBase = CalcUsrWorkspaceSizeWithoutCoreKSplit(!skipSplitKRegion);
+    workspaces[0] += usrBase;
     if (tilingRunInfo_.enableVecTransFlag) {
+        // 保持基线日志原文与取值（1.1 v1.3 的日志口径）
         uint64_t usrSpaceSizeForVecTrans = static_cast<uint64_t>(runInfo_.dedy_cout) * runInfo_.kernel_d *
                                            runInfo_.kernel_h * runInfo_.kernel_w *
                                            Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
                                                                 static_cast<uint64_t>(tilingRunInfo_.n0)) *
-                                           dtypeByteL0b_; // n0即Cin0
-        workspaces[0] += usrSpaceSizeForVecTrans;
+                                           dtypeByteL0b_;
         OP_LOGD(opName_, "Enable vector transpose weight matrix before cube, usrSpaceSize = %ld",
-                usrSpaceSizeForVecTrans);
+                static_cast<int64_t>(usrSpaceSizeForVecTrans));
+    }
+    if (tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK && !skipSplitKRegion) {
+        OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", static_cast<int64_t>(CalcSplitKUsrWorkspaceSize()));
     }
 
-    // splitK非fp32场景需要额外workspace存储fp32中间结果
-    // workspace: singleCoreDin * singleCoreCin * singleCoreM * sizeof(float)
-    // 每个AICore block独立slice, 故需要乘以AICore数量
-    if (tilingRunInfo_.enableSplitK && tilingRunInfo_.useUbAccumForSplitK) {
-        uint64_t singleCoreDin = static_cast<uint64_t>(SINGLE_CORE_DIN_SIZE);
-        uint64_t singleCoreCin = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin),
-                                                      static_cast<uint64_t>(tilingRunInfo_.n0));
-        uint64_t singleCoreM = Ops::Base::CeilAlign(
-            static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
-            static_cast<uint64_t>(tilingRunInfo_.m0));
-        uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
-        uint64_t usrSpaceSizeForSplitK = tilingData_.get_coreNum() * singleCoreUsrSpaceSize;
-        workspaces[0] += usrSpaceSizeForSplitK;
-        OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
+    if (coreKSplitOn) {
+        // usrBase 为原有分区总长（= Wv + Ws'），K 切片区紧随其后；sys 段在 950 非 Fuse 路径恒为 0
+        const uint64_t sysSize = static_cast<uint64_t>(workspaces[0]) - usrBase;
+        // v1.4 §3.2：片基址 512B 对齐（片内任一 32B 块起点均对齐）
+        const uint64_t offset = Ops::Base::CeilAlign(usrBase, static_cast<uint64_t>(512));
+        const uint64_t totalCand = sysSize + offset + coreKSplitWspBytes_;
+        // ---- D7 门 2（1.1 v1.3 O-9 / 2.2 v1.3 §4.2）：本算子 usr workspace 总申报 ≤ 256MB ----
+        // 超限 → 回退不切K，并重走一遍 workspace 计算（恢复 Ws'，保证与不切K基线一致）
+        if (totalCand > MAX_USR_WSP_TOTAL_BYTES) {
+            OP_LOGW(opName_,
+                    "[CoreKSplit] rollback by gate2: sys=%lu Wv+Ws'=%lu wspBytes=%lu total=%lu > %lu, "
+                    "disable enableCoreKSplit (baseM/baseN unchanged)",
+                    static_cast<unsigned long>(sysSize), static_cast<unsigned long>(offset),
+                    static_cast<unsigned long>(coreKSplitWspBytes_), static_cast<unsigned long>(totalCand),
+                    static_cast<unsigned long>(MAX_USR_WSP_TOTAL_BYTES));
+            RollbackCoreKSplit();
+            // 回退后重算：usr 分区恢复为完整基线（含 splitK 区），K 切片区为 0
+            const uint64_t usrBaseFallback = CalcUsrWorkspaceSizeWithoutCoreKSplit(true);
+            workspaces[0] = sysSize + usrBaseFallback;
+            OP_LOGD(opName_, "[CoreKSplit] enable=0 (gate2 rollback) total=%lu",
+                    static_cast<unsigned long>(workspaces[0]));
+            return ge::GRAPH_SUCCESS;
+        }
+        tilingData_.set_coreKSplitWspOffset(offset);
+        workspaces[0] = totalCand;
+        OP_LOGD(opName_, "[CoreKSplit] wspOffset=%lu wspBytes=%lu total=%lu", static_cast<unsigned long>(offset),
+                static_cast<unsigned long>(coreKSplitWspBytes_), static_cast<unsigned long>(workspaces[0]));
     }
+
     OP_LOGD(opName_, "workspaces[0] = %ld", workspaces[0]);
 
     return ge::GRAPH_SUCCESS;
+}
+
+// 核间切K（Cout 轴）判定：返回 true 表示本次 launch 生效，plan 内为完整落值
+// 判定顺序 D1~D7 与开发方案 §4.2 一致；任何一步不满足即回退不切K（数值路径与基线逐字节一致）
+bool Conv3DDXV2InnerProductTiling::TryCalcCoreKSplit(CoreKSplitPlan& plan)
+{
+
+    plan = CoreKSplitPlan();
+
+    // ---- D1: KB 命中 -> 恒不切（R-5 保守分支）
+    if (isGetTilingFromRepo) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d1-kb-hit");
+        return false;
+    }
+
+    // ---- D2: SoC 门控（npuArch 排除 960dt/960pr；shortSocVersion 排除同为 DAV_3510 的 ascend350）
+    const auto* compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    if (compileInfo == nullptr) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d2-no-compileinfo");
+        return false;
+    }
+    if (compileInfo->npuArch != NpuArch::DAV_3510) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d2-arch");
+        return false;
+    }
+    if (compileInfo->shortSocVersion != platform_ascendc::SocVersion::ASCEND950) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d2-soc");
+        return false;
+    }
+
+    // ---- D3: 路径/特性互斥（O-4a / M-1~M-4 / M-7 / M-10）
+    // M-4（vecTrans）收敛为条件互斥：
+    //   · vecTrans 独立生效（enableSplitK==0）→ 仍互斥（方案原意：改写 B 基址的独立通路，叠加风险高）
+    //   · vecTrans 与 enableSplitK 同时生效 → 放开。事实依据：`CheckVecTransBoundary()` 首行
+    //     `if (tilingRunInfo_.enableSplitK) return true;`，即 fp32 大 Cout 的 vecTrans 是由「splitK 捷径」
+    //     引入的；基线本就以「vecTrans + splitK」组合运行（B 偏移链同为 curCoutStartIdx_），切 K 只改
+    //     Cout 区间起点/终点，不新增 B 装载通路；且 vecTrans 区在 usr workspace 内位于 K 切片区之前
+    //     （offset = Wv + Ws'），两者不重叠。
+    if (tilingRunInfo_.enableVecTransFlag && !tilingRunInfo_.enableSplitK) {
+        return false;
+    }
+    if (tilingRunInfo_.enableFullLoadTiling || tilingRunInfo_.enableC04Flag ||
+        tilingRunInfo_.enableSplitKernelFlag) {
+        return false;
+    }
+    if (kernelSplitMode_ != TPL_NO_SPLIT_KERNEL) {
+        return false;
+    }
+    if (IsSocVersionFuse(context_)) {
+        return false;
+    }
+    if (opType_ != optiling::OpTypeV2::kConv3DBackpropInputV2) {
+        return false;
+    }
+    if (groupConvMode_ != TILING_GROUP_MODE_ORIGIN) {
+        return false;
+    }
+    if (enableLocalWSplit_) {
+        return false;
+    }
+    // small-kernel 走独立模板（Conv3dDxSmallKernel），切K机制不在该模板内实现
+    if (loadB1Condition_ == ENABLE_SMALL_KERNEL) {
+        return false;
+    }
+    const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
+    if (yDesc == nullptr) {
+        return false;
+    }
+    if (yDesc->GetDataType() == ge::DT_INT8) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=y-int8");
+        return false;
+    }
+    // P1-3：量化/低精度输出不支持（本特性的低精度 store 未定义 NoQuant 之外的语义）
+    {
+        const ge::DataType yDt = yDesc->GetDataType();
+        if (yDt == ge::DT_FLOAT8_E4M3FN || yDt == ge::DT_HIFLOAT8) {
+            OP_LOGD(opName_, "[CoreKSplit] reject=y-fp8/fp8e4m3 (dt=%d)", static_cast<int>(yDt));
+            return false;
+        }
+        const uint8_t q0 = tilingData_.get_quantMode0();
+        const uint8_t q1 = tilingData_.get_quantMode1();
+        if (q0 != 0 || q1 != 0) {
+            OP_LOGD(opName_, "[CoreKSplit] reject=quant enabled (quantMode0=%u quantMode1=%u)", q0, q1);
+            return false;
+        }
+    }
+    // 逐块 epilogue 只能做一次：bias 加/relu 若在每个 K 切片上都做会被放大 kSplit 次
+    if (hasBiasFlag_ || runInfo_.enRelu0 != 0 || runInfo_.enRelu1 != 0) {
+        return false;
+    }
+
+    // ---- 几何量（与 kernel 侧 CalBasicBlockCnt 同口径，保证 totalCnt 一致）
+    const uint64_t batch = tilingData_.get_batch();
+    const uint64_t group = tilingData_.get_group();
+    const uint64_t din = tilingData_.get_di();
+    const uint64_t hiWi = static_cast<uint64_t>(tilingData_.get_hi()) * tilingData_.get_wi();
+    const uint64_t cinG = tilingData_.get_cinG();
+    const uint64_t coutG = tilingData_.get_coutG();
+    const uint64_t singleCoreM = tilingData_.get_singleCoreM();
+    const uint64_t singleCoreCin = tilingData_.get_singleCoreCin();
+    const uint64_t singleCoreDin = tilingData_.get_singleCoreDin();
+    const uint64_t hkWk = static_cast<uint64_t>(tilingData_.get_hk()) * tilingData_.get_wk();
+    const uint64_t c0 = static_cast<uint64_t>(tilingData_.get_c0());
+    if (batch == 0 || group == 0 || din == 0 || hiWi == 0 || cinG == 0 || coutG == 0 || singleCoreM == 0 ||
+        singleCoreCin == 0 || singleCoreDin == 0 || hkWk == 0 || c0 == 0) {
+        return false;
+    }
+    // K 切片的片内布局不含 din 维（sliceM × singleCoreCin）
+    if (singleCoreDin != 1) {
+        return false;
+    }
+    // group>1：要求 cin 被 real_g 整除、cout 被 real_g 整除。
+    // 否则尾组存在「被基线 continue 跳过的 n 块」（cin%cinG!=0）或尾组 Cout 小于 coutG（cout%group!=0），
+    // 切片会出现「无写者的空片」或越界写 y，本方案未定义该形态，保守不切 K。
+    if (group > 1) {
+        const uint64_t cinAll = tilingData_.get_cin();
+        const uint64_t coutAll = tilingData_.get_cout();
+        if (cinAll % cinG != 0 || coutAll % group != 0) {
+            return false;
+        }
+    }
+
+    const uint64_t coreNum = static_cast<uint64_t>(coreNum_);
+    if (coreNum < 4) {
+        return false;
+    }
+
+    // ---- D4: 类判定
+    const uint64_t totalCnt = batch * group * Ops::Base::CeilDiv(din, singleCoreDin) *
+                              Ops::Base::CeilDiv(hiWi, singleCoreM) * Ops::Base::CeilDiv(cinG, singleCoreCin);
+    plan.totalCnt = totalCnt;
+    if (totalCnt == 0) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d4-totalcnt0");
+        return false;
+    }
+    uint32_t mode = 0;
+    uint64_t kSplitReq = 1;
+    uint64_t r = 0;
+    uint64_t blockRounds = 0;
+    if (totalCnt <= coreNum / 2) {
+        mode = 1; // U: 欠核整轮
+        kSplitReq = coreNum / totalCnt;
+    } else {
+        r = totalCnt % coreNum;
+        plan.tailR = r;
+        if (r == 0 || coreNum / r < 2) {
+            return false;
+        }
+        mode = 2; // T: 尾轮
+        kSplitReq = coreNum / r;
+        blockRounds = totalCnt / coreNum;
+    }
+    if (kSplitReq < 2) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d4-ksplitreq=%lu", static_cast<unsigned long>(kSplitReq));
+        return false;
+    }
+    // ---- D5: 切片合法性与实际片数
+    if (coutG / c0 < 2) {
+        return false;
+    }
+    const uint64_t sliceCout = Ops::Base::CeilAlign(Ops::Base::CeilDiv(coutG, kSplitReq), c0);
+    const uint64_t kSplit = Ops::Base::CeilDiv(coutG, sliceCout);
+    if (kSplit < 2) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d5-ksplit<2");
+        return false;
+    }
+    const uint64_t sliceM = Ops::Base::CeilAlign(singleCoreM, static_cast<uint64_t>(8));
+
+    // ---- UB 预算同式校验（2.2 §3.3「host 侧同式校验一次」）----
+    // kernel 侧：redSegM = f(AscendC::TOTAL_UB_SIZE - 16KB)；DAV_3510 常数 248KB（kernel_utils_constants.h:191-193）。
+    // host 侧拿不到编译期常数，用平台上报 UB（本机 245,760 = 240KB，**小于** kernel 常数 253,952）做保守校验：
+    // 若「acc 4B + peer 4B + store DstT + Normal 模式 dummy 余量」超过平台 UB，则回退不切 K。
+    {
+        const uint64_t dstBytes = static_cast<uint64_t>(runInfo_.c_dtype_bytes); // = sizeof(DstT)
+        constexpr uint64_t ubReserve = 16ULL * 1024ULL;                          // 与 kernel KSPLIT_UB_RESERVE 一致
+        const uint64_t platformUb = platformInfo_.ub_size;
+        const uint64_t dummyReserve = 32ULL * singleCoreCin;
+        const uint64_t perRow = singleCoreCin * (8ULL + dstBytes);
+        uint64_t hostRedSeg = 0;
+        if (perRow > 0 && platformUb > ubReserve + dummyReserve) {
+            hostRedSeg = (platformUb - ubReserve - dummyReserve) / perRow;
+        }
+        hostRedSeg = (hostRedSeg / 16ULL) * 16ULL; // floorAlign 16
+        if (hostRedSeg > sliceM) {
+            hostRedSeg = sliceM;
+        }
+        if (hostRedSeg < 16ULL) {
+            hostRedSeg = 16ULL;
+        }
+        const uint64_t needBytes = hostRedSeg * singleCoreCin * (8ULL + dstBytes) + dummyReserve;
+        if (platformUb != 0 && needBytes > platformUb) {
+            OP_LOGD(opName_, "[CoreKSplit] ub-budget reject: need=%lu > platformUb=%lu (sCin=%lu dst=%lu)",
+                    static_cast<unsigned long>(needBytes), static_cast<unsigned long>(platformUb),
+                    static_cast<unsigned long>(singleCoreCin), static_cast<unsigned long>(dstBytes));
+            return false;
+        }
+    }
+
+    // ---- D6: 代价模型（可复算，门槛 13%）
+    const uint64_t cubeMacsPerCycle = (static_cast<uint64_t>(BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE * 2) /
+                                      static_cast<uint64_t>(dtypeByteL0b_);
+    const uint64_t blockCyc = Ops::Base::CeilDiv(singleCoreM * singleCoreCin * coutG * hkWk, cubeMacsPerCycle);
+    if (blockCyc == 0) {
+        return false;
+    }
+    const uint64_t perCyc = Ops::Base::CeilDiv(blockCyc, kSplit);
+    // ---- v1.4 §4.3：归约相 = 每 lane (kSplit+1) 条大块指令的固定开销 + 1 次 mode0 barrier ----
+    constexpr uint64_t KSPLIT_XFER_CYC = 142; // 3.1 第 6 轮实测回填（ON-OFF=1.55us/19 条/lane）
+    constexpr uint64_t KSPLIT_BAR_CYC = 2000; // §4.3 标定值（1 次 mode0 + 2 次 mode4）
+    const uint64_t dstBytes = static_cast<uint64_t>(runInfo_.c_dtype_bytes);
+    const uint64_t rounds = 1; // v1.4：barrier 次数恒 1
+    // chunkM：由 lane 数决定（§3.3），host 侧同式（平台 UB 保守口径，与 kernel 常数一致时 kernel 更宽松）
+    const uint64_t laneNum = 2 * kSplit;
+    uint64_t chunkM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(sliceM, laneNum), static_cast<uint64_t>(8));
+    if (chunkM < 8) {
+        chunkM = 8;
+    }
+    const uint64_t hostUbBudget =
+        (platformInfo_.ub_size > (16ULL * 1024ULL)) ? (platformInfo_.ub_size - 16ULL * 1024ULL) : 0;
+    const uint64_t perElemBytes = 8ULL + dstBytes; // P1-2：acc(4B)+peer(4B)+store(sizeof(DstT))
+    if (hostUbBudget != 0 && chunkM * singleCoreCin * perElemBytes > hostUbBudget / 2) {
+        uint64_t nSeg = Ops::Base::CeilDiv(chunkM * singleCoreCin * perElemBytes, hostUbBudget / 2);
+        if (nSeg == 0) {
+            nSeg = 1;
+        }
+        chunkM = Ops::Base::CeilAlign(chunkM / nSeg, static_cast<uint64_t>(8));
+        if (chunkM < 8) {
+            chunkM = 8;
+        }
+    }
+    const uint64_t redXfer = kSplit + 1;
+    const uint64_t redCyc = redXfer * KSPLIT_XFER_CYC +
+                            Ops::Base::CeilDiv(sliceM * singleCoreCin, static_cast<uint64_t>(16)) +
+                            Ops::Base::CeilDiv(sliceM * singleCoreCin * dstBytes / kSplit, static_cast<uint64_t>(64));
+    const uint64_t tailCyc = perCyc + redCyc + KSPLIT_BAR_CYC;
+    const double cycleRatio = static_cast<double>(tailCyc) / static_cast<double>(blockCyc);
+    double estGain = 1.0 - cycleRatio;
+    if (mode == 2) {
+        estGain = 1.0 - (static_cast<double>(blockRounds) + cycleRatio) / static_cast<double>(blockRounds + 1);
+    }
+    plan.estGain = estGain;
+    if (estGain < 0.13) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d6-estgain=%.4f", estGain);
+        return false;
+    }
+
+    // ---- D5b（防御）：kSplit × totalCnt 不得超过物理核数，否则 mode0 barrier 跨波次 ⇒ 死锁
+    if (totalCnt * kSplit > coreNum) {
+        OP_LOGD(opName_, "[CoreKSplit] d5b reject: totalCnt=%lu × kSplit=%lu > coreNum=%lu",
+                static_cast<unsigned long>(totalCnt), static_cast<unsigned long>(kSplit),
+                static_cast<unsigned long>(coreNum));
+        return false;
+    }
+
+    // ---- D5'（v1.5）：语义等价门 —— 切片自承 K 轴（只对 U 类）
+    //   原 kSegment 的唯一职责是限制「单元素累加长度 ≤ 32768」；切片把每核累加压到 K/kSplit，故等价取代
+    if (mode != 1) {
+        return false; // v1.5：coreK 替代 splitK 只对 U 类开放（T 类主轮仍整 K）
+    }
+    {
+        const uint64_t sliceK = sliceCout * hkWk;
+        if (sliceK > KSPLIT_MAX_ACC_K) {
+            OP_LOGD(opName_, "[CoreKSplit] d5p reject: sliceK=%lu > %lu", static_cast<unsigned long>(sliceK),
+                    static_cast<unsigned long>(KSPLIT_MAX_ACC_K));
+            return false;
+        }
+    }
+
+    // ---- D5''（v1.5 / O8）：带宽门（27× tap 放大口径）——切K 不复制 A/B，memory-bound shape 无收益
+    {
+        const uint64_t tapAmp = static_cast<uint64_t>(runInfo_.kernel_d) * hkWk; // Kd×Kh×Kw
+        const uint64_t aElems = coutG * static_cast<uint64_t>(tilingData_.get_dout()) *
+                                static_cast<uint64_t>(tilingData_.get_ho()) * static_cast<uint64_t>(tilingData_.get_wo()) *
+                                batch * tapAmp;                                  // A（dy）元素数
+        const uint64_t bElems = coutG * cinG * hkWk * batch;                     // B（filter）元素数
+        const uint64_t macs = hiWi * cinG * coutG * hkWk;                        // 整张量 MAC 数
+        const uint64_t flowBytes = (aElems + bElems) * static_cast<uint64_t>(dtypeByteL0b_);
+        const double ai = (flowBytes == 0) ? 0.0 : static_cast<double>(macs) / static_cast<double>(flowBytes);
+        if (ai < KSPLIT_AI_MIN) {
+            OP_LOGD(opName_, "[CoreKSplit] ai-gate reject: AI=%.2f < %.1f (a=%lu b=%lu bytes=%lu macs=%lu)",
+                    ai, KSPLIT_AI_MIN, static_cast<unsigned long>(aElems * dtypeByteL0b_),
+                    static_cast<unsigned long>(bElems * dtypeByteL0b_), static_cast<unsigned long>(flowBytes),
+                    static_cast<unsigned long>(macs));
+            return false;
+        }
+    }
+
+    // ---- D7: workspace 预算（O-9，超限回退不切K，不缩小 baseM/baseN）
+    const uint64_t nSlices = ((mode == 1) ? totalCnt : r) * kSplit;
+    const uint64_t sliceBytes = Ops::Base::CeilAlign(sliceM * singleCoreCin * sizeof(float), static_cast<uint64_t>(512));
+    const uint64_t wspK = nSlices * sliceBytes;
+    // D7 双门常量见文件头匿名命名空间（MAX_USR_WSP_BYTES / MAX_USR_WSP_TOTAL_BYTES）
+    // 64MB 门只约束「本特性新增的 K 切片区」（Wk）。Wv/Ws' 是基线既有分区：
+    // T 类按方案 §3.4 保留原 splitK 区，大 shape 下该区本身即达 110~165MB（36 × Align(Cin) × Align(hwI) × 4B），
+    // 而 O-9 又要求不缩小 baseM/baseN，无法通过缩块降低；若把基线分区计入 64MB，则方案 §11.3 的
+    // T 类目标 shape（C-T1'/T2'/T3'）恒不可达（与 CP2.2 裁定 B「T 类必落地」矛盾）。
+    // 故按方案 D7 注释的实际口径（「nSlices 与 sliceBytes 公式覆盖完整，64MB 门在全部候选上不触发（最大 9.0MB）」）
+    // 只对 wspK 设门；基线段长度仍完整申报并随日志输出。
+    if (wspK > MAX_USR_WSP_BYTES) {
+        OP_LOGD(opName_, "[CoreKSplit] reject=d7-gate1 wspK=%lu", static_cast<unsigned long>(wspK));
+        return false;
+    }
+
+    // ---- D8: 落值
+    plan.enabled = true;
+    plan.mode = static_cast<uint8_t>(mode);
+    plan.kSplit = static_cast<uint8_t>(kSplit);
+    plan.rounds = static_cast<uint8_t>(rounds);
+    plan.chunkM = static_cast<uint32_t>(chunkM);
+    plan.xfer = static_cast<uint32_t>(redXfer);
+    plan.usedCore = static_cast<uint32_t>((mode == 1) ? (totalCnt * kSplit) : coreNum);
+    plan.tailBlocks = static_cast<uint32_t>((mode == 1) ? totalCnt : r);
+    plan.sliceCout = static_cast<uint32_t>(sliceCout);
+    plan.wspBytes = wspK;
+    return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::CoreKSplitEnabled()
+{
+    // A-3：双条件必须与 kernel 侧 `tiling->enableCoreKSplit == 1 && tiling->coreKSplitNum >= 2` 完全一致，
+    // 这样共用本 tiling data 的 Conv3DTransposeV2 / ExtendConvTranspose / ExtendConvTransposeV2
+    // （Reset 的 memset 填空值为 1）不会被误判为「已开启」而取到 0x01010101 作为 blockDim。
+    return (tilingData_.get_enableCoreKSplit() == 1) && (tilingData_.get_coreKSplitNum() >= 2);
+}
+
+void Conv3DDXV2InnerProductTiling::RollbackCoreKSplit()
+{
+    // D7 门 2 回退：只关标志并清回 D0 默认值；baseM/baseN/baseK 与 tiling key 不动（O-9：不缩小 baseM/baseN）
+    coreKSplitWspBytes_ = 0;
+    tilingData_.set_enableCoreKSplit(0);
+    tilingData_.set_coreKSplitMode(0);
+    tilingData_.set_coreKSplitNum(1);
+    tilingData_.set_coreKSplitRounds(0);
+    tilingData_.set_coreKSplitUsedCore(0);
+    tilingData_.set_coreKSplitTailBlocks(0);
+    tilingData_.set_coreKSplitSliceCout(0);
+    tilingData_.set_coreKSplitWspOffset(0);
+    std::fill_n(tilingData_.get_reservedK(), 4, uint8_t{0});
+}
+
+void Conv3DDXV2InnerProductTiling::CalcCoreKSplit()
+{
+    CoreKSplitPlan plan;
+    const bool enabled = TryCalcCoreKSplit(plan);
+    coreKSplitWspBytes_ = enabled ? plan.wspBytes : 0;
+
+    if (enabled) {
+        // v1.5 D8：coreK 优先/替代 —— 命中后强制关闭基线 splitK，由切片独自承担 K 轴
+        tilingRunInfo_.enableSplitK = 0;
+        tilingRunInfo_.useUbAccumForSplitK = false;
+        tilingRunInfo_.kSegment = 0;
+        tilingRunInfo_.kSegmentTail = 0;
+        tilingRunInfo_.kValueSegment = 0;
+        tilingData_.set_enableSplitK(0);
+        tilingData_.set_useUbAccumForSplitK(0);
+        tilingData_.set_kSegment(0);
+        tilingData_.set_kSegmentTail(0);
+        tilingData_.set_kValueSegment(0);
+        OP_LOGD(opName_, "[CoreKSplit] splitK disabled by coreK(v1.5): enableSplitK=0 useUbAccum=0 kSegment=0");
+    }
+    tilingData_.set_enableCoreKSplit(enabled ? 1 : 0);
+    tilingData_.set_coreKSplitMode(plan.mode);
+    tilingData_.set_coreKSplitNum(plan.kSplit);
+    // coreKSplitRounds：归约相 barrier 次数，恒 1（仅日志可观测，kernel 不读）
+    tilingData_.set_coreKSplitRounds(plan.rounds);
+    tilingData_.set_coreKSplitUsedCore(plan.usedCore);
+    tilingData_.set_coreKSplitTailBlocks(plan.tailBlocks);
+    tilingData_.set_coreKSplitSliceCout(plan.sliceCout);
+    // 真实偏移依赖 sys workspace 段长度，在 GetWorkspaceSize 中落值
+    tilingData_.set_coreKSplitWspOffset(0);
+    std::fill_n(tilingData_.get_reservedK(), 4, uint8_t{0});
+
+    OP_LOGD(opName_,
+            "[CoreKSplit] enable=%d mode=%d kSplit=%d totalCnt=%lu r=%lu usedCore=%lu sliceCout=%u wspBytes=%lu "
+            "rounds=%d estGain=%.4f chunkM=%u xfer=%u",
+            static_cast<int>(enabled ? 1 : 0), static_cast<int>(plan.mode), static_cast<int>(plan.kSplit),
+            plan.totalCnt, plan.tailR, static_cast<unsigned long>(plan.usedCore), plan.sliceCout, plan.wspBytes,
+            static_cast<int>(plan.rounds), plan.estGain, plan.chunkM, plan.xfer);
 }
 
 uint64_t Conv3DDXV2InnerProductTiling::GetTilingKey() const
@@ -1809,7 +2289,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::PostTiling()
     uint32_t dstStride = tilingData_.get_baseM() / blockSize_; // 为load3d的dstStride做截断保护
     OP_TILING_CHECK(dstStride > MAX_UINT16, CUBE_INNER_ERR_REPORT(opName_, "dstStride > MAX_UINT16"),
                     return ge::GRAPH_FAILED);
-    context_->SetBlockDim(tilingData_.get_coreNum());
+    // A-3：与 kernel 同判据；否则其它共用 op（Reset memset=1）会误取 coreKSplitUsedCore=0x01010101
+    context_->SetBlockDim(CoreKSplitEnabled() ? tilingData_.get_coreKSplitUsedCore() : tilingData_.get_coreNum());
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     // kernel使用CrossCoreSetFlag接口的模式0，建议开启batchmode模式，使算子独占全部所需核资源，否则多流场景可能导致死锁

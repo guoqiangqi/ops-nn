@@ -57,7 +57,7 @@ __aicore__ inline void CalcCoutIndexAndSizeB1(Intf* self, uint64_t kIdx, uint32_
 
     uint32_t curCoutRemain = self->ctx.singleShapeCout_ - curCoutIdx;
     curCoutSize = curCoutSize < curCoutRemain ? curCoutSize : curCoutRemain;
-    if (self->ctx.enableSplitK_) {
+    if (self->ctx.enableSplitK_ || self->ctx.enableCoreKSplit_) {
         curCoutIdx += self->ctx.curCoutStartIdx_;
     }
 }

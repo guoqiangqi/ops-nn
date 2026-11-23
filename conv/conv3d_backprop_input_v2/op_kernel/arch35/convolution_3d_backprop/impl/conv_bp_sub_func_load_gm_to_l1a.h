@@ -112,7 +112,7 @@ static __aicore__ inline void CalcCurCoutSizeA1(Intf* self, const uint64_t kIdx,
         curCoutSize = DivHkWk<Intf>(self, kaL1Size);
     }
 
-    if (self->ctx.enableSplitK_) {
+    if (self->ctx.enableSplitK_ || self->ctx.enableCoreKSplit_) {
         uint32_t coutRemain = self->ctx.singleShapeCout_ - (curCoutIdx - self->ctx.curCoutStartIdx_);
         curCoutSize = curCoutSize < coutRemain ? curCoutSize : coutRemain;
     } else {
@@ -429,7 +429,7 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
     uint32_t curCoutIdx = 0;
     if constexpr (!Intf::conv3dConfig.enableC04Flag) {
         curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-        curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
+        curCoutIdx += (self->ctx.enableSplitK_ || self->ctx.enableCoreKSplit_) ? self->ctx.curCoutStartIdx_ : 0;
     }
     coOffset = curCoutIdx * self->ctx.doHoWo_;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -500,7 +500,7 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
         uint32_t curCoutIdx = 0;
         if constexpr (!Intf::conv3dConfig.enableC04Flag) {
             curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
-            curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
+            curCoutIdx += (self->ctx.enableSplitK_ || self->ctx.enableCoreKSplit_) ? self->ctx.curCoutStartIdx_ : 0;
         }
         CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
         coOffset = curCoutIdx;

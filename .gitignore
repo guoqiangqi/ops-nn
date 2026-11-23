@@ -76,3 +76,6 @@ oat_reports/
 log/
 .claude/
 .opencode/
+
+# agent 临时产物（.cannbot/** 仅为流程中间件，不入库）
+.cannbot/

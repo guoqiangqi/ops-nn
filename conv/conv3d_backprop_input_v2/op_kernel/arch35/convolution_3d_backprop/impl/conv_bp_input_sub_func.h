@@ -29,6 +29,7 @@
 #include "conv_bp_input_sub_func_store_l0c_dispatch.h"
 #include "conv_bp_input_sub_func_kernelsplit_hw.h"
 #include "conv_bp_input_sub_func_splitk_cast.h"
+#include "conv_bp_input_sub_func_coresplit_reduce.h"
 #include "conv_bp_input_sub_func_group_transdata.h"
 #include "conv_bp_input_sub_func_c04_transdata.h"
 #include "../../../../inc/macro.h"
