@@ -17,6 +17,7 @@ ENABLE_OPHOST=false
 ENABLE_UTEST=false
 ENABLE_SMOKE=false
 PR_FILELIST=""
+FILELIST_SPECIFIED=false
 THREAD_NUM=$(grep -c ^processor /proc/cpuinfo)
 
 show_usage() {
@@ -76,14 +77,17 @@ else
                     exit 1
                 fi
                 PR_FILELIST="$2"
+                FILELIST_SPECIFIED=true
                 shift 2
                 ;;
             --file)
                 if [[ "$2" == *=* ]]; then
                     PR_FILELIST="${2#*=}"
+                    FILELIST_SPECIFIED=true
                     shift
                 elif [ -n "$2" ] && [[ "$2" != -* ]]; then
                     PR_FILELIST="$2"
+                    FILELIST_SPECIFIED=true
                     shift 2
                 else
                     echo "[ERROR] --file requires an argument."
@@ -130,7 +134,17 @@ check_ut_result() {
 }
 
 set -e
-if [[ -z "$PR_FILELIST" ]] || [[ ! -s "$PR_FILELIST" ]]; then
+if [[ "$FILELIST_SPECIFIED" == "true" ]]; then
+    if [[ ! -f "$PR_FILELIST" || ! -r "$PR_FILELIST" ]]; then
+        echo "[ERROR] File list '$PR_FILELIST' does not exist or is not a readable file."
+        exit 1
+    fi
+    if [[ ! -s "$PR_FILELIST" ]]; then
+        echo "[INFO] File list '$PR_FILELIST' is empty; no files to test."
+        exit 0
+    fi
+    echo "Using custom file: $PR_FILELIST"
+else
     PR_FILELIST="pr_filelist.txt"
     TARGET_URL="https://gitcode.com/cann/ops-nn.git"
     BASE_BRANCH_NAME=${1:-master}   # 默认对比 master 分支
@@ -192,8 +206,6 @@ if [[ -z "$PR_FILELIST" ]] || [[ ! -s "$PR_FILELIST" ]]; then
     # 输出结果
     echo "$CHANGED_FILES" > $PR_FILELIST
     echo "Saved changed files to $PR_FILELIST"
-else
-    echo "Using custom file: $PR_FILELIST"
 fi
 
 echo "Total: $(wc -l < $PR_FILELIST) files"
