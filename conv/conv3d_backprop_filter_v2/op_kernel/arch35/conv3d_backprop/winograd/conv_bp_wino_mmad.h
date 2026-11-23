@@ -178,6 +178,7 @@ public:
             index++;
         }
         SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
+        WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
     }
 
     static __aicore__ inline Std::tuple<LocalTensor<T>, LocalTensor<T> > GetL1Buf(bool flagPingPong)
