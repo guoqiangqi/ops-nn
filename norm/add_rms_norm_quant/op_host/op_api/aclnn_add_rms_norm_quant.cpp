@@ -7,6 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
+
 #include "aclnn/aclnn_base.h"
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
@@ -346,6 +348,14 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
     auto ret = AddRmsNormQuantACLNN::CheckParams(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
                                                  zeroPoints2Optional, y1Out, y2Out, xOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // epsilon 值域校验：IEEE-754 下 NaN 的任何比较恒为假、+Inf 恒为正，`eps < 0` 类写法无法拦截；
+    // NaN/+Inf 会致量化输出静默清零（issue #9032）。资料约束「建议传较小的正数」⇒ 须为有限正数，
+    // 负值/0/非有限值均按 161002 拒绝（同族先例：GroupNorm `!(*epsilon > 0.0F)` → 161002、
+    // add_rms_norm #7397 的 isfinite 范式）。
+    OP_CHECK(std::isfinite(epsilon) && epsilon > 0.0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "epsilon must be a finite positive number, but got %lf.", epsilon),
+             return ACLNN_ERR_PARAM_INVALID);
 
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
