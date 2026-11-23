@@ -28,18 +28,22 @@
 - 计算公式：向量的范数计算公式如下，其中p为normType指定的范数值：
 
   $$
-  ||X||_{p}=\sqrt[p]{\sum_{i=1}^nx_{i}^p}
+  ||X||_{p}=\sqrt[p]{\sum_{i=1}^n|x_{i}|^p}
   $$
 
   $$
   其中X=(x_{1}, x_{2}, ... , x_{n})
   $$
 
+  当 `normType` 为 `+inf` 时，范数为 $\max_i |x_i|$。当 `normType` 为 `-inf` 时，范数为 $\min_i |x_i|$。
+
   针对计算出的范数大于maxNorm的场景，需要做归一化处理，对indices指定的0维元素乘以系数：
 
   $$
   scalar = \frac{maxNorm}{currentNorm+1e^{-7}}
   $$
+
+  当 `normType` 为 `-inf` 且非零范数超过 `maxNorm` 时，缩放系数为 $maxNorm/currentNorm$。
 
 ## 函数原型
 

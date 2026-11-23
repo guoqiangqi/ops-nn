@@ -13,6 +13,14 @@
  * \brief
  */
 #include "norm/common/op_api/renorm.h"
+#include "aclnn_kernels/cast.h"
+#include "level0/abs.h"
+#include "level0/equal.h"
+#include "level0/greater.h"
+#include "level0/mul.h"
+#include "level0/realdiv.h"
+#include "level0/reduce_min.h"
+#include "level0/select.h"
 #include "opdev/aicpu/aicpu_task.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -101,5 +109,43 @@ const aclTensor* Renorm(const aclTensor* self, const float normType, const int64
         return nullptr;
     }
     return out;
+}
+
+const aclTensor* RenormRowsNegativeInfinity(const aclTensor* rows, float maxNorm, aclOpExecutor* executor)
+{
+    // Keep the scale and multiplication in FP32 so low-precision rows are rounded only once.
+    auto rowsFp32 = l0op::Cast(rows, DataType::DT_FLOAT, executor);
+    CHECK_RET(rowsFp32 != nullptr, nullptr);
+    auto absRows = l0op::Abs(rowsFp32, executor);
+    CHECK_RET(absRows != nullptr, nullptr);
+
+    // Keep the column axis as a singleton so each row's scale broadcasts over that row.
+    const int64_t columnAxis = 1;
+    auto axes = executor->AllocIntArray(&columnAxis, 1);
+    CHECK_RET(axes != nullptr, nullptr);
+    auto rowNorm = l0op::ReduceMin(absRows, axes, true, executor);
+    CHECK_RET(rowNorm != nullptr, nullptr);
+
+    constexpr float zeroNormFallback = 1e-7f;
+    auto limit = executor->ConvertToTensor(executor->AllocScalar(maxNorm), DataType::DT_FLOAT);
+    auto zero = executor->ConvertToTensor(executor->AllocScalar(0.0f), DataType::DT_FLOAT);
+    auto fallback = executor->ConvertToTensor(executor->AllocScalar(zeroNormFallback), DataType::DT_FLOAT);
+    auto one = executor->ConvertToTensor(executor->AllocScalar(1.0f), DataType::DT_FLOAT);
+    CHECK_RET(limit != nullptr && zero != nullptr && fallback != nullptr && one != nullptr, nullptr);
+
+    // Guard zero divisors without biasing the scale of small, nonzero norms.
+    auto isZero = l0op::Equal(rowNorm, zero, executor);
+    CHECK_RET(isZero != nullptr, nullptr);
+    auto denominator = l0op::SelectV2(isZero, fallback, rowNorm, executor);
+    CHECK_RET(denominator != nullptr, nullptr);
+    auto candidateScale = l0op::RealDiv(limit, denominator, executor);
+    CHECK_RET(candidateScale != nullptr, nullptr);
+    auto exceedsLimit = l0op::Greater(rowNorm, limit, executor);
+    CHECK_RET(exceedsLimit != nullptr, nullptr);
+    auto scale = l0op::SelectV2(exceedsLimit, candidateScale, one, executor);
+    CHECK_RET(scale != nullptr, nullptr);
+    auto scaledRows = l0op::Mul(rowsFp32, scale, executor);
+    CHECK_RET(scaledRows != nullptr, nullptr);
+    return l0op::Cast(scaledRows, rows->GetDataType(), executor);
 }
 } // namespace l0op

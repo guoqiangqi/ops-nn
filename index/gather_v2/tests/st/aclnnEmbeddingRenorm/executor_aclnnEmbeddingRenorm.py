@@ -9,6 +9,8 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
+from copy import copy
+
 import torch
 
 from atk.configs.dataset_config import InputDataset
@@ -17,6 +19,25 @@ from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.tasks.dataset.base_dataset import OpsDataset
+
+
+def _prepare_negative_infinity_case(input_data):
+    if not input_data.kwargs.get("useNegativeInfinity", False):
+        return input_data
+
+    # Keep fixture inputs separate from the dataset shared by the two runners.
+    prepared = copy(input_data)
+    args = dict(input_data.kwargs)
+    del args["useNegativeInfinity"]
+    limit = args["maxNorm"]
+    args["selfRef"] = args["selfRef"].new_tensor(
+        [[1, 2, 2], [-2 * limit, 3, 4], [0, 3, 4], [limit, -3, 4]]
+    )
+    args["indices"] = args["indices"].new_tensor([2, 1, 3])
+    args["normType"] = float("-inf")
+    prepared.kwargs = args
+    return prepared
+
 
 @register("ascend_function_embedding_renorm")
 class AscendFunctionEmbeddingRenorm(BaseApi):
@@ -27,6 +48,8 @@ class AscendFunctionEmbeddingRenorm(BaseApi):
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
 
+        is_negative_infinity_case = input_data.kwargs.get("useNegativeInfinity", False)
+        input_data = _prepare_negative_infinity_case(input_data)
         input_self = input_data.kwargs["selfRef"]
         indices = input_data.kwargs["indices"]
         maxNorm = input_data.kwargs["maxNorm"]
@@ -39,6 +62,13 @@ class AscendFunctionEmbeddingRenorm(BaseApi):
         else:
             device = "cpu"
 
+        if is_negative_infinity_case:
+            # Row 1 has minimum magnitude 2 * maxNorm. The other rows stay unchanged.
+            # The exact half-scale is intentional because Torch adds epsilon to small norms.
+            output = input_self.to(device).clone()
+            output[1] *= 0.5
+            return output
+
         output = torch.embedding_renorm_(input_self.to(device), indices.to(device), maxNorm, normType)
 
         return output
@@ -50,11 +80,12 @@ class AclnnEmbeddingRenorm(AclnnBaseApi):
         super().__call__()
 
     def init_by_input_data(self, input_data: InputDataset):
+        input_data = _prepare_negative_infinity_case(input_data)
         input_args, output_packages = super().init_by_input_data(input_data)
         input_args.pop()
         output_packages[:] = [input_args[0]]
         return input_args, output_packages
-    
+
     def after_call(self, output_packages):
         output = []
         for output_param in output_packages:

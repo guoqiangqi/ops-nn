@@ -30,18 +30,22 @@
 - Formula: The norm of a vector is calculated as follows, where p is the norm value specified by normType:
 
   $$
-  ||X||_{p}=\sqrt[p]{\sum_{i=1}^nx_{i}^p}
+  ||X||_{p}=\sqrt[p]{\sum_{i=1}^n|x_{i}|^p}
   $$
 
   $
   where X=(x_{1}, x_{2}, ... , x_{n})
   $
 
+  For `normType = +inf`, the norm is $\max_i |x_i|$. For `normType = -inf`, the norm is $\min_i |x_i|$.
+
   For scenarios where the computed norm exceeds maxNorm, normalization is required: the 0-dimension elements specified by indices are multiplied by a coefficient:
 
   $$
   scalar = \frac{maxNorm}{currentNorm+1e^{-7}}
   $$
+
+  For `normType = -inf`, a nonzero norm above `maxNorm` uses the scale $maxNorm/currentNorm$.
 
 ## Function Prototype
 

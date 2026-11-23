@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <limits>
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_api/aclnn_embedding_renorm.h"
@@ -73,6 +74,18 @@ TEST_F(l2EmbeddingRenormTest, testcase_003_nullptr)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
     EXPECT_EQ(workspaceSize, 7UL);
+}
+
+TEST_F(l2EmbeddingRenormTest, negative_infinity_norm_workspace)
+{
+    auto selfDesc = TensorDesc({4, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2});
+    const double normType = -std::numeric_limits<double>::infinity();
+    const double maxNorm = 1.0;
+    auto ut = OP_API_UT(aclnnEmbeddingRenorm, INPUT(selfDesc, indicesDesc, maxNorm, normType), OUTPUT());
+
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
 TEST_F(l2EmbeddingRenormTest, ascend910B2_promote_type)

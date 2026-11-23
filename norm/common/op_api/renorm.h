@@ -20,6 +20,9 @@
 namespace l0op {
 const aclTensor* Renorm(const aclTensor* self, const float normType, const int64_t dim, const float maxNorm,
                         const int inferType, aclOpExecutor* executor);
+
+// Returns the scaled rows of a 2D tensor on both legacy and Regbase devices.
+const aclTensor* RenormRowsNegativeInfinity(const aclTensor* rows, float maxNorm, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // PTA_NPU_OP_API_INC_LEVEL0_OP_RENORM_OP_H_

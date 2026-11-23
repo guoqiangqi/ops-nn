@@ -8,6 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
+#include <limits>
 #include "acl/acl_rt.h"
 #include "aclnn_embedding_renorm.h"
 #include "level0/arange.h"
@@ -193,7 +195,8 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor* selfRef, const aclTe
                                                  double normType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    if (isRegbase) {
         aclrtSetSysParamOpt(ACL_OPT_DETERMINISTIC, 1);
     }
     L2_DFX_PHASE_1(aclnnEmbeddingRenorm, DFX_IN(selfRef, indices, maxNorm, normType), DFX_OUT(selfRef));
@@ -242,23 +245,19 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor* selfRef, const aclTe
         maxNorm = std::numeric_limits<float>::infinity();
     }
 
-    // 调用l0算子Renorm进行计算，mid_output-> embeddingRenormRenorm
-    // Regbase(A5): Renorm 内核直出完整缩放结果 x*scale（与 aclnnRenorm 的 inferType=1 路径一致），
-    //              内核内部已按 FP32 完成中间计算并 Cast 回原 dtype，结果直接作为 update，
-    //              禁止再用 firstGatherV2 乘一次（会得到 x^2*scale）。
-    // 老平台: Renorm 仅返回规约后的缩放因子，需 Gather 展开后与输入相乘恢复 x*scale。
+    // The legacy kernel interprets -inf as +inf. The L0 composition returns scaled rows,
+    // as the Regbase kernel does for other norms. Only legacy scale outputs need Gather and Mul.
+    const bool isNegativeInfinity = normType == -std::numeric_limits<double>::infinity();
+    const bool returnsScaledRows = isNegativeInfinity || isRegbase;
     const aclTensor* update = nullptr;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
-                                   static_cast<float>(maxNorm), 1, uniqueExecutor.get());
-        CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-
-        update = renorm;
+    if (isNegativeInfinity) {
+        update = l0op::RenormRowsNegativeInfinity(firstGatherV2, static_cast<float>(maxNorm), uniqueExecutor.get());
     } else {
-        auto renorm = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
-                                   static_cast<float>(maxNorm), 2, uniqueExecutor.get());
-        CHECK_RET(renorm != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-
+        update = l0op::Renorm(firstGatherV2, static_cast<float>(normType), EMBEDDING_RENORM_RENORM_DEFAULT_DIM,
+                              static_cast<float>(maxNorm), returnsScaledRows ? 1 : 2, uniqueExecutor.get());
+    }
+    CHECK_RET(update != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    if (!returnsScaledRows) {
         // 对第二次GatherV2的indices的数据进行处理
         int64_t indicesDim0 = indicesReshape->GetViewShape().GetDim(0);
 
@@ -274,7 +273,7 @@ aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor* selfRef, const aclTe
         CHECK_RET(indicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         // 调用l0算子GatherV2进行计算
-        auto secondGatherV2 = l0op::GatherV2(renorm, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
+        auto secondGatherV2 = l0op::GatherV2(update, GATHERV2_DEFAULT_AXIS, indicesTensor, uniqueExecutor.get());
         CHECK_RET(secondGatherV2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
         // 进行Mul计算
