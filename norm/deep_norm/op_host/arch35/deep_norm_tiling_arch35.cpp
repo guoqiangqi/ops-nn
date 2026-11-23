@@ -300,8 +300,7 @@ static uint32_t CalcShortRowBatch(int64_t numRow, int64_t numCol, uint64_t ubSiz
         }
     }
     const uint64_t bytesPerRow = numCol * bytesPerElement + 2 * sizeof(float);
-    const uint64_t rows = std::min({maxBatchRows, maxBatchElements / numCol,
-                                   (ubSize - affineBytes) / bytesPerRow});
+    const uint64_t rows = std::min({maxBatchRows, maxBatchElements / numCol, (ubSize - affineBytes) / bytesPerRow});
     return static_cast<uint32_t>(rows / VL_FP32 * VL_FP32);
 }
 
@@ -330,8 +329,8 @@ struct SplitRowPlan {
     uint64_t userWorkspace = 0;
 };
 
-static SplitRowPlan PlanSplitRows(int64_t numRow, int64_t numCol, int64_t coreNum, uint32_t tileLength,
-                                   uint64_t ubSize, uint64_t dtypeSize)
+static SplitRowPlan PlanSplitRows(int64_t numRow, int64_t numCol, int64_t coreNum, uint32_t tileLength, uint64_t ubSize,
+                                  uint64_t dtypeSize)
 {
     constexpr int64_t maxRows = 4;
     constexpr int64_t minColumns = 131072;
@@ -351,10 +350,10 @@ static SplitRowPlan PlanSplitRows(int64_t numRow, int64_t numCol, int64_t coreNu
     const uint64_t rowAlign = CeilAlign(static_cast<uint64_t>(numRow), static_cast<uint64_t>(BLK_B32));
     const uint64_t statsCapacity = CeilAlign(static_cast<uint64_t>(numRow), static_cast<uint64_t>(VL_FP32));
     const uint64_t phaseElements = (tiles / tilesPerCore + (tiles % tilesPerCore == 0 ? 0 : levels)) * rowAlign;
-    const uint64_t extraElements = 2 * (statsCapacity - BLK_B32) +
-        std::max<uint64_t>(1, levels) * rowAlign + CeilAlign(phaseElements, static_cast<uint64_t>(VL_FP32));
-    const uint64_t required = tileLength * (UB_QUEUE_COUNT * dtypeSize + sizeof(float)) +
-        PARTIAL_RESERVED_SIZE + extraElements * sizeof(float);
+    const uint64_t extraElements = 2 * (statsCapacity - BLK_B32) + std::max<uint64_t>(1, levels) * rowAlign +
+                                   CeilAlign(phaseElements, static_cast<uint64_t>(VL_FP32));
+    const uint64_t required = tileLength * (UB_QUEUE_COUNT * dtypeSize + sizeof(float)) + PARTIAL_RESERVED_SIZE +
+                              extraElements * sizeof(float);
     if (cores <= static_cast<uint64_t>(numRow) || required > ubSize) {
         return {};
     }
@@ -364,8 +363,8 @@ static SplitRowPlan PlanSplitRows(int64_t numRow, int64_t numCol, int64_t coreNu
 // Sets workspace size and writes the computed values into the tiling data / block dim / tiling key.
 static ge::graphStatus SetTilingData(gert::TilingContext* context, int64_t usedCoreNum, int64_t numCol, int64_t numRow,
                                      int64_t rowPerCore, int64_t numColAlign, int64_t powerSplit, float eps,
-                                     float alpha, uint32_t tileLength, uint64_t tilingKey,
-                                     uint64_t workspaceSize, uint32_t splitTilesPerCore)
+                                     float alpha, uint32_t tileLength, uint64_t tilingKey, uint64_t workspaceSize,
+                                     uint32_t splitTilesPerCore)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
@@ -475,8 +474,8 @@ static ge::graphStatus DeepNormTilingFunc(gert::TilingContext* context)
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "schedule mode", "1",
                                                               "split-row scheduling is unavailable"),
                         return ge::GRAPH_FAILED);
-            return SetTilingData(context, split.cores, numCol, numRow, rowPerCore, numColAlign, powerSplit,
-                                 eps, alpha, tileLength, 4U, workspace, split.tilesPerCore);
+            return SetTilingData(context, split.cores, numCol, numRow, rowPerCore, numColAlign, powerSplit, eps, alpha,
+                                 tileLength, 4U, workspace, split.tilesPerCore);
         }
     }
     uint64_t tilingKey = useFullLoad ? 0U : 1U;

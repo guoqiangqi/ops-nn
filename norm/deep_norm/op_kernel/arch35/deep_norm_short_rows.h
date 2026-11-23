@@ -16,8 +16,8 @@
 namespace NsDeepNorm {
 
 template <typename T>
-__aicore__ inline void DeepNormShortPackAffine(__ubuf__ T* gamma, __ubuf__ T* beta,
-                                               __ubuf__ float* affine, uint32_t columns)
+__aicore__ inline void DeepNormShortPackAffine(__ubuf__ T* gamma, __ubuf__ T* beta, __ubuf__ float* affine,
+                                               uint32_t columns)
 {
     __VEC_SCOPE__
     {
@@ -31,8 +31,8 @@ __aicore__ inline void DeepNormShortPackAffine(__ubuf__ T* gamma, __ubuf__ T* be
 }
 
 template <typename T>
-__aicore__ inline void DeepNormShortBuildH(__ubuf__ T* x, __ubuf__ T* gx, __ubuf__ float* h,
-                                           uint32_t elements, float alpha)
+__aicore__ inline void DeepNormShortBuildH(__ubuf__ T* x, __ubuf__ T* gx, __ubuf__ float* h, uint32_t elements,
+                                           float alpha)
 {
     __VEC_SCOPE__
     {
@@ -51,9 +51,8 @@ __aicore__ inline void DeepNormShortBuildH(__ubuf__ T* x, __ubuf__ T* gx, __ubuf
 }
 
 template <typename T>
-__aicore__ inline void DeepNormUnitRows(__ubuf__ T* x, __ubuf__ T* gx, __ubuf__ float* affine,
-                                      __ubuf__ float* mean, __ubuf__ float* rstd, __ubuf__ T* y,
-                                      uint32_t rows, float alpha, float epsilon)
+__aicore__ inline void DeepNormUnitRows(__ubuf__ T* x, __ubuf__ T* gx, __ubuf__ float* affine, __ubuf__ float* mean,
+                                        __ubuf__ float* rstd, __ubuf__ T* y, uint32_t rows, float alpha, float epsilon)
 {
     __VEC_SCOPE__
     {
@@ -83,8 +82,8 @@ __aicore__ inline void DeepNormUnitRows(__ubuf__ T* x, __ubuf__ T* gx, __ubuf__ 
     }
 }
 
-__aicore__ inline void DeepNormAddMeanTerm(RegTensor<float>& sum, RegTensor<float>& correction,
-    RegTensor<float>& value, MaskReg& mask)
+__aicore__ inline void DeepNormAddMeanTerm(RegTensor<float>& sum, RegTensor<float>& correction, RegTensor<float>& value,
+                                           MaskReg& mask)
 {
     constexpr float maxFinite = 3.402823466e+38f;
     RegTensor<float> next, part, error, remainder, zero;
@@ -106,8 +105,8 @@ __aicore__ inline void DeepNormAddMeanTerm(RegTensor<float>& sum, RegTensor<floa
 }
 
 template <bool Square>
-__aicore__ inline void DeepNormShortSum(RegTensor<float>& sum, RegTensor<float>& mean,
-    __ubuf__ float* h, RegTensor<uint32_t>& rows, uint32_t columns, MaskReg& mask)
+__aicore__ inline void DeepNormShortSum(RegTensor<float>& sum, RegTensor<float>& mean, __ubuf__ float* h,
+                                        RegTensor<uint32_t>& rows, uint32_t columns, MaskReg& mask)
 {
     RegTensor<float> even, odd;
     Reg::Duplicate(even, 0.0f, mask);
@@ -132,9 +131,9 @@ __aicore__ inline void DeepNormShortSum(RegTensor<float>& sum, RegTensor<float>&
     Reg::Add(sum, even, odd, mask);
 }
 
-__aicore__ inline void DeepNormShortNormalize(__ubuf__ float* h, __ubuf__ float* affine,
-    __ubuf__ float* mean, __ubuf__ float* rstd, __ubuf__ float* y, uint32_t rows,
-    uint32_t columns, float average, float epsilon)
+__aicore__ inline void DeepNormShortNormalize(__ubuf__ float* h, __ubuf__ float* affine, __ubuf__ float* mean,
+                                              __ubuf__ float* rstd, __ubuf__ float* y, uint32_t rows, uint32_t columns,
+                                              float average, float epsilon)
 {
     __VEC_SCOPE__
     {
@@ -192,8 +191,8 @@ __aicore__ inline void DeepNormShortCast(__ubuf__ float* src, __ubuf__ T* y, uin
 template <typename T>
 class DeepNormShortRows {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gx, GM_ADDR beta, GM_ADDR gamma,
-                                GM_ADDR mean, GM_ADDR rstd, GM_ADDR y, const DeepNormTilingData* data)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR gx, GM_ADDR beta, GM_ADDR gamma, GM_ADDR mean, GM_ADDR rstd,
+                                GM_ADDR y, const DeepNormTilingData* data)
     {
         data_ = data;
         x_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
@@ -251,10 +250,9 @@ private:
         gamma = gammaQueue_.template DeQue<T>();
         beta = betaQueue_.template DeQue<T>();
         auto affine = affineBuffer_.Get<float>();
-        DeepNormShortPackAffine<T>(
-            reinterpret_cast<__ubuf__ T*>(gamma.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ T*>(beta.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(affine.GetPhyAddr()), data_->numCol);
+        DeepNormShortPackAffine<T>(reinterpret_cast<__ubuf__ T*>(gamma.GetPhyAddr()),
+                                   reinterpret_cast<__ubuf__ T*>(beta.GetPhyAddr()),
+                                   reinterpret_cast<__ubuf__ float*>(affine.GetPhyAddr()), data_->numCol);
         PipeBarrier<PIPE_V>();
         gammaQueue_.FreeTensor(gamma);
         betaQueue_.FreeTensor(beta);
@@ -286,8 +284,7 @@ private:
         auto* rstdAddr = reinterpret_cast<__ubuf__ float*>(rstd.GetPhyAddr());
         auto* affineAddr = reinterpret_cast<__ubuf__ float*>(affineBuffer_.Get<float>().GetPhyAddr());
         if (columns == 1) {
-            DeepNormUnitRows<T>(xAddr, gxAddr, affineAddr, meanAddr, rstdAddr, yAddr,
-                                            rows, data_->alpha, data_->eps);
+            DeepNormUnitRows<T>(xAddr, gxAddr, affineAddr, meanAddr, rstdAddr, yAddr, rows, data_->alpha, data_->eps);
         } else {
             auto* h = reinterpret_cast<__ubuf__ float*>(hBuffer_.Get<float>().GetPhyAddr());
             DeepNormShortBuildH<T>(xAddr, gxAddr, h, elements, data_->alpha);
@@ -298,8 +295,8 @@ private:
             } else {
                 output = reinterpret_cast<__ubuf__ float*>(affineOutputBuffer_.Get<float>().GetPhyAddr());
             }
-            DeepNormShortNormalize(h, affineAddr, meanAddr, rstdAddr, output, rows, columns,
-                                               data_->avgFactor, data_->eps);
+            DeepNormShortNormalize(h, affineAddr, meanAddr, rstdAddr, output, rows, columns, data_->avgFactor,
+                                   data_->eps);
             if constexpr (!IsSameType<T, float>::value) {
                 PipeBarrier<PIPE_V>();
                 DeepNormShortCast<T>(output, yAddr, elements);

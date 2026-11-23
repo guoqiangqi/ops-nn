@@ -111,8 +111,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::Init(GM_ADDR x, GM_ADDR gx, GM_AD
 template <typename T>
 __aicore__ inline void DeepNormPartialLoad<T>::InitShared(GM_ADDR x, GM_ADDR gx, GM_ADDR beta, GM_ADDR gamma,
                                                           GM_ADDR mean, GM_ADDR rstd, GM_ADDR y,
-                                                          const DeepNormTilingData* tilingData,
-                                                          uint32_t scalarElements)
+                                                          const DeepNormTilingData* tilingData, uint32_t scalarElements)
 {
     numCol_ = tilingData->numCol;
     tileLength_ = tilingData->tileLength;

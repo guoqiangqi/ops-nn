@@ -74,7 +74,7 @@ public:
         MergePhase(1, rstd);
         __VEC_SCOPE__ { LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>(); }
         NormCommon::ComputeRstdNewtonRaphson<true, true>(rstd, rstd, rows_, this->eps_, this->avgFactor_,
-                                                       DEEP_NORM_VL_FP32);
+                                                         DEEP_NORM_VL_FP32);
         this->rstdQue_.EnQue(rstd);
         rstd = this->rstdQue_.template DeQue<float>();
         if (GetBlockIdx() == 0) {
@@ -155,7 +155,7 @@ private:
                     if ((tailCount & (1U << level)) != 0U) {
                         DataCopy<float, LoadDist::DIST_BRC_B32>(value, cachePtr + level * DEEP_NORM_BLK_B32);
                         DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(partPtr + level * rowAlign + row, value,
-                                                                         mask);
+                                                                           mask);
                     }
                 }
             }
@@ -203,11 +203,10 @@ private:
             for (uint16_t level = 0; level < DEEP_NORM_BINARY_LEVELS; ++level) {
                 if ((tileCount & (1U << level)) != 0U) {
                     if (level < groupLevel) {
-                        DataCopy<float, LoadDist::DIST_BRC_B32>(value,
-                            combPtr + (fullGroups + level) * rowAlign + row);
+                        DataCopy<float, LoadDist::DIST_BRC_B32>(value, combPtr + (fullGroups + level) * rowAlign + row);
                     } else {
                         DataCopy<float, LoadDist::DIST_BRC_B32>(value,
-                            cachePtr + (level - groupLevel) * DEEP_NORM_BLK_B32);
+                                                                cachePtr + (level - groupLevel) * DEEP_NORM_BLK_B32);
                     }
                     // Preserve both grouping and operand order from FinalizeBinary.
                     Add(result, value, result, mask);
