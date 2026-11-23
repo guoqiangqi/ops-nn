@@ -26,6 +26,21 @@
 using namespace ge;
 
 namespace ops {
+namespace {
+const char* GetInferShapeNodeName(const gert::InferShapeContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "situ_mx_quant" : context->GetNodeName();
+}
+
+void ReportInferShapeError(gert::InferShapeContext* context, const std::string& msgReason)
+{
+    const std::string msgOpName = std::string(GetInferShapeNodeName(context));
+    OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s", msgReason.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                              (std::vector<const char*>{msgOpName.c_str(), msgReason.c_str()}));
+}
+
+} // namespace
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1;
 constexpr int64_t UNKNOWN_RANK_DIM = -2;
 constexpr size_t INDEX_INPUT_X = 0;
@@ -44,119 +59,15 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t ALIGN_NUM = 2;
 constexpr size_t MAX_DIM_NUM = 8;
 
-static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,
-                                                                        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
-
-graphStatus InferShapeForSituMxQuant(gert::InferShapeContext* context)
+void SetOutputShapes(const gert::Shape* xShape, gert::Shape* yShape, gert::Shape* yScaleShape, int64_t lastDimIdx,
+                     int64_t axisNorm)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSituMxQuant");
-    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
-    OP_CHECK_IF(
-        xShape == nullptr,
-        OP_LOGE_WITH_INVALID_INPUT(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_mx_quant" : (context)->GetNodeName()),
-            "x"),
-        return ge::GRAPH_FAILED);
-
-    gert::Shape* yShape = context->GetOutputShape(INDEX_OUTPUT_Y);
-    if (yShape == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_mx_quant" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "InferShape framework object yShape is unavailable; check the operator registration and "
-                               "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object yShape is unavailable; check the "
-                                                         "operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
-
-    gert::Shape* yScaleShape = context->GetOutputShape(INDEX_OUTPUT_Y_SCALE);
-    if (yScaleShape == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_mx_quant" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "InferShape framework object yScaleShape is unavailable; check the operator "
-                               "registration and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object yScaleShape is unavailable; "
-                                                         "check the operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
-
-    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
-                    ("Input x rank[" + std::to_string(xShape->GetDimNum()) + "] should be in [1, 8].")),
-                return ge::GRAPH_FAILED);
-
-    if (Ops::Base::IsUnknownRank(*xShape)) {
-        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, y_scale shape to (-2, )");
-        Ops::Base::SetUnknownRank(*yShape);
-        Ops::Base::SetUnknownRank(*yScaleShape);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    auto attrsPtr = context->GetAttrs();
-    if (attrsPtr == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_mx_quant" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "InferShape framework object attrsPtr is unavailable; check the operator registration "
-                               "and context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object attrsPtr is unavailable; check "
-                                                         "the operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
-
-    const int64_t* axis = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
-    if (axis == nullptr) {
-        const std::string msgOpName = std::string(
-            ((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_mx_quant" : (context)->GetNodeName()));
-        OP_LOGE_WITHOUT_REPORT(msgOpName.c_str(), "%s",
-                               "InferShape framework object axis is unavailable; check the operator registration and "
-                               "context construction.");
-        REPORT_PREDEFINED_ERR_MSG(
-            "EZ1014", (std::vector<const char*>{"opName", "reason"}),
-            (std::vector<const char*>{msgOpName.c_str(), "InferShape framework object axis is unavailable; check the "
-                                                         "operator registration and context construction."}));
-        return ge::GRAPH_FAILED;
-    };
-
-    int64_t xRank = xShape->GetDimNum();
-    int64_t lastDimIdx = xRank - 1;
-    int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
-    OP_CHECK_IF(
-        axisNorm != lastDimIdx,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(*axis),
-                                              ("axis must be -1 (last axis), but got axis=" + std::to_string(*axis) +
-                                               " (normalized=" + std::to_string(axisNorm) + ")")),
-        return ge::GRAPH_FAILED);
-
-    // Validate last dimension is divisible by 2
-    if (xShape->GetDim(lastDimIdx) != UNKNOWN_DIM_VALUE_ && xShape->GetDim(lastDimIdx) % SPLIT_NUM != 0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x",
-                                                  std::to_string(xShape->GetDim(lastDimIdx)),
-                                                  ("The last dimension must be divisible by 2, but got [" +
-                                                   std::to_string(xShape->GetDim(lastDimIdx)) + "]."));
-        return ge::GRAPH_FAILED;
-    }
-
-    // Step 1: Compute y shape (Situ output)
     // y 的 shape 与 x 的 shape 维度一致，在最后一维上是 x 的一半
     *yShape = *xShape;
     if (xShape->GetDim(lastDimIdx) != UNKNOWN_DIM_VALUE_) {
         yShape->SetDim(lastDimIdx, xShape->GetDim(lastDimIdx) / SPLIT_NUM);
     }
 
-    // Step 2: Compute y_scale shape
-    // y_scale.shape = y.shape
-    // y_scale.shape[axis] = CeilDiv(y.shape[axis], 2 * 32)  (even-aligned block count)
-    // y_scale.shape += [2]
     *yScaleShape = *yShape;
     int64_t yAxisSize = 0;
     if (yShape->GetDim(axisNorm) == UNKNOWN_DIM_VALUE_) {
@@ -167,6 +78,93 @@ graphStatus InferShapeForSituMxQuant(gert::InferShapeContext* context)
     }
     yScaleShape->SetDim(axisNorm, yAxisSize);
     yScaleShape->AppendDim(ALIGN_NUM);
+}
+
+bool CheckAxisAndLastDim(gert::InferShapeContext* context, const gert::Shape* xShape, const int64_t* axis,
+                         int64_t& lastDimIdx, int64_t& axisNorm)
+{
+    OP_CHECK_IF(xShape->GetDimNum() < 1 || xShape->GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context->GetNodeName(), "x", std::to_string(xShape->GetDimNum()),
+                    ("Input x rank[" + std::to_string(xShape->GetDimNum()) + "] should be in [1, 8].")),
+                return false);
+    int64_t xRank = xShape->GetDimNum();
+    lastDimIdx = xRank - 1;
+    axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
+    OP_CHECK_IF(
+        axisNorm != lastDimIdx,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "axis", std::to_string(*axis),
+                                              ("axis must be -1 (last axis), but got axis=" + std::to_string(*axis) +
+                                               " (normalized=" + std::to_string(axisNorm) + ")")),
+        return false);
+
+    if (xShape->GetDim(lastDimIdx) != UNKNOWN_DIM_VALUE_ && xShape->GetDim(lastDimIdx) % SPLIT_NUM != 0) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x",
+                                                  std::to_string(xShape->GetDim(lastDimIdx)),
+                                                  ("The last dimension must be divisible by 2, but got [" +
+                                                   std::to_string(xShape->GetDim(lastDimIdx)) + "]."));
+        return false;
+    }
+    return true;
+}
+
+static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2,
+                                                                        ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2};
+
+graphStatus InferShapeForSituMxQuant(gert::InferShapeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSituMxQuant");
+    const gert::Shape* xShape = context->GetInputShape(INDEX_INPUT_X);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetInferShapeNodeName(context), "x"),
+                return ge::GRAPH_FAILED);
+
+    gert::Shape* yShape = context->GetOutputShape(INDEX_OUTPUT_Y);
+    if (yShape == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object yShape is unavailable; check the operator registration and "
+                              "context construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    gert::Shape* yScaleShape = context->GetOutputShape(INDEX_OUTPUT_Y_SCALE);
+    if (yScaleShape == nullptr) {
+        ReportInferShapeError(context, "InferShape framework object yScaleShape is unavailable; check the operator "
+                                       "registration and context construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        OP_LOGD(context->GetNodeName(), "x shape is UnknownRank, set y, y_scale shape to (-2, )");
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*yScaleShape);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto attrsPtr = context->GetAttrs();
+    if (attrsPtr == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object attrsPtr is unavailable; check the operator registration "
+                              "and context construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    const int64_t* axis = attrsPtr->GetAttrPointer<int64_t>(INDEX_ATTR_AXIS);
+    if (axis == nullptr) {
+        ReportInferShapeError(context,
+                              "InferShape framework object axis is unavailable; check the operator registration and "
+                              "context construction.");
+        return ge::GRAPH_FAILED;
+    };
+
+    int64_t lastDimIdx = 0;
+    int64_t axisNorm = 0;
+    if (!CheckAxisAndLastDim(context, xShape, axis, lastDimIdx, axisNorm)) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // Step 1: Compute y shape (Situ output)
+    // Step 2: Compute y_scale shape
+    SetOutputShapes(xShape, yShape, yScaleShape, lastDimIdx, axisNorm);
 
     OP_LOGI(context->GetNodeName(), "End to do InferShapeForSituMxQuant");
     return ge::GRAPH_SUCCESS;
