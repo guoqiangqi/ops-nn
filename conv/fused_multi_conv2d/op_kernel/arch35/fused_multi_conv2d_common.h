@@ -40,6 +40,10 @@ constexpr bool FC2D_ABL_NULL_ENTRY = false;
 constexpr bool FC2D_ABL_NULL_KERNEL = false;
 // 每核只跑前 N 个 task（-1 = 全部），用于拟合 "总时间 vs task 数" 的斜率与截距。
 constexpr int FC2D_ABL_CUT_TASKS = -1;
+// 只跑第一层（跳过第二层 prepare/compute/finish）；每核仅执行 1 个 band，用于分离两层成本。
+constexpr bool FC2D_ABL_NO_CONV2 = false;
+// 跳过第一层的 L0C→L1 中间结果写出（仅与 NO_CONV2 联用有效）；用于量中间写出的 Fixpipe 成本。
+constexpr bool FC2D_ABL_NO_MID_STORE = false;
 
 // unit flag 模式（与 conv/common/op_kernel/arch35/conv_util.h 取值一致）：MMAD 声明 L0C 可写、
 // Fixpipe 声明可读；WITH_FLIP 在完成时翻转读写状态。K 循环内每个 MMAD 带 ENABLE_ONLY、

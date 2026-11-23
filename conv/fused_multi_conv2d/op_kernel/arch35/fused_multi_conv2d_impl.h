@@ -227,9 +227,11 @@ public:
         PrepareFirstLayer<FIRST>();
         ComputeFirstLayer<FIRST>();
         PrefetchNextInput();
-        PrepareSecondLayer<FIRST>();
-        ComputeSecondLayer();
-        FinishBand();
+        if constexpr (!FC2D_ABL_NO_CONV2) {
+            PrepareSecondLayer<FIRST>();
+            ComputeSecondLayer();
+            FinishBand();
+        }
         return true;
     }
 
@@ -239,6 +241,15 @@ public:
     __aicore__ inline void Run()
     {
         if constexpr (FC2D_ABL_NULL_KERNEL) {
+            return;
+        }
+        if constexpr (FC2D_ABL_NO_CONV2) {
+            if (taskBegin >= taskEnd) {
+                initialL1Free.set();
+                return;
+            }
+            taskIndex = taskBegin;
+            RunBand<true, true>();
             return;
         }
         if (taskBegin >= taskEnd) {
@@ -1282,6 +1293,9 @@ protected:
     // 读毕翻回可写（GM/L1 后续搬运与下一块 MMAD 并行），软件 M_FIX/FIX_M 屏障全部取消。
     __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
     {
+        if constexpr (FC2D_ABL_NO_MID_STORE) {
+            return;
+        }
         if constexpr (C::NEEDS_Q1_TABLE) {
             L0C2L1_VREQ8(intermediateL1[tile.positionStart * tiling.midC0], tile.accumulator, quant1L1,
                          tile.positionCount, tiling.cout1, intermediatePositions, tile.positionCount, tiling.relu1 != 0,
