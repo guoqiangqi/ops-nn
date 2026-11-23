@@ -135,6 +135,28 @@ def max_pool_v3_golden(
     return result.astype(input_dtype, copy=False)
 
 
+def _normalize_pool_ints(value, default):
+    """aclIntArray 归一：空/None → default；len1 → int；len2 → tuple；其余透传。"""
+    if value is None:
+        return default
+    if isinstance(value, (list, tuple)):
+        if len(value) == 0:
+            return default
+        if len(value) == 1:
+            return int(value[0])
+        return tuple(int(v) for v in value)
+    return value
+
+
+def _split_asymmetric_pads(pads):
+    """长度 4 的 pads {上,左,下,右} 拆为 (对称部分, F.pad 部分)：
+    对称部分取 min(前后)，剩余不对称量交给 F.pad 预填充。"""
+    top, left, bottom, right = (int(v) for v in pads)
+    sym_h, sym_w = min(top, bottom), min(left, right)
+    extra = (left - sym_w, right - sym_w, top - sym_h, bottom - sym_h)  # F.pad(L,R,T,B)
+    return (sym_h, sym_w), extra
+
+
 def aclnn_max_pool_golden(
     self,
     kernelShape=0,
@@ -154,12 +176,12 @@ def aclnn_max_pool_golden(
     import torch
 
     x = self
-    attrs = kwargs.get("attributes", {})
-    kernel_size = attrs.get("kernelShape", kernelShape) if attrs else kernelShape
-    stride = attrs.get("strides", strides) if attrs else strides
-    padding = attrs.get("pads", pads) if attrs else pads
-    dilation = attrs.get("dilations", dilations) if attrs else dilations
-    ceil_mode = attrs.get("ceilMode", ceilMode) if attrs else ceilMode
+    kernel_size = _normalize_pool_ints(kernelShape, None)
+    if kernel_size is None:
+        raise ValueError("kernelShape is required for aclnnMaxPool golden")
+    stride = _normalize_pool_ints(strides, kernel_size)
+    dilation = _normalize_pool_ints(dilations, 1)
+    ceil_mode = bool(ceilMode) if ceilMode else False
     tensor_format = kwargs.get("tensor_formats", ["NCHW"])[0]
 
     is_nhwc = False
@@ -171,13 +193,29 @@ def aclnn_max_pool_golden(
     if "float16" in str(input_dtype):
         x = x.to(torch.float32)
 
+    padding = pads
+    if isinstance(pads, (list, tuple)):
+        if len(pads) == 0:
+            padding = 0
+        elif len(pads) == 1:
+            padding = int(pads[0])
+        elif len(pads) == 2:
+            padding = tuple(int(v) for v in pads)
+        elif len(pads) == 4:
+            padding, extra = _split_asymmetric_pads(pads)
+            if any(extra):
+                pad_args = (0, 0) + extra if x.dim() == 4 else extra
+                x = torch.nn.functional.pad(x, pad_args, mode="constant", value=float("-inf"))
+        else:
+            raise ValueError(f"unsupported pads length {len(pads)} for aclnnMaxPool golden")
+
     res = torch.nn.functional.max_pool2d(
         x,
         kernel_size,
         stride=stride,
         padding=padding,
         dilation=dilation,
-        ceil_mode=bool(ceil_mode) if ceil_mode else False,
+        ceil_mode=ceil_mode,
         return_indices=False,
     )
 

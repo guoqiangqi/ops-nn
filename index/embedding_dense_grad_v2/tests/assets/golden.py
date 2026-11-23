@@ -89,10 +89,9 @@ def aclnn_embedding_dense_backward_golden(
             indices = indices.to(torch.int64)
         else:
             indices = indices.to(torch.int32)
-    attrs = kwargs.get("attributes", {})
-    num_weights = attrs.get("numWeights", -1)
-    padding_idx = attrs.get("paddingIdx", -1)
-    scale_grad_by_freq = attrs.get("scaleGradByFreq", False)
+    num_weights = int(numWeights if numWeights is not None else 0)
+    padding_idx = int(paddingIdx if paddingIdx is not None else -1)
+    scale_grad_by_freq = bool(scaleGradByFreq) if scaleGradByFreq is not None else False
     result = torch.ops.aten.embedding_dense_backward(
         grad, indices, num_weights, padding_idx, scale_grad_by_freq
     )

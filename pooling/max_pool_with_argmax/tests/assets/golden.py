@@ -45,7 +45,7 @@ def max_pool_with_argmax_golden(
     ksize,
     strides,
     padding,
-    targmax=9,
+    Targmax=9,
     include_batch_in_index=False,
     data_format="NHWC",
     nan_prop=False,
@@ -109,7 +109,7 @@ def max_pool_with_argmax_golden(
     # ============================================================
     y_np = y_tf.numpy().astype(x_dtype)
 
-    if targmax == 3:
+    if Targmax == 3:
         arg_np = arg_tf.numpy().astype(np.int32)
     else:
         arg_np = arg_tf.numpy().astype(np.int64)

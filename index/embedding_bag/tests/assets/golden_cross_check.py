@@ -19,10 +19,15 @@ per_sample_weight（mean/max 模式下按算子语义忽略）；scale_grad_by_f
 golden 固定为 False；indices 为 2D 时按行分 bag（offsets 等价于 arange 步长 W）；
 1D offsets 原样透传（与算子消费同一张量），合法性构造（排序 + 起点 0）由本文件
 `__input__` 注册的 embedding_bag_input 在输入层统一完成，保证 NPU 与 golden 输入一致。
-CPU 参考无跨实现契约的辅助输出由 golden 返回 None（框架 SUPPRESSED 机制，比对跳过该
-输出、不伪造参考值）：sum fast path 的 offset2bag 为空张量（CUDA/算子恒产全长）；
-sum 的 bag_size CPU 惯例恒零（CUDA/算子为非 pad 计数，零锚点会假通过垃圾值）；
-非 max 模式的 max_indices（CPU=bag_size 拷贝、CUDA=空张量，三方各说各话）。
+
+四个输出全量比对，辅助输出的跨实现差异按下述契约适配（均有真机 dump/kernel 源码依据）：
+- offset2bag/bag_size：bag 划分与 mode 无关，借 mean 模式调用取真值（sum 模式 CPU fast
+  path 不产出两者：o2b 空张量、bag_size 惯例恒零）；include_last_offset=True 时 bag_size
+  按算子 infershape 契约（维度 = offsets 元素数，embedding_bag_infershape.cpp
+  InferShape4BagSize）补尾 0。
+- max_indices：仅 max 模式产出参考（其余模式无数学意义，返回 None 走 SUPPRESSED）；
+  空 bag 行按算子 kernel 契约填 -1（arch35 embedding_bag_regbase_1d_max.h 等
+  InitGlobalMemory/Duplicate 显式 -1 初始化；torch CPU 惯例为 0，实测差异在案）。
 """
 
 __spec__ = {
@@ -131,13 +136,18 @@ def _embedding_bag_torch(
 
     indices_flat = indices.reshape(-1)
     if indices.dim() == 2:
-        offsets_flat = torch.arange(
-            0,
-            indices.numel(),
-            indices.shape[1],
-            dtype=indices_flat.dtype,
-            device=indices_flat.device,
-        )
+        if indices.shape[1] == 0:
+            # 2D (N, 0)：N 个空行 bag，等价 1D 空 indices + N 个 0 偏移
+            # （arange step=0 会报错，torch 的 F.embedding_bag 同样不支持该退化形态）
+            offsets_flat = torch.zeros(indices.shape[0], dtype=indices_flat.dtype, device=indices_flat.device)
+        else:
+            offsets_flat = torch.arange(
+                0,
+                indices.numel(),
+                indices.shape[1],
+                dtype=indices_flat.dtype,
+                device=indices_flat.device,
+            )
         include_last_offset = False
         if per_sample_weights is not None:
             per_sample_weights = per_sample_weights.reshape(-1)
@@ -158,6 +168,81 @@ def _embedding_bag_torch(
     return y, offset2bag, bag_size, max_indices
 
 
+def _flat_indices_offsets(indices, offsets):
+    """与 _embedding_bag_torch 同源的展平逻辑（供辅助输出参考复用）。"""
+    import torch
+
+    indices_flat = indices.reshape(-1)
+    if indices.dim() == 2:
+        if indices.shape[1] == 0:
+            offsets_flat = torch.zeros(
+                indices.shape[0], dtype=indices_flat.dtype, device=indices_flat.device
+            )
+        else:
+            offsets_flat = torch.arange(
+                0, indices.numel(), indices.shape[1], dtype=indices_flat.dtype, device=indices_flat.device
+            )
+    else:
+        offsets_flat = offsets
+    return indices_flat, offsets_flat
+
+
+def _embedding_bag_aux_reference(weight, indices_flat, offsets_flat, include_last_offset, padding_idx):
+    """offset2bag/bag_size 参考：bag 划分只由 (indices, offsets, include_last_offset) 决定、
+    与 mode 无关，借 mean 模式调用取真值——规避 sum 模式 CPU fast path 不产出两者
+    （o2b 空张量、bag_size 惯例恒零）的坑。
+    include_last_offset=True 时按 infershape 契约（bag_size 维度 = offsets 元素数）补尾 0。
+    """
+    import torch
+
+    _, o2b, bag_size, _ = torch.ops.aten._embedding_bag(
+        weight, indices_flat, offsets_flat, False, 1, False, None, bool(include_last_offset), int(padding_idx)
+    )
+    if include_last_offset:
+        bag_size = torch.cat([bag_size, bag_size.new_zeros(1)])
+    return o2b, bag_size
+
+
+def _max_indices_reference(max_indices, bag_size):
+    """max 模式 max_indices 参考：非空 bag 用 torch argmax 真值；空 bag 行按算子 kernel
+    契约填 -1（arch35 各分支 InitGlobalMemory/Duplicate 显式 -1 初始化，与 torch 的 0 惯例不同）。
+    bag_size 参考可能含 ilo 尾槽（行数多 1），按 max_indices 行数截齐后做空 bag 判定。"""
+    import torch
+
+    if max_indices.dim() == 1:
+        return max_indices
+    rows = max_indices.shape[0]
+    empty = bag_size.reshape(-1, 1)[:rows] == 0
+    result = max_indices.clone()
+    result[empty.expand_as(result)] = -1
+    return result
+
+
+def _golden_full_reference(weight_t, indices_t, offsets_t, psw_t, mode, include_last_offset, padding_idx):
+    """四个输出的统一参考：返回 (y, o2b_or_None, bag_size, max_indices_or_None)。
+
+    - y：按真实 mode 调用（仅 sum 支持 per_sample_weights，见 _embedding_bag_torch）
+    - offset2bag/bag_size：借 mean 模式取 bag 划分真值（与 mode 无关）；
+      0-bag 退化（offsets 仅 1 元素且 ilo=True）时 indices 无 bag 可属，算子侧 o2b
+      取值无跨实现契约，返回 None 走 SUPPRESSED
+    - max_indices：仅 max 模式产出（空 bag 行填 -1），其余模式 None
+    """
+    y, _, _, max_indices = _embedding_bag_torch(
+        weight_t, indices_t, offsets_t, psw_t, mode, include_last_offset, padding_idx
+    )
+    indices_flat, offsets_flat = _flat_indices_offsets(indices_t, offsets_t)
+    ilo_effective = bool(include_last_offset) and indices_t.dim() != 2
+    offset2bag, bag_size = _embedding_bag_aux_reference(
+        weight_t, indices_flat, offsets_flat, ilo_effective, padding_idx
+    )
+    num_bags = offsets_flat.numel() - (1 if ilo_effective else 0)
+    if num_bags <= 0:
+        offset2bag = None
+    mode_str, _ = _norm_mode(mode)
+    max_indices_ref = _max_indices_reference(max_indices, bag_size) if mode_str == "max" else None
+    return y, offset2bag, bag_size, max_indices_ref
+
+
 class EmbeddingBagKernelTestSpec:
     """embedding_bag kernel 测试规范（kernel/geir 流程，numpy 入参）
 
@@ -167,7 +252,6 @@ class EmbeddingBagKernelTestSpec:
     """
 
     def golden(
-        self,
         weight,
         indices,
         offsets,
@@ -180,7 +264,7 @@ class EmbeddingBagKernelTestSpec:
         padding_idx=-1,
         **kwargs,
     ):
-        y, offset2bag, bag_size, max_indices = _embedding_bag_torch(
+        y, offset2bag, bag_size, max_indices_ref = _golden_full_reference(
             _as_torch(weight),
             _as_torch(indices),
             _as_torch(offsets),
@@ -194,7 +278,12 @@ class EmbeddingBagKernelTestSpec:
             out_np = _to_numpy_like(y, weight.dtype)
         else:
             out_np = y.numpy()
-        return [out_np, offset2bag.numpy(), bag_size.numpy(), max_indices.numpy()]
+        return [
+            out_np,
+            None if offset2bag is None else offset2bag.numpy(),
+            bag_size.numpy(),
+            None if max_indices_ref is None else max_indices_ref.numpy(),
+        ]
 
     class ThirdPartyImpl:
         def __call__(
@@ -239,7 +328,6 @@ class AclnnEmbeddingBagTestSpec:
     """
 
     def golden(
-        self,
         weight,
         indices,
         offsets,
@@ -249,9 +337,14 @@ class AclnnEmbeddingBagTestSpec:
         perSampleWeights,
         includeLastOffset,
         paddingIdx,
+        output=None,
+        offset2bag=None,
+        bagSize=None,
+        maxIndices=None,
         **kwargs,
     ):
-        y, offset2bag, bag_size, max_indices = _embedding_bag_torch(
+        del output, offset2bag, bagSize, maxIndices
+        y, offset2bag_ref, bag_size_ref, max_indices_ref = _golden_full_reference(
             _as_torch(weight),
             _as_torch(indices),
             _as_torch(offsets),
@@ -260,7 +353,34 @@ class AclnnEmbeddingBagTestSpec:
             includeLastOffset,
             paddingIdx,
         )
-        return [y, offset2bag, bag_size, max_indices]
+        return [
+            y,
+            offset2bag_ref,
+            bag_size_ref,
+            max_indices_ref,
+        ]
+
+    @staticmethod
+    def customize_inputs(weight, indices, offsets, *args, **kwargs):
+        """aclnn 输入构造：1D offsets 排序 + 起点 0 + 截断到 indices 范围
+        （与 kernel 路径 embedding_bag_input 同源语义）；2D indices 时 offsets
+        不参与计算，按行宽构造 arange。返回输入张量序列（纯输出槽除外）。"""
+        import torch
+
+        per_sample_weights = args[3] if len(args) > 3 else None
+        if indices is not None and indices.dim() == 2:
+            new_offsets = torch.arange(
+                0, indices.numel(), indices.shape[1], dtype=torch.int64, device=indices.device
+            )
+        elif offsets is not None:
+            new_offsets = offsets.long()
+            new_offsets, _ = torch.sort(new_offsets)
+            limit = int(indices.numel()) if indices is not None else int(new_offsets.max())
+            new_offsets = torch.clamp(new_offsets, max=limit)
+            new_offsets[0] = 0
+        else:
+            new_offsets = offsets
+        return [weight, indices, new_offsets, per_sample_weights]
 
     class ThirdPartyImpl:
         def __call__(
@@ -305,7 +425,6 @@ class TorchEmbeddingBagTestSpec:
     """
 
     def golden(
-        self,
         weight,
         indices,
         offsets,
@@ -317,7 +436,7 @@ class TorchEmbeddingBagTestSpec:
         padding_idx=-1,
         **kwargs,
     ):
-        y, offset2bag, bag_size, max_indices = _embedding_bag_torch(
+        y, offset2bag_ref, bag_size_ref, max_indices_ref = _golden_full_reference(
             _as_torch(weight),
             _as_torch(indices),
             _as_torch(offsets),
@@ -326,7 +445,12 @@ class TorchEmbeddingBagTestSpec:
             include_last_offset,
             padding_idx,
         )
-        return [y, offset2bag, bag_size, max_indices]
+        return [
+            y,
+            offset2bag_ref,
+            bag_size_ref,
+            max_indices_ref,
+        ]
 
     class ThirdPartyImpl:
         def __call__(

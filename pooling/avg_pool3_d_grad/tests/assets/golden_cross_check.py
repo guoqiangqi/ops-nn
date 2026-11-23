@@ -136,6 +136,8 @@ def _avg_pool_backward_3d_checked(
 ):
     import torch
 
+    if grad.numel() == 0 or self_t.numel() == 0:
+        return torch.zeros(self_t.shape, dtype=grad.dtype)
     if _needs_numpy_pool_backward(self_t.shape, kernel, 3):
         np_ref = _avg_pool_backward_np(
             grad.detach().cpu().numpy(),

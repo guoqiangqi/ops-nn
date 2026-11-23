@@ -38,10 +38,13 @@ def embedding_dense_grad_v2_input(
         List of input tensors
     """
     index_shape = sort_indices.shape
+    pos_idx_orig_dtype = pos_idx.dtype
 
     sort_indices = sort_indices.reshape(-1)
     sorted_idx = np.sort(sort_indices, axis=-1, kind="stable")
     pos_idx = np.argsort(sort_indices, axis=-1, kind="stable")
+    # 算子契约：pos_idx 必须为 INT32（argsort 默认 int64，须显式还原声明 dtype）
+    pos_idx = pos_idx.astype(pos_idx_orig_dtype)
 
     sort_indices = sorted_idx.reshape(index_shape)
     pos_idx = pos_idx.reshape(index_shape)
