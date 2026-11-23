@@ -28,9 +28,12 @@ public:
 
     // D轴配置(di/dout/kd/padF)构造时传入: kd作为基本块维度在IterateAll内按[kd, cout, cin]网格遍历,
     // 不对外暴露D轴设置接口, 本类包含完整运算逻辑
+    // fmap/dy正变换staging在主循环前由RunPrePass全量写好(fmap按fmap自身n索引, kd轮次不重写),
+    // 主循环AIC双边纯GM->L1装载, AIV只做逆变换
     __aicore__ inline ConvBackpropFilterWinograd(const WinoFmapFwdTransformer<SrcT, TilingT>& fmap,
                                                  const WinoDyFwdTransformer<SrcT, TilingT>& dy,
-                                                 __gm__ SrcT* nk1c1k0c0Gm, NK1C1K0C0::Shape<SrcT>& nk1c1k0c0Shape,
+                                                 __gm__ SrcT* fmapStaging, const NK1C1K0C0::Shape<SrcT>& fmapShape,
+                                                 __gm__ SrcT* dyStaging, const NK1C1K0C0::Shape<SrcT>& dyShape,
                                                  __gm__ DstT* yGm, __gm__ float* tailGm,
                                                  WinoMMAD<SrcT, TilingT>& winoMmad, uint32_t tilesH, uint32_t tilesW,
                                                  uint32_t batch, uint32_t di, uint32_t dout, uint32_t kd, uint32_t padF,
@@ -44,11 +47,14 @@ public:
           padF_(padF),
           cin_(fmap.SrcC()),
           cout_(dy.SrcC()),
-          gm2l1_(nk1c1k0c0Gm, nk1c1k0c0Shape),
-          rtTiling_(rtTiling),
-          dwFwd_(fmap, dy, rtTiling),
-          dwMmad_(winoMmad),
-          dwInv_(yGm, tailGm)
+          fmapStaging_(fmapStaging),
+          dyStaging_(dyStaging),
+          fmapShape_(fmapShape),
+          dyShape_(dyShape),
+          dwFwd_(fmap, dy),
+          dwMmad_(winoMmad, fmapStaging, fmapShape, dyStaging, dyShape),
+          dwInv_(yGm, tailGm),
+          rtTiling_(rtTiling)
     {}
 
     inline void __aicore__ Init()
@@ -57,7 +63,7 @@ public:
             dwFwd_.Init();
             dwInv_.Init();
         }
-        dwMmad_.Init(ub2l1_);
+        dwMmad_.Init();
     }
 
     inline void __aicore__ End()
@@ -66,8 +72,6 @@ public:
             dwFwd_.End();
         }
 
-        gm2l1_.End();
-        ub2l1_.End();
         l0c2ubSync_.End();
         dwMmad_.End();
     }
@@ -83,36 +87,32 @@ public:
         // pad区k步进在IterateK内按WinoIsValidD逐点跳过
         uint32_t cuttableK = dout_ * batch_ * Ops::Base::CeilDiv(tilesH_, singleShapeTileH);
 
-        // kd为最外层基本块维度: 一个kd的cout/cin蛇形循环完成后进入下一个kd的cout/cin,
-        // 各kd余下的尾块统一下放给尾轮切k(尾轮按kd串行分子轮处理, 见下方尾轮注释)
+        // ================= 阶段 1: 全量预变换 =================
+        // fmap/dy正变换结果一次性写入各自staging, 替代原"驻留侧覆盖轮+流式侧逐块重变换"方案:
+        // 主循环不再有AIV正变换与跨核生产消费队列, 原水位/pad空转握手/切k补同步等配对约束整体消除
+        if ASCEND_IS_AIV {
+            dwFwd_.RunPrePass(fmapStaging_, fmapShape_, dyStaging_, dyShape_, di_ * batch_, dout_ * batch_, tilesH_,
+                              tilesW_);
+        }
+        // staging写出可见性隔离: 所有AIC的MTE2装载必须晚于全部AIV的MTE3 staging写出
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::SyncAll<false>();
+
+        // ================= 阶段 2: 基本块主轮(kd为最外层基本块维度) =================
         auto blockIter = BlockIterator<BasicBlockIterDir>::Create(cuttableK > 1, cout_, cin_, rtTiling_.singleShapeCout,
                                                                   rtTiling_.singleShapeCin, 0, kd_);
-
-        uint32_t watermarkResidentC = 0;
-        uint32_t prevKdIdx = 0;
 
         while (blockIter.More()) {
             CoutCinRange localBlock;
             blockIter.GetLocalBlock(localBlock);
 
             uint32_t kdIdx = blockIter.GetLocalKdIdx();
-            // kd切换后驻留staging需按新kd重写(fmap侧内容随kdIdx偏移, pad区跳过的槽位也需补齐),
-            // 重置水位让新kd的首个覆盖轮重新写入
-            if (kdIdx != prevKdIdx) {
-                watermarkResidentC = 0;
-                prevKdIdx = kdIdx;
-            }
-
-            uint32_t clusterCoutBound, clusterCinBound;
-            blockIter.GetClusterBlockUpperBound(clusterCoutBound, clusterCinBound);
-            uint32_t residentCBound = ResidentFmap ? clusterCinBound : clusterCoutBound;
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, 0, cuttableK);
-            // 主轮不切K，cout整个轴在搬出时不做交织切分
-            IterateK(localBlock, kIter, residentCBound, watermarkResidentC, {}, false, kdIdx);
+            SplitKState splitKState;
+            IterateK(localBlock, kIter, splitKState, kdIdx);
 
             blockIter.Next();
-            watermarkResidentC = Std::max(watermarkResidentC, residentCBound);
         }
 
         const uint32_t tailBlockCntPerKd = blockIter.GetTailBlockCnt();
@@ -120,11 +120,10 @@ public:
             return;
         }
 
-        // 尾轮切k按kd串行分子轮: 同一子轮内所有核kdIdx一致, pad区k步进跳过模式与驻留任务
-        // taskOffset轮转保持全核同步, 驻留staging按该kd整体重写(watermark清零), 避免各kd尾块
-        // 并发混跑时gm2l1全核barrier计数失配死锁与staging槽位互踩; 每个子轮内尾块统一切k,
-        // 尾块累加写出仅执行一次。2D(kd=1)为单子轮且保留主轮watermark, 行为与原有尾轮一致
-        const uint32_t tailWatermark = kd_ == 1 ? watermarkResidentC : 0;
+        // ================= 阶段 3: 尾轮切k(按kd串行分子轮) =================
+        // 同一子轮内所有核kdIdx一致, 尾块累加写出仅执行一次; staging为全量预写, 子轮间无需
+        // 再为staging重写做同步, 屏障仅保护tailGm槽位按(blockId,kGroup)寻址的跨kd复用
+        // (快核提前进入下一子轮的槽位写会污染慢核尚未完成的聚合读); 2D(kd=1)为单子轮不加屏障
         for (uint32_t tailKdIdx = 0; tailKdIdx < kd_; tailKdIdx++) {
             auto tailIter = TailBlockSplitKIterator<BasicBlockIterDir, TilingT>(
                 tailBlockCntPerKd, blockIter.GetSwizzleTopology(), cuttableK, cout_, cin_, rtTiling_.singleShapeCin,
@@ -133,18 +132,11 @@ public:
             CoutCinRange localBlock;
             SplitKState splitKState;
             tailIter.GetLocalBlock(localBlock, splitKState);
-            uint32_t residentCBound = ResidentFmap ? cin_ : cout_;
 
             BatchTileKIterator<TilingT> kIter(batch_, tilesH_, tilesW_, splitKState.kBegin, splitKState.kLength);
 
-            IterateK<true>(localBlock, kIter, residentCBound, tailWatermark, splitKState,
-                           // 切k不均衡时要补一轮同步
-                           splitKState.kLength < splitKState.kMaxLength, tailKdIdx);
+            IterateK<true>(localBlock, kIter, splitKState, tailKdIdx);
 
-            // 尾轮kd子轮间必须全核隔离: 槽位按(blockId,kGroup)寻址跨子轮复用, 且子轮内首段为
-            // 非原子覆写; 若无此屏障, 快核提前进入下一子轮的槽位写会污染慢核尚未完成的聚合读,
-            // 导致先写子轮的y切片整块错值(实测SwinUnetr hf32用例kd0/kd1切片约12%元素非确定性
-            // 精度错误, kd2恒正确)。kd=1为单子轮无跨子轮复用, 不加屏障保持原有行为
             if (kd_ > 1) {
                 AscendC::PipeBarrier<PIPE_ALL>();
                 AscendC::SyncAll<false>();
@@ -166,22 +158,14 @@ public:
 private:
     template <bool IsTailSplitK = false>
     inline __aicore__ void IterateK(const CoutCinRange& localBlock, WinoDetail::BatchTileKIterator<TilingT>& kIter,
-                                    uint32_t residentCBound, uint32_t watermarkResidentC,
-                                    const WinoDetail::SplitKState& splitKState, bool appendResidentCrossCoreSync,
-                                    uint32_t kdIdx)
+                                    const WinoDetail::SplitKState& splitKState, uint32_t kdIdx)
     {
         constexpr uint32_t singleShapeTileH = BlockConfig::SingleShapeTileH<TilingT>();
         constexpr uint32_t singleShapeTileW = BlockConfig::SingleShapeTileW<TilingT>();
         constexpr uint32_t ReduceKTileSegmentsLimit = 32768 / (singleShapeTileH * singleShapeTileW);
         WinoDetail::SegmentTileKIterator<TilingT> segmentKIter(ReduceKTileSegmentsLimit, kIter);
 
-        bool shouldResidentTransform = residentCBound > watermarkResidentC;
         bool firstIter = true;
-
-        bool appendTailKSync = false;
-        if constexpr (IsTailSplitK) {
-            appendTailKSync = appendResidentCrossCoreSync && shouldResidentTransform;
-        }
 
         while (!segmentKIter.AllSegmentsHasDone()) {
             // 本段是否存在合法(非D轴pad区)k步进: AIC/AIV用同一WinoIsValidD谓词对同一segment
@@ -189,30 +173,13 @@ private:
             // 避免Fixpipe搬出上一段残留L0C脏写y/重复累加(尾轮则写脏tailGm槽位)
             bool segmentHasValidK = false;
             if ASCEND_IS_AIC {
-                segmentHasValidK = dwMmad_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, shouldResidentTransform,
-                                                    kdIdx, di_, padF_);
-
-                if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
-                    // 尾轮处理时切k不均衡需要额外补一次全核同步
-                    // 要是芯片跨核同步支持分组不强制全核一起来就好了
-                    for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
-                        gm2l1_.WaitData();
-                        gm2l1_.DeQue();
-                    }
-                }
-            }
-
-            if ASCEND_IS_AIV {
-                segmentHasValidK = dwFwd_.IterateK(localBlock, segmentKIter, gm2l1_, ub2l1_, watermarkResidentC,
-                                                   residentCBound, IsTailSplitK ? splitKState.kGroupStartCoreId : 0,
-                                                   IsTailSplitK ? splitKState.kGroupCoreNum : GetBlockNum(), kdIdx, di_,
-                                                   padF_);
-
-                if (appendTailKSync && segmentKIter.AllSegmentsHasDone()) {
-                    for (uint32_t i = 0; i != kIter.StepInSingleK(); i++) {
-                        gm2l1_.WaitSlot();
-                        gm2l1_.EnQue();
-                    }
+                segmentHasValidK = dwMmad_.IterateK(localBlock, segmentKIter, kdIdx, di_, padF_);
+            } else {
+                // AIV侧正变换已在预变换阶段完成, 此处仅按与AIC相同的段边界推进迭代器并
+                // 用同一谓词计算段有效性, 供TransformOutput清零判断
+                while (segmentKIter.More()) {
+                    segmentHasValidK = segmentHasValidK || WinoIsValidD(segmentKIter.DIdx(), kdIdx, di_, padF_);
+                    segmentKIter.Next();
                 }
             }
 
@@ -234,8 +201,10 @@ private:
 
         if (likely(localBlock.NotEmpty())) {
             if ASCEND_IS_AIC {
-                // 整段pad区时AIC仍照常Fixpipe(维持l0c2ubSync配对), 残留内容由AIV侧清零输入覆盖
-                dwMmad_.Fixpipe2UB(l0c2ubSync_, localBlock, invBuf);
+                // 整段pad区时AIC仍照常Fixpipe(维持l0c2ubSync配对), 残留内容由AIV侧清零输入覆盖;
+                // 但整段无MmadCompute时需代Compute(firstK)消费FIX_M token(见ConsumeFixMWhenSegmentAllPad),
+                // 否则Fixpipe尾部SetFlag<FIX_M>与Init预置形成set/set失配, FIX管道排不空导致屏障挂死
+                dwMmad_.Fixpipe2UB(l0c2ubSync_, localBlock, invBuf, segmentHasValidK);
             }
             if ASCEND_IS_AIV {
                 dwInv_.template TransformOutput<IsTailSplitK>(
@@ -256,8 +225,10 @@ private:
     const uint32_t cin_;
     const uint32_t cout_;
 
-    WinoDetail::FwdTransformGM2L1Queue<SrcT> gm2l1_;
-    WinoDetail::FwdTransformUB2L1Queue<SrcT> ub2l1_;
+    __gm__ SrcT* fmapStaging_ = nullptr;
+    __gm__ SrcT* dyStaging_ = nullptr;
+    const NK1C1K0C0::Shape<SrcT>& fmapShape_;
+    const NK1C1K0C0::Shape<SrcT>& dyShape_;
     WinoDetail::InvTransformL0C2UBSyncQueue<TilingT> l0c2ubSync_;
     const BlockConfig::RtTiling& rtTiling_;
     WinoDetail::AivFwdTransformer<SrcT, TilingT> dwFwd_;

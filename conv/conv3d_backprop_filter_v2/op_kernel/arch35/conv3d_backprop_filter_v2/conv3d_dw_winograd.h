@@ -65,7 +65,6 @@ public:
 
         __gm__ SrcT* transX = workspace_;
         __gm__ SrcT* transDy = transX + transXSliceSize * di_;
-        __gm__ SrcT* nk1c1k0c0 = transDy + transDySliceSize * dout_;
 
         // 单次调用直接转置出NDC1HWC0(D轴计入totalTasks, 按D分片连续分核):
         // 避免外层按D循环导致各D切片任务分核不连续
@@ -82,20 +81,26 @@ public:
         uint32_t tileH = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyH_);
         uint32_t tileW = WinoDyFwdTransformer<SrcT, TilingT>::SlideWin::SrcLength2Tiles(dyW_);
 
-        NK1C1K0C0::Shape<SrcT> nk1c1k0c0Shape = NK1C1K0C0::Shape<SrcT>::template Create<TilingT>(
-            BlockConfig::ResidentTarget<TilingT>() == BlockConfig::InputTensor::FMAP ? cin_ : cout_, tileH, tileW);
+        // 双边全量staging: fmap按fmap自身n索引(N容量=di*batch, 覆盖全部kd偏移, kd轮次不重写),
+        // dy按dy n索引(N容量=dout*batch); 主循环AIC双边均从staging做GM->L1装载
+        NK1C1K0C0::Shape<SrcT> fmapShape =
+            NK1C1K0C0::Shape<SrcT>::template Create<TilingT>(cin_, tileH, tileW);
+        NK1C1K0C0::Shape<SrcT> dyShape = NK1C1K0C0::Shape<SrcT>::template Create<TilingT>(cout_, tileH, tileW);
 
-        // dout全折叠进k轴: staging需容纳所有D切片
-        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(nk1c1k0c0 + static_cast<uint64_t>(dout_) * batch_ *
-                                                                               nk1c1k0c0Shape.c1 * nk1c1k0c0Shape.c0 *
-                                                                               nk1c1k0c0Shape.k0 * nk1c1k0c0Shape.k1);
+        __gm__ SrcT* fmapStaging = transDy + transDySliceSize * dout_;
+        uint64_t fmapStagingElems =
+            static_cast<uint64_t>(di_) * batch_ * fmapShape.c1 * fmapShape.c0 * fmapShape.k0 * fmapShape.k1;
+        __gm__ SrcT* dyStaging = fmapStaging + fmapStagingElems;
+        uint64_t dyStagingElems =
+            static_cast<uint64_t>(dout_) * batch_ * dyShape.c1 * dyShape.c0 * dyShape.k0 * dyShape.k1;
+        __gm__ float* tailGm = reinterpret_cast<__gm__ float*>(dyStaging + dyStagingElems);
 
         WinoFmapFwdTransformer<SrcT, TilingT> fmapFwd(transX, fmapH_, fmapW_, cin_, padH_, padW_);
         WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
 
-        ConvBackpropFilterWinograd<SrcT, DstT, TilingT> winograd(fmapFwd, dyFwd, nk1c1k0c0, nk1c1k0c0Shape, y_, tailGm,
-                                                                 winoMmad, tileH, tileW, batch_, di_, dout_, kd_, padF_,
-                                                                 rtTiling_);
+        ConvBackpropFilterWinograd<SrcT, DstT, TilingT> winograd(fmapFwd, dyFwd, fmapStaging, fmapShape, dyStaging,
+                                                                 dyShape, y_, tailGm, winoMmad, tileH, tileW, batch_,
+                                                                 di_, dout_, kd_, padF_, rtTiling_);
 
         winograd.Init();
         winograd.IterateAll();

@@ -63,9 +63,12 @@ public:
         }
     }
 
-    template <BlockConfig::InputTensor LoadTarget>
-    __aicore__ inline void LoadL1(const GlobalTensor<T>& gm, const NK1C1K0C0::Shape<T>& shape,
-                                  NK1C1K0C0::CopyK0Params& copyParams, bool l1PingPongFlag)
+    // 双边一次装载: fmap/dy两条GM->L1搬运共用一次mte2mte1 flag握手
+    // (该flag的token环为每buffer严格1:1, 拆成两次LoadL1会让第二次Wait因token耗尽死锁)
+    __aicore__ inline void LoadBothL1(const GlobalTensor<T>& dyGm, const NK1C1K0C0::Shape<T>& dyShape,
+                                      NK1C1K0C0::CopyK0Params& dyParams, const GlobalTensor<T>& fmapGm,
+                                      const NK1C1K0C0::Shape<T>& fmapShape, NK1C1K0C0::CopyK0Params& fmapParams,
+                                      bool l1PingPongFlag)
     {
         const EventFlag& mte2mte1 = mte2mte1Flag_[l1PingPongFlag];
         WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1.dst2src);
@@ -73,14 +76,10 @@ public:
         // 确认读L1越界的影响，否则 要留一个(tile.elements%16)的空间
         //  让load2d取最后一个点的最后一个分形时凑满512字节
         auto l1Buf = GetL1Buf(l1PingPongFlag);
-
-        if constexpr (LoadTarget == BlockConfig::InputTensor::FMAP) {
-            LocalTensor<T>& l1b = Std::get<1>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1b, shape);
-        } else {
-            LocalTensor<T>& l1a = Std::get<0>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1a, shape);
-        }
+        LocalTensor<T>& l1a = Std::get<0>(l1Buf);
+        LocalTensor<T>& l1b = Std::get<1>(l1Buf);
+        NK1C1K0C0::CopyK0GM2L1(dyParams, dyGm, l1a, dyShape);
+        NK1C1K0C0::CopyK0GM2L1(fmapParams, fmapGm, l1b, fmapShape);
 
         SetFlag<HardEvent::MTE2_MTE1>(mte2mte1.src2dst);
     }
@@ -141,6 +140,12 @@ public:
         SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag.dst2src);
     }
 
+    // 整段均为D轴pad区时本段无任何MmadCompute, Compute(firstK)本应消费的FIX_M事件token无人消费;
+    // 若不代为消费, Fixpipe2UB结尾的SetFlag<FIX_M>会紧随Init预置(或上一段SetFlag)形成无间隔wait的连续set。
+    // set/wait失配下该SET无法退休, FIX管道排不空, 尾轮kd>1子轮屏障的BAR.ALL被FIX管道永久阻塞。
+    // 此处代Compute(firstK)消费一次token, 维持每个非空段恰好一次wait+一次set的配对不变量
+    __aicore__ inline void ConsumeFixMWhenSegmentAllPad() { WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src); }
+
     template <typename SyncQueConfig>
     __aicore__ inline void Fixpipe2UB(CVSyncQue<SyncQueConfig>& syncQue, uint32_t cout, uint32_t cin,
                                       const LocalTensor<float>& outputTransformVBuf)
@@ -163,7 +168,7 @@ public:
             //  判断尾块非C0对齐有没有问题
             FixpipeParamsArch3510 fp;
             fp.mSize = aivNums == 2 ? coutLength + (coutLength & 1) : coutLength;
-            // N维(cin)向上对齐到C0(32B),否则ub2l1有异常, cin已对齐时无变化
+            // N维(cin)向上对齐到C0(32B),否则fixpipe到ub有异常, cin已对齐时无变化
             uint32_t alignedCin = Ops::Base::CeilAlign(cin, C0<float>());
             fp.nSize = alignedCin;
             fp.srcStride = Ops::Base::CeilAlign(cout, static_cast<uint32_t>(BLOCK_CUBE));

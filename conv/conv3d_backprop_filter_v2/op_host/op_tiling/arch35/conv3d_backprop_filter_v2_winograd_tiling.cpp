@@ -290,10 +290,13 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
     uint32_t c1c0Fmap = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.ci * runInfo_.a_dtype_bytes), c0Byte);
     uint32_t c1c0Dy = Ops::Base::CeilAlign(static_cast<uint32_t>(runInfo_.co * runInfo_.b_dtype_bytes), c0Byte);
 
-    // 全局驻留的空间: dout全折叠进k轴, staging需容纳所有D切片
-    // 驻留侧为ci/co中较小的一侧, 与GetTilingKey的residentFlag选择一致
-    uint64_t stagingPerDBytes = static_cast<uint64_t>(runInfo_.batch) * std::min(c1c0Fmap, c1c0Dy) * k0 * k1;
-    size_t userWorkSpaceSize = static_cast<size_t>(stagingPerDBytes * runInfo_.dout);
+    // 全量双边staging: fmap按fmap自身n索引(N=di*batch, 覆盖全部kd偏移, kd轮次不重写),
+    // dy按dy n索引(N=dout*batch); 主循环AIC双边均从staging装载, 不再区分驻留/流式侧
+    uint64_t fmapStagingBytes =
+        static_cast<uint64_t>(runInfo_.batch) * runInfo_.di * c1c0Fmap * k0 * k1;
+    uint64_t dyStagingBytes =
+        static_cast<uint64_t>(runInfo_.batch) * runInfo_.dout * c1c0Dy * k0 * k1;
+    size_t userWorkSpaceSize = static_cast<size_t>(fmapStagingBytes + dyStagingBytes);
 
     // nc1hwc0转换的空间，3D场景需乘以di/dout
     userWorkSpaceSize += static_cast<size_t>(runInfo_.batch) * c1c0Fmap * runInfo_.di * runInfo_.hi * runInfo_.wi;
