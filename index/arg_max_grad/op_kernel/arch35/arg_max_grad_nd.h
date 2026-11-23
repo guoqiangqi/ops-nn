@@ -59,6 +59,10 @@ private:
     __aicore__ inline void ComputePacked(int64_t rows, int64_t totalLen);
     __aicore__ inline void ComputeRowsDirect(int64_t kStart, int64_t rows);
     __aicore__ inline void ComputeOuters(int64_t outers);
+    __aicore__ inline void CopyInIdxUpdPacked(int64_t idxOffset, int64_t outers);
+    __aicore__ inline void CopyInIdxUpdCross(int64_t idxOffset, int64_t srcElems);
+    __aicore__ inline void ComputeOuterPack(int64_t outers);
+    __aicore__ inline void ComputeRowPack(int64_t rows, int64_t kStart);
     __aicore__ inline void ComputeRows(int64_t rows, int64_t rowLen, int64_t alignRowLen, int64_t kStart);
     __aicore__ inline void ComputeSeg(int64_t len, int64_t alignLen, int32_t idxValue, T updValue, int64_t kStart);
     __aicore__ inline void CopyOut(int64_t varOffset, int64_t len);
@@ -93,6 +97,8 @@ private:
     bool directRows_ = false; // 逐行直算: 轴下标留在寄存器, indices/updates 原地重复读, 不复制操作数
     bool alignedFill_ = false; // 铺 tile 时行起点是否 32B 对齐(是则 UB→UB 拷贝, 否则非对齐流式写)
     bool compactRows_ = false; // 行在 UB 里紧排(一次连续搬运); false 为按行补齐(每行一个 burst)
+    bool outerPack_ = false;   // packed-outer: inner==1 且 D 非向量整宽整数倍, 沿 (outer×D) 连续轴向量化
+    bool rowPack_ = false;     // 小行打包: inner>1 且行长非 32B 对齐的小行, 多行紧排 + 掩码 Gather 选择
     int64_t rowsPerChunk_ = 1; // inner 较小时一次合并搬运多少行(摊薄每行的 GM 事务开销)
     int64_t maxChunk_ = 0;     // selBuf_ 每段(var/out/updates)的容量, 单位: 元素
     int64_t startElem_ = 0;
@@ -104,6 +110,8 @@ protected:
     constexpr static int64_t MERGE_MODE_COMPACT_DIRECT = 1;
     constexpr static int64_t MERGE_MODE_COMPACT_FILL = 2;
     constexpr static int64_t MERGE_MODE_COMPACT_STREAM = 3;
+    constexpr static int64_t MERGE_MODE_OUTER_PACK = 4;
+    constexpr static int64_t MERGE_MODE_ROW_PACK = 5;
     constexpr static uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static uint32_t VL_INT32 = platform::GetVRegSize() / sizeof(int32_t);
     constexpr static uint32_t VL_T = platform::GetVRegSize() / sizeof(T); // T 域车道数(铺 tile 用)
@@ -165,6 +173,8 @@ __aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::Init(GM_ADDR var, GM_ADDR 
     directRows_ = (tiling->mergeMode == MERGE_MODE_COMPACT_DIRECT);
     alignedFill_ = (tiling->mergeMode != MERGE_MODE_PAD) && (tiling->mergeMode != MERGE_MODE_COMPACT_STREAM);
     compactRows_ = (tiling->mergeMode != MERGE_MODE_PAD);
+    outerPack_ = (tiling->mergeMode == MERGE_MODE_OUTER_PACK);
+    rowPack_ = (tiling->mergeMode == MERGE_MODE_ROW_PACK);
     if constexpr (NEED_CAST) {
         // var / out / updates 三段 half 暂存(字节数同样由 host 算好)
         pipe_->InitBuffer(selBuf_, static_cast<uint32_t>(tiling->selBufBytes));
@@ -333,6 +343,152 @@ __aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::ComputeOuters(int64_t oute
                                                        nullptr, idxValue, updValue, ScalarToFloat<T>(updValue),
                                                        static_cast<uint32_t>(dimSize_), VL_INT32, repeatTimes, 0);
     }
+
+    outQue_.template EnQue<T>(outL);
+    varQue_.FreeTensor(varL);
+    idxQue_.FreeTensor(idxL);
+    updQue_.FreeTensor(updL);
+}
+
+// ── packed-outer: 一次连续搬入 outers 个 outer, 物化 assist/q 字节偏移后由 Gather 在 UB 内做
+// D:1 广播, 整段一次 Compare/Select。消除逐-outer 的 GM 标量读(GetValue)与微型 DataCopyPad。──
+template <typename T, bool INNER_IS_ONE>
+__aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::CopyInIdxUpdPacked(int64_t idxOffset, int64_t outers)
+{
+    LocalTensor<int32_t> idxL = idxQue_.template AllocTensor<int32_t>();
+    LocalTensor<T> updL = updQue_.template AllocTensor<T>();
+
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.srcStride = 0;
+    params.dstStride = 0;
+    DataCopyPadExtParams<T> padT{true, 0, 0, ScalarZero<T>()};
+    DataCopyPadExtParams<int32_t> padI{true, 0, 0, 0};
+    params.blockLen = static_cast<uint32_t>(outers * sizeof(int32_t));
+    AscendC::DataCopyPad(idxL, indicesGm_[idxOffset], params, padI);
+    // upd 的 outers 个标量源放在 upd 广播区尾部 [colsPerChunk_, colsPerChunk_+outers), 供 Gather 作源
+    params.blockLen = static_cast<uint32_t>(outers * sizeof(T));
+    AscendC::DataCopyPad(updL[colsPerChunk_], updatesGm_[idxOffset], params, padT);
+
+    idxQue_.template EnQue<int32_t>(idxL);
+    updQue_.template EnQue<T>(updL);
+}
+
+// ── 小行打包跨 outer 的搬入端: 段覆盖 o0..o1 共 (o1-o0+1) 个 outer, 每个 outer 带 inner 个
+// indices/updates 源元素。与 CopyInIdxUpdPacked 同构, 仅把源长度从 inner(单 outer) 放宽到
+// srcElems(跨 outer), 源仍从 idxOffset=o0*inner 起连续搬, upd 源仍落在 upd 区尾部。──
+template <typename T, bool INNER_IS_ONE>
+__aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::CopyInIdxUpdCross(int64_t idxOffset, int64_t srcElems)
+{
+    LocalTensor<int32_t> idxL = idxQue_.template AllocTensor<int32_t>();
+    LocalTensor<T> updL = updQue_.template AllocTensor<T>();
+
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.srcStride = 0;
+    params.dstStride = 0;
+    DataCopyPadExtParams<T> padT{true, 0, 0, ScalarZero<T>()};
+    DataCopyPadExtParams<int32_t> padI{true, 0, 0, 0};
+    params.blockLen = static_cast<uint32_t>(srcElems * sizeof(int32_t));
+    AscendC::DataCopyPad(idxL, indicesGm_[idxOffset], params, padI);
+    params.blockLen = static_cast<uint32_t>(srcElems * sizeof(T));
+    AscendC::DataCopyPad(updL[colsPerChunk_], updatesGm_[idxOffset], params, padT);
+
+    idxQue_.template EnQue<int32_t>(idxL);
+    updQue_.template EnQue<T>(updL);
+}
+
+template <typename T, bool INNER_IS_ONE>
+__aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::ComputeOuterPack(int64_t outers)
+{
+    const int64_t len = outers * dimSize_;
+    LocalTensor<T> varL = varQue_.template DeQue<T>();
+    LocalTensor<int32_t> idxL = idxQue_.template DeQue<int32_t>();
+    LocalTensor<T> updL = updQue_.template DeQue<T>();
+    LocalTensor<T> outL = outQue_.template AllocTensor<T>();
+
+    // assistBuf_ 由 host 预算成 4 块 int32(assist/q4/qT/idxb), 各 colsPerChunk_ 个
+    LocalTensor<int32_t> assistL = assistBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* assistBase = (__ubuf__ int32_t*)assistL.GetPhyAddr();
+
+    // 物化 assist(f%D) 与两套字节偏移 q4(=q*4, 供 Gather<int32> 右移 2) / qT(=q*sizeof(T), 供 Gather<T> 右移 log2)
+    GenOuterPackIndexVF<T>(assistBase, assistBase + colsPerChunk_, assistBase + 2 * colsPerChunk_,
+                           static_cast<uint32_t>(dimSize_), static_cast<uint32_t>(len), VL_INT32);
+    AscendC::PipeBarrier<PIPE_V>();
+
+    // idxb = idxL[q]; updb = updL[q](源在 upd 区尾部, 结果就地写回头部)
+    LocalTensor<int32_t> idxbL = assistL[3 * colsPerChunk_];
+    {
+        LocalTensor<uint32_t> q4L = assistBuf_.template Get<uint32_t>();
+        AscendC::Gather(idxbL, idxL, q4L[colsPerChunk_], 0, static_cast<uint32_t>(len));
+    }
+    {
+        LocalTensor<uint32_t> qTL = assistBuf_.template Get<uint32_t>();
+        AscendC::Gather(updL, updL[colsPerChunk_], qTL[2 * colsPerChunk_], 0, static_cast<uint32_t>(len));
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+
+    // 整段一次 Compare + Select(复用现成 UB assist 域的 Reg VF)
+    uint16_t repeatTimes = static_cast<uint16_t>((len + VL_INT32 - 1) / VL_INT32);
+    ArgMaxGradSelectVF<T, false, AssistSrc::UB>((__ubuf__ T*)outL.GetPhyAddr(), (__ubuf__ T*)varL.GetPhyAddr(),
+                                                (__ubuf__ T*)updL.GetPhyAddr(), assistBase,
+                                                (__ubuf__ int32_t*)idxbL.GetPhyAddr(), 0, ScalarZero<T>(), 0.0f,
+                                                static_cast<uint32_t>(len), VL_INT32, repeatTimes);
+
+    outQue_.template EnQue<T>(outL);
+    varQue_.FreeTensor(varL);
+    idxQue_.FreeTensor(idxL);
+    updQue_.FreeTensor(updL);
+}
+
+// ── 小行打包(inner>1, 行长非 32B 对齐的小行): 多行 var 一次连续搬入, indices/updates 只搬一行,
+//    物化 assist(kStart+行号) 与两套字节偏移(列号)后由 Gather 在 UB 内做 inner 维广播, 整段一次
+//    Compare/Select。与 ComputeOuterPack 同构, 仅把 div/mod 的角色对调(行号→assist, 列号→gather 源)。──
+template <typename T, bool INNER_IS_ONE>
+__aicore__ inline void ArgMaxGradND<T, INNER_IS_ONE>::ComputeRowPack(int64_t rows, int64_t kStart)
+{
+    const int64_t len = rows * inner_;
+    LocalTensor<T> varL = varQue_.template DeQue<T>();
+    LocalTensor<int32_t> idxL = idxQue_.template DeQue<int32_t>();
+    LocalTensor<T> updL = updQue_.template DeQue<T>();
+    LocalTensor<T> outL = outQue_.template AllocTensor<T>();
+
+    // assistBuf_ 由 host 预算成 4 块 int32(assist/q4/qT/idxb), 各 colsPerChunk_ 个
+    LocalTensor<int32_t> assistL = assistBuf_.template Get<int32_t>();
+    __ubuf__ int32_t* assistBase = (__ubuf__ int32_t*)assistL.GetPhyAddr();
+
+    // 物化 assist 与两套字节偏移。整段不跨 outer(kStart+rows<=D) 时走单 outer 快路(1 次 Div,
+    // 与 round2 同构); 否则走跨 outer 慢路(2 次 Div): assist=(kStart+f/inner)%D 沿被选轴回绕,
+    // q4/qT 物化 gather 源相对下标 (oRel*inner+i) 的字节偏移, 覆盖段内所有 outer。
+    if (kStart + rows <= dimSize_) {
+        GenRowPackIndexVF<T>(assistBase, assistBase + colsPerChunk_, assistBase + 2 * colsPerChunk_,
+                             static_cast<uint32_t>(inner_), static_cast<int32_t>(kStart), static_cast<uint32_t>(len),
+                             VL_INT32);
+    } else {
+        GenCrossOuterPackIndexVF<T>(assistBase, assistBase + colsPerChunk_, assistBase + 2 * colsPerChunk_,
+                                    static_cast<uint32_t>(dimSize_), static_cast<uint32_t>(inner_),
+                                    static_cast<int32_t>(kStart), static_cast<uint32_t>(len), VL_INT32);
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+
+    // idxb = idxL[q4>>2]; updb = updL[qT>>log2](源在 upd 区尾部, 结果就地写回头部)
+    LocalTensor<int32_t> idxbL = assistL[3 * colsPerChunk_];
+    {
+        LocalTensor<uint32_t> q4L = assistBuf_.template Get<uint32_t>();
+        AscendC::Gather(idxbL, idxL, q4L[colsPerChunk_], 0, static_cast<uint32_t>(len));
+    }
+    {
+        LocalTensor<uint32_t> qTL = assistBuf_.template Get<uint32_t>();
+        AscendC::Gather(updL, updL[colsPerChunk_], qTL[2 * colsPerChunk_], 0, static_cast<uint32_t>(len));
+    }
+    AscendC::PipeBarrier<PIPE_V>();
+
+    // 整段一次 Compare + Select(复用现成 UB assist 域的 Reg VF)
+    uint16_t repeatTimes = static_cast<uint16_t>((len + VL_INT32 - 1) / VL_INT32);
+    ArgMaxGradSelectVF<T, false, AssistSrc::UB>((__ubuf__ T*)outL.GetPhyAddr(), (__ubuf__ T*)varL.GetPhyAddr(),
+                                                (__ubuf__ T*)updL.GetPhyAddr(), assistBase,
+                                                (__ubuf__ int32_t*)idxbL.GetPhyAddr(), 0, ScalarZero<T>(), 0.0f,
+                                                static_cast<uint32_t>(len), VL_INT32, repeatTimes);
 
     outQue_.template EnQue<T>(outL);
     varQue_.FreeTensor(varL);
@@ -510,15 +666,25 @@ template <typename T, bool INNER_IS_ONE>
 __aicore__ inline int64_t ArgMaxGradND<T, INNER_IS_ONE>::ProcessOuterSeg(int64_t g, int64_t o, int64_t k, int64_t rem)
 {
     if (k == 0 && rowsPerChunk_ > 1 && rem >= dimSize_) {
-        // 一段装下多个 outer: 合并搬运 + 逐 outer 直算, 摊薄每段的固定成本
         const int64_t outers = Min(rem / dimSize_, rowsPerChunk_);
         const int64_t len = outers * dimSize_;
+        if (outerPack_) {
+            // packed-outer: 沿 (outer×D) 连续轴向量化, 物化 assist + idx/upd 广播, 整段一次 Compare/Select
+            CopyInCommon(g, len);
+            CopyInIdxUpdPacked(o, outers);
+            ComputeOuterPack(outers);
+            CopyOut(g, len);
+            return len;
+        }
+        // 一段装下多个 outer: 合并搬运 + 逐 outer 直算, 摊薄每段的固定成本
         CopyInCommon(g, len);
         CopyInIdxUpd(o, outers);
         ComputeOuters(outers);
         CopyOut(g, len);
         return len;
     }
+    // 头/尾不完整的 outer(或 D 非整宽且单段装不下一个 outer 的逐段处理): 每个 segment 只读一次标量,
+    // 与逐-outer 无关; 保留原 GM 标量读(outer 数小、按 segment 摊薄, 非本轮消除的逐-outer 瓶颈)
     const int64_t len = Min(Min(dimSize_ - k, rem), colsPerChunk_);
     const int32_t idxValue = indicesGm_.GetValue(o);
     const T updValue = updatesGm_.GetValue(o);
@@ -538,8 +704,14 @@ __aicore__ inline int64_t ArgMaxGradND<T, INNER_IS_ONE>::ProcessRowSeg(int64_t g
     const int64_t kStart = (g - o * oStride) / inner_; // 段起点所在行在被选轴上的下标
     int64_t rows = 1;
     if (inRow == 0 && rowsPerChunk_ > 1 && rem >= inner_) {
-        const int64_t rowsLeftInO = (oStride - (g - o * oStride)) / inner_;
-        rows = Min(Min(rem / inner_, rowsLeftInO), rowsPerChunk_);
+        if (rowPack_) {
+            // 小行打包支持跨 outer 合并: 去掉 rowsLeftInO 上限, 段长可跨越多个完整 outer,
+            // 由 ComputeRowPack 内的跨 outer 下标生成处理被选轴回绕(D=2 的 _150 靠这个消除段固定开销)。
+            rows = Min(rem / inner_, rowsPerChunk_);
+        } else {
+            const int64_t rowsLeftInO = (oStride - (g - o * oStride)) / inner_;
+            rows = Min(Min(rem / inner_, rowsLeftInO), rowsPerChunk_);
+        }
     }
     if (rows <= 1) {
         const int64_t len = Min(Min(inner_ - inRow, rem), colsPerChunk_);
@@ -551,7 +723,21 @@ __aicore__ inline int64_t ArgMaxGradND<T, INNER_IS_ONE>::ProcessRowSeg(int64_t g
         return len;
     }
     const int64_t len = rows * inner_;
-    if (directRows_) {
+    if (rowPack_) {
+        // 小行打包: 多行 var 一次连续搬入, 物化 assist + 掩码 Gather 广播, 整段一次 Compare/Select,
+        // 消除 MERGE_PAD 里逐行的微型 DataCopyPad burst。整段不跨 outer 时 indices/updates 只搬一行
+        // (快路); 跨 outer 时搬段内所有 outer 的整段源(慢路, 供 gather 源下标跨 outer 引用)。
+        CopyInCommon(g, len);
+        if (kStart + rows <= dimSize_) {
+            CopyInIdxUpdPacked(o * inner_, inner_);
+        } else {
+            const int64_t o0 = g / oStride;
+            const int64_t o1 = (g + len - 1) / oStride;
+            CopyInIdxUpdCross(o0 * inner_, (o1 - o0 + 1) * inner_);
+        }
+        ComputeRowPack(rows, kStart);
+        CopyOut(g, len);
+    } else if (directRows_) {
         // 一次连续搬运 + 逐行直算(轴下标留在寄存器, 操作数不复制)
         CopyInCommon(g, len);
         CopyInIdxUpd(o * inner_, inner_);

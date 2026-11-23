@@ -233,8 +233,128 @@ __simd_vf__ inline void ArgMaxGradSelectVF(__ubuf__ T* outAddr, __ubuf__ T* varA
     }
 }
 
-// ── 多行直算: 不物化轴下标, 也不把 indices/updates 复制成多行 ────────────────────
-// 行长是 32B 整数倍时, 每个向量寄存器块必然落在同一行内 —— 该行的轴下标就是个标量常量,
+// ── packed-outer (inner==1, D 非向量整宽整数倍) 的辅助下标生成 ───────────────────
+// 沿 flat 连续段(outer×D)一次物化三份 int32/字节偏移下标, 整段只用一次 Compare/Select:
+//   assist[f] = f % D             (int32, 供 ArgMaxGradSelectVF 的 UB assist 域做 Compare)
+//   qByte4[f] = (f / D) * 4       (idx 域字节偏移; Gather<int32> 内部会右移 2 位还原出元素下标)
+//   qByteT[f] = (f / D) * sizeof(T)(T 域字节偏移; Gather<T> 右移 log2(sizeof(T)) 还原元素下标)
+// f 按 int32 域 64 车道推进(与 SelectVF 的 lane=VL_INT32 口径一致), 掩码由 UpdateMask 自动收尾。
+template <typename T>
+__simd_vf__ inline void GenOuterPackIndexVF(__ubuf__ int32_t* assistAddr, __ubuf__ int32_t* qByte4Addr,
+                                            __ubuf__ int32_t* qByteTAddr, uint32_t D, uint32_t count, uint32_t lane)
+{
+    AscendC::Reg::RegTensor<int32_t> fReg;
+    AscendC::Reg::RegTensor<int32_t> qReg;
+    AscendC::Reg::RegTensor<int32_t> dReg;
+    AscendC::Reg::RegTensor<int32_t> tReg;
+    AscendC::Reg::RegTensor<int32_t> byteReg;
+    AscendC::Reg::MaskReg mask;
+    uint32_t remain = count;
+    const uint16_t repeatTimes = static_cast<uint16_t>((count + lane - 1) / lane);
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = AscendC::Reg::UpdateMask<int32_t>(remain);
+        AscendC::Reg::Arange(fReg, static_cast<int32_t>(i * lane));
+        AscendC::Reg::Duplicate(dReg, static_cast<int32_t>(D));
+        AscendC::Reg::Div(qReg, fReg, dReg, mask); // q = f / D (整型除, 朝向 0, f>=0 即 floor)
+        AscendC::Reg::Muls(tReg, qReg, static_cast<int32_t>(D), mask);
+        AscendC::Reg::Sub(fReg, fReg, tReg, mask); // f - q*D = f % D
+        AscendC::Reg::StoreAlign(assistAddr + i * lane, fReg, mask);
+        AscendC::Reg::Muls(byteReg, qReg, static_cast<int32_t>(sizeof(int32_t)), mask);
+        AscendC::Reg::StoreAlign(qByte4Addr + i * lane, byteReg, mask);
+        AscendC::Reg::Muls(byteReg, qReg, static_cast<int32_t>(sizeof(T)), mask);
+        AscendC::Reg::StoreAlign(qByteTAddr + i * lane, byteReg, mask);
+    }
+}
+
+// ── 小行打包 (inner>1, 行长非 32B 对齐的小行) 的辅助下标生成 ─────────────────────
+// 沿 flat 连续段(rows×inner)一次物化三份 int32/字节偏移下标, 整段只用一次 Compare/Select:
+//   assist[f] = kStart + f / inner       (行号, 供 ArgMaxGradSelectVF 的 UB assist 域做 Compare)
+//   qByte4[f] = (f % inner) * 4          (idx 域字节偏移; Gather<int32> 内部会右移 2 位还原元素下标)
+//   qByteT[f] = (f % inner) * sizeof(T)  (T 域字节偏移; Gather<T> 右移 log2(sizeof(T)) 还原元素下标)
+// 与 GenOuterPackIndexVF 同构(Arange/Div/Muls/Sub 全为对齐 StoreAlign), 只是把 div/mod 的角色对调:
+// 打包 outer 时列号是 assist、行号是 gather 源; 小行打包时行号是 assist、列号是 gather 源。
+template <typename T>
+__simd_vf__ inline void GenRowPackIndexVF(__ubuf__ int32_t* assistAddr, __ubuf__ int32_t* qByte4Addr,
+                                          __ubuf__ int32_t* qByteTAddr, uint32_t inner, int32_t kStart,
+                                          uint32_t count, uint32_t lane)
+{
+    AscendC::Reg::RegTensor<int32_t> fReg;
+    AscendC::Reg::RegTensor<int32_t> qReg;
+    AscendC::Reg::RegTensor<int32_t> dReg;
+    AscendC::Reg::RegTensor<int32_t> tReg;
+    AscendC::Reg::RegTensor<int32_t> byteReg;
+    AscendC::Reg::MaskReg mask;
+    uint32_t remain = count;
+    const uint16_t repeatTimes = static_cast<uint16_t>((count + lane - 1) / lane);
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = AscendC::Reg::UpdateMask<int32_t>(remain);
+        AscendC::Reg::Arange(fReg, static_cast<int32_t>(i * lane));
+        AscendC::Reg::Duplicate(dReg, static_cast<int32_t>(inner));
+        AscendC::Reg::Div(qReg, fReg, dReg, mask);          // q = f / inner (行号)
+        AscendC::Reg::Muls(tReg, qReg, static_cast<int32_t>(inner), mask);
+        AscendC::Reg::Sub(fReg, fReg, tReg, mask);          // f - q*inner = f % inner (列号)
+        AscendC::Reg::Adds(qReg, qReg, kStart, mask);       // assist = kStart + 行号
+        AscendC::Reg::StoreAlign(assistAddr + i * lane, qReg, mask);
+        AscendC::Reg::Muls(byteReg, fReg, static_cast<int32_t>(sizeof(int32_t)), mask);
+        AscendC::Reg::StoreAlign(qByte4Addr + i * lane, byteReg, mask);
+        AscendC::Reg::Muls(byteReg, fReg, static_cast<int32_t>(sizeof(T)), mask);
+        AscendC::Reg::StoreAlign(qByteTAddr + i * lane, byteReg, mask);
+    }
+}
+
+// ── 小行打包跨 outer 的辅助下标生成 ──────────────────────────────────────────────
+// 段沿 flat 连续 (outer×D×inner) 轴推进, 可能跨越多个 outer。对段内每个 flat 下标 f(段起点在某
+// outer 的 k=kStart 处, f 以段起点为 0):
+//   rowLocal = f / inner                       (段内行号)
+//   i        = f % inner                       (元素列位置)
+//   h        = kStart + rowLocal               (自 outer 边界起的行偏移)
+//   assist   = h % D                           (被选轴下标, 跨 outer 回绕)
+//   oRel     = h / D                           (相对段首 outer 的 outer 偏移)
+//   relSrc   = oRel * inner + i                (gather 源在 idx/upd 缓冲内的相对元素下标)
+//   qByte4   = relSrc * sizeof(int32_t)        (idx 域字节偏移; Gather<int32> 内部右移 2)
+//   qByteT   = relSrc * sizeof(T)              (T 域字节偏移; Gather<T> 右移 log2(sizeof(T)))
+// 与 GenOuterPackIndexVF / GenRowPackIndexVF 同构的 Reg::Arange/Div/Muls/Sub/Adds/Add 对齐写法,
+// 只是把 (outer×D×inner) 三级的 div/mod 折叠进两次整数除, 供跨 outer 时 gather 源正确广播。
+template <typename T>
+__simd_vf__ inline void GenCrossOuterPackIndexVF(__ubuf__ int32_t* assistAddr, __ubuf__ int32_t* qByte4Addr,
+                                                 __ubuf__ int32_t* qByteTAddr, uint32_t D, uint32_t inner,
+                                                 int32_t kStart, uint32_t count, uint32_t lane)
+{
+    AscendC::Reg::RegTensor<int32_t> fReg;
+    AscendC::Reg::RegTensor<int32_t> rowReg;
+    AscendC::Reg::RegTensor<int32_t> iReg;
+    AscendC::Reg::RegTensor<int32_t> hReg;
+    AscendC::Reg::RegTensor<int32_t> oReg;
+    AscendC::Reg::RegTensor<int32_t> dReg;
+    AscendC::Reg::RegTensor<int32_t> tReg;
+    AscendC::Reg::RegTensor<int32_t> srcReg;
+    AscendC::Reg::RegTensor<int32_t> byteReg;
+    AscendC::Reg::MaskReg mask;
+    uint32_t remain = count;
+    const uint16_t repeatTimes = static_cast<uint16_t>((count + lane - 1) / lane);
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        mask = AscendC::Reg::UpdateMask<int32_t>(remain);
+        AscendC::Reg::Arange(fReg, static_cast<int32_t>(i * lane));
+        AscendC::Reg::Duplicate(dReg, static_cast<int32_t>(inner));
+        AscendC::Reg::Div(rowReg, fReg, dReg, mask);                 // rowLocal = f / inner
+        AscendC::Reg::Muls(tReg, rowReg, static_cast<int32_t>(inner), mask);
+        AscendC::Reg::Sub(iReg, fReg, tReg, mask);                    // i = f % inner
+        AscendC::Reg::Adds(hReg, rowReg, kStart, mask);               // h = kStart + rowLocal
+        AscendC::Reg::Duplicate(dReg, static_cast<int32_t>(D));
+        AscendC::Reg::Div(oReg, hReg, dReg, mask);                    // oRel = h / D
+        AscendC::Reg::Muls(tReg, oReg, static_cast<int32_t>(D), mask);
+        AscendC::Reg::Sub(hReg, hReg, tReg, mask);                    // assist = h % D
+        AscendC::Reg::StoreAlign(assistAddr + i * lane, hReg, mask);
+        AscendC::Reg::Muls(tReg, oReg, static_cast<int32_t>(inner), mask);
+        AscendC::Reg::Add(srcReg, tReg, iReg, mask);                  // relSrc = oRel*inner + i
+        AscendC::Reg::Muls(byteReg, srcReg, static_cast<int32_t>(sizeof(int32_t)), mask);
+        AscendC::Reg::StoreAlign(qByte4Addr + i * lane, byteReg, mask);
+        AscendC::Reg::Muls(byteReg, srcReg, static_cast<int32_t>(sizeof(T)), mask);
+        AscendC::Reg::StoreAlign(qByteTAddr + i * lane, byteReg, mask);
+    }
+}
+
+// ── 多行直算: 不物化轴下标, 也不把 indices/updates 复制成多行 ────────────────────// 行长是 32B 整数倍时, 每个向量寄存器块必然落在同一行内 —— 该行的轴下标就是个标量常量,
 // Duplicate 进寄存器即可(不落 UB); indices/updates 只有一行, 每行都从同一份原地重复读。
 // 于是"复制操作数"这件事整个消失, 只剩一遍比较 + 一遍选择。
 template <typename T>
