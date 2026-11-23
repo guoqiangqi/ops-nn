@@ -275,7 +275,7 @@ aclnnStatus aclnnInplaceSigmoid(
   </table>
 
    <!-- npu="910,310p" id8 -->
-   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128。
+   - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE、COMPLEX64、COMPLEX128，不支持BFLOAT16。
    <!-- end id8 -->
 
 - **返回值：**

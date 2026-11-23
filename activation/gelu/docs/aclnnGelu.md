@@ -12,7 +12,7 @@
 - <term>Atlas A2系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+核实并统一产品支持口径：若该产品实际支持本接口，本行改为“- <term>Atlas 200I/500 A2推理产品</term>：支持”；若确实不支持，则同步删除下方数据类型补充说明中该产品的条目。
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
 - <term>Atlas推理系列产品</term>：支持
@@ -121,7 +121,7 @@ aclnnStatus aclnnGelu(
   </table>
 
   <!-- npu="910,310p,310b" id7 -->
-  - <term>Atlas 200I/500 A2推理产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+  - <term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
   <!-- end id7 -->
 
 - **返回值：**

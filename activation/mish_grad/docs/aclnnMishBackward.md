@@ -85,7 +85,7 @@ aclnnStatus aclnnMishBackward(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>正向的输入数据。公式中的self。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与gradOutput的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>shape需要与gradOutput满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与gradOutput的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>shape需要与self的shape一致（即gradOutput向self广播后的shape）。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnMishBackward(
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
       <td>计算得到梯度，作为反向传播下一步反向算子的计算输入。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与gradOutput的数据类型需满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>shape需要与gradOutput满足<a href="../../../docs/zh/context/broadcast_relationship.md" target="_blank">broadcast关系</a>。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与gradOutput的数据类型需满足推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>shape需要与self的shape一致（即gradOutput向self广播后的shape）。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -228,13 +228,13 @@ aclnnStatus aclnnMishBackward(
   do {                               \
     if (!(cond)) {                   \
       return_expr;                   \
-     }                                \
-} while (0)
+    }                                \
+  } while (0)
 
 #define LOG_PRINT(message, ...)     \
   do {                              \
-   printf(message, ##__VA_ARGS__); \
-} while (0)
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     int64_t shape_size = 1;

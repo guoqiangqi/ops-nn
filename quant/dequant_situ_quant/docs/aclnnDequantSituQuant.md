@@ -184,7 +184,7 @@ aclnnStatus aclnnDequantSituQuant(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale。</td>
-      <td><ul><li>不支持空Tensor。</li><li>`quantTypeOptional`为static时必选，shape为(H,)或(1,)。</li><li>`quantTypeOptional`为dynamic时可选，作为smoothScale使用。</li><li>仅INT8使用。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>`quantTypeOptional`为static时必选，shape为(H,)或(1,)。</li><li>`quantTypeOptional`为dynamic时可选，作为smoothScale使用（需在功能说明的动态量化公式中补充smoothScale的具体计算步骤，以保证文档一致）。</li><li>仅INT8使用。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -554,7 +554,7 @@ int main()
         LOG_PRINT("y[%ld] is: %d\n", i, yResult[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(ws);
     aclDestroyTensor(y);

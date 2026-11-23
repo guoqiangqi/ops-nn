@@ -330,6 +330,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
   // 2. 构造输入与输出，需要根据API的接口自定义构造
+  // 示例中的input、other、another系列变量分别对应接口参数x1、x2、x3。
   std::vector<int64_t> selfShape1 = {2, 3};
   std::vector<int64_t> selfShape2 = {1, 3};
   std::vector<int64_t> otherShape1 = {2, 3};
@@ -399,7 +400,7 @@ int main() {
   // 创建another2 aclTensor
   ret = CreateAclTensor(another2HostData, anotherShape2, &another2DeviceAddr, aclDataType::ACL_FLOAT, &another2);
   CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-  // 创建alpha aclTensor
+  // 示例代码中与该参数相关的命名（alpha、alphaShape、alphaDeviceAddr、alphaValueHostData）统一改为scalar，与参数说明表中的参数名保持一致。
   ret = CreateAclTensor(alphaValueHostData, alphaShape, &alphaDeviceAddr, aclDataType::ACL_FLOAT, &alpha);
   CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建out1 aclTensor
