@@ -112,12 +112,30 @@ TEST_F(AvgPoolGradInfershape, nhwc_4d_valid)
                                      "VALID", {1, 2, 2, 1}, {1, 2, 2, 1}, ge::GRAPH_SUCCESS, "[2, 8, 8, 3]");
 }
 
+TEST_F(AvgPoolGradInfershape, nchw_4d_short_ksize_and_strides)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
+                                     "SAME", {2}, {2}, ge::GRAPH_SUCCESS, "[2, 3, 8, 8]");
+}
+
+TEST_F(AvgPoolGradInfershape, nhwc_4d_spatial_ksize_and_strides)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 8, 8, 3}, {{2, 4, 4, 3}, {2, 4, 4, 3}}, ge::FORMAT_NHWC, ge::DT_FLOAT, "NHWC",
+                                     "SAME", {2, 2}, {2, 2}, ge::GRAPH_SUCCESS, "[2, 8, 8, 3]");
+}
+
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_FORMAT ========================
 
 TEST_F(AvgPoolGradInfershape, fail_invalid_grad_format)
 {
     ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_FRACTAL_NZ, ge::DT_FLOAT,
                                      "NCHW", "SAME", {1, 1, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
+}
+
+TEST_F(AvgPoolGradInfershape, fail_invalid_data_format)
+{
+    ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT,
+                                     "INVALID", "SAME", {1, 1, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_VALUE_WITH_REASON (padding) ========================
@@ -133,7 +151,7 @@ TEST_F(AvgPoolGradInfershape, fail_invalid_padding)
 TEST_F(AvgPoolGradInfershape, fail_invalid_ksize_length)
 {
     ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
-                                     "SAME", {2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
+                                     "SAME", {2, 2, 2}, {1, 1, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_LISTSIZE (strides) ========================
@@ -141,7 +159,7 @@ TEST_F(AvgPoolGradInfershape, fail_invalid_ksize_length)
 TEST_F(AvgPoolGradInfershape, fail_invalid_strides_length)
 {
     ExecuteAvgPoolGradInfershapeTest({2, 3, 8, 8}, {{2, 3, 4, 4}, {2, 3, 4, 4}}, ge::FORMAT_NCHW, ge::DT_FLOAT, "NCHW",
-                                     "SAME", {1, 1, 2, 2}, {2, 2}, ge::GRAPH_FAILED, "");
+                                     "SAME", {1, 1, 2, 2}, {2, 2, 2}, ge::GRAPH_FAILED, "");
 }
 
 // ======================== Failure Cases: OP_LOGE_FOR_INVALID_VALUE_WITH_REASON (NCHW ksize/strides)
@@ -239,4 +257,53 @@ TEST_F(AvgPoolGradInfershape, infer_shape_null_context)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_shape;
     ASSERT_EQ(inferShapeFunc(nullptr), ge::GRAPH_FAILED);
+}
+
+// ======================== InferDataType ========================
+
+TEST_F(AvgPoolGradInfershape, infer_dtype_float16)
+{
+    ge::DataType gradDtype = ge::DT_FLOAT16;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(INPUT_NUM, OUTPUT_NUM)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, gradDtype, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({nullptr, &gradDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_datatype;
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
+TEST_F(AvgPoolGradInfershape, infer_dtype_float32)
+{
+    ge::DataType gradDtype = ge::DT_FLOAT;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(INPUT_NUM, OUTPUT_NUM)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({nullptr, &gradDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_datatype;
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST_F(AvgPoolGradInfershape, infer_dtype_null_context)
+{
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_datatype;
+    ASSERT_EQ(inferDtypeFunc(nullptr), ge::GRAPH_FAILED);
 }
