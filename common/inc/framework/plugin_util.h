@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <clocale>
 #include <cmath>
 #include <cstdlib>
 #include <set>
@@ -35,10 +36,22 @@ inline bool StrToFloat(const std::string& str, float& value)
     if (str.empty()) {
         return false;
     }
+    // 属性里的浮点按 C 数字格式书写（点号小数点），解析结果不能随进程 locale 变化：
+    // 逗号小数点的区域设置下 strtof 会在点号处停止，导致合法属性被判为非法。
+    // 这里只在副本上把点号替换成当前 locale 的小数点，再交给 strtof，不改动全局 locale。
+    std::string normalized = str;
+    const lconv* conv = std::localeconv();
+    const char* decimal_point = (conv != nullptr && conv->decimal_point != nullptr) ? conv->decimal_point : ".";
+    if (decimal_point[0] != '.') {
+        const size_t dot = normalized.find('.');
+        if (dot != std::string::npos) {
+            normalized.replace(dot, 1U, decimal_point);
+        }
+    }
     errno = 0;
     char* end_ptr = nullptr;
-    const float parsed = std::strtof(str.c_str(), &end_ptr);
-    if (end_ptr == str.c_str() || *end_ptr != '\0') {
+    const float parsed = std::strtof(normalized.c_str(), &end_ptr);
+    if (end_ptr == normalized.c_str() || *end_ptr != '\0') {
         return false;
     }
     // 结果下溢到次正规数或 0 时 glibc 也会置 ERANGE，但那仍是可表示的 FP32 值；
