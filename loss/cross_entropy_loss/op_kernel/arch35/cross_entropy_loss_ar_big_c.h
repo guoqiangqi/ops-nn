@@ -1327,6 +1327,8 @@ __aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labe
 }
 
 // labelS==0 驻留段装载：行前缀 [0,resElems) 一次 GM->UB 直拷后 Mte2ToV 交给向量侧（文件内 ComputeNLast 同模式）。
+// residentUb_ 为裸 TBuf（无 TQue 自动跨管道同步），重写前须显式等待向量侧历史读完成（V->MTE2 drain，与 TQue
+// freeBufEvt 同语义），否则行批内下一行装载会与本行 pass2 的驻留读竞争（实测输出行错位一行/混写）。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LoadResidentSeg(
     int64_t rowBase)
@@ -1334,6 +1336,9 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     const int32_t resCap = ResidentCapElems();
     const int32_t resElems = c_ < resCap ? c_ : resCap;
     LocalTensor<T1> residentUb = residentUb_.Get<T1>();
+    event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+    SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+    WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     copyParams.blockLen = resElems * sizeof(T1);
     AscendC::DataCopyPad(residentUb, inputGm_[rowBase], copyParams, padParams_);
     Mte2ToV();
