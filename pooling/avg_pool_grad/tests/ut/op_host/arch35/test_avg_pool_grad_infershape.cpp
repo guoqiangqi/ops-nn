@@ -263,7 +263,7 @@ TEST_F(AvgPoolGradInfershape, infer_shape_null_context)
 
 TEST_F(AvgPoolGradInfershape, infer_dtype_float16)
 {
-    ge::DataTpe gradDtype = ge::DT_FLOAT16;
+    ge::DataType gradDtype = ge::DT_FLOAT16;
     ge::DataType outputDtype = ge::DT_UNDEFINED;
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(INPUT_NUM, OUTPUT_NUM)
@@ -284,7 +284,7 @@ TEST_F(AvgPoolGradInfershape, infer_dtype_float16)
 
 TEST_F(AvgPoolGradInfershape, infer_dtype_float32)
 {
-    ge::DataTpe gradDtype = ge::DT_FLOAT;
+    ge::DataType gradDtype = ge::DT_FLOAT;
     ge::DataType outputDtype = ge::DT_UNDEFINED;
     auto holder = gert::InferDataTypeContextFaker()
                       .NodeIoNum(INPUT_NUM, OUTPUT_NUM)
@@ -304,6 +304,6 @@ TEST_F(AvgPoolGradInfershape, infer_dtype_float32)
 
 TEST_F(AvgPoolGradInfershape, infer_dtype_null_context)
 {
-    auto infeDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_datatype;
+    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPoolGrad")->infer_datatype;
     ASSERT_EQ(inferDtypeFunc(nullptr), ge::GRAPH_FAILED);
 }
