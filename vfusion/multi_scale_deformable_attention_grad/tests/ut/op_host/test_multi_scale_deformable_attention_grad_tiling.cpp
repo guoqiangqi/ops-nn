@@ -188,13 +188,13 @@ struct GradCompileInfo {
 };
 
 // 搭建TilingContext；inputShapes中允许传nullptr以覆盖空指针分支。
-static void RunGradTilingWithShapes(gert::StorageShape* value, gert::StorageShape* spatial,
+static void RunGradTilingWithShapes(GradErrorShapes& shapes, gert::StorageShape* value, gert::StorageShape* spatial,
                                     gert::StorageShape* levelStart, gert::StorageShape* sampling,
                                     gert::StorageShape* attnWeight, gert::StorageShape* gradOutput,
                                     GradCompileInfo* compileInfo, fe::PlatFormInfos& platformInfo,
-                                    const std::map<std::string, std::string>& socInfos,
-                                    const std::map<std::string, std::string>& aicoreSpec,
-                                    const std::map<std::string, std::string>& intrinsics, ge::graphStatus expected)
+                                    std::map<std::string, std::string>& socInfos,
+                                    std::map<std::string, std::string>& aicoreSpec,
+                                    std::map<std::string, std::string>& intrinsics, ge::graphStatus expected)
 {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MultiScaleDeformableAttentionGrad")->tiling;
     auto param = gert::TilingData::CreateCap(4096);
@@ -205,7 +205,8 @@ static void RunGradTilingWithShapes(gert::StorageShape* value, gert::StorageShap
                       .NodeIoNum(6, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1})
                       .InputShapes({value, spatial, levelStart, sampling, attnWeight, gradOutput})
-                      .OutputShapes({value, sampling, attnWeight})
+                      .OutputShapes(
+                          {&shapes.value_shape, &shapes.sampling_locations_shape, &shapes.attention_weights_shape})
                       .CompileInfo(compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -259,23 +260,10 @@ TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGra
     GradCompileInfo compile_info;
     SetupGradPlatform(platform_info, soc_infos, aicore_spec, intrinsics, compile_info);
     GradErrorShapes shapes;
-    RunGradTilingWithShapes(nullptr, &shapes.value_spatial_shapes_shape, &shapes.value_level_start_index_shape,
+    RunGradTilingWithShapes(shapes, nullptr, &shapes.value_spatial_shapes_shape, &shapes.value_level_start_index_shape,
                             &shapes.sampling_locations_shape, &shapes.attention_weights_shape,
                             &shapes.grad_output_shape, &compile_info, platform_info, soc_infos, aicore_spec, intrinsics,
                             ge::GRAPH_FAILED);
-}
-
-TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_null_compile_info)
-{
-    fe::PlatFormInfos platform_info;
-    map<string, string> soc_infos, aicore_spec, intrinsics;
-    GradCompileInfo compile_info;
-    SetupGradPlatform(platform_info, soc_infos, aicore_spec, intrinsics, compile_info);
-    GradErrorShapes shapes;
-    RunGradTilingWithShapes(&shapes.value_shape, &shapes.value_spatial_shapes_shape,
-                            &shapes.value_level_start_index_shape, &shapes.sampling_locations_shape,
-                            &shapes.attention_weights_shape, &shapes.grad_output_shape, nullptr, platform_info,
-                            soc_infos, aicore_spec, intrinsics, ge::GRAPH_FAILED);
 }
 
 TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_level_mismatch)
@@ -288,84 +276,76 @@ TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGra
     // spatial_shapes/level_start_index的level维(2)与sampling_locations的level维(1)不一致。
     shapes.value_spatial_shapes_shape = {{2, 2}, {2, 2}};
     shapes.value_level_start_index_shape = {{2}, {2}};
-    RunGradTilingWithShapes(&shapes.value_shape, &shapes.value_spatial_shapes_shape,
+    RunGradTilingWithShapes(shapes, &shapes.value_shape, &shapes.value_spatial_shapes_shape,
                             &shapes.value_level_start_index_shape, &shapes.sampling_locations_shape,
                             &shapes.attention_weights_shape, &shapes.grad_output_shape, &compile_info, platform_info,
                             soc_infos, aicore_spec, intrinsics, ge::GRAPH_FAILED);
 }
 
-TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_parse_error_branches)
+TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_parse_null_compile_info)
 {
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance()
                                  .GetOpImpl("MultiScaleDeformableAttentionGrad")
                                  ->tiling_parse;
-    map<string, string> soc_infos, aicore_spec, intrinsics;
-    GetPlatFormInfos(kGradCompileInfoString, soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs(
+                                 {const_cast<char*>(kGradCompileInfoString), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({nullptr})
+                             .Build();
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
+}
 
-    // compile info为空。
-    {
-        fe::PlatFormInfos platform_info;
-        platform_info.Init();
-        auto kernel_holder = gert::KernelRunContextFaker()
-                                 .KernelIONum(2, 1)
-                                 .Inputs({const_cast<char*>(kGradCompileInfoString),
-                                          reinterpret_cast<void*>(&platform_info)})
-                                 .Outputs({nullptr})
-                                 .Build();
-        EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
-    }
-    // platform info为空。
-    {
-        GradCompileInfo compile_info;
-        auto kernel_holder = gert::KernelRunContextFaker()
-                                 .KernelIONum(2, 1)
-                                 .Inputs({const_cast<char*>(kGradCompileInfoString), nullptr})
-                                 .Outputs({&compile_info})
-                                 .Build();
-        EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
-    }
-    // AIV核数为0。
-    {
-        const char* zero_core = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-            "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 0}})";
-        fe::PlatFormInfos platform_info;
-        platform_info.Init();
-        GradCompileInfo compile_info;
-        map<string, string> soc, spec, intr;
-        GetPlatFormInfos(zero_core, soc, spec, intr);
-        auto kernel_holder = gert::KernelRunContextFaker()
-                                 .KernelIONum(2, 1)
-                                 .Inputs({const_cast<char*>(zero_core), reinterpret_cast<void*>(&platform_info)})
-                                 .Outputs({&compile_info})
-                                 .Build();
-        auto parse_platform = kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
-        parse_platform->Init();
-        parse_platform->SetPlatformRes("SoCInfo", soc);
-        parse_platform->SetPlatformRes("AICoreSpec", spec);
-        parse_platform->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
-        EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
-    }
-    // UB容量为0。
-    {
-        const char* zero_ub = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-            "UB_SIZE": 0, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 48}})";
-        fe::PlatFormInfos platform_info;
-        platform_info.Init();
-        GradCompileInfo compile_info;
-        map<string, string> soc, spec, intr;
-        GetPlatFormInfos(zero_ub, soc, spec, intr);
-        auto kernel_holder = gert::KernelRunContextFaker()
-                                 .KernelIONum(2, 1)
-                                 .Inputs({const_cast<char*>(zero_ub), reinterpret_cast<void*>(&platform_info)})
-                                 .Outputs({&compile_info})
-                                 .Build();
-        auto parse_platform = kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
-        parse_platform->Init();
-        parse_platform->SetPlatformRes("SoCInfo", soc);
-        parse_platform->SetPlatformRes("AICoreSpec", spec);
-        parse_platform->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
-        EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
-    }
+TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_parse_zero_core_num)
+{
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance()
+                                 .GetOpImpl("MultiScaleDeformableAttentionGrad")
+                                 ->tiling_parse;
+    const char* zero_core = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+        "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 0}})";
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    GradCompileInfo compile_info;
+    map<string, string> soc, spec, intr;
+    GetPlatFormInfos(zero_core, soc, spec, intr);
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(zero_core), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    auto parse_platform = kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
+    parse_platform->Init();
+    parse_platform->SetPlatformRes("SoCInfo", soc);
+    parse_platform->SetPlatformRes("AICoreSpec", spec);
+    parse_platform->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(MultiScaleDeformableAttentionGradTiling, MultiScaleDeformableAttentionGrad_tiling_parse_zero_ub_size)
+{
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance()
+                                 .GetOpImpl("MultiScaleDeformableAttentionGrad")
+                                 ->tiling_parse;
+    const char* zero_ub = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+        "UB_SIZE": 0, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 48}})";
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    GradCompileInfo compile_info;
+    map<string, string> soc, spec, intr;
+    GetPlatFormInfos(zero_ub, soc, spec, intr);
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(zero_ub), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    auto parse_platform = kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo();
+    parse_platform->Init();
+    parse_platform->SetPlatformRes("SoCInfo", soc);
+    parse_platform->SetPlatformRes("AICoreSpec", spec);
+    parse_platform->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
+    EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
 }

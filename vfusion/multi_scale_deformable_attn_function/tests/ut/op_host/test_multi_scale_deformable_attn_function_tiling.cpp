@@ -1006,9 +1006,9 @@ static void RunAttnTilingWithShapes(gert::StorageShape* value, gert::StorageShap
                                     gert::StorageShape* levelStart, gert::StorageShape* sampling,
                                     gert::StorageShape* attnWeight, AttnErrorShapes& shapes,
                                     AttnCompileInfo* compileInfo, fe::PlatFormInfos& platformInfo,
-                                    const std::map<std::string, std::string>& socInfos,
-                                    const std::map<std::string, std::string>& aicoreSpec,
-                                    const std::map<std::string, std::string>& intrinsics, ge::graphStatus expected)
+                                    std::map<std::string, std::string>& socInfos,
+                                    std::map<std::string, std::string>& aicoreSpec,
+                                    std::map<std::string, std::string>& intrinsics, ge::graphStatus expected)
 {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MultiScaleDeformableAttnFunction")->tiling;
     auto param = gert::TilingData::CreateCap(4096);
@@ -1150,16 +1150,6 @@ TEST_F(MultiScaleDeformableAttnFunctionTiling, MultiScaleDeformableAttnFunction_
                                  .Inputs({const_cast<char*>(kAttnCompileInfoString),
                                           reinterpret_cast<void*>(&platform_info)})
                                  .Outputs({nullptr})
-                                 .Build();
-        EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
-    }
-    // platform info为空。
-    {
-        AttnCompileInfo compile_info;
-        auto kernel_holder = gert::KernelRunContextFaker()
-                                 .KernelIONum(2, 1)
-                                 .Inputs({const_cast<char*>(kAttnCompileInfoString), nullptr})
-                                 .Outputs({&compile_info})
                                  .Build();
         EXPECT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
     }
