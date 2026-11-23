@@ -262,7 +262,8 @@ bool CheckWeightDesc(FusionCtx& ctx)
 
     const auto storage = ctx.weightDesc.GetShape().GetDims();
     const auto format = ctx.weightDesc.GetFormat();
-    if (format == ge::FORMAT_ND) {
+    const bool isNdLike = (format == ge::FORMAT_ND || format == ge::FORMAT_NCHW || format == ge::FORMAT_NHWC);
+    if (isNdLike) {
         if (storage != origin || !IsConst(ctx.nodeWeight)) {
             return false;
         }
