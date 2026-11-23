@@ -54,35 +54,32 @@ ge::graphStatus KlDivTargetLossGradTiling::CalcInputDtype()
     auto inputGradDesc = context_->GetInputDesc(INPUT_GRAD_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputGradDesc);
     this->inputGradDtype = inputGradDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputGradDtype != ge::DT_FLOAT16 && this->inputGradDtype != ge::DT_BF16 &&
-            this->inputGradDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad",
-                                  ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype).c_str(),
-                                  "The dtype of grad must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(this->inputGradDtype != ge::DT_FLOAT16 && this->inputGradDtype != ge::DT_BF16 &&
+                    this->inputGradDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad",
+                                          ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype).c_str(),
+                                          "The dtype of grad must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
+                return ge::GRAPH_FAILED);
 
     auto inputInputDesc = context_->GetInputDesc(INPUT_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputInputDesc);
     this->inputInputDtype = inputInputDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputInputDtype != ge::DT_FLOAT16 && this->inputInputDtype != ge::DT_BF16 &&
-            this->inputInputDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input",
-                                  ge::TypeUtils::DataTypeToSerialString(this->inputInputDtype).c_str(),
-                                  "The dtype of input must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(this->inputInputDtype != ge::DT_FLOAT16 && this->inputInputDtype != ge::DT_BF16 &&
+                    this->inputInputDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "input",
+                                          ge::TypeUtils::DataTypeToSerialString(this->inputInputDtype).c_str(),
+                                          "The dtype of input must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
+                return ge::GRAPH_FAILED);
 
     auto inputTargetDesc = context_->GetInputDesc(INPUT_TARGET_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputTargetDesc);
     this->inputTargetDtype = inputTargetDesc->GetDataType();
-    OP_CHECK_IF(
-        this->inputTargetDtype != ge::DT_FLOAT16 && this->inputTargetDtype != ge::DT_BF16 &&
-            this->inputTargetDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "target",
-                                  ge::TypeUtils::DataTypeToSerialString(this->inputTargetDtype).c_str(),
-                                  "The dtype of target must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(this->inputTargetDtype != ge::DT_FLOAT16 && this->inputTargetDtype != ge::DT_BF16 &&
+                    this->inputTargetDtype != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "target",
+                                          ge::TypeUtils::DataTypeToSerialString(this->inputTargetDtype).c_str(),
+                                          "The dtype of target must be DT_FLOAT16, DT_BF16 or DT_FLOAT"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -101,32 +98,32 @@ ge::graphStatus KlDivTargetLossGradTiling::CalcDiffDtype()
     this->inputInputDtype = inputDesc->GetDataType();
     this->inputTargetDtype = targetDesc->GetDataType();
     this->outputYDtype = outputYDesc->GetDataType();
-    OP_CHECK_IF(this->inputGradDtype != this->inputInputDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context_->GetNodeName(), "grad and input",
-                    (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
-                     ge::TypeUtils::DataTypeToSerialString(this->inputInputDtype))
-                        .c_str(),
-                    "The dtypes of grad and input must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->inputGradDtype != this->inputInputDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "grad and input",
+                                               (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
+                                                ge::TypeUtils::DataTypeToSerialString(this->inputInputDtype))
+                                                   .c_str(),
+                                               "The dtypes of grad and input must be the same"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(this->inputGradDtype != this->inputTargetDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context_->GetNodeName(), "grad and target",
-                    (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
-                     ge::TypeUtils::DataTypeToSerialString(this->inputTargetDtype))
-                        .c_str(),
-                    "The dtypes of grad and target must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->inputGradDtype != this->inputTargetDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "grad and target",
+                                               (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
+                                                ge::TypeUtils::DataTypeToSerialString(this->inputTargetDtype))
+                                                   .c_str(),
+                                               "The dtypes of grad and target must be the same"),
+        return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(this->inputGradDtype != this->outputYDtype,
-                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                    context_->GetNodeName(), "grad and y",
-                    (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
-                     ge::TypeUtils::DataTypeToSerialString(this->outputYDtype))
-                        .c_str(),
-                    "The dtypes of grad and y must be the same"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        this->inputGradDtype != this->outputYDtype,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "grad and y",
+                                               (ge::TypeUtils::DataTypeToSerialString(this->inputGradDtype) + " and " +
+                                                ge::TypeUtils::DataTypeToSerialString(this->outputYDtype))
+                                                   .c_str(),
+                                               "The dtypes of grad and y must be the same"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -185,9 +182,9 @@ float KlDivTargetLossGradTiling::CalcReductionCof(const gert::Shape& inputLabelS
         if (inputLabelShape.GetDim(0) != 0) {
             dimVal = dimVal * inputLabelShape.GetDim(0);
         } else {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "input", Ops::Base::ToString(inputLabelShape).c_str(),
-                "The shape of input must not contain 0, but dim 0 is 0");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "input",
+                                                  Ops::Base::ToString(inputLabelShape).c_str(),
+                                                  "The shape of input must not contain 0, but dim 0 is 0");
             return negReductionCof;
         }
     }
