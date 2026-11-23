@@ -46,8 +46,6 @@ bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
     return true;
 }
 
-// 架构集合唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h(PlatformUtil::IsDxArchAfter35)；
-// 本链路含DAV_5162(CONV_TO_L1通路, d1efef7c30)与dw链路有意不同
 bool IsArchAfter35(const gert::TilingContext* context)
 {
     return PlatformUtil::IsDxArchAfter35(

@@ -111,7 +111,6 @@ int32_t CalcHo(int64_t k, int32_t wo, const std::string& op_type)
 namespace Ops {
 namespace NN {
 namespace Conv {
-// 架构集合唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h(PlatformUtil::IsDwArchAfter35)
 bool Conv3DBackpropFilterV2Tiling::IsArchAfter35() const
 {
     return PlatformUtil::IsDwArchAfter35(

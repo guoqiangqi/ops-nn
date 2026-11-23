@@ -110,7 +110,6 @@ static inline bool CheckRange(T val, T lower, T upper)
 }
 
 namespace {
-// 架构集合唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h(PlatformUtil::IsDwArchAfter35)
 static bool IsArchAfter35(const gert::TilingContext* context)
 {
     return PlatformUtil::IsDwArchAfter35(

@@ -9,13 +9,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file test_conv_platform_util.cpp
- * \brief 锁定PlatformUtil::IsDwArchAfter35/IsDxArchAfter35的架构集合语义：
- *        公共集合=DAV_3510/9201/9202；dx额外含DAV_5162(CONV_TO_L1)而dw不含——
- *        该分歧为有意保留，防止后续统一时误改任一侧。
- */
-
 #include <vector>
 #include "gtest/gtest.h"
 #include "op_common/op_host/util/op_const_def.h"

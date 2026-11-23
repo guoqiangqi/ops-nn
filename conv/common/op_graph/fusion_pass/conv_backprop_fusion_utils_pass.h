@@ -82,9 +82,7 @@ struct UnsqueezeNodeInfo {
     ge::TensorDesc outDesc;
 };
 
-// 支持的SOC列表(图编译期按short_soc_version字符串判定，与tiling侧enum判定的架构集合需保持一致；
-// tiling侧唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h的PlatformUtil::IsDwArchAfter35，
-// 新增硬件时两处需同步核对)
+// 支持的SOC列表
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510},
                                                          {"Ascend350", NpuArch::DAV_3510},
                                                          {"Ascend960DT", NpuArch::DAV_9201},

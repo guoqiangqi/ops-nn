@@ -51,7 +51,6 @@ constexpr uint64_t AIV_AIC_RATIO_2 = 2;
 namespace Ops {
 namespace NN {
 namespace Conv {
-// 架构集合唯一事实源见conv/common/op_host/op_tiling/conv_platform_util.h(PlatformUtil::IsDwArchAfter35)
 bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35() { return PlatformUtil::IsDwArchAfter35(platformInfo_.npuArch); }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
