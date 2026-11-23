@@ -64,8 +64,6 @@ constexpr uint64_t GetWeightL1AndBiasBytes(uint64_t baseN, uint64_t baseK, uint6
 constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
 constexpr std::array<int64_t, 4> SUPPORTED_GROUP_SIZE{32L, 64L, 128L, 256L};
 constexpr uint64_t SUPPORT_C0_SIZE = 16;
-constexpr uint64_t BLAZE_NT_VF_K = 256;
-constexpr uint64_t B8_CACHE_LINE_ELEMENTS = 128;
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAS::PostTiling()
 {
@@ -219,6 +217,10 @@ void WeightQuantBatchMatmulV2TilingAS::SetDefaultMatmulTiling()
     tilingData_->matmulTiling.baseN = tilingData_->matmulTiling.singleCoreN;
     tilingData_->matmulTiling.baseK = (compileInfoPtr_->l0aSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                                       tilingData_->matmulTiling.singleCoreN;
+    if (isDav92_ && matmulInfoPtr_->transB) {
+        // NT 的 N 上限减半，保持按原 N 上限计算的初始 baseK。
+        tilingData_->matmulTiling.baseK /= NUM_TWO;
+    }
     tilingData_->matmulTiling.dbL0A = DOUBLE_BUFFER_NUM;
     tilingData_->matmulTiling.dbL0B = DOUBLE_BUFFER_NUM;
     tilingData_->matmulTiling.dbL0C = SINGLE_BUFFER_NUM;
@@ -247,7 +249,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeCubeSplit(bool highPerfFlag)
     if (highPerfFlag) {
         ComputeHighPerfSceneCubeSplit();
         // m方向有切分场景或非cacheline对齐，启用缓存
-        uint64_t minCacheLine = B8_CACHE_LINE_ELEMENTS; // 缓存行大小128B，8bit权重对应128个元素
+        int32_t minCacheLine = 128; // 缓存大小128B，对应4bit为128个元素
         if (weightMxFp4Flag_ || weightInt4Flag_) {
             minCacheLine = 256; // 缓存大小128B，对应4bit为256个元素
         }
@@ -347,6 +349,11 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeHighPerfSceneCubeSplit()
 
 void WeightQuantBatchMatmulV2TilingAS::EnlargeBaseK(uint64_t l0aMaxBaseK)
 {
+    if (isDav92_ && matmulInfoPtr_->transB) {
+        // 保留初始 baseK 和步长对应的 256 个 L1 K 元素。
+        return;
+    }
+
     // 根据理论需要处理的N推算L0B上K的最大值
     uint64_t l0bMaxBaseK = (compileInfoPtr_->l0bSize >> 1) / GetSizeByDataType(matmulInfoPtr_->aDtype) /
                            tilingData_->matmulTiling.singleCoreN / BLOCK_CUBE * BLOCK_CUBE;
@@ -458,20 +465,6 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTiling()
     }
     EnlargeBaseK(l0aMaxBaseK);
 
-    auto& tile = tilingData_->matmulTiling;
-    const uint64_t baseK = tile.baseK;
-    if (isDav92_) {
-        if (matmulInfoPtr_->transB) {
-            // The weight VF on NT consumes K in chunks of 256.
-            tile.stepKb = std::max<uint64_t>(tile.stepKb, ops::CeilDiv(BLAZE_NT_VF_K, baseK));
-            tile.depthB1 = DOUBLE_BUFFER_NUM * tile.stepKb;
-        }
-        // Use the weight K length for streamed A. Blaze infers full load when stepKa > stepKb.
-        tile.stepKa = tile.stepKb;
-        tile.depthA1 = tile.depthB1;
-        tile.shareL0CSize = tile.baseM * tile.baseN * sizeof(float);
-    }
-
     // 判断L1上的A矩阵是否可以全载
     uint64_t aL1MaxSize = (matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
@@ -479,15 +472,14 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTiling()
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(BLOCK_CUBE));
     // 补充真实占用校验：kernel按baseK粒度分配AL1；WeightL1与Bias均为双缓冲，与AL1之和不得超过L1容量
     uint64_t elemSize = GetSizeByDataType(matmulInfoPtr_->aDtype);
-    const uint64_t fullStepKa = ops::CeilDiv(kAlign, baseK);
-    const uint64_t al1RealSize = tile.baseM * fullStepKa * baseK * elemSize;
-    const uint64_t usedL1Bytes =
-        GetWeightL1AndBiasBytes(tile.baseN, baseK, tile.stepKb, elemSize, matmulInfoPtr_->hasBias);
-    const uint64_t l1Capacity = isDav92_ ? L1_MAX_SIZE : compileInfoPtr_->l1Size;
-    if ((!isDav92_ || fullStepKa > tile.stepKb) && tile.baseM * kAlign * elemSize <= aL1MaxSize &&
-        al1RealSize + usedL1Bytes <= l1Capacity) {
-        tile.stepKa = fullStepKa;
-        tile.depthA1 = fullStepKa;
+    uint64_t al1RealSize = tilingData_->matmulTiling.baseM *
+                           ops::CeilAlign(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK)) * elemSize;
+    uint64_t usedL1Bytes = GetWeightL1AndBiasBytes(tilingData_->matmulTiling.baseN, tilingData_->matmulTiling.baseK,
+                                                   tilingData_->matmulTiling.stepKb, elemSize, matmulInfoPtr_->hasBias);
+    if (tilingData_->matmulTiling.baseM * kAlign * elemSize <= aL1MaxSize &&
+        al1RealSize + usedL1Bytes <= compileInfoPtr_->l1Size) {
+        tilingData_->matmulTiling.stepKa = ops::CeilDiv(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK));
+        tilingData_->matmulTiling.depthA1 = tilingData_->matmulTiling.stepKa;
     }
 }
 
@@ -596,9 +588,6 @@ void WeightQuantBatchMatmulV2TilingAS::ResplitTail()
         tilingData_->mainBlockCount = 0;
     }
     uint64_t tailSize = nSize - tilingData_->mainBlockCount * tilingData_->mainBlockL1Size;
-    if (isDav92_ && tilingData_->mainBlockCount == 0) {
-        tilingData_->mainBlockL1Size = 0;
-    }
 
     if (IsWeight4Nz()) {
         tilingData_->mainBlockL1Size = tilingData_->mainBlockL1Size * static_cast<uint64_t>(BLOCK_CUBE);
@@ -802,7 +791,6 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckUbSizeAfterExtending(uint64_t extend
 
 void WeightQuantBatchMatmulV2TilingAS::SetPreLoad()
 {
-    tilingData_->aPreloadSize = 0;
     uint64_t aSize = matmulInfoPtr_->mSize * matmulInfoPtr_->kSize * GetSizeByDataType(matmulInfoPtr_->aDtype);
     uint64_t aL1MaxSize = (matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
@@ -850,15 +838,6 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeBasicTiling()
                                                         static_cast<uint64_t>(tilingData_->matmulTiling.singleCoreN));
         tilingData_->secondTailBlockL1Size = 0;
         tilingData_->secondTailBlockCount = 0;
-
-        if (isDav92_) {
-            if (tilingData_->mainBlockCount == 0) {
-                tilingData_->mainBlockL1Size = 0;
-            }
-            if (tilingData_->firstTailBlockCount == 0) {
-                tilingData_->firstTailBlockL1Size = 0;
-            }
-        }
 
         // step 2. 判定内轴(k)的核内切分规则
         mte2Config_ = isDav92_ ? Mte2Configuration::MTE2_INNER_SIZE_256_BUF_NUM_2 :

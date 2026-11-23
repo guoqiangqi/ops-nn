@@ -491,13 +491,11 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
         uint32_t custom;
         uint64_t pitch;
         uint64_t buffers;
-        uint32_t baseK;
-        uint32_t stepKb;
     };
     const ShapeCase cases[] = {
-        {17, 4096, 1025, false, 0, 512, 2, 128, 2}, {17, 64, 1025, false, 1, 512, 4, 256, 2},
-        {1024, 64, 2049, false, 2, 1024, 2, 64, 4}, {17, 4096, 1024, false, 3, 256, 4, 128, 2},
-        {17, 4096, 1025, true, 4, 512, 2, 64, 4},
+        {17, 4096, 1025, false, 0, 512, 2}, {17, 64, 1025, false, 1, 512, 4},
+        {1024, 64, 2049, false, 2, 1024, 2}, {17, 4096, 1024, false, 3, 256, 4},
+        {17, 4096, 1025, true, 4, 512, 2},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.custom);
@@ -510,9 +508,9 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
             wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
             ASSERT_EQ(result.data.size(), sizeof(data));
             std::memcpy(&data, result.data.data(), sizeof(data));
-            EXPECT_EQ(data.matmulTiling.baseK, c.baseK);
-            EXPECT_EQ(data.matmulTiling.stepKb, c.stepKb);
-            EXPECT_EQ(data.matmulTiling.depthB1, 2U * c.stepKb);
+            EXPECT_EQ(data.matmulTiling.baseK, 64U);
+            EXPECT_EQ(data.matmulTiling.stepKb, 4U);
+            EXPECT_EQ(data.matmulTiling.depthB1, 8U);
             const uint64_t maxN = std::max(
                 {data.mainBlockL1Size, data.firstTailBlockL1Size, data.secondTailBlockL1Size});
             const uint64_t kb = static_cast<uint64_t>(data.matmulTiling.baseK) * data.matmulTiling.stepKb;
@@ -555,7 +553,7 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHif8KeepsCubeSplitAndTailSelector)
         const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_HIFLOAT8, true, false, 64,
                                      true, 376 * 1024, false, ge::DT_FLOAT16, 18, 160);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-        EXPECT_EQ(result.key, 42016774U); // 960DT, NT per-channel, tail-resplit, 512/4.
+        EXPECT_EQ(result.key, 42147846U); // DAV_9201/9202 NT per-channel, tail-resplit, 256/4.
         EXPECT_EQ(result.blockDim, 4U);
         wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams data{};
         ASSERT_EQ(result.data.size(), sizeof(data));
@@ -563,8 +561,8 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHif8KeepsCubeSplitAndTailSelector)
         EXPECT_EQ(data.cubeNumBlocksM, 1U);
         EXPECT_EQ(data.cubeNumBlocksN, 4U);
         EXPECT_EQ(data.matmulTiling.baseN, 16U);
-        EXPECT_EQ(data.matmulTiling.stepKa, data.matmulTiling.stepKb);
-        EXPECT_EQ(data.matmulTiling.depthA1, 2U * data.matmulTiling.stepKa);
+        EXPECT_EQ(data.matmulTiling.baseK, 64U);
+        EXPECT_LE(data.matmulTiling.stepKa, data.matmulTiling.stepKb); // Blaze streams A in this case.
         EXPECT_EQ(data.matmulTiling.depthB1, 2U * data.matmulTiling.stepKb);
         EXPECT_EQ(data.mainBlockL1Size, 0U);
         EXPECT_EQ(data.mainBlockCount, 0U);
