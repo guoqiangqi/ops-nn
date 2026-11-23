@@ -6,16 +6,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""prefetch_weight 的 kernel 级性能基线。
+"""prefetch_weight 的设备性能基准。
 
-绕过 moonep_plan（与 test_prefetch_weight.py 相同的做法：手工补
-context.last_plan_shape 并手工构造 experts_to_copy），只用 profiler 采集
-push kernel 与 barrier kernel 的设备执行时间。
+使用显式窗口元数据和专家预取清单，通过 profiler 采集权重推送与同步内核耗时。
 
 用法（R 卡）：
-    torchrun --nproc_per_node=8 test/moonep/bench_prefetch_weight.py \
-        --epn 28 --w-elems 114688 --pattern fanout --iters 20
-"""
+    torchrun --nproc_per_node=8 test/mc2/moonep/bench_prefetch_weight.py \
+        --epn 28 --w-elems 114688 --pattern fanout --iters 20"""
 
 import argparse
 import csv
@@ -28,10 +25,15 @@ import torch
 import torch.distributed as dist
 import torch_npu
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "samples", "moonep"))
+sys.path.insert(
+    0,
+    os.path.join(
+        os.path.dirname(__file__), "..", "..", "..", "samples", "mc2", "moonep"
+    ),
+)
 
 from moonep_context import create_moonep_context, sym_barrier  # noqa: E402
-from prefetch_weight import create_weight_view, prefetch_weight  # noqa: E402
+from prefetch_weight import prefetch_weight  # noqa: E402
 
 # 精确匹配 DSL 生成的 kernel 名（mangled 名里含 "MoonepPrefetchPushKernel"、
 # "MoonepBarrierKernel"），避免把 dist.barrier() 的 HCCL kernel 或 Fill 算进来。
@@ -61,12 +63,16 @@ def _build_etc(pattern, rank_size, epn):
 
 def _pushed_bytes(etc_cpu, rank, epn, w_elems, groups=3):
     """本 rank 作为 home 被请求的行数 → 推送字节数（bf16）。"""
-    rows = sum(1 for row in etc_cpu.tolist() for e in row if e >= 0 and e // epn == rank)
+    rows = sum(
+        1 for row in etc_cpu.tolist() for e in row if e >= 0 and e // epn == rank
+    )
     return rows * w_elems * 2 * groups
 
 
 def _iter_kernels(out_dir):
-    for path in glob.glob(os.path.join(out_dir, "**", "kernel_details.csv"), recursive=True):
+    for path in glob.glob(
+        os.path.join(out_dir, "**", "kernel_details.csv"), recursive=True
+    ):
         with open(path, newline="") as handle:
             for row in csv.DictReader(handle):
                 yield row
@@ -119,22 +125,19 @@ def main():
     ctx = create_moonep_context()
     ctx.last_plan_shape = (32, 8)  # 绕开 plan 的调用顺序守卫
 
-    reals, views = [], []
-    for g in range(3):
-        real = torch.full(
+    reals = [
+        torch.full(
             (args.epn, args.w_elems), float(rank * 1000 + g), dtype=torch.bfloat16
         ).npu()
-        view = create_weight_view(ctx, args.epn, args.w_elems, group=g, groups=3)
-        view.fill_(-1.0)
-        reals.append(real)
-        views.append(view)
+        for g in range(3)
+    ]
 
     for pattern in args.pattern.split(","):
         etc_cpu = _build_etc(pattern, world, args.epn)
         etc = etc_cpu.npu()
 
         for _ in range(args.warmup):  # 首次调用含编译
-            prefetch_weight(ctx, etc, reals, views, args.epn)
+            prefetch_weight(ctx, etc, reals, args.epn)
         torch.npu.synchronize()
         dist.barrier()
 
@@ -160,7 +163,7 @@ def main():
         ) as prof:
             for _ in range(args.iters):
                 sym_barrier(ctx)
-                prefetch_weight(ctx, etc, reals, views, args.epn)
+                prefetch_weight(ctx, etc, reals, args.epn)
                 torch.npu.synchronize()
             prof.step()
 
@@ -168,9 +171,7 @@ def main():
         barrier_rows.sort()
         payload = {
             "rank": rank,
-            "pushed_bytes": _pushed_bytes(
-                etc_cpu, rank, args.epn, args.w_elems
-            ),
+            "pushed_bytes": _pushed_bytes(etc_cpu, rank, args.epn, args.w_elems),
             "push": push,
             "align_barrier": [dur for _, dur in barrier_rows[0::2]],
             "barrier": [dur for _, dur in barrier_rows[1::2]],
@@ -192,9 +193,7 @@ def main():
                 push, barrier = item["push"], item["barrier"]
                 gbs = "n/a"
                 if push and item["pushed_bytes"]:
-                    gbs = (
-                        f"{item['pushed_bytes'] / (statistics.median(push) * 1e-6) / 1e9:.1f} GB/s"
-                    )
+                    gbs = f"{item['pushed_bytes'] / (statistics.median(push) * 1e-6) / 1e9:.1f} GB/s"
                 print(
                     f"rank{item['rank']}: pushed {item['pushed_bytes'] / 2**20:.3f} MiB | "
                     f"push {_fmt(push, 'us')} | "

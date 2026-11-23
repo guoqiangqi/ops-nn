@@ -28,7 +28,7 @@ _SEQUENCES = (S4_SEQUENCE_LENGTH, S8_SEQUENCE_LENGTH)
 _COMPACT_B1_S8 = (1, S8_SEQUENCE_LENGTH)
 _COMPACT_S8_LAYOUTS = {
     _COMPACT_B1_S8: 'compact_b1_s8',
-    (4, S8_SEQUENCE_LENGTH): 'compact_b4_s8_rank_major',
+    (4, S8_SEQUENCE_LENGTH): 'compact_b4_s8_single_base_inline_finish',
 }
 _STATE = ('conv_state', 'replay_u', 'replay_k', 'replay_decay')
 _FIELDS = (

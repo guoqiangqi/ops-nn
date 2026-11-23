@@ -2006,3 +2006,45 @@ def _s4_prefetch_backend(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,
                     output.project(out,q,wo,12,chunk)
             cube_sync_all()
     global_sync_all()
+
+
+class PartialWindowGateProjection(_DelayedGateProjection):
+    """Preserve K128 arithmetic while permitting a partial M128 row tile."""
+
+    @jit
+    def _accumulate_panel(self, accumulator, a_l1_slot, b_l1_slot, first_k, init):
+        for ks in range(PROJECTION_KC // PROJECTION_KS):
+            a = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            b = self.l0b.next_write()
+            mem_copy(a, tile_slice(a_l1_slot, (128, PROJECTION_KS), (0, ks))[0:self.row_count, None])
+            mem_copy(b, tile_slice(b_l1_slot, (TILE, PROJECTION_KS), (0, first_k + ks)))
+            matmul(accumulator, a, b, init=init and ks == 0)
+
+
+class PartialWindowHeadStreamOutput(_HeadStreamOutput):
+    """Accumulate complete two-head panels over the active rows of one M256 window."""
+
+    def __init__(self, rows):
+        OutputProjectionStage.__init__(self, 224, rows, kc=256,
+            tiles_per_core=1, resident_weight=False, row_capacity=256, num_heads=TP8_HEADS)
+        self.accumulator = self.l0c.next_write().reinterpret(
+            layout=make_layout((rows, 224)), data_format="nz")
+
+    @jit
+    def accumulate_panel(self, q, panel, chunk):
+        rows = self.row_count
+        a = self.a_l1.next_write().reinterpret(layout=make_layout((256, 256)), data_format="nz")
+        mem_copy(a[0:rows, None], _qk_data(q)[0:rows, panel * 256:(panel + 1) * 256],
+            options=copy_options(l2_cache_ctl=self.input_l2_cache_ctl))
+        b = self.b_l1.next_read()
+        for ks in range(4):
+            la = self.l0a.next_write().reinterpret(layout=make_layout(self.l0a_shape), data_format="nz")
+            lb = self.l0b.next_write()
+            mem_copy(la, tile_slice(a, (256, 64), (0, ks))[0:rows, None])
+            mem_copy(lb, tile_slice(b, (224, 64), (0, ks)))
+            matmul(self.accumulator, la, lb, init=panel == 0 and ks == 0)
+
+    @jit
+    def finish(self, out, chunk):
+        mem_copy(out[0:self.row_count, get_block_idx() * 224:(get_block_idx() + 1) * 224],
+            self.accumulator, options=copy_options(l2_cache_ctl=self.store_l2_cache_ctl))

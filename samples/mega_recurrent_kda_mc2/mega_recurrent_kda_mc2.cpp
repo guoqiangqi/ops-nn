@@ -95,6 +95,7 @@ struct CommunicationPlan{
  std::array<uint64_t,TP8ChunkLayout::World> peerSources{},peerTokens{};
  std::string peerSourcesEpoch;
  std::string resources;
+ bool InlineReaderBarrier() const {return peerSourcesPrepared && layout.mb==4 && layout.sequence==8;}
 };
 struct PollScratch { c::Variable ready,polls,one,value; PollScratch(){one=1;} };
 static void CheckLocalReady(c::Variable address,c::Variable& status,PollScratch& scratch){
@@ -219,7 +220,16 @@ static CcuResult Data(CcuKernelArg raw){
  parallel=(uint64_t(fanout-1)<<55)|(uint64_t(1)<<41);
  resourceOffset=(uint64_t(TP8ChunkLayout::BlockBytes)<<21)|(uint64_t(TP8ChunkLayout::World)<<10)|1;
  if constexpr(CompactS8){
-  c::LoopGroup group(parallel,resourceOffset,fanout,std::vector<c::Loop>{loop});
+  {c::LoopGroup group(parallel,resourceOffset,fanout,std::vector<c::Loop>{loop});}
+  // This scope closes group construction; it is not a separate barrier instruction.
+  if(p.InlineReaderBarrier()){
+   // Keep the original final-copy EventWait inside every leaf. Following the
+   // official GroupCopy organization, place the reader barrier after the group.
+   c::Variable doneAddress,one;doneAddress=p.done;one=1;
+   for(auto channel:p.channels)c::NotifyRecord(channel,2,1);
+   for(auto channel:p.channels)c::NotifyWait(channel,2,1);
+   c::Store(doneAddress,one);
+  }
  }else{
   CCU_IF(status==0){
    for(uint32_t index=0;index<p.layout.mb;++index){
@@ -264,7 +274,14 @@ static void CheckResourceBudget(CommunicationPlan& p,const char* instanceQuery){
   ",\"data_fanout\":"+std::to_string(p.layout.Fanout())+
   ",\"data_iterations\":"+std::to_string(p.layout.DataIterations())+
   ",\"data_iteration_bytes\":"+std::to_string(p.layout.IterationBytes())+
+  ",\"rank\":"+std::to_string(p.rank)+
+  ",\"producer_ready_in_data\":false,\"last_data_reader_barrier_inline\":false"+
+  ",\"publication_rows\":"+std::to_string(p.layout.rowsPerFlag)+
+  ",\"publication_count\":"+std::to_string((p.layout.mb+p.layout.ChunksPerPublication()-1)/p.layout.ChunksPerPublication())+
+  ",\"chunks_per_publication\":"+std::to_string(p.layout.ChunksPerPublication())+
+  ",\"chunk_bytes\":"+std::to_string(p.layout.ChunkBytes())+
   ",\"peer_sources_prepared\":"+(p.peerSourcesPrepared?"true":"false")+
+  ",\"reader_barrier_inline\":"+(p.InlineReaderBarrier()?"true":"false")+
   ",\"peer_sources_epoch\":\""+p.peerSourcesEpoch+"\""+
   ",\"instructions_checked_during_registration\":true}";
  lastResources=p.resources;
@@ -324,10 +341,13 @@ static void* Prepare(void* comm,uint32_t rank,uint32_t mb,
     throw std::runtime_error("prepared local source metadata differs from the registered source");
    p->peerSourcesPrepared=true;
   }
+  if(p->InlineReaderBarrier() && (p->layout.Fanout()!=TP8ChunkLayout::CompactB4Fanout || p->layout.DataIterations()!=1))
+   throw std::runtime_error("inline reader finish requires exactly one compact B4/S8 iteration");
   CheckResourceBudget(*p,selectedInstance.query);
   RegistrationRound registration(p->instance);const void* args[]={p.get()};
   auto name=std::string("MegaKDA_MC2_CCU_MS_TP8_B")+std::to_string(mb)+"_S"+std::to_string(sequence);
   if(p->peerSourcesPrepared)name+="_"+p->peerSourcesEpoch;
+  if(p->InlineReaderBarrier())name+="_single_base_inline_finish";
   Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_ready_finish").c_str(),reinterpret_cast<const void*>(&Control),args,1,&p->control),"register ready/finish mission");
   Check((int)HcommCcuKernelRegister(p->instance,p->die,(name+"_reduce_scatter_f"+std::to_string(p->layout.Fanout())).c_str(),DataProgram(p->layout),args,1,&p->data),"register independent data mission");
   registration.End();
@@ -391,10 +411,12 @@ extern "C" int mc2_column_launch_single_s8(void* handle,void* stream){
   Check(HcclThreadAcquireWithStream(p.comm,COMM_ENGINE_CPU_TS,stream,0,&thread),"acquire thread");
   uint64_t dataArgs[]={p.source,p.target,p.sourceToken,p.targetToken,p.layout.RankMajorSourceOffset(p.rank)};
   Check((int)HcommCcuKernelLaunch(thread,p.data,dataArgs,5),"launch compact CCU data");
-  // The following mission begins after reduction completes and joins every
-  // peer's readers before this stream can run another producer on the source.
-  uint64_t finishArgs[]={p.flags,p.done,1,p.source,p.sourceToken};
-  Check((int)HcommCcuKernelLaunch(thread,p.control,finishArgs,5),"launch compact CCU finish");
+  // Prepared B4 joins readers in the data program. Other compact plans retain
+  // the separate finish mission before the next producer can reuse the source.
+  if(!p.InlineReaderBarrier()){
+   uint64_t finishArgs[]={p.flags,p.done,1,p.source,p.sourceToken};
+   Check((int)HcommCcuKernelLaunch(thread,p.control,finishArgs,5),"launch compact CCU finish");
+  }
   return 0;
  }catch(const std::exception& e){error=e.what();return 1;}
 }

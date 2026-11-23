@@ -1,3 +1,23 @@
+# Latest-source B4 compact single-CCU adaptation
+
+Base: _8/master 4d68a517. The independent common/frontend copy and Host selection
+follow the current MegaKDA. Ordinary compact scheduling follows its updated
+QKV/Conv and auxiliary overlap; staged execution retains its publication-aware
+handoff. No import of the original operator is introduced.
+
+B4/S8 uses a complete ordinary M256 producer, then one prepared-peer fanout112
+CCU Data on the caller stream with the reader barrier inlined, as in 166aff97.
+Each rank supplies the full 3.5 MiB source and receives 448 KiB. P64 is compact
+plan metadata, not four actual producer-ready publications. Resource requests
+and registration still fail on shortage; no communication engine fallback.
+
+The original baseline is this same master snapshot. Timing remains five blocks,
+per-call max of eight own-rank complete MIX+CCU spans, calls1..9 median, then
+five-block median. Old e080 timings are separate. Formal build and eight-rank
+original GPU parity/state/graph/skew and performance must be measured anew.
+
+The following upstream documentation remains for the unchanged public interface.
+
 # TP8 MegaKDA MC2 验证入口
 
 计算实现复制自 `_8/master@df5295e583543d636f1cc1cad918f14d33fd4d40`，OProj 发布和 CCU 通信接在本目录的专用计算副本上。MC2 公开入口及紧凑 S8 路径均使用本算子自己的 Native 产物。

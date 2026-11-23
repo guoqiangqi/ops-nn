@@ -56,7 +56,7 @@ operators:
   - scatter_elements
   - reduce_scatter
   - all_to_all_quant_matmul
-  - moonep
+  - mc2/moonep
   - sparse_flash_mla
   - sparse_flash_mla_metadata
   - kv_quant_sparse_flash_attention

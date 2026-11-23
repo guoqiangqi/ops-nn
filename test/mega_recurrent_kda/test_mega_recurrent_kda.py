@@ -599,6 +599,54 @@ def test_typical_functional(case):
 def _mxfp8_frontend():
     return sys.modules[_module().SequenceProjectionStage.__module__]
 
+
+@pytest.mark.npu
+@pytest.mark.functional
+def test_partial_s8_initializes_all_auxiliary_rows(monkeypatch):
+    """A partial projection window must overwrite every consumed scratch row."""
+    import torch_npu
+
+    torch.set_num_threads(8)
+    cpu, _, _ = _make_arguments(dict(B=24, N=12, S=8, cores=32, seed=20261120), poison=True)
+    expected = _baseline_fp32(**cpu)
+    arguments = _to_npu(cpu)
+    module = _module()
+    implementation = module.implementation(12)
+    compiled_handle = implementation.compiled_handle
+
+    def handle_with_poison(sequence, device, mxfp8=None):
+        handle = compiled_handle(sequence, device, mxfp8)
+
+        def call(*args):
+            # Output and all projection workspaces start invalid. The norm prefix
+            # is the shared identity area, so only its row-norm suffix is poisoned.
+            for scratch in args[:8]:
+                scratch.fill_(float('nan'))
+            args[8].view(-1)[HEAD_DIM * HEAD_DIM:].fill_(float('nan'))
+            return handle(*args)
+
+        return call
+
+    monkeypatch.setattr(implementation, 'compiled_handle', handle_with_poison)
+    checkpoint_before = _physical_span(arguments['checkpoint_state']).cpu().view(torch.uint8).clone()
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=32, vector_num=64)
+    stream.wait_stream(torch.npu.current_stream())
+    try:
+        with torch.inference_mode(), torch.npu.stream(stream):
+            result = module.mega_recurrent_kda(**arguments)
+        stream.synchronize()
+    finally:
+        torch.npu.reset_stream_limit(stream)
+    for actual, reference in zip(result, expected):
+        torch.testing.assert_close(actual.cpu(), reference, atol=.005, rtol=.005, equal_nan=True)
+    assert torch.isfinite(result[0]).all().item()
+    for name in ('replay_u', 'replay_k', 'replay_decay'):
+        for slot in cpu['state_indices'].tolist():
+            assert torch.isfinite(arguments[name][slot, :, :8]).all().item()
+    checkpoint_after = _physical_span(arguments['checkpoint_state']).cpu().view(torch.uint8)
+    assert torch.equal(checkpoint_after, checkpoint_before)
+
 @pytest.mark.parametrize('kind', ['payload_dtype','payload_rank','heads','hidden','scale_dtype','scale_shape','device'])
 def test_frontend_mxfp8_metadata_rejections(kind):
     q=torch.empty((4608,7168),dtype=torch.float8_e4m3fn,device='meta')
@@ -702,6 +750,34 @@ def _assert_mxfp8_results(actual, expected, mx):
         torch.testing.assert_close(found, want, rtol=0, atol=0, equal_nan=True)
     for found, name in zip(actual[1:], ('conv_state', 'replay_u', 'replay_k', 'replay_decay')):
         assert found.data_ptr() == mx[name].data_ptr()
+
+
+@pytest.mark.npu
+@pytest.mark.functional
+@pytest.mark.parametrize('fp8_dtype', [torch.float8_e4m3fn, torch.float8_e5m2], ids=['e4m3', 'e5m2'])
+def test_mxfp8_padded_s8_rows_match_bf16(fp8_dtype):
+    """A padded M group must preserve PA bounds and match independent decoded weights."""
+    import torch_npu
+
+    torch.set_num_threads(8)
+    mx, bf16 = _mxfp8_public_pair(dict(B=80, N=12, S=8, cores=32), fp8_dtype=fp8_dtype)
+    module = _module()
+    checkpoint = _physical_span(mx['checkpoint_state']).cpu().view(torch.uint8).clone()
+    stream = torch.npu.Stream()
+    torch.npu.set_stream_limit(stream, cube_num=32, vector_num=64)
+    stream.wait_stream(torch.npu.current_stream())
+    try:
+        with torch.inference_mode(), torch.npu.stream(stream):
+            expected = tuple(t.clone() for t in module.mega_recurrent_kda(**bf16))
+            actual = module.mega_recurrent_kda(**mx)
+            _assert_mxfp8_results(actual, expected, mx)
+        stream.synchronize()
+    finally:
+        torch.npu.reset_stream_limit(stream)
+    for name in ('replay_u', 'replay_k', 'replay_decay'):
+        for slot in mx['state_indices'].cpu().tolist():
+            assert torch.isfinite(mx[name][slot, :, :8]).all().item()
+    assert torch.equal(_physical_span(mx['checkpoint_state']).cpu().view(torch.uint8), checkpoint)
 
 
 @pytest.mark.npu

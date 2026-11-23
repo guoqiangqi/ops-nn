@@ -467,12 +467,12 @@ mixed_quant_sparse_flash_mla_metadata:
     - mixed_quant_sparse_flash_mla_metadata
 
 moonep:
-  module: True
+  module: false
   src:
-    - samples/moonep
-    - test/moonep
+    - samples/mc2/moonep
+    - test/mc2/moonep
   options:
-    - moonep
+    - mc2/moonep
 
 fused_norm_rope_attn_rope_cast_fwd:
   module: True

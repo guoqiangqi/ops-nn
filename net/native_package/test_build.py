@@ -917,6 +917,29 @@ def test_k3_mc2_rejects_other_arch_before_compilation():
         builder.main(["--group", "k3", "--target", "dav-2201"])
 
 
+def test_k3_megamoe_stages_host_adapter_with_native_resources(tmp_path, monkeypatch):
+    operators, groups = builder.load_catalog()
+    selected, _ = builder.choose_operators(builder.parse_args(["--group", "k3"]), operators, groups)
+    assert selected.count("mega_moe_kimi3") == 1
+    sample = builder.OPS_ROOT / "mc2" / "mega_moe_kimi3"
+    sources = tmp_path / "sources"
+    builder.materialize_flat_sources(sources, selected, operators)
+    for filename in operators["mega_moe_kimi3"]:
+        assert (sources / filename).read_bytes() == (sample / "src" / filename).read_bytes()
+
+    ops = tmp_path / "package" / "src" / "ops"
+    work = tmp_path / "work"
+    calls = []
+    monkeypatch.setattr(builder.subprocess, "run", lambda args, **kwargs: calls.append((args, kwargs)))
+    builder.stage_megamoe_format50_owner(work, ops)
+    (args, kwargs), = calls
+    assert args == [
+        sys.executable, str(sample / "build_format50_owner080.py"),
+        "--build-dir", str(work / "megamoe-format50"), "--output-dir", str(ops / "_native"),
+    ]
+    assert kwargs["check"] and kwargs["env"]["TORCH_DEVICE_BACKEND_AUTOLOAD"] == "0"
+
+
 def test_k3_mc2_and_fragment_dependencies(tmp_path):
     """The normal K3 selection must ship all three fragment operators together."""
     operators, groups = builder.load_catalog()

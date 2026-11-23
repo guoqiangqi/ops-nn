@@ -46,6 +46,7 @@ NET_ROOT = PROJECT.parent
 # the index below maps each catalogued filename back to its real location.
 OPS_ROOT = NET_ROOT.parent / "samples"
 CATALOG_FILE = PROJECT / "operator_groups.toml"
+_MEGAMOE_OPERATOR = "mega_moe_kimi3"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 sys.dont_write_bytecode = True
 
@@ -710,6 +711,19 @@ def stage_python_package(
         shutil.copy2(sources / filename, staged_ops / filename)
 
 
+def stage_megamoe_format50_owner(work: Path, staged_ops: Path) -> None:
+    sample = source_index()["mega_moe.py"].parent.parent
+    subprocess.run(
+        [
+            sys.executable, str(sample / "build_format50_owner080.py"),
+            "--build-dir", str(work / "megamoe-format50"),
+            "--output-dir", str(staged_ops / "_native"),
+        ],
+        check=True,
+        env={**os.environ, "TORCH_DEVICE_BACKEND_AUTOLOAD": "0"},
+    )
+
+
 def build_aicpu_metadata(
     selected: list[str], output: Path, work: Path, target: str
 ) -> None:
@@ -1008,6 +1022,8 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("TP8/B8 MC2 requires --target dav-3510 (Ascend 950)")
     if _MEGA_MC2_OPERATOR in selected and args.target != 'dav-3510':
         raise SystemExit('MegaKDA MC2 requires --target dav-3510 (Ascend 950)')
+    if _MEGAMOE_OPERATOR in selected and args.target != "dav-3510":
+        raise SystemExit("Kimi3 MegaMoE requires --target dav-3510 (Ascend 950)")
 
     output_root = args.output_root.resolve()
     work_root = args.work_root.resolve()
@@ -1055,6 +1071,8 @@ def main(argv: list[str] | None = None) -> int:
         if _MEGA_MC2_OPERATOR in selected:
             _stage_mega_mc2_communication(package / 'src' / 'ops')
             _validate_mega_mc2_package(package / 'src' / 'ops')
+        if _MEGAMOE_OPERATOR in selected:
+            stage_megamoe_format50_owner(work, package / "src" / "ops")
         build_aicpu_metadata(
             selected, final / "aicpu", stage / "aicpu-work", args.target
         )

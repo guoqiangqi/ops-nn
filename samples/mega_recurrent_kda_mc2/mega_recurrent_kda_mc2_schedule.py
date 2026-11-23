@@ -638,7 +638,7 @@ class TP4TPOptimizedKernel:
             self.stage = TP4S4MultiCoreSchedule(TP4_HEADS)
             self.delayed = S4DelayedGateSchedule()
 
-    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp4',
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_mc2_tp4',
         op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
@@ -854,8 +854,9 @@ class QKVProjectionBF16:
 class QKVProjectionMXFP8Dequant:
     """Decode N256 QKV weights on AIV and hand them to Cube through two L1 slots."""
 
-    def __init__(self):
-        self.n256_projection = Core32ProjectionSchedule(TP8_HEADS, 2 * TILE, 256)
+    def __init__(self, projection_row_capacity=2 * TILE, decode_panel_rows=32, packed_mxfp8_decode=False):
+            self.n256_projection = Core32ProjectionSchedule(
+                TP8_HEADS, 2 * TILE, 256, projection_row_capacity, decode_panel_rows, packed_mxfp8_decode)
 
     @jit
     def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
@@ -871,34 +872,144 @@ class QKVProjectionMXFP8Dequant:
             wc, TP8_HEADS, tile_rows)
 
 
-class _TP8S8Core32Stage:
+class QKVProjectionAlignedMXFP8Dequant:
+    """Balance N384 waves with complete M128 row tiles."""
+
     def __init__(self):
-        self.head_backend = TP8HeadPanelBackend(TP8_HEADS)
-        self.bf16_qkv_projection = QKVProjectionBF16()
-        self.mxfp8_qkv_projection = QKVProjectionMXFP8Dequant()
-        self.aux0 = TP8TPSchedule(TP8_HEADS, 128, 32, 64, Schedule(fa_width=32))
-        self.aux1 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=128, auxiliary_weight_l2_cache_ctl=0))
-        self.aux64 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=64))
-        self.back0 = TP8PhaseSchedule(
-            TP8_HEADS, 128, 64, 64, Schedule(publish_rows=64, ragged_output=False))
-        self.back1 = TP8PhaseSchedule(
-            TP8_HEADS, 128, 64, 256, Schedule(publish_rows=256, ragged_output=True))
-        self.back2 = TP8PhaseSchedule(
-            TP8_HEADS, 128, 64, 64, Schedule(publish_rows=64, ragged_output=True, output_kc=256))
+        self.n384_projection = Core32ProjectionSchedule(
+            TP8_HEADS, TILE, 384, TILE, 64, True)
+
+    @jit
+    def execute(self, q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc,
+        total_rows, weight_l2):
+        self.n384_projection.main_policy = weight_l2
+        self.n384_projection.mxfp8_l2_cache_ctl = weight_l2 // 4 * 4
+        self.n384_projection.main(q, k, v, gate, x, wqkv, wz, conv, state_indices,
+            conv_accepted, wc, TP8_HEADS, TILE)
+
+
+class _TP8S8Core32Stage:
+    def __init__(self, projection_row_capacity=2 * TILE, decode_panel_rows=32, packed_mxfp8_decode=False,
+                     overlap_auxiliary=False):
+            self.head_backend = TP8HeadPanelBackend(TP8_HEADS)
+            self.bf16_qkv_projection = QKVProjectionBF16()
+            self.mxfp8_qkv_projection = QKVProjectionMXFP8Dequant(projection_row_capacity, decode_panel_rows, packed_mxfp8_decode)
+            self.aux0 = TP8TPSchedule(TP8_HEADS, 128, 32, 64, Schedule(fa_width=32))
+            self.aux1 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=128, auxiliary_weight_l2_cache_ctl=0))
+            self.aux64 = TP8TPSchedule(TP8_HEADS, 128, 64, 64, Schedule(fa_width=64))
+            self.overlap_auxiliary = overlap_auxiliary
+            self.back0 = TP8PhaseSchedule(
+                TP8_HEADS, 128, 64, 64, Schedule(publish_rows=64, ragged_output=False))
+            self.back1 = TP8PhaseSchedule(
+                TP8_HEADS, 128, 64, 256, Schedule(publish_rows=256, ragged_output=True))
+            self.back2 = TP8PhaseSchedule(
+                TP8_HEADS, 128, 64, 64, Schedule(publish_rows=64, ragged_output=True, output_kc=256))
+
+    @jit
+    def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
+            initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps,
+            packed_gated=None, publication=None, mc2_publish_rows=0):
+            model_batch = replay_decay.indices.shape[0] // TP8_TP_DEGREE
+            total_rows = x.shape[0]
+            single_model_batch = model_batch == 1
+            use_narrow_fa = total_rows // 64 * 3 <= get_block_num()
+
+            projection_weight_l2 = dtypes.int32(4 if model_batch <= 4 else 1)
+            state_store_l2 = dtypes.int32(4 if model_batch >= 4 else 0)
+            state_load_l2 = dtypes.int32(4 if model_batch >= 16 else 2)
+
+            if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                self.mxfp8_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                    state_indices, conv_accepted, wc, total_rows, projection_weight_l2)
+            else:
+                self.bf16_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
+                    state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
+            if const_expr(self.overlap_auxiliary):
+                # Use the remaining Cube cores without changing either weight producer's tile geometry.
+                cube_sync_all()
+                vec_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                    first_auxiliary_core = 4 * TP8_HEADS * TILE // 256
+                else:
+                    first_auxiliary_core = 4 * TP8_HEADS * TILE // 384
+                local_decay_tasks = total_rows // 64 * (1 + TP8_HEADS // 2)
+                use_local_decay = first_auxiliary_core + local_decay_tasks <= get_block_num()
+                if use_local_decay:
+                    self.aux64.frontend_auxiliary_local_decay(
+                        decay, beta, x, wa, wb, wbeta, first_auxiliary_core)
+                else:
+                    self.aux64.frontend_auxiliary_on_spare_cores(
+                        decay, beta, fa, x, wa, wb, wbeta, first_auxiliary_core)
+                global_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if not use_local_decay:
+                    self.aux64.frontend_fb(decay, fa, wb)
+                    global_sync_all()
+                    onchip_rewind(reset_sync_id=True)
+            else:
+                cube_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if single_model_batch:
+                    self.aux0.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+                elif use_narrow_fa:
+                    self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+                else:
+                    self.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+                global_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if single_model_batch:
+                    self.aux0.frontend_fb(decay, fa, wb)
+                elif use_narrow_fa:
+                    self.aux64.frontend_fb(decay, fa, wb)
+                else:
+                    self.aux1.frontend_fb(decay, fa, wb)
+                global_sync_all()
+                onchip_rewind(reset_sync_id=True)
+            self._run_backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+                replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, single_model_batch,
+                state_store_l2, state_load_l2, packed_gated=packed_gated,
+                publication=publication, mc2_publish_rows=mc2_publish_rows)
+
+    @jit
+    def _run_backend(self, out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+            replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, single_model_batch,
+            state_store_l2, state_load_l2, packed_gated=None, publication=None, mc2_publish_rows=0):
+            pack_world = 1 if const_expr(packed_gated is None) else TP8_TP_DEGREE
+            if single_model_batch:
+                self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+                    replay_u, replay_k, replay_decay, scale, lower, eps, publication=publication)
+            elif model_batch == 2 or model_batch == 5:
+                self.back0.store_policy = state_store_l2
+                self.back0.load_policy = state_load_l2
+                self.back0.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                    replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
+            # The compact producer keeps its original geometry. Staged MC2 uses
+            # the OProj tile corresponding to the readiness interval sent to CCU.
+            elif model_batch < 8 and (mc2_publish_rows == 0 or mc2_publish_rows == 256):
+                self.back1.store_policy = state_store_l2
+                self.back1.load_policy = state_load_l2
+                self.back1.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                    replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
+            else:
+                self.back2.store_policy = state_store_l2
+                self.back2.load_policy = state_load_l2
+                self.back2.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
+                    replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
+
+
+class TP8S8TailAuxiliaryStage(_TP8S8Core32Stage):
+    """Use a Host-selected spare-core suffix without adding work to the original device path."""
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
         initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps,
-        packed_gated=None, publication=None, mc2_publish_rows=0):
+        auxiliary_first_core):
         model_batch = replay_decay.indices.shape[0] // TP8_TP_DEGREE
         total_rows = x.shape[0]
-        single_model_batch = model_batch == 1
-        use_narrow_fa = total_rows // 64 * 3 <= get_block_num()
-
         projection_weight_l2 = dtypes.int32(4 if model_batch <= 4 else 1)
         state_store_l2 = dtypes.int32(4 if model_batch >= 4 else 0)
         state_load_l2 = dtypes.int32(4 if model_batch >= 16 else 2)
-
         if const_expr(isinstance(wqkv, _MXQKVWeight)):
             self.mxfp8_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
                 state_indices, conv_accepted, wc, total_rows, projection_weight_l2)
@@ -906,45 +1017,18 @@ class _TP8S8Core32Stage:
             self.bf16_qkv_projection.execute(q, k, v, gate, x, wqkv, wz, conv,
                 state_indices, conv_accepted, wc, model_batch, total_rows, projection_weight_l2)
         cube_sync_all()
+        vec_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if single_model_batch:
-            self.aux0.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
-        elif use_narrow_fa:
-            # 每个核只保留一种 Beta/Fa 分块几何；N64 能占满更多波次位置。
-            self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
-        else:
-            self.aux1.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
+        self.aux64.frontend_auxiliary_after_main_tail(
+            decay, beta, fa, x, wa, wb, wbeta, auxiliary_first_core)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if single_model_batch:
-            self.aux0.frontend_fb(decay, fa, wb)
-        elif use_narrow_fa:
-            self.aux64.frontend_fb(decay, fa, wb)
-        else:
-            self.aux1.frontend_fb(decay, fa, wb)
+        self.aux64.frontend_fb(decay, fa, wb)
         global_sync_all()
         onchip_rewind(reset_sync_id=True)
-        pack_world = 1 if const_expr(packed_gated is None) else TP8_TP_DEGREE
-        if single_model_batch:
-            self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
-                replay_u, replay_k, replay_decay, scale, lower, eps, publication=publication)
-        elif model_batch == 2 or model_batch == 5:
-            self.back0.store_policy = state_store_l2
-            self.back0.load_policy = state_load_l2
-            self.back0.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
-                replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
-        # The compact producer keeps its original geometry. Staged MC2 uses
-        # the OProj tile corresponding to the readiness interval sent to CCU.
-        elif model_batch < 8 and (mc2_publish_rows == 0 or mc2_publish_rows == 256):
-            self.back1.store_policy = state_store_l2
-            self.back1.load_policy = state_load_l2
-            self.back1.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
-                replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
-        else:
-            self.back2.store_policy = state_store_l2
-            self.back2.load_policy = state_load_l2
-            self.back2.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k,
-                replay_decay, scale, lower, eps, pack_world=pack_world, packed_gated=packed_gated, publication=publication)
+        self._run_backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial,
+            replay_u, replay_k, replay_decay, scale, lower, eps, model_batch, False,
+            state_store_l2, state_load_l2)
 
 
 class _TP8S8Core32TailStage(_TP8S8Core32Stage):
@@ -1039,17 +1123,18 @@ class S4ParallelSchedule:
 class TP8DelayedProjectionSchedule:
     """对完整的大行块重叠执行门控投影与递推。"""
 
-    def __init__(self, heads):
-        self.heads = heads
-        self.zrows = 128
-        self.publish_rows = 256
-        self.window_rows = HEAD_STREAM_ROWS
-        self.minimum_rows = HEAD_STREAM_MIN_ROWS
-        self.main = Core32ProjectionSchedule(heads, 128, 384)
-        self.main.projection_groups = heads
-        self.aux = TP8TPSchedule(heads, 128, 64, 128, Schedule(publish_rows=128))
-        self.aux64 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, fa_width=64))
-        self.aux128 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, auxiliary_weight_l2_cache_ctl=0))
+    def __init__(self, heads, main_rows=TILE, main_width=3 * TILE):
+            self.heads = heads
+            self.zrows = 128
+            self.publish_rows = 256
+            self.window_rows = self.publish_rows
+            self.minimum_rows = 4 * self.publish_rows
+            self.main_rows = main_rows
+            self.main = Core32ProjectionSchedule(heads, main_rows, main_width)
+            self.main.projection_groups = 3 * heads * TILE // main_width
+            self.aux = TP8TPSchedule(heads, 128, 64, 128, Schedule(publish_rows=128))
+            self.aux64 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, fa_width=64))
+            self.aux128 = TP8TPSchedule(heads, 128, 128, 128, Schedule(publish_rows=128, auxiliary_weight_l2_cache_ctl=0))
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy):
@@ -1116,6 +1201,10 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
     def __init__(self, warmup):
         super().__init__(TP8_HEADS)
         self.warmup = warmup
+        self.overlap_auxiliary = False
+        self.main_policy = 1
+        # Full windows retain sequence-wise Conv; the overlapped schedule batches a panel.
+        self.main.panel_convolution = False
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias,
@@ -1127,8 +1216,13 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
         # 在此处排空 Cube 存储；辅助计算后的网格屏障
         # 还会确保 Conv 完成，后端才能消费 Q/K/V。
         cube_sync_all()
+        if const_expr(self.overlap_auxiliary):
+            vec_sync_all()
         onchip_rewind(reset_sync_id=True)
-        if x.shape[0] // 128 * 3 <= get_block_num():
+        if const_expr(self.overlap_auxiliary):
+            main_tasks = x.shape[0] // self.main_rows * self.main.projection_groups
+            self.aux64.frontend_auxiliary_on_spare_cores(decay, beta, fa, x, wa, wb, wbeta, main_tasks)
+        elif x.shape[0] // 128 * 3 <= get_block_num():
             self.aux64.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
         else:
             self.aux128.frontend_auxiliary(decay, beta, fa, x, wa, wb, wbeta)
@@ -1197,6 +1291,25 @@ class _HeadStreamSchedule(TP8DelayedProjectionSchedule):
             cube_sync_all()
             vec_sync_all()
             onchip_rewind(reset_sync_id=True)
+
+
+class HeadStreamScheduleOverlapped(_HeadStreamSchedule):
+    """Overlap Beta/Fa with a main wave that leaves enough Cube cores available."""
+
+    def __init__(self, warmup):
+        super().__init__(warmup)
+        self.overlap_auxiliary = True
+        self.main.panel_convolution = True
+
+
+class HeadStreamScheduleMXFP8Dequant(HeadStreamScheduleOverlapped):
+    """Prefetch N64 FP32 dequant panels for M128/N384 and fill the spare Cube cores."""
+
+    def __init__(self, warmup):
+        super().__init__(warmup)
+        self.main.mxfp8_l2_cache_ctl = 0
+        self.main.decode_panel_rows = 64
+        self.main.packed_mxfp8_decode = True
 
 
 @jit
@@ -1324,33 +1437,45 @@ class TP8S8DefaultStage:
         self.backend = TP8BackendSchedule(heads)
         self.head_backend = TP8HeadPanelBackend(heads)
         self.fast32 = _TP8S8Core32Stage()
+        # Smaller result slots leave room for a double-buffered N64 decoded panel.
+        self.fast32_small_rows = _TP8S8Core32Stage(
+            projection_row_capacity=3 * TILE // 2, decode_panel_rows=64, packed_mxfp8_decode=True,
+            overlap_auxiliary=True)
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=None, publication=None, mc2_publish_rows=0):
-        if get_block_num() == 32:
-            self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
-        else:
-            n = self.heads
-            logical_rows = plan_rows
-            if plan_width == 384:
-                self.main384.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, plan_policy)
+            if get_block_num() == 32:
+                if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                    if x.shape[0] > TILE:
+                        self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
+                    else:
+                        self.fast32_small_rows.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
+                elif x.shape[0] > TILE:
+                    self.fast32.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
+                else:
+                    self.fast32_small_rows.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog[0:self.heads,], bias[0:self.heads, None], initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
             else:
-                self.main256.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, plan_policy)
+                n = self.heads
+                logical_rows = plan_rows
+                if plan_width == 384:
+                    self.main384.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, plan_policy)
+                else:
+                    self.main256.main(q, k, v, gate, x, wqkv, wz, conv, state_indices, conv_accepted, wc, n, logical_rows, plan_policy)
+                global_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if x.shape[0] % 128 == 0:
+                    self.aux128.execute(decay, beta, fa, x, wa, wb, wbeta)
+                elif x.shape[0] % 64 == 0:
+                    self.aux64.execute(decay, beta, fa, x, wa, wb, wbeta)
+                else:
+                    self.aux32.execute(decay, beta, fa, x, wa, wb, wbeta)
+                global_sync_all()
+                onchip_rewind(reset_sync_id=True)
+                if replay_decay.indices.shape[0] * n == MODEL_HEAD_COUNT:
+                    self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog[0:n,], bias[0:n, None], initial, replay_u, replay_k, replay_decay, scale, lower, eps)
+                else:
+                    self.backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, wbeta)
             global_sync_all()
-            onchip_rewind(reset_sync_id=True)
-            if x.shape[0] % 128 == 0:
-                self.aux128.execute(decay, beta, fa, x, wa, wb, wbeta)
-            elif x.shape[0] % 64 == 0:
-                self.aux64.execute(decay, beta, fa, x, wa, wb, wbeta)
-            else:
-                self.aux32.execute(decay, beta, fa, x, wa, wb, wbeta)
-            global_sync_all()
-            onchip_rewind(reset_sync_id=True)
-            if replay_decay.indices.shape[0] * n == MODEL_HEAD_COUNT:
-                self.head_backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog[0:n,], bias[0:n, None], initial, replay_u, replay_k, replay_decay, scale, lower, eps)
-            else:
-                self.backend.backend(out, q, k, v, decay, gate, beta, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, scale, lower, eps, wbeta)
-        global_sync_all()
 
 
 class TP8S8Dispatch(TP8S8DefaultStage):
@@ -1358,28 +1483,73 @@ class TP8S8Dispatch(TP8S8DefaultStage):
     def __init__(self, heads):
         super().__init__(heads)
         self.delayed = _HeadStreamSchedule(5)
+        self.parallel_delayed = HeadStreamScheduleOverlapped(5)
+        self.dequantized_delayed = HeadStreamScheduleMXFP8Dequant(5)
         self.tail32 = _TP8S8Core32TailStage()
 
     @jit
     def execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream, packed_gated=None, publication=None, mc2_publish_rows=0):
-        q = q.view((q.shape[0], self.heads * TILE))
-        k = k.view((k.shape[0], self.heads * TILE))
-        v = v.view((v.shape[0], self.heads * TILE))
-        decay = decay.view((decay.shape[0], self.heads * TILE))
-        gate = gate.view((gate.shape[0], self.heads * TILE))
-        beta = beta.view((beta.shape[0], ((self.heads + BETA_TILE - 1) // BETA_TILE) * BETA_TILE))
-        alog = alog.view((self.heads,))
-        bias = bias.view((self.heads, TILE))
-        conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
-        wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
-        head_stream_publish = mc2_publish_rows == 0 or mc2_publish_rows == self.delayed.window_rows
-        if get_block_num() == 32 and head_stream_publish and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
-            self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication)
-            global_sync_all(flag_ids=(1, 14, 0))
-        elif get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows and (x.shape[0] % 256 != 0):
-            _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+        if const_expr(packed_gated is not None):
+            q = q.view((q.shape[0], self.heads * TILE))
+            k = k.view((k.shape[0], self.heads * TILE))
+            v = v.view((v.shape[0], self.heads * TILE))
+            decay = decay.view((decay.shape[0], self.heads * TILE))
+            gate = gate.view((gate.shape[0], self.heads * TILE))
+            beta = beta.view((beta.shape[0], ((self.heads + BETA_TILE - 1) // BETA_TILE) * BETA_TILE))
+            alog = alog.view((self.heads,))
+            bias = bias.view((self.heads, TILE))
+            conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
+            wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
+            head_stream_publish = mc2_publish_rows == 0 or mc2_publish_rows == self.delayed.window_rows
+            if get_block_num() == 32 and head_stream_publish and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
+                self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication)
+                global_sync_all(flag_ids=(1, 14, 0))
+            elif get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows and (x.shape[0] % 256 != 0):
+                _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            else:
+                TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
+
         else:
-            TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, packed_gated=packed_gated, publication=publication, mc2_publish_rows=mc2_publish_rows)
+            q = q.view((q.shape[0], self.heads * TILE))
+            k = k.view((k.shape[0], self.heads * TILE))
+            v = v.view((v.shape[0], self.heads * TILE))
+            decay = decay.view((decay.shape[0], self.heads * TILE))
+            gate = gate.view((gate.shape[0], self.heads * TILE))
+            beta = beta.view((beta.shape[0], ((self.heads + BETA_TILE - 1) // BETA_TILE) * BETA_TILE))
+            alog = alog.view((self.heads,))
+            bias = bias.view((self.heads, TILE))
+            conv = _ConvPool(conv.data, conv.stride0, conv.length, 3 * self.heads * TILE)
+            wc = wc.view((3, self.heads, CONV_KERNEL, TILE))
+            if const_expr(isinstance(wqkv, _MXQKVWeight)):
+                self._execute_dequantized_schedule(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream)
+            elif get_block_num() == 32 and x.shape[0] % self.delayed.window_rows == 0 and (x.shape[0] >= self.delayed.minimum_rows or (prefer_stream != 0)):
+                if x.shape[0] <= self.delayed.window_rows:
+                    self.parallel_delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+                else:
+                    self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+                global_sync_all(flag_ids=(1, 14, 0))
+            elif get_block_num() == 32 and x.shape[0] >= self.delayed.minimum_rows and (x.shape[0] % 256 != 0):
+                _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            else:
+                TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+
+
+    @jit
+    def _execute_dequantized_schedule(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay,
+        conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy, prefer_stream):
+        use_default = get_block_num() != 32 or (x.shape[0] < self.delayed.minimum_rows
+            and (prefer_stream == 0 or x.shape[0] % self.delayed.window_rows != 0))
+        if use_default:
+            TP8S8DefaultStage.execute(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+        elif x.shape[0] % self.delayed.window_rows == 0:
+            if x.shape[0] <= self.delayed.window_rows:
+                self.dequantized_delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            else:
+                self.delayed.execute(out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
+            global_sync_all(flag_ids=(1, 14, 0))
+        else:
+            _execute_stream_prefix_tail(self, out, q, k, v, decay, gate, beta, fa, norm, x, wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, initial, replay_u, replay_k, replay_decay, conv, state_indices, conv_accepted, wc, scale, lower, eps, plan_rows, plan_width, plan_policy)
 
 
 def _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n):
@@ -1391,6 +1561,39 @@ def _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n):
     normal_work = ((normal_jobs + cores - 1) // cores) * normal_m * normal_n
     delayed_work = ((delayed_jobs + cores - 1) // cores) * 128 * 384
     return int(delayed_work < normal_work)
+
+
+def _tp8_s8_schedule_selector(rows, heads, cores, normal_m, normal_n, mxfp8=False):
+    """0/1 retain the original schedules; a negative value supplies the tail entry's first spare core."""
+    original = _tp8_prefer_streamed_main(rows, heads, cores, normal_m, normal_n)
+    # Keep the existing short-row, streamed-window and multiwave auxiliary schedules.
+    if heads != TP8_HEADS or cores != 32 or rows <= TILE or rows >= 4 * 256:
+        return original
+    if rows % 256 == 0 and original:
+        return original
+    if rows // 64 * 3 > cores:
+        return original
+    if mxfp8:
+        groups = (rows + 2 * TILE - 1) // (2 * TILE)
+        qkv_jobs = 3 * heads // 2 * groups
+        gate_jobs = heads // 2 * groups
+        overflow = qkv_jobs - cores
+        if groups == 2 and overflow > 0 and 2 * overflow + gate_jobs <= cores:
+            busy_cores = gate_jobs + 2 * overflow
+        else:
+            busy_cores = (groups * (4 * heads * TILE // 256) - 1) % cores + 1
+    else:
+        if rows % (2 * TILE):
+            groups = (rows + TILE - 1) // TILE
+            projection_groups = 4 * heads * TILE // 384
+        elif rows >= 4 * TILE and rows % TILE == 0:
+            groups = rows // TILE
+            projection_groups = 4 * heads * TILE // 384
+        else:
+            groups = rows // (2 * TILE)
+            projection_groups = 4 * heads * TILE // 256
+        busy_cores = (groups * projection_groups - 1) % cores + 1
+    return -busy_cores if busy_cores < cores else original
 
 
 _TP8_S4_SCALAR_PLANS = {1: (32, 128, 32, 256, 4), 2: (64, 128, 64, 128, 4), 3: (128, 384, 16, 128, 4), 4: (128, 256, 32, 128, 4), 5: (256, 256, 32, 128, 4), 6: (96, 384, 64, 128, 2), 7: (112, 384, 64, 128, 2), 8: (128, 384, 64, 128, 2), 9: (96, 384, 32, 128, 1), 10: (80, 384, 64, 128, 1), 11: (176, 256, 32, 128, 2), 12: (96, 384, 64, 256, 1), 13: (208, 256, 64, 128, 2), 14: (112, 384, 64, 128, 1), 15: (80, 384, 64, 128, 1), 16: (128, 384, 64, 128, 0)}
@@ -1426,7 +1629,7 @@ class TP8S4OptimizedKernel:
         self.fp8_type = fp8_type
         self.aiv_bf16 = aiv_bf16
 
-    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp8',
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_mc2_tp8',
         op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self,out,q,k,v,decay,gate,beta,fa,norm,x,
         wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
@@ -1455,7 +1658,7 @@ class TP8S4OptimizedKernel:
         u_stride0,k_stride0,decay_stride0,record_s,scale,lower,eps,
         main_rows,width,policy,selector,auxiliary_rows,publish_rows,cores,raw_beta,mx_scale=0):
         if selector != 3:
-            raw_projection = TP8TPOptimizedKernel(S4_SEQUENCE_LENGTH, self.fp8_type, self.aiv_bf16)
+            raw_projection = MC2CompactTP8Kernel(S4_SEQUENCE_LENGTH, self.fp8_type, self.aiv_bf16)
             raw_projection.device[cores](out,q,k,v,decay,gate,raw_beta,fa,norm,x,
                 wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,checkpoint,conv,indices,accepted,wc,
                 replay_u,replay_k,replay_decay,checkpoint_stride0,conv_stride0,conv_length,
@@ -1490,6 +1693,29 @@ class MC2CompactTP8Kernel:
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
         record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale=0):
+        self._execute_device(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale, False)
+
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_mc2_tp8_tail_auxiliary',
+        op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
+    def tail_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale=0):
+        self._execute_device(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale, True)
+
+    @jit
+    def _execute_device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
+        wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
+        indices, accepted, wc, replay_u, replay_k, replay_decay,
+        checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
+        record_s, scale, lower, eps, main_rows, width, policy, selector, mx_scale, tail_auxiliary):
         sequence = self.sequence
         if const_expr(self.aiv_bf16):
             wqkv = _AIVBF16QKVWeight(wqkv)
@@ -1509,9 +1735,14 @@ class MC2CompactTP8Kernel:
         rk = ReplayPool(replay_k, indices, k_stride0, TP8_HEADS, record_s)
         rd = ReplayPool(replay_decay, indices, decay_stride0, TP8_HEADS, record_s)
         if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
-            self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
-                gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
-                scale,lower,eps,main_rows,width,policy,selector)
+            if const_expr(tail_auxiliary):
+                self.tail_auxiliary.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,-selector)
+            else:
+                self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+                    gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
+                    scale,lower,eps,main_rows,width,policy,selector)
         else:
             output_rows = main_rows if main_rows <= 128 else 128
             if selector == 1:
@@ -1532,10 +1763,70 @@ class MC2CompactTP8Kernel:
         alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
         checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
         record_s,scale,lower,eps,main_rows,width,policy,selector,cores,mx_scale=0):
-        self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
-            alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
-            checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
-            record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        if const_expr(self.sequence == S8_SEQUENCE_LENGTH):
+            use_aligned_projection = False
+            if const_expr(self.fp8_type is not None):
+                rows = x.shape[0]
+                narrow_groups = ceil_div(rows, 2 * TILE)
+                narrow_rows = ceil_div(rows, narrow_groups * 16) * 16
+                wide_groups = rows // TILE
+                narrow_jobs = narrow_groups * (4 * TP8_HEADS * TILE // 256)
+                wide_jobs = wide_groups * (4 * TP8_HEADS * TILE // 384)
+                narrow_wave_work = ceil_div(narrow_jobs, cores) * narrow_rows * 256
+                wide_wave_work = ceil_div(wide_jobs, cores) * TILE * 384
+                # Retain existing entries unless every row is covered and full-wave work decreases.
+                use_aligned_projection = (cores == 32 and selector < 0 and narrow_groups > 1
+                    and rows % TILE == 0 and wide_wave_work < narrow_wave_work)
+            if use_aligned_projection:
+                aligned_kernel = TP8AlignedProjectionMXFP8DequantKernel(self.fp8_type, self.aiv_bf16)
+                aligned_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+            elif selector < 0:
+                tail_kernel = TP8TailAuxiliaryKernel(self.fp8_type, self.aiv_bf16)
+                tail_kernel.tail_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+            else:
+                self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+        else:
+            self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                record_s,scale,lower,eps,main_rows,width,policy,selector,mx_scale)
+
+
+class TP8TailAuxiliaryKernel(MC2CompactTP8Kernel):
+    """Separate staging receiver for the tail entry in the same compiled Host callable."""
+
+    def __init__(self, fp8_type=None, aiv_bf16=False):
+        self.sequence = S8_SEQUENCE_LENGTH
+        self.fp8_type = fp8_type
+        self.aiv_bf16 = aiv_bf16
+        self.tail_auxiliary = TP8S8TailAuxiliaryStage()
+
+
+class TP8S8AlignedProjectionMXFP8DequantStage(TP8S8TailAuxiliaryStage):
+    """Keep the auxiliary and backend protocols while aligning QKV/Z tiles."""
+
+    def __init__(self):
+        super().__init__()
+        self.mxfp8_qkv_projection = QKVProjectionAlignedMXFP8Dequant()
+
+
+class TP8AlignedProjectionMXFP8DequantKernel(MC2CompactTP8Kernel):
+    """Independent staging receiver in the same compiled Host callable."""
+
+    def __init__(self, fp8_type, aiv_bf16=False):
+        self.sequence = S8_SEQUENCE_LENGTH
+        self.fp8_type = fp8_type
+        self.aiv_bf16 = aiv_bf16
+        self.tail_auxiliary = TP8S8AlignedProjectionMXFP8DequantStage()
 
 
 class TP8VariableLengthKDAKernel:
@@ -2032,7 +2323,7 @@ class TP16TPOptimizedKernel:
         else:
             self.stage = TP16S4MultiCoreSchedule(TP16_HEADS)
 
-    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_tp16',
+    @kernel(profile=cannbotdsl.ProfileSpec(name='mega_recurrent_kda_mc2_tp16',
         op_type='MegaRecurrentKDA', inputs=('x','wqkv','wa','wb','wbeta','wz','gamma','wo','alog','bias','checkpoint','indices','accepted','wc'), outputs=('out',), inouts=('conv','replay_u','replay_k','replay_decay')))
     def device(self, out, q, k, v, decay, gate, beta, fa, norm, x,
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
