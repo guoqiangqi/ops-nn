@@ -32,8 +32,6 @@ constexpr double MXFP4_CUBE_THROUGHPUT = 1728.0;
 constexpr double MXFP8_CUBE_THROUGHPUT = 864.0;
 constexpr double MMAD_OPS_PER_DOT = 2.0;
 constexpr uint64_t MMAD_BLOCK_SIZE = 256UL;
-// 带宽换算系数：TB/s × 1e6 = B/us。
-constexpr double SECONDS_TO_US = 1e6;
 constexpr uint64_t L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
 constexpr uint64_t L2_CACHE_THRESHOLD_PERCENT = 80UL;
 constexpr uint64_t PERCENT_BASE = 100UL;
@@ -97,50 +95,6 @@ bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams)
                                 static_cast<double>(copyOutBytes) / copyOutBandwidth;
     const double computeCost = MMAD_OPS_PER_DOT * static_cast<double>(m) * static_cast<double>(n) *
                                static_cast<double>(k) / cubeThroughput;
-    return computeCost > transferCost;
-}
-
-// 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound（静态常量按 950 校准，在 9201 上会失真），
-// 与 EstimateMte2Time/EstimateMmadTime 同口径。
-bool IsMxCubeBound(const QuantBatchMatmulInfo& inputParams, const SocSpecifyParams& socParams, uint32_t aicNum)
-{
-    const uint64_t m = inputParams.mSize;
-    const uint64_t n = inputParams.nSize;
-    const uint64_t k = inputParams.kSize;
-    if (!HasPerGroupScale(inputParams) || aicNum == 0U) {
-        return false;
-    }
-    // MX 每 32 K 元素一组 scale，hif4 每 64 K 元素一组 scale。
-    const uint64_t scaleGroupSize = GetScaleGroupSize(inputParams.scaleDtype);
-    const uint64_t aInputCost = m * k;
-    const uint64_t bInputCost = n * k;
-    const uint64_t aScaleCost = ops::CeilDiv(aInputCost, scaleGroupSize);
-    const uint64_t bScaleCost = ops::CeilDiv(bInputCost, scaleGroupSize);
-    const uint64_t copyOutBytes = GetSizeWithDataType(m * n, inputParams.cDtype);
-    const uint64_t hbmBytes = GetSizeWithDataType(aInputCost, inputParams.aDtype) +
-                              GetSizeWithDataType(aScaleCost, inputParams.perTokenScaleDtype) +
-                              GetSizeWithDataType(bInputCost, inputParams.bDtype) +
-                              GetSizeWithDataType(bScaleCost, inputParams.scaleDtype);
-    const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, MMAD_BLOCK_SIZE) - 1UL);
-    const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, MMAD_BLOCK_SIZE) - 1UL);
-    const uint64_t l2Bytes = GetSizeWithDataType(aL2Cost, inputParams.aDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(aL2Cost, scaleGroupSize),
-                                                 inputParams.perTokenScaleDtype) +
-                             GetSizeWithDataType(bL2Cost, inputParams.bDtype) +
-                             GetSizeWithDataType(ops::CeilDiv(bL2Cost, scaleGroupSize), inputParams.scaleDtype);
-    const uint64_t l2Footprint = hbmBytes + copyOutBytes;
-    const double copyOutBandwidth = l2Footprint < L2_CACHE_THRESHOLD_SIZE ? socParams.l2Bw : socParams.hbmBw;
-    // MTE2 访存耗时（us）：带宽 TB/s × SECONDS_TO_US → B/us。
-    const double transferCost = static_cast<double>(hbmBytes) / (socParams.hbmBw * SECONDS_TO_US) +
-                                static_cast<double>(l2Bytes) / (socParams.l2Bw * SECONDS_TO_US) +
-                                static_cast<double>(copyOutBytes) / (copyOutBandwidth * SECONDS_TO_US);
-
-    // MMAD 计算耗时（us）：整片分片次数 / 整片频率（freqMHz × aicNum）。
-    const uint64_t mFracM = ops::CeilDiv(m, socParams.mmadFracM);
-    const uint64_t nFracN = ops::CeilDiv(n, socParams.mmadFracN);
-    const uint64_t kFracK = ops::CeilDiv(GetSizeWithDataType(k, inputParams.aDtype), socParams.mmadFracK);
-    const double freqMhz = static_cast<double>(socParams.freq) * static_cast<double>(GHZ_TO_MHZ);
-    const double computeCost = static_cast<double>(mFracM * nFracN * kFracK) / (freqMhz * static_cast<double>(aicNum));
     return computeCost > transferCost;
 }
 
@@ -278,52 +232,6 @@ MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo&
                             GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL &&
                             IsMxCubeBound(inputParams);
     return {true, legacyTail};
-}
-
-MxL0CPingpongEligibility GetMxL0CPingpongEligibility(const QuantBatchMatmulInfo& inputParams,
-                                                     const QuantBatchMatmulV3CompileInfo& compileInfo,
-                                                     bool tensorApiEnabled)
-{
-    const NpuArch npuArch = compileInfo.npuArch;
-    // MX L0C ping-pong 模板在 DAV_3510/DAV_9201 生效。
-    if ((npuArch != Ops::Base::DAV_3510 && npuArch != Ops::Base::DAV_9201) || !tensorApiEnabled ||
-        !IsMxBasicApiCapable(inputParams)) {
-        return {};
-    }
-
-    // 9201 上 mxfp4（A/B 均 4bit）在 ping-pong 模板下性能未达预期，暂回退常规 blaze 模板。
-    if (npuArch == Ops::Base::DAV_9201 &&
-        ((inputParams.aDtype == ge::DT_FLOAT4_E2M1 && inputParams.bDtype == ge::DT_FLOAT4_E2M1) ||
-         (inputParams.aDtype == ge::DT_HIFLOAT4 && inputParams.bDtype == ge::DT_HIFLOAT4))) {
-        return {};
-    }
-
-    const bool isDav9201 = npuArch == Ops::Base::DAV_9201;
-    // The legacy tail path has additional gates and also controls the original scale window adjustment.
-    if (inputParams.scaleDtype != ge::DT_FLOAT8_E8M0 ||
-        (inputParams.cDtype != ge::DT_FLOAT16 && inputParams.cDtype != ge::DT_BF16)) {
-        return {!isDav9201, false};
-    }
-    const uint64_t aInnerAxis = inputParams.transA ? inputParams.mSize : inputParams.kSize;
-    const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
-    const uint64_t innerAxisAlignSize = inputParams.aDtype == ge::DT_FLOAT4_E2M1 ?
-                                            MXFP4_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE :
-                                            MXFP8_L0C_PINGPONG_INNER_AXIS_ALIGN_SIZE;
-    const bool isInnerAxisAligned = GetSizeWithDataType(aInnerAxis, inputParams.aDtype) % innerAxisAlignSize == 0UL &&
-                                    GetSizeWithDataType(bInnerAxis, inputParams.bDtype) % innerAxisAlignSize == 0UL;
-    if (!isInnerAxisAligned) {
-        return {!isDav9201, false};
-    }
-    if (!isDav9201) {
-        return {true, IsMxCubeBound(inputParams)};
-    }
-    // 9201 用 compileInfo.socSpec 的真实平台规格动态判定 cube bound；socSpec 未填充时保守不进。
-    const SocSpecifyParams& socSpec = compileInfo.socSpec;
-    if (socSpec.freq <= 0.0 || socSpec.hbmBw <= 0.0 || socSpec.l2Bw <= 0.0 || compileInfo.aicNum == 0U) {
-        return {false, false};
-    }
-    const bool isCubeBound = IsMxCubeBound(inputParams, socSpec, compileInfo.aicNum);
-    return {isCubeBound, isCubeBound};
 }
 
 void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(const QuantBatchMatmulInfo& inputParams,

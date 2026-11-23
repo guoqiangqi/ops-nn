@@ -61,7 +61,6 @@ private:
 
     void CalculateNBufferNum();
     bool ApplyMxL0CPingpongPlan();
-    void ApplyDav9201PingpongRoundGate();
     uint64_t DeriveScaleKL1(uint32_t& scaleFactorA, uint64_t stepKa, uint32_t& scaleFactorB, uint64_t stepKb,
                             uint64_t baseK) const;
     MxL1EstimateParams BuildL1EstimateParams(uint64_t kL1, uint64_t baseScaleKL1, uint64_t baseM, uint64_t baseN,
