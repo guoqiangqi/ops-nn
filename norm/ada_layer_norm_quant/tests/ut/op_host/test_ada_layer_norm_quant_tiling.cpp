@@ -158,6 +158,21 @@ TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
     ASSERT_NE(tiling_data, nullptr);
     auto workspace_holder = gert::ContinuousVector::Create<size_t>(1);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    string compile_info_string = R"({
+            "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                              "Intrinsic_fix_pipe_l0c2out": false,
+                              "Intrinsic_data_move_l12ub": true,
+                              "Intrinsic_data_move_l0c2ub": true,
+                              "Intrinsic_data_move_out2l1_nd2nz": false,
+                              "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                              "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                              "CORE_NUM": 64}})";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
     struct AdaLayerNormCompileInfo {
         int32_t coreNum = 64;
         uint64_t ubSizePlatForm = 0;
@@ -178,6 +193,7 @@ TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
                       .InputShapes({&x, &scale, &shift, &weight, &bias, &smooth_scales})
                       .OutputShapes({&out, &quant_scale})
                       .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -191,7 +207,14 @@ TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
                       .Workspace(workspace)
                       .Build();
 
-    EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+    auto* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    EXPECT_EQ(op_impl->tiling(tiling_context), ge::GRAPH_FAILED);
 }
 // namespace error_message
 
