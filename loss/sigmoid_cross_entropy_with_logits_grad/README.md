@@ -55,7 +55,7 @@
   <tr>
     <td class="tg-0lax">dout</td>
     <td class="tg-0lax">输入</td>
-    <td class="tg-0lax">网络反向传播前一步的梯度值，shape与predict保持一致（元素总数与predict相等，不支持广播）。</td>
+    <td class="tg-0lax">网络反向传播前一步的梯度值，元素总数必须与predict相等；不要求shape完全相同，也不支持广播。</td>
     <td class="tg-0lax">与predict保持一致</td>
     <td class="tg-0lax">ND</td>
   </tr>
