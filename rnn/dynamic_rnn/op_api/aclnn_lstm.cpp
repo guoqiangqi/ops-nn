@@ -40,6 +40,8 @@
 using namespace op;
 namespace {
 
+inline bool IsArch35() { return GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510; }
+
 struct LstmDataParamsIn {
     const aclTensor* input;
     const aclTensorList* params;
@@ -433,8 +435,7 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
                                    const aclTensorList* tanhCOut)
 {
     // 仅 Ascend950 的非 packed 输入路径（batchSizes == nullptr）支持 BF16；其他芯片及 packed 路径仅支持 FP32/FP16。
-    if (!(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-          input->GetDataType() == DataType::DT_BF16)) {
+    if (!(IsArch35() && input->GetDataType() == DataType::DT_BF16)) {
         OP_CHECK_DTYPE_NOT_SUPPORT(input, DTYPE_SUPPORT_LIST, return false);
     }
     auto data_type = input->GetDataType();
@@ -781,8 +782,7 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
               ACLNN_ERR_PARAM_INVALID);
 
     // 6. 检查格式是否支持：A5平台不支持私有格式，直接报错；A2/A3平台仅做格式检查，记录告警不拦截
-    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    if (socVersion == SocVersion::ASCEND950) {
+    if (IsArch35()) {
         CHECK_RET(CheckFormat(input, params, train, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
                   ACLNN_ERR_PARAM_INVALID);
     } else {
@@ -1785,7 +1785,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
                            iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
+    if (IsArch35()) {
         // torch applies dropout to the output of every layer but the last, and only while training.
         if (train && numLayers > 1 && !lstm_single_layer_adapter::IsDropoutZero(dropout)) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
@@ -1806,7 +1806,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
     // and conversion belongs to this production API, never to the test caller.
     //
     // This adapter drives one physical layer at a time and has no notion of a second direction.
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 && !bidirectional) {
+    if (IsArch35() && !bidirectional) {
         const lstm_single_layer_adapter::DenseInputs inputs = {input, params,        hx,         numLayers, hasBias,
                                                                train, bidirectional, batchFirst, dropout};
         const lstm_single_layer_adapter::DenseOutputs outputs = {

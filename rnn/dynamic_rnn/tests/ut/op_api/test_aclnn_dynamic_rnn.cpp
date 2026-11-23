@@ -162,7 +162,7 @@ aclnnStatus PlanLstm950(const Lstm950Case& c)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_accepts_bidirectional)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.bidirectional = true;
     EXPECT_EQ(PlanLstm950(plan), ACL_SUCCESS);
@@ -170,7 +170,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_accepts_bidirectional)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.layers = 2;
     plan.dropout = 0.5;
@@ -179,7 +179,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_accepts_dropout_on_single_layer)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.dropout = 0.5;
     EXPECT_EQ(PlanLstm950(plan), ACL_SUCCESS);
@@ -187,7 +187,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_accepts_dropout_on_single_layer)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_accepts_dropout_when_not_training)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.layers = 2;
     plan.dropout = 0.5;
@@ -197,7 +197,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_accepts_dropout_when_not_training)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies_bidirectional)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.bidirectional = true;
     plan.layers = 2;
@@ -207,7 +207,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_rejects_dropout_that_applies_bidirectional
 
 TEST_F(l2_dynamic_rnn_test, ascend950_rejects_bf16_with_bidirectional)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.bidirectional = true;
     plan.dtype = ACL_BF16;
@@ -216,7 +216,7 @@ TEST_F(l2_dynamic_rnn_test, ascend950_rejects_bf16_with_bidirectional)
 
 TEST_F(l2_dynamic_rnn_test, ascend950_accepts_bf16_unidirectional)
 {
-    SocVersionManager soc(SocVersion::ASCEND950);
+    NpuArchManager arch(NpuArch::DAV_3510);
     Lstm950Case plan;
     plan.dtype = ACL_BF16;
     EXPECT_EQ(PlanLstm950(plan), ACL_SUCCESS);
