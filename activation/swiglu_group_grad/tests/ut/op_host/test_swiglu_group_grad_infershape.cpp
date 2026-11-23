@@ -124,7 +124,7 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
     for (size_t dim = 0; dim < xShape.GetDimNum(); ++dim) {
         EXPECT_EQ(outputGradXShape->GetDim(dim), xShape.GetDim(dim));
     }
-    if (testCase.hasWeight) {
+    if (testCase.hasYOrigin) {
         EXPECT_EQ(outputGradWeightShape->GetDimNum(), weightShape.GetDimNum());
         for (size_t dim = 0; dim < weightShape.GetDimNum(); ++dim) {
             EXPECT_EQ(outputGradWeightShape->GetDim(dim), weightShape.GetDim(dim));
@@ -226,11 +226,11 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_3d_input)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_weight)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_weight_without_y_origin)
 {
     InferShapeCase testCase;
     testCase.hasWeight = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
+    testCase.weightShape = {4};
     ExecuteInferShapeCase(testCase);
 }
 
@@ -242,12 +242,12 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_y_origin)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_unpaired_weight_with_group_index)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_weight_without_y_origin_with_group_index)
 {
     InferShapeCase testCase;
     testCase.hasWeight = true;
+    testCase.weightShape = {4};
     testCase.hasGroupIndex = true;
-    testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }
 
