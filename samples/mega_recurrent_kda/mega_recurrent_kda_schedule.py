@@ -2184,6 +2184,32 @@ class TP16S4ConcurrentShortRows:
         self.backend.execute(out,q,k,v,decay,gate,beta,gamma,wo,alog,bias,initial,u,rk,rd,scale,lower,eps,rows,policy)
 
 
+class TP16S4ConcurrentProjection(TP16GridSchedule):
+    """Overlap fused auxiliary row groups with the main projection tail."""
+    def __init__(self):
+        super().__init__(32, HIDDEN_SIZE, TP16_HEADS)
+        self.seq_len = S4_SEQUENCE_LENGTH
+        self.output_row_capacity = 32
+        self.main = TP16S4ProjectionSchedule(TP16_HEADS)
+        self.auxiliary = TP16S4AuxiliarySchedule(TP16_HEADS)
+
+    @jit
+    def execute(self,out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps,rows,width,policy,auxiliary_core_start):
+        self.main.main(q,k,v,gate,x,wqkv,wz,conv,indices,accepted,wc,rows,width,policy)
+        cube_sync_all()
+        vec_sync_all()
+        groups = x.shape[0] // rows
+        auxiliary_rank = (get_block_idx() - auxiliary_core_start + get_block_num()) % get_block_num()
+        for task in range(auxiliary_rank,2 * groups,get_block_num()):
+            if task < groups:
+                self.auxiliary.beta_panel(beta,x,wbeta,task,rows,policy)
+            else:
+                self.auxiliary.decay_panel(decay,x,wa,wb,task-groups,rows,policy)
+        global_sync_all()
+        onchip_rewind(reset_sync_id=True)
+        self._run_backend_stream(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,scale,lower,eps)
+
+
 class TP16S4MultiCoreSchedule(_S4StagedPipeline):
     """通用 S4 融合，支持 TP4/8/16 和 8/16/24/28/32 AIC。"""
 
@@ -2332,6 +2358,9 @@ def _tp16_plan(model_batch, tp, cores):
         if (balanced_waves == original_waves and balanced_waves * 96 < original_waves * 128
                 and balanced_jobs * 96 == original_jobs * 128 and weight_bytes < 224 * 1024 * 1024):
             main_rows, width = 96, 384
+    full_wave_jobs = rows // 64 * (4 * heads // 3)
+    if cores == 32 and not compact and rows % 64 == 0 and full_wave_jobs == cores:
+        main_rows,width = 64,384
     return dict(model_batch=model_batch, tp=tp, cores=cores, rows=rows, heads=heads, main_m=main_rows, main_n=width,
         main_geometry=main_geometry(rows, heads, cores, main_rows, width), auxiliary_rows=128,
         kda_waves=(MODEL_HEAD_COUNT * model_batch + 2 * cores - 1) // (2 * cores), output="tp16_grid_r64", weight_policy=4 if cores == 32 and model_batch == 1 else 1)
@@ -2406,6 +2435,25 @@ def _tp16_plan_s4(model_batch, tp, cores):
     main_rows = math.gcd(total_rows, 128)
     width = 128 if total_rows <= 128 else 384
     template = int(total_rows <= 128 and 4 * (96 // tp) <= cores - 2 and cores == 32)
+    if cores == 32 and total_rows > 128:
+        candidates = []
+        for tile_rows in range(16,129,16):
+            if total_rows % tile_rows:
+                continue
+            groups = total_rows // tile_rows
+            for tile_width in (256,384):
+                jobs = groups * (4 * TP16_HEADS * TILE // tile_width)
+                waves = (jobs + cores - 1) // cores
+                if waves == 1:
+                    # Include row-dependent fused Fa/Fb work on the tail cores.
+                    cost = tile_rows * (tile_width + TILE)
+                else:
+                    # Multiple waves also repeat weight transfer and setup.
+                    cost = waves * tile_width * (tile_rows + TILE)
+                candidates.append((cost,groups,-tile_rows,tile_width))
+        _,_,negative_rows,width = min(candidates)
+        main_rows,template = -negative_rows,2
+
 
     return dict(main_rows=main_rows, width=width,
         policy=4 if total_rows <= 128 else 0, template=template)
@@ -2484,7 +2532,7 @@ class TP16TPOptimizedKernel:
         wqkv, wa, wb, wbeta, wz, gamma, wo, alog, bias, checkpoint, conv,
         indices, accepted, wc, replay_u, replay_k, replay_decay,
         checkpoint_stride0, conv_stride0, conv_length, u_stride0, k_stride0, decay_stride0,
-        record_s, scale, lower, eps, main_rows, width, policy, selector):
+        record_s, scale, lower, eps, main_rows, width, policy, selector, auxiliary_core_start=0):
         sequence = self.sequence
         if const_expr(sequence == S8_SEQUENCE_LENGTH):
             norms = norm[D * D:,].view((q.shape[1] // D, q.shape[0] // sequence, 16))
@@ -2502,10 +2550,10 @@ class TP16TPOptimizedKernel:
                 gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
                 scale,lower,eps,main_rows,width,policy,selector)
         else:
-            output_rows = main_rows if main_rows <= 128 else 128
-            self.stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
+            stage = TP16S4ConcurrentProjection()
+            stage.execute(out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,
                     gamma,wo,alog,bias,initial,u,rk,rd,conv,indices,accepted,wc,
-                    scale,lower,eps,main_rows,width,policy,output_rows)
+                    scale,lower,eps,main_rows,width,policy,auxiliary_core_start)
 
     @host
     def run(self, out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
@@ -2520,6 +2568,17 @@ class TP16TPOptimizedKernel:
                     record_s,scale,lower,eps,main_rows,width,policy,selector)
 
 
+            elif selector == 2:
+                row_groups = x.shape[0] // main_rows
+                main_tasks = row_groups * (4 * TP16_HEADS * TILE // width)
+                auxiliary_core_start = main_tasks % cores
+                if auxiliary_core_start == 0:
+                    # Z tasks finish their vector consumers before QKV/Conv tasks.
+                    auxiliary_core_start = row_groups * (3 * TP16_HEADS * TILE // width) % cores
+                self.balanced_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
+                    alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
+                    checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
+                    record_s,scale,lower,eps,main_rows,width,policy,selector,auxiliary_core_start)
             else:
                 self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
                     alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
@@ -2527,11 +2586,11 @@ class TP16TPOptimizedKernel:
                     record_s,scale,lower,eps,main_rows,width,policy,selector)
 
 
-        elif main_rows == 96 and width == 384 and cores == 32:
+        elif main_rows < 128 and width == 384 and cores == 32:
             self.balanced_device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
                 alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,
                 checkpoint_stride0,conv_stride0,conv_length,u_stride0,k_stride0,decay_stride0,
-                record_s,scale,lower,eps,main_rows,width,policy,selector)
+                record_s,scale,lower,eps,main_rows,width,policy,selector,0)
         else:
             self.device[cores](out,q,k,v,decay,gate,beta,fa,norm,x,wqkv,wa,wb,wbeta,wz,gamma,wo,
                 alog,bias,checkpoint,conv,indices,accepted,wc,replay_u,replay_k,replay_decay,

@@ -85,9 +85,12 @@ def test_s4_mxfp8_projection_buffers(model_batch, fp8_dtype):
 @pytest.mark.npu
 @pytest.mark.functional
 @pytest.mark.usefixtures('npu_session')
-@pytest.mark.parametrize('sequence,model_batch', [(4, 1), (4, 2), (8, 3), (8, 6), (8, 9)])
+@pytest.mark.parametrize('sequence,model_batch', [
+    (4, 1), (4, 2), (4, 3), (4, 4), (4, 5), (4, 7), (4, 13),
+    (8, 2), (8, 3), (8, 6), (8, 9),
+])
 def test_tp16_auxiliary_overlap_pa_state(sequence, model_batch):
-    """Include repeated tasks per core before Gate/Fa reuses projection storage."""
+    """Cover row-factor transitions, repeated tasks, and poisoned PA pool tails."""
     torch.set_num_threads(8)
     batch = 16 * model_batch
     cpu, _, _ = _make_arguments(dict(B=batch, N=6, S=sequence, L=12,
