@@ -16,7 +16,7 @@ from cannbotdsl.tensor import MemLoc, Tensor
 from src.api082_compat import tile_view
 from cannbotdsl.types._numeric import Int32, Int64
 
-from src.ep_comm import PROTOCOL_WAIT_POLL_LIMIT, acquire_generation, gm_i32, gm_u8
+from src.ep_comm import PROTOCOL_WAIT_POLL_LIMIT, acquire_generation, gm_i32, gm_u8, wait_ep_peer_generation
 from src.quantization import mx_quantize_row
 from src.routed import DISPATCH_PROTOCOL_FATAL, _compact_expert_indices, _fill_i32, _route_token
 
@@ -254,10 +254,11 @@ class FrontVectorRoles:
             for peer_rank in dsl_range(worker, self.config.world_size, self.workers):
                 peer = self.dispatch.accessor.peer_base(ctx, peer_rank)
                 scalar.vec_store_bypass(gm_i32(peer + Int64(self.dispatch.layout.route_handshake_offset) + Int64(rank) * 64, 1).ptr(0), sequence)
-                acquired = acquire_generation(
-                    gm_i32(local + Int64(self.dispatch.layout.route_handshake_offset) + Int64(peer_rank) * 64, 1).ptr(0), sequence,
-                    PROTOCOL_WAIT_POLL_LIMIT, cmp=CmpOp.GE)
-                if not acquired:
+                seen = wait_ep_peer_generation(
+                    gm_i32(local + Int64(self.dispatch.layout.route_handshake_offset) + Int64(peer_rank) * 64, 1).ptr(0),
+                    sequence,
+                )
+                if seen < sequence:
                     scalar.vec_store_bypass(error.ptr(0), Int32(DISPATCH_PROTOCOL_FATAL))
         # Publish bypass-written prefix metadata before its done counter.
         vec_sync_all()

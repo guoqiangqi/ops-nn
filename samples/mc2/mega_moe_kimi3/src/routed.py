@@ -66,6 +66,7 @@ from src.ep_comm import (
     receive_combine_token_columns,
     send_combine_tile,
     wait_generation_record,
+    wait_ep_peer_generation,
 )
 from src.mega_moe_matmul import QbmmMxMatmul, StandaloneGmmConfig, StandaloneMxfp4Gmm, StandalonePipelineResources, make_packed_weight_slots, make_weight_l1_slots
 from src.mega_moe_tiling import (
@@ -844,8 +845,8 @@ def stage_lifecycle_rendezvous(ctx, config=CFG, accessor=SELF_REGISTERED_ACCESSO
         for peer in dsl_range(worker, config.world_size, workers):
             if acquire_failed == 0:
                 address = local + Int64(lane_base) + Int64(peer) * 32
-                acquired = acquire_generation(gm_i32(address, 8).ptr(0), sequence, PROTOCOL_WAIT_POLL_LIMIT, cmp=CmpOp.GE)
-                if not acquired:
+                seen = wait_ep_peer_generation(gm_i32(address, 8).ptr(0), sequence)
+                if seen < sequence:
                     acquire_failed = Int32(1)
         if acquire_failed != 0:
             if error is not None:

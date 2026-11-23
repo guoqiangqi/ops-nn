@@ -333,6 +333,15 @@ def acquire_generation(ptr, expected, poll_limit, cmp=CmpOp.EQ):
     return acquired
 
 
+@jit
+def wait_ep_peer_generation(ptr, expected):
+    """Wait for the peer to publish this EP rendezvous generation or later."""
+    seen = scalar.load_bypass(ptr)
+    while seen < expected:
+        seen = scalar.load_bypass(ptr)
+    return seen
+
+
 @dataclass(frozen=True)
 class EpCommProtocolConfig:
     """Topology-explicit communication ABI (not router topology inference)."""
