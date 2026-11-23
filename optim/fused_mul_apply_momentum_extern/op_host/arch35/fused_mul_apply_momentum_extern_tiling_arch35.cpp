@@ -96,9 +96,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *dim0 = varSize;
 
     OP_CHECK_IF(varShape.GetDimNum() > 8,
-                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                    context->GetNodeName(), "var", std::to_string(varShape.GetDimNum()).c_str(),
-                    "The rank of var must be <= 8"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "var",
+                                                         std::to_string(varShape.GetDimNum()).c_str(),
+                                                         "The rank of var must be <= 8"),
                 return ge::GRAPH_FAILED);
 
     // lr/momentum/x2 必须同 shape；允许 0D/多元素/动态，
