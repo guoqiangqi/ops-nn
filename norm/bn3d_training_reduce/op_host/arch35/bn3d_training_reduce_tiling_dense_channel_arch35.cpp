@@ -20,6 +20,10 @@
 using namespace ge;
 
 namespace optiling {
+using BN3DTrainingReduceOps::ROW_MERGE_UB_BYTES;
+using BN3DTrainingReduceOps::ROW_PARTIAL_BYTES;
+using BN3DTrainingReduceOps::ROW_THREADS;
+using BN3DTrainingReduceOps::ROW_WARP;
 // 每通道归约成 1 个标量（storage NCDHW / NCHW）。
 constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000;
 // 每通道归约成 C0 个标量（storage NDC1HWC0）。搬运模型与上者同构，只是收尾方式不同。
@@ -385,30 +389,34 @@ bool BN3DTrainingReduceDenseChannelTiling::TryTileShortRows()
     constexpr int64_t rowsPerThread = 32;
     constexpr int64_t maxPartitions = 1 << 15;
     constexpr int64_t residentWaves = 2;
-    constexpr int64_t threads = 256;
+    // Cap auxiliary GM for short rows independently of the tensor dimensions.
+    constexpr int64_t maxPartialBytes = 64LL * 1024 * 1024;
     int64_t elements = 0;
     if (c0_ != 0 || a_ <= 1 || r0_ > maxSpatial || !CheckedMul(r1_, a_, elements) ||
         !CheckedMul(elements, r0_, elements) || elements < minElements || elements > INT32_MAX ||
-        aicoreParams_.ubSize <= SUM_RECOVERY_RESERVE) {
+        aicoreParams_.ubSize < SUM_RECOVERY_RESERVE + ROW_MERGE_UB_BYTES) {
         return false;
     }
-    const int64_t coreThreads = static_cast<int64_t>(aicoreParams_.blockDim) * threads;
+    const int64_t coreThreads = static_cast<int64_t>(aicoreParams_.blockDim) * ROW_THREADS;
     // With many outputs a whole row stripe already occupies the device; avoid
     // a workspace pass for shallow reductions. With few outputs spread the
     // spatial positions across lanes as well as N, bounding the final merge.
     int64_t partitions = std::min(maxPartitions, CeilDivPositive(r1_, rowsPerThread));
-    if (a_ <= 32) {
+    const int64_t partitionBudget = maxPartialBytes / ROW_PARTIAL_BYTES / a_;
+    if (a_ <= ROW_WARP) {
         const int64_t rowGroups = std::min(
             r1_, std::max<int64_t>(1, CeilDivPositive(residentWaves * coreThreads, a_ * r0_)));
-        partitions = rowGroups * r0_;
-    } else if (a_ >= coreThreads && r1_ <= 128) {
-        partitions = 1;
+        // One complete group covers every spatial position, so the kernel row step is positive.
+        partitions = std::min(rowGroups, partitionBudget / r0_) * r0_;
+    } else {
+        partitions = (a_ >= coreThreads && r1_ <= 128) ? 1 :
+                                                         std::max<int64_t>(1, std::min(partitions, partitionBudget));
     }
     td_.numN = r1_;
     td_.numC = a_;
     td_.numR0 = r0_;
     td_.rowPartitions = partitions;
-    blockNum_ = std::min(static_cast<int64_t>(aicoreParams_.blockDim), CeilDivPositive(partitions * a_, threads));
+    blockNum_ = std::min(static_cast<int64_t>(aicoreParams_.blockDim), CeilDivPositive(partitions * a_, ROW_THREADS));
     td_.usedCoreNum = blockNum_;
     return true;
 }
@@ -515,7 +523,11 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
 ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
 {
     context_->SetBlockDim(blockNum_);
-    if (!isEmptyChannel_ && dataType_ != ge::DT_FLOAT16) {
+    if (td_.rowPartitions > 1) {
+        OP_CHECK_IF(context_->SetDynUBufSize(ROW_MERGE_UB_BYTES) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context_->GetNodeName(), "Failed to configure short-row merge UB"),
+                    return ge::GRAPH_FAILED);
+    } else if (!isEmptyChannel_ && dataType_ != ge::DT_FLOAT16) {
         OP_CHECK_IF(aicoreParams_.ubSize <= SUM_RECOVERY_RESERVE ||
                         context_->SetDynUBufSize(static_cast<uint32_t>(aicoreParams_.ubSize - SUM_RECOVERY_RESERVE)) !=
                             ge::GRAPH_SUCCESS,
@@ -531,10 +543,10 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::PostTiling()
     currentWorkspace[0] = workspaceSize_;
     if (td_.rowPartitions > 1) {
         // Two sums with one FP32 residual each, per partition and output channel.
-        currentWorkspace[0] += td_.rowPartitions * td_.numC * 4 * sizeof(float);
+        currentWorkspace[0] += td_.rowPartitions * td_.numC * ROW_PARTIAL_BYTES;
     }
     if (splitReduce_) {
-        const size_t components = dataType_ == ge::DT_FLOAT16 ? NUM_ACC_AND_COMP : 1U;
+        const size_t components = (dataType_ == ge::DT_FLOAT16 || td_.isSubR == 0) ? NUM_ACC_AND_COMP : 1U;
         currentWorkspace[0] += static_cast<size_t>(blockNum_) * ACC_SLOTS_PER_ACCUM * components * sizeof(float);
     }
 

@@ -17,8 +17,6 @@
 #include "simt_api/device_sync_functions.h"
 
 namespace BN3DTrainingReduceOps {
-constexpr uint32_t ROW_THREADS = 256;
-constexpr uint32_t ROW_WARP = 32;
 
 struct CompensatedValue {
     float hi;
@@ -40,6 +38,7 @@ struct RowPartial {
     CompensatedValue sum;
     CompensatedValue squares;
 };
+static_assert(sizeof(RowPartial) == ROW_PARTIAL_BYTES, "Host and kernel partial sizes must agree");
 
 template <typename T>
 __simt_callee__ inline float ReadRowValue(__gm__ T* x, uint32_t i)
@@ -201,7 +200,7 @@ __aicore__ inline void RunShortRows(GM_ADDR x, GM_ADDR sum, GM_ADDR squares, GM_
         AscendC::SyncAll<true>();
         AscendC::TPipe pipe;
         AscendC::TBuf<AscendC::QuePosition::VECCALC> buffer;
-        pipe.InitBuffer(buffer, (ROW_THREADS / ROW_WARP) * sizeof(RowPartial));
+        pipe.InitBuffer(buffer, ROW_MERGE_UB_BYTES);
         auto warpSums = (__ubuf__ RowPartial*)buffer.Get<float>().GetPhyAddr();
         AscendC::Simt::VF_CALL<MergeRowPartitions<T>>(
             AscendC::Simt::Dim3(ROW_THREADS), (__gm__ T*)x, (__gm__ float*)sum, (__gm__ float*)squares,
