@@ -70,4 +70,6 @@ TEST_F(swish_test, test_case_fp32_1)
     AscendC::GmFree(y);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    ASSERT_TRUE(kernel_ut::RunCompareData("./swish_data", {}));
 }
