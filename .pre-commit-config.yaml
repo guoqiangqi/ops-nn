@@ -66,11 +66,7 @@ repos:
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
 
-  # MD 双语配对检查（对齐 CI check-pr 门禁的 "md 双语检查"，检测逻辑取自
-  # cann/.gitcode actions/check-pr/dist/check_md_files.py；白名单 repo_md_files.yaml
-  # 每次运行在线拉取 https://gitcode.com/cann/.gitcode/blob/master/actions/check-pr/dist/repo_md_files.yaml）
-  # 旁路：git commit --no-verify  /  SKIP=md-bilingual-check git commit
-  # 离线白名单：MD_CHECK_YAML=/path/to/repo_md_files.yaml git commit
+  # MD 双语配对检查（对齐 CI check-pr 门禁的 "md 双语检查"
   - repo: local
     hooks:
       - id: md-bilingual-check
