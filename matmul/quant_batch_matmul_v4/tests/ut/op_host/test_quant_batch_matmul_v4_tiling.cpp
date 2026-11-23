@@ -392,8 +392,8 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatSolver, SelectK256NSplitWhenUbFits)
     std::string reason;
 
     WeightQuantMxSwatTilingSolver solver(2UL, 2UL);
-    ASSERT_TRUE(solver.Solve(platform, shape, GROUP_SIZE, false, true, true, true, ge::DT_BF16, true, tilingData,
-                             reason));
+    ASSERT_TRUE(
+        solver.Solve(platform, shape, GROUP_SIZE, false, true, true, true, ge::DT_BF16, true, tilingData, reason));
     EXPECT_EQ(tilingData.baseM, 128U);
     EXPECT_EQ(tilingData.baseN, 256U);
     EXPECT_EQ(tilingData.baseK, 128U);
@@ -418,8 +418,8 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatSolver, RejectK256NSplitWhenUbExceeds)
     std::string reason;
 
     WeightQuantMxSwatTilingSolver solver(2UL, 2UL);
-    EXPECT_FALSE(solver.Solve(platform, shape, GROUP_SIZE, false, true, true, true, ge::DT_BF16, true, tilingData,
-                              reason));
+    EXPECT_FALSE(
+        solver.Solve(platform, shape, GROUP_SIZE, false, true, true, true, ge::DT_BF16, true, tilingData, reason));
     EXPECT_EQ(reason, "K256 N-split path cannot satisfy UB capacity constraints");
 }
 
@@ -436,13 +436,13 @@ TEST(QuantBatchMatmulV4WeightQuantMxSwatSolver, RejectInvalidBufferCount)
     std::string reason;
 
     WeightQuantMxSwatTilingSolver invalidL1Solver(3UL, 3UL);
-    EXPECT_FALSE(invalidL1Solver.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, true, tilingData,
-                                       reason));
+    EXPECT_FALSE(
+        invalidL1Solver.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, true, tilingData, reason));
     EXPECT_EQ(reason, "target L1 buffer count must be 2 or 4");
 
     WeightQuantMxSwatTilingSolver smallUbSolver(4UL, 2UL);
-    EXPECT_FALSE(smallUbSolver.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, true, tilingData,
-                                     reason));
+    EXPECT_FALSE(
+        smallUbSolver.Solve(platform, shape, 32UL, false, true, true, true, ge::DT_BF16, true, tilingData, reason));
     EXPECT_EQ(reason, "target UB buffer count must not be less than target L1 buffer count");
 }
 
