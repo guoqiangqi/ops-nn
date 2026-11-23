@@ -56,15 +56,16 @@ __simt_callee__ __aicore__ inline void LoadExtendedGroup(__ubuf__ UnionSparseGen
 
 template <typename OffsetT>
 __simt_callee__ __aicore__ inline void ClearExtendedOutput(__ubuf__ UnionSparseGenA5GroupState* s, __gm__ int32_t* idx,
-                                                           __gm__ int32_t* mask, OffsetT capacity, OffsetT y)
+                                                           __gm__ int32_t* mask, OffsetT capacity, OffsetT y,
+                                                           OffsetT first = 0)
 {
     const OffsetT tid = threadIdx.x, base = OffsetT(s->outputBase);
-    for (OffsetT i = tid; i < capacity; i += kThreadNum) {
+    for (OffsetT i = first + tid; i < capacity; i += kThreadNum) {
         idx[base + i] = -1;
     }
     auto* vectors = reinterpret_cast<__gm__ uint4*>(mask + base * y);
     const uint4 zero = make_uint4(0U, 0U, 0U, 0U);
-    for (OffsetT i = tid; i < capacity * y / Plan::kVectorWords; i += kThreadNum) {
+    for (OffsetT i = first * y / Plan::kVectorWords + tid; i < capacity * y / Plan::kVectorWords; i += kThreadNum) {
         vectors[i] = zero;
     }
     asc_syncthreads();
@@ -198,7 +199,37 @@ __simt_callee__ __aicore__ inline int32_t ExtendedPrefix(int32_t value, __ubuf__
     return s->prefix[warp] + inclusive - value;
 }
 
-template <typename OffsetT, bool Causal>
+// Sampling changes only the execution plan. Either backend computes the full
+// union, so a nonrepresentative sample never changes filtering or output values.
+__simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void SampleOrderedOverlap(
+    __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
+    __gm__ int32_t* usedKv, __ubuf__ UnionSparseGenA5GroupState* s, int64_t work, int64_t groups, int64_t batch,
+    int64_t totalQ, int64_t topK, int64_t capacity, int64_t width, int64_t y, int64_t fixedKvSeqlen, int64_t qSlotSize)
+{
+    LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
+                      fixedKvSeqlen, qSlotSize, false);
+    const int32_t row = threadIdx.x;
+    if (row < Plan::kWarpLanes) {
+        const int32_t n = s->counts[0];
+        bool same = row < s->rows && n >= 2 && s->counts[row] == n;
+        for (int32_t sample = 0; sample < 5; ++sample) {
+            const int32_t column = sample == 4 ? n - 2 : sample * n / 4;
+            const int32_t value = row < s->rows && n >= 2 && s->counts[row] == n ?
+                                      input[(s->head * totalQ + s->qStart + row) * topK + column] :
+                                      -1;
+            const int32_t first = asc_shfl(value, 0);
+            same = same && value == first;
+        }
+        const uint32_t matches = asc_ballot(same);
+        if (row == 0) {
+            const uint32_t active = (1U << uint32_t(s->rows)) - 1;
+            s->rank = s->rows == 0 || (matches & active) == active;
+        }
+    }
+    asc_syncthreads();
+}
+
+template <typename OffsetT, bool Causal, bool Batch = false>
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMembership(
     __gm__ int32_t* input, __gm__ int32_t* counts, __gm__ int64_t* cuQ, __gm__ int64_t* cuKv, __gm__ int32_t* usedQ,
     __gm__ int32_t* usedKv, __gm__ int32_t* idx, __gm__ int32_t* count, __gm__ int32_t* mask, __ubuf__ uint32_t* keys,
@@ -208,33 +239,54 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void PrepareRadixMem
 {
     LoadExtendedGroup(s, counts, cuQ, cuKv, usedQ, usedKv, work, groups, batch, totalQ, topK, capacity, width, y,
                       fixedKvSeqlen, qSlotSize, residual);
-    ClearExtendedOutput(s, idx, mask, capacity, y);
+    const bool encoded = Batch && s->logical <= Plan::kBatchLogicalLimit;
+    if (!encoded || s->inputCount == 0) {
+        ClearExtendedOutput(s, idx, mask, capacity, y);
+    }
     if (WriteOnlyVirtualTails<OffsetT, Causal>(s, keys, bits, idx, count, mask, work, y, residual, capacity)) {
         return;
     }
     const int32_t tid = threadIdx.x;
     const int32_t yShift = __builtin_ctz(uint32_t(y));
+    const uint32_t invalid = encoded ? Plan::kBatchInvalidKey : Plan::kInvalidSortKey;
     // Each row contributes only its count prefix and its optional virtual slot.
     for (int32_t row = 0; row < s->rows; ++row) {
         const int64_t start = s->starts[row];
         for (int64_t col = tid; col < s->counts[row]; col += kThreadNum) {
             const int32_t block = input[(s->head * totalQ + s->qStart + row) * topK + col];
             const bool valid = ExtendedBlockValid<Causal>(s, row, block, yShift, residual);
-            keys[start + col] = valid ? uint32_t(block) : Plan::kInvalidSortKey;
+            keys[start + col] = valid ? (encoded ? uint32_t(block) * Plan::kMinGroupWidth + row : uint32_t(block)) :
+                                        invalid;
             bits[start + col] = valid ? 1U << uint32_t(row) : 0U;
         }
         if (residual && tid == 0) {
             const int64_t visible = Causal ? s->kvLen - s->qLen + s->local + row + 1 : s->kvLen;
             const bool tail = visible > 0 && (visible & (y - 1)) != 0;
-            keys[start + s->counts[row]] = tail ? uint32_t(visible >> yShift) : Plan::kInvalidSortKey;
+            keys[start + s->counts[row]] = tail ? (encoded ? uint32_t(visible >> yShift) * Plan::kMinGroupWidth + row :
+                                                             uint32_t(visible >> yShift)) :
+                                                  invalid;
             bits[start + s->counts[row]] = tail ? 1U << uint32_t(row) : 0U;
         }
     }
     for (int64_t i = s->recordCount + tid; i < allocated; i += kThreadNum) {
-        keys[i] = Plan::kInvalidSortKey;
+        keys[i] = invalid;
         bits[i] = 0U;
     }
     asc_syncthreads();
+}
+
+template <typename OffsetT, bool Causal>
+__simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void WriteBatchMembership(
+    __ubuf__ uint32_t* keys, __ubuf__ uint32_t* bits, __ubuf__ UnionSparseGenA5GroupState* s, __gm__ int32_t* idx,
+    __gm__ int32_t* count, __gm__ int32_t* mask, OffsetT work, OffsetT capacity, OffsetT y, OffsetT rank)
+{
+    // Valid masks are written once after reduction; only the unused suffix
+    // needs initialization. Empty/tail-only groups are handled in Prepare.
+    ClearExtendedOutput(s, idx, mask, capacity, y, rank);
+    WriteExtendedPairs<OffsetT, Causal>(s, keys, bits, idx, mask, rank, OffsetT(0), y, capacity);
+    if (threadIdx.x == 0) {
+        count[work] = int32_t(rank);
+    }
 }
 
 template <typename OffsetT, bool Causal>

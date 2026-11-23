@@ -296,7 +296,8 @@ public:
         (void)workspace; // The generated entry supplies the library system workspace.
         tiling_ = &tiling;
         if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
-            const int64_t scratch = Algorithm == UnionSparseGenA5Algorithm::RadixMembership ?
+            const int64_t scratch = (Algorithm == UnionSparseGenA5Algorithm::RadixMembership ||
+                                     Algorithm == UnionSparseGenA5Algorithm::BatchMembership) ?
                                         payload.radixScratchBytes :
                                         payload.tableScratchBytes;
             pipe_.InitBuffer(extendedScratchBuffer_, uint32_t(scratch));
@@ -315,6 +316,14 @@ public:
         const int64_t count = tiling_->workPerCore + extra;
         ResolveRuntimeGeometry();
 
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+            if (tiling_->isInputIdxSorted && tiling_->residualBlockMode == 0 && PreferOrderedOverlap(start)) {
+                LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
+                PipeBarrier<PIPE_ALL>();
+                return;
+            }
+        }
+
         if constexpr (Algorithm != UnionSparseGenA5Algorithm::WarpMerge) {
             if (useSortedFallback_) {
                 LaunchWarpMergeWidth<Plan::kMinGroupWidth>(start, count);
@@ -332,6 +341,20 @@ public:
     }
 
 private:
+    __aicore__ inline bool PreferOrderedOverlap(int64_t start)
+    {
+        auto stateTensor = extendedStateBuffer_.Get<int64_t>();
+        auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
+        asc_vf_call<SampleOrderedOverlap>(dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_,
+                                          seqUsedKv_, state, start, tiling_->numGroups, tiling_->batchSize,
+                                          tiling_->totalQ, tiling_->topK, tiling_->unionCapacity, tiling_->unionSize,
+                                          tiling_->blockY, tiling_->fixedKvSeqlen, tiling_->qSlotSize);
+        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        return stateTensor.GetValue(offsetof(UnionSparseGenA5GroupState, rank) / sizeof(int64_t)) != 0;
+    }
+
     __aicore__ inline void ResolveRuntimeGeometry()
     {
         useInt32_ = tiling_->useInt32 != 0;
@@ -383,6 +406,8 @@ private:
             LaunchMembershipMode<OffsetT, true>(start, count);
         }
     }
+#include "union_sparse_gen_batch.h"
+
     template <typename OffsetT, bool Causal>
     __aicore__ inline void LaunchRadixMembership(int64_t start, int64_t count, LocalTensor<uint32_t> scratch,
                                                  __ubuf__ UnionSparseGenA5GroupState* state)
@@ -397,7 +422,8 @@ private:
         auto temporary = extendedScratchBuffer_.Get<uint8_t>()[n * Plan::kRadixRecordBytes];
         temporary.SetSize(uint32_t(plan_->radixTmpBytes));
         for (int64_t work = start; work < start + count; ++work) {
-            asc_vf_call<PrepareRadixMembership<OffsetT, Causal>>(
+            asc_vf_call<
+                PrepareRadixMembership<OffsetT, Causal, Algorithm == UnionSparseGenA5Algorithm::BatchMembership>>(
                 dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
                 unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(keys.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()), state, OffsetT(work),
@@ -413,6 +439,26 @@ private:
                 continue;
             }
             const uint32_t actual = uint32_t(stateWords.GetValue(kUnionSparseGenA5RecordCountWord));
+            if constexpr (Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
+                if (stateWords.GetValue(offsetof(UnionSparseGenA5GroupState, logical) / sizeof(int64_t)) <=
+                    Plan::kBatchLogicalLimit) {
+                    auto batchSorted = sortedKeys.ReinterpretCast<int32_t>();
+                    auto batchKeys = keys.ReinterpretCast<int32_t>();
+                    const uint32_t sortCount = (actual + Plan::kBatchRecordAlignment - 1) /
+                                               Plan::kBatchRecordAlignment * Plan::kBatchRecordAlignment;
+                    AscendC::Sort<int32_t, false>(batchSorted, batchKeys, temporary, sortCount);
+                    PipeBarrier<PIPE_ALL>();
+                    const uint32_t rank = CompactBatchMembership(keys, sortedKeys, bits, sortedBits, sortCount);
+                    PipeBarrier<PIPE_ALL>();
+                    asc_vf_call<WriteBatchMembership<OffsetT, Causal>>(
+                        dim3(kThreadNum), reinterpret_cast<__ubuf__ uint32_t*>(bits.GetPhyAddr()),
+                        reinterpret_cast<__ubuf__ uint32_t*>(sortedBits.GetPhyAddr()), state, unionIdx_, unionCount_,
+                        exactMask_, OffsetT(work), OffsetT(tiling_->unionCapacity), OffsetT(tiling_->blockY),
+                        OffsetT(rank));
+                    PipeBarrier<PIPE_ALL>();
+                    continue;
+                }
+            }
             AscendC::Sort<uint32_t, uint32_t, true, kUnionRadixConfig>(sortedKeys, sortedBits, keys, bits, temporary,
                                                                        actual);
             PipeBarrier<PIPE_ALL>();
@@ -449,7 +495,8 @@ private:
         auto stateTensor = extendedStateBuffer_.Get<uint8_t>();
         auto* state = reinterpret_cast<__ubuf__ UnionSparseGenA5GroupState*>(stateTensor.GetPhyAddr());
         auto scratch = extendedScratchBuffer_.Get<uint32_t>();
-        if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership) {
+        if constexpr (Algorithm == UnionSparseGenA5Algorithm::RadixMembership ||
+                      Algorithm == UnionSparseGenA5Algorithm::BatchMembership) {
             LaunchRadixMembership<OffsetT, Causal>(start, count, scratch, state);
         } else {
             LaunchPackedMembership<OffsetT, Causal>(start, count, scratch, state);

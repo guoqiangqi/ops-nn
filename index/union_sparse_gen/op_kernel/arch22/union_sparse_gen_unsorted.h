@@ -46,9 +46,8 @@ __aicore__ inline void InitMembershipOffsets(LocalTensor<uint32_t> scratch, int3
     }
 }
 
-__aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTensor<uint32_t> temporary,
-                                          LocalTensor<uint32_t> scratch, int32_t stride, int32_t allocated,
-                                          bool resident)
+__aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTensor<uint32_t> scratch, int32_t stride,
+                                          int32_t allocated, bool resident)
 {
     for (int32_t row = 0; row < rows_; ++row) {
         const int64_t visible = nonCausal_ ? kvLen_ : kvLen_ - qLen_ + q0_ + row + 1;
@@ -60,16 +59,20 @@ __aicore__ inline void PackMembershipRows(LocalTensor<uint32_t> words, LocalTens
             for (int32_t at = 0; at < limit; at += kVectorLanes) {
                 const int32_t n = limit - at < kVectorLanes ? limit - at : kVectorLanes;
                 const int32_t capacity = (n + Plan::kDmaWords - 1) / Plan::kDmaWords * Plan::kDmaWords;
-                PackVectorWindow<true>(temporary, scratch, (head_ * totalQ_ + qStart_ + row) * topK_ + at, n, capacity,
-                                       1U << uint32_t(row), previous, -1, upper,
-                                       resident ? int32_t(row * topK_ + at) : -1);
+                // Sort32 consumes separate key/member planes. Compact directly
+                // into those planes instead of interleaving each input window
+                // and immediately extracting the two planes again.
+                auto ids = LoadVectorWindow((head_ * totalQ_ + qStart_ + row) * topK_ + at, n, -1,
+                                            resident ? int32_t(row * topK_ + at) : -1);
+                auto selected = scratch[kPackingVector * kVectorStride + Plan::kPairWords * kVectorLanes +
+                                        kExtendedShiftTables * kVectorLanes]
+                                    .ReinterpretCast<uint8_t>();
+                FilterVectorWindow<true>(scratch, ids, n, previous, upper);
                 uint64_t extracted = 0;
-                GatherMask(words[row * stride + at], temporary, uint8_t(Plan::kGatherKeyPattern), true,
-                           uint32_t(capacity * Plan::kPairWords),
+                GatherMask(words[row * stride + at], scratch[kEncodedVector * kVectorStride],
+                           selected.ReinterpretCast<uint32_t>(), true, uint32_t(n),
                            GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
-                GatherMask(words[allocated + row * stride + at], temporary, uint8_t(Plan::kGatherMemberPattern), true,
-                           uint32_t(capacity * Plan::kPairWords),
-                           GatherMaskParams{1, 1, Plan::kVectorRepeatBlocks, Plan::kVectorRepeatBlocks}, extracted);
+                Duplicate(words[allocated + row * stride + at], 1U << uint32_t(row), uint32_t(capacity));
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
             }
@@ -168,7 +171,7 @@ __aicore__ inline void MergeUnsortedBatch(int32_t stride)
     if (resident) {
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID5);
     }
-    PackMembershipRows(words, temporary, scratch, stride, allocated, resident);
+    PackMembershipRows(words, scratch, stride, allocated, resident);
     SetFlag<HardEvent::S_V>(EVENT_ID0);
     WaitFlag<HardEvent::S_V>(EVENT_ID0);
     Sort32(temporary.ReinterpretCast<float>(), words.ReinterpretCast<float>(), words[allocated],
