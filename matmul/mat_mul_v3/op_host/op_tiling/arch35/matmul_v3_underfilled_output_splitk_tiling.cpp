@@ -94,8 +94,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 using namespace strategy;
 
-MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3UnderfilledOutputSplitKTiling, DAV_3510,
-                            UNDERFILLED_OUTPUT_SPLIT_K);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3UnderfilledOutputSplitKTiling, DAV_3510, UNDERFILLED_OUTPUT_SPLIT_K);
 
 bool MatMulV3UnderfilledOutputSplitKTiling::IsCapable()
 {
@@ -108,8 +107,8 @@ bool MatMulV3UnderfilledOutputSplitKTiling::IsCapable()
         OP_LOGD(args_.opName, "UnderfilledOutputSplitK reject: context or deterministic level");
         return false;
     }
-    if (args_.isATrans || args_.isBTrans || args_.isHf32 || args_.hasBias || args_.hasScale ||
-        args_.hasX3Input || args_.isAvoidTensorApi || args_.isForceGrpAccForFp32) {
+    if (args_.isATrans || args_.isBTrans || args_.isHf32 || args_.hasBias || args_.hasScale || args_.hasX3Input ||
+        args_.isAvoidTensorApi || args_.isForceGrpAccForFp32) {
         OP_LOGD(args_.opName, "UnderfilledOutputSplitK reject: unsupported MatMul attribute");
         return false;
     }
@@ -133,8 +132,7 @@ bool MatMulV3UnderfilledOutputSplitKTiling::IsCapable()
     }
 
     uint64_t outputTiles = GetOutputTileCount(args_);
-    if (outputTiles == 0UL || outputTiles >= UNDERFILLED_AIC_NUM ||
-        UNDERFILLED_AIC_NUM % outputTiles != 0UL) {
+    if (outputTiles == 0UL || outputTiles >= UNDERFILLED_AIC_NUM || UNDERFILLED_AIC_NUM % outputTiles != 0UL) {
         OP_LOGD(args_.opName, "UnderfilledOutputSplitK reject: outputTiles[%llu]",
                 static_cast<unsigned long long>(outputTiles));
         return false;
@@ -197,8 +195,7 @@ ge::graphStatus MatMulV3UnderfilledOutputSplitKTiling::DoOpTiling()
 std::vector<size_t> MatMulV3UnderfilledOutputSplitKTiling::GetWorkspaceSize() const
 {
     // The dedicated epilogue stores one dense 128x128 FP32 partial for every AIC task.
-    constexpr size_t workspaceBytes =
-        UNDERFILLED_AIC_NUM * UNDERFILLED_BASE_M * UNDERFILLED_BASE_N * DATA_SIZE_FP32;
+    constexpr size_t workspaceBytes = UNDERFILLED_AIC_NUM * UNDERFILLED_BASE_M * UNDERFILLED_BASE_N * DATA_SIZE_FP32;
     return {workspaceBytes};
 }
 

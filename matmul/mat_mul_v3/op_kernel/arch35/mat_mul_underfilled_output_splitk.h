@@ -36,10 +36,8 @@ constexpr uint16_t AIC_TO_AIV_FLAG = 8U;
 template <class A_TYPE, class B_TYPE, uint32_t SPLIT_COUNT, uint32_t M_TILES, uint32_t N_TILES>
 __aicore__ inline void ComputePartial(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspaceGM)
 {
-    static_assert(AscendC::IsSameType<A_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 A");
-    static_assert(AscendC::IsSameType<B_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 B");
+    static_assert(AscendC::IsSameType<A_TYPE, half>::value, "underfilled-output split-K path requires FP16 A");
+    static_assert(AscendC::IsSameType<B_TYPE, half>::value, "underfilled-output split-K path requires FP16 B");
     static_assert(SPLIT_COUNT == 8U || SPLIT_COUNT == 16U, "unsupported underfilled-output split count");
     static_assert(M_TILES > 0U && N_TILES > 0U, "tile counts must be non-zero");
     static_assert(M_TILES * N_TILES * SPLIT_COUNT == AIC_NUM,
@@ -78,14 +76,10 @@ __aicore__ inline void ComputePartial(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspac
 
     constexpr uint32_t a1StageElems = BASE_M * L1_K;
     constexpr uint32_t b1StageElems = L1_K * BASE_N;
-    AscendC::LocalTensor<A_TYPE> a1Local =
-        l1Alloc.Alloc<AscendC::TPosition::A1, A_TYPE>(L1_PASS * a1StageElems);
-    AscendC::LocalTensor<B_TYPE> b1Local =
-        l1Alloc.Alloc<AscendC::TPosition::B1, B_TYPE>(L1_PASS * b1StageElems);
-    AscendC::LocalTensor<A_TYPE> a2Local =
-        l0aAlloc.Alloc<AscendC::TPosition::A2, A_TYPE>(2U * BASE_M * BASE_K);
-    AscendC::LocalTensor<B_TYPE> b2Local =
-        l0bAlloc.Alloc<AscendC::TPosition::B2, B_TYPE>(2U * BASE_K * BASE_N);
+    AscendC::LocalTensor<A_TYPE> a1Local = l1Alloc.Alloc<AscendC::TPosition::A1, A_TYPE>(L1_PASS * a1StageElems);
+    AscendC::LocalTensor<B_TYPE> b1Local = l1Alloc.Alloc<AscendC::TPosition::B1, B_TYPE>(L1_PASS * b1StageElems);
+    AscendC::LocalTensor<A_TYPE> a2Local = l0aAlloc.Alloc<AscendC::TPosition::A2, A_TYPE>(2U * BASE_M * BASE_K);
+    AscendC::LocalTensor<B_TYPE> b2Local = l0bAlloc.Alloc<AscendC::TPosition::B2, B_TYPE>(2U * BASE_K * BASE_N);
     AscendC::LocalTensor<float> cLocal = l0cAlloc.Alloc<AscendC::TPosition::CO1, float>(TILE_ELEMS);
 
     constexpr int32_t L1_READY[L1_PASS] = {EVENT_ID0, EVENT_ID1};
@@ -97,14 +91,12 @@ __aicore__ inline void ComputePartial(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspac
 
     for (uint32_t l1Idx = 0U; l1Idx < L1_PASS; ++l1Idx) {
         const uint32_t l1KOffset = l1Idx * L1_K;
-        AscendC::DataCopy(
-            a1Local[l1Idx * a1StageElems], aGlobal[l1KOffset],
-            AscendC::Nd2NzParams{1U, static_cast<uint16_t>(BASE_M), static_cast<uint16_t>(L1_K), 0U,
-                                 static_cast<uint16_t>(K), static_cast<uint16_t>(BASE_M), 1U, 0U});
-        AscendC::DataCopy(
-            b1Local[l1Idx * b1StageElems], bGlobal[l1KOffset * N],
-            AscendC::Nd2NzParams{1U, static_cast<uint16_t>(L1_K), static_cast<uint16_t>(BASE_N), 0U,
-                                 static_cast<uint16_t>(N), static_cast<uint16_t>(L1_K), 1U, 0U});
+        AscendC::DataCopy(a1Local[l1Idx * a1StageElems], aGlobal[l1KOffset],
+                          AscendC::Nd2NzParams{1U, static_cast<uint16_t>(BASE_M), static_cast<uint16_t>(L1_K), 0U,
+                                               static_cast<uint16_t>(K), static_cast<uint16_t>(BASE_M), 1U, 0U});
+        AscendC::DataCopy(b1Local[l1Idx * b1StageElems], bGlobal[l1KOffset * N],
+                          AscendC::Nd2NzParams{1U, static_cast<uint16_t>(L1_K), static_cast<uint16_t>(BASE_N), 0U,
+                                               static_cast<uint16_t>(N), static_cast<uint16_t>(L1_K), 1U, 0U});
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(L1_READY[l1Idx]);
     }
 
@@ -123,15 +115,13 @@ __aicore__ inline void ComputePartial(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspac
         AscendC::LoadData(a2Local[a2Offset], a1Local[l1Idx * a1StageElems],
                           AscendC::LoadData2DParamsV2{
                               0U, kInL1 / CUBE_BLOCK, static_cast<uint16_t>(BASE_M / CUBE_BLOCK),
-                              static_cast<int32_t>(BASE_K / CUBE_BLOCK),
-                              static_cast<int32_t>(BASE_M / CUBE_BLOCK),
+                              static_cast<int32_t>(BASE_K / CUBE_BLOCK), static_cast<int32_t>(BASE_M / CUBE_BLOCK),
                               static_cast<uint16_t>(BASE_M / CUBE_BLOCK), false, 0U});
         AscendC::LoadData(b2Local[b2Offset], b1Local[l1Idx * b1StageElems],
-                          AscendC::LoadData2DParamsV2{
-                              kInL1 / CUBE_BLOCK, 0U, BASE_K / CUBE_BLOCK,
-                              static_cast<uint16_t>(BASE_N / CUBE_BLOCK),
-                              static_cast<uint16_t>(L1_K / CUBE_BLOCK),
-                              static_cast<uint16_t>(BASE_N / CUBE_BLOCK), true, 0U});
+                          AscendC::LoadData2DParamsV2{kInL1 / CUBE_BLOCK, 0U, BASE_K / CUBE_BLOCK,
+                                                      static_cast<uint16_t>(BASE_N / CUBE_BLOCK),
+                                                      static_cast<uint16_t>(L1_K / CUBE_BLOCK),
+                                                      static_cast<uint16_t>(BASE_N / CUBE_BLOCK), true, 0U});
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(L0_READY[l0Slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(L0_READY[l0Slot]);
 
@@ -165,8 +155,7 @@ __aicore__ inline void ComputePartial(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR workspac
 template <class C_TYPE, uint32_t SPLIT_COUNT, uint32_t M_TILES, uint32_t N_TILES>
 __aicore__ inline void ReducePartial(GM_ADDR workspaceGM, GM_ADDR cGM)
 {
-    static_assert(AscendC::IsSameType<C_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 C");
+    static_assert(AscendC::IsSameType<C_TYPE, half>::value, "underfilled-output split-K path requires FP16 C");
     static_assert(SPLIT_COUNT == 8U || SPLIT_COUNT == 16U, "unsupported underfilled-output split count");
     static_assert(M_TILES > 0U && N_TILES > 0U, "tile counts must be non-zero");
     static_assert(M_TILES * N_TILES * SPLIT_COUNT == AIC_NUM,
@@ -204,9 +193,9 @@ __aicore__ inline void ReducePartial(GM_ADDR workspaceGM, GM_ADDR cGM)
     AscendC::LocalTensor<float> acc = ubAlloc.Alloc<float>(REDUCE_ELEMS);
     AscendC::LocalTensor<C_TYPE> out = ubAlloc.Alloc<C_TYPE>(REDUCE_ELEMS);
 
-    AscendC::DataCopyExtParams copyParams{
-        static_cast<uint16_t>(SPLIT_COUNT), static_cast<uint32_t>(REDUCE_ELEMS * sizeof(float)),
-        static_cast<uint32_t>((TILE_ELEMS - REDUCE_ELEMS) * sizeof(float)), 0U, 0U};
+    AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(SPLIT_COUNT),
+                                          static_cast<uint32_t>(REDUCE_ELEMS * sizeof(float)),
+                                          static_cast<uint32_t>((TILE_ELEMS - REDUCE_ELEMS) * sizeof(float)), 0U, 0U};
     AscendC::DataCopyPadExtParams<float> padParams{false, 0U, 0U, 0U};
     AscendC::DataCopyPad(partials, partialGlobal[0], copyParams, padParams);
     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
@@ -220,9 +209,9 @@ __aicore__ inline void ReducePartial(GM_ADDR workspaceGM, GM_ADDR cGM)
     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
 
-    AscendC::DataCopyExtParams outParams{
-        static_cast<uint16_t>(ROWS_PER_CHUNK), static_cast<uint32_t>(BASE_N * sizeof(C_TYPE)), 0U,
-        static_cast<uint32_t>((N - BASE_N) * sizeof(C_TYPE)), 0U};
+    AscendC::DataCopyExtParams outParams{static_cast<uint16_t>(ROWS_PER_CHUNK),
+                                         static_cast<uint32_t>(BASE_N * sizeof(C_TYPE)), 0U,
+                                         static_cast<uint32_t>((N - BASE_N) * sizeof(C_TYPE)), 0U};
     AscendC::DataCopyPad<C_TYPE>(cGlobal[cOffset], out, outParams);
     AscendC::PipeBarrier<PIPE_ALL>();
 }
@@ -285,12 +274,9 @@ __aicore__ inline void MatMulUnderfilledOutputSplitKKernel(GM_ADDR aGM, GM_ADDR 
                                                            const MatMulV3BasicTilingData& tilingData)
 {
     (void)biasGM;
-    static_assert(AscendC::IsSameType<A_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 A");
-    static_assert(AscendC::IsSameType<B_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 B");
-    static_assert(AscendC::IsSameType<C_TYPE, half>::value,
-                  "underfilled-output split-K path requires FP16 C");
+    static_assert(AscendC::IsSameType<A_TYPE, half>::value, "underfilled-output split-K path requires FP16 A");
+    static_assert(AscendC::IsSameType<B_TYPE, half>::value, "underfilled-output split-K path requires FP16 B");
+    static_assert(AscendC::IsSameType<C_TYPE, half>::value, "underfilled-output split-K path requires FP16 C");
 
     if ASCEND_IS_AIC {
         UnderfilledOutputSplitK::DispatchComputePartial<A_TYPE, B_TYPE>(aGM, bGM, workspaceGM, tilingData);
