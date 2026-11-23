@@ -1380,6 +1380,18 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 
 void Conv3DDXV2InnerProductTiling::ApplyRepoSceneContract()
 {
+    // 版本隔离：回放契约新口径（A16W8+FZ 放通回放、small_kernel 条目固定 ORIGIN 分组）仅融合 SoC
+    // 生效；非融合版本维持原有回放口径——loadB1FractalZ 恒为 0、分组模式仅由 enlarge 决定，
+    // 与本次改动前的行为保持一致。
+    if (!IsSocVersionFuse(context_)) {
+        tilingData_.set_loadB1FractalZ(0);
+        if (tilingData_.get_enlarge() == 1) {
+            groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+        } else {
+            groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+        }
+        return;
+    }
     // A16W8+FZ 放通 KB 回放：bank key 含 filterFormat/dtype，FZ 条目只会命中 FZ 场景，
     // 但调优条目不含 loadB1FractalZ，须按当前输入（soc+dtype+filterFormat）回填，
     // kernel 侧才能命中 fractal_z 分支（block base 按 tiling->loadB1FractalZ 路由 B1 搬运）。

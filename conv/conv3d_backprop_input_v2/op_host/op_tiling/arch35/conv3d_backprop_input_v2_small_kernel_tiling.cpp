@@ -31,11 +31,14 @@ constexpr uint8_t NO_SPLIT_KERNEL = 0;
 constexpr uint64_t SMALL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 constexpr uint64_t CORE_SCORE_TAIL_WEIGHT = 1000;
 constexpr uint64_t CORE_SCORE_IDLE_WEIGHT = 10;
-// 以下两个常量与 kernel 侧保持一致（conv3d_dx_small_kernel.h / Get*L1OffBytes）：
+// 以下常量与 kernel 侧保持一致（conv3d_dx_small_kernel.h / Get*L1OffBytes）：
 //   SMALL_KERNEL_L1_ALIGN_32B 对应 ONE_BLK_SIZE，SMALL_KERNEL_L1_ALIGN_64B 对应 bias 的
-//   SMALL_KERNEL_BIAS_L1_ALIGN_BYTES。
+//   SMALL_KERNEL_BIAS_L1_ALIGN_BYTES，SMALL_KERNEL_L1_BANK_CNT 对应 halfL1Size 的 bank 均分。
 constexpr uint64_t SMALL_KERNEL_L1_ALIGN_32B = 32;
 constexpr uint64_t SMALL_KERNEL_L1_ALIGN_64B = 64;
+// L1 bank 分离 bank 数：bank0（A1-ping/B1 区/bias/scale 读工作集）与 bank1（A1-pong 预载写流）
+// 各占半容量，与 kernel 侧 halfL1Size（TOTAL_L1_SIZE / SMALL_KERNEL_L1_BANK_CNT）口径一致。
+constexpr uint64_t SMALL_KERNEL_L1_BANK_CNT = 2;
 } // namespace
 
 namespace Ops {
@@ -104,7 +107,7 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
 
 void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
 {
-    // Tiling 策略（2026-11-19 调整）：N 轴（cin）不切分（baseN=cinAlign，16 对齐）；baseM 优先保证多核
+    // Tiling 策略：N 轴（cin）不切分（baseN=cinAlign，16 对齐）；baseM 优先保证多核
     // 负载均衡，其上限由 L0C 单缓冲（L0c 不开启 pingpong）÷ baseN 推导并经负载均衡下调
     // （SetSmallKernelCoreInfo）；baseK 尽可能大：由 L0A/L0B 半缓冲（pingpong）÷ baseM/baseN 与
     // kTotal 取小，按类型对齐 k0（fp16/bf16→16，int8→32）。
@@ -170,7 +173,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         return;
     }
 
-    // L0C 不开启 pingpong（2026-11-19 调整）：按整块 L0C 单缓冲预算 baseM 上限 baseM_max =
+    // L0C 不开启 pingpong：按整块 L0C 单缓冲预算 baseM 上限 baseM_max =
     // (l0_c_size/4B) / baseN，16 对齐后经负载均衡下调；cl0Pbuffer 预置 DB_OFF 供此处预算推导及
     // tiling 数据输出使用，kernel 侧 InitL0TBuf 据此将整块 L0C 分配给单缓冲。
     l0Params.cl0Pbuffer = DB_OFF;
@@ -182,7 +185,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     // 预算模型（③ 修复）：以 bank 分离布局的逐块落位复刻 kernel（CalcSmallKernelBank0End/PongEnd），
     // 不再用 (L1 - l1Fixed)/a1Pbuffer 粗算；M 选取按最小段预留（b1RegionForM），CalStepK 再精确放大。
     const uint64_t fullRegion = CalcSmallKernelB1Size();
-    const uint64_t minSegRegion = 2 * CalcSmallKernelMinSegBytes();
+    const uint64_t minSegRegion = DB_ON * CalcSmallKernelMinSegBytes();
     enableB1Seg_ = false;
     uint64_t b1RegionForM = fullRegion;
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) != ge::FORMAT_FRACTAL_Z) {
@@ -200,7 +203,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     }
 
     // 基本块分块决策: 负载均衡 > 核利用率 > 单轮核数（baseM 优先保证多核负载均衡）
-    // A1 DB 决策（2026-11-19 调整）: A1 pingpong 尽可能开启——优先按 DB_ON 预算负载均衡选 M，
+    // A1 DB 决策: A1 pingpong 尽可能开启——优先按 DB_ON 预算负载均衡选 M，
     // 仅当 DB_ON 下无可行 M（上限 < m0）时回退 A1 DB_OFF
     uint64_t bestSingleCoreM = SelectSmallKernelCoreMWithBuffering(hwI, batchDepth, coreNum, m0, maxM,
                                                                    maxSingleCoreMByL0C, b1RegionForM);
@@ -214,7 +217,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
                                                                           uint64_t maxSingleCoreMByL0C,
                                                                           uint64_t b1RegionBytes)
 {
-    // A1 pingpong 尽可能开启（2026-11-19 调整）：不以多轮次为开启前提，优先按 A1 DB_ON 预算（L1 A1
+    // A1 pingpong 尽可能开启：不以多轮次为开启前提，优先按 A1 DB_ON 预算（L1 A1
     // 双缓冲减半后的可行域）选 M，仅当该可行域为空（上限 < m0）时回退 A1 DB_OFF。两条路径的 baseM
     // 均由 SelectSmallKernelCoreM 按尾核 > 空闲核 > 轮次打分，优先保证多核负载均衡。
     // 预算判定统一走精确落位（b1RegionBytes 与 enableB1Seg_ 预留一致）。
@@ -310,11 +313,15 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
     l1Params.al1Pbuffer = enableA1Db_ ? DB_ON : DB_OFF;
     l1Params.stepKa = ONE_U32;
     l1Params.stepKb = ONE_U32;
-    // B1 pingpong 段规划（尽可能开启）：M 选定后以 bank 分离布局的精确落位二分最大段大小。
-    // 契约：kValueSegment = segD1×hkWk×k0（段 K 元素数，hkWk×c0 整数倍）；0 = 全载（兼容旧 kb 回放）。
-    // 不变量（B-2）：M 选取按 b1RegionForM=2×minSeg 预留 ⇒ 最终 (baseM, a1Pbuffer) 下 segD1=1 必可行。
-    // 退化钳位：segD1 ≥ totalD1（2×全量 B1 可容 ⇒ 全量必可容）时钳回 0 诚实上报全载驻留
-    // （bl1Pbuffer 随 kValueSegment 最终值联动）。
+    // B1 分段规划：enableB1Seg_ 开启时，在最终选定的 (baseM, a1Pbuffer) 布局下，按 bank 分离布局的
+    // 精确落位校验二分出 L1 可容纳的最大 B1 段，写入 kValueSegment，供 kernel 据此做 B1 段流装载。
+    // 输出契约：kValueSegment = segD1 × k0 × kernel_h × kernel_w，即单个段覆盖的 K 轴元素个数，
+    // 天然为 hkWk×c0 的整数倍；kValueSegment = 0 表示 B1 全载驻留（兼容旧知识库条目的回放）。
+    // 必有解保障：SetSmallKernelCoreInfo 选 M 时已按“B1 区只占 DB_ON 个最小段”预留 L1，因此最小段
+    // （segD1 = 1）在最终布局下必然可容纳，下方二分不会无解。
+    // 退化处理：若最大可行段已覆盖整个 K 轴（DB_ON 个全量段均可容纳，说明全量 B1 本身放得下），
+    // 置 kValueSegment = 0 如实退化为全载驻留，不产生无意义的“单段分段”。
+    // bl1Pbuffer 与 kValueSegment 联动：分段生效置 DB_ON（段双缓冲），全载置 DB_OFF。
     tilingRunInfo_.kValueSegment = 0;
     if (enableB1Seg_) {
         const uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
@@ -326,7 +333,7 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
         uint64_t bestD1 = 0;
         while (low <= high) {
             uint64_t mid = low + (high - low) / 2;
-            if (CheckSmallKernelL1Layout(l0Params.baseM, a1Pbuffer, 2 * CalcSmallKernelSegBufBytes(mid))) {
+            if (CheckSmallKernelL1Layout(l0Params.baseM, a1Pbuffer, DB_ON * CalcSmallKernelSegBufBytes(mid))) {
                 bestD1 = mid;
                 low = mid + 1;
             } else {
@@ -334,12 +341,14 @@ void Conv3DDXV2SmallKernelTiling::CalStepK(L1TilingParams& l1Params, const L0Til
             }
         }
         if (bestD1 >= totalD1) {
-            tilingRunInfo_.kValueSegment = 0; // 退化全载（2×全量可容 ⇒ 全量必可容）
+            // 双段即可容纳全量 B1，说明全量本身必然可容纳：退化全载
+            tilingRunInfo_.kValueSegment = 0;
         } else if (bestD1 != 0) {
             tilingRunInfo_.kValueSegment = bestD1 * tilingRunInfo_.k0 * runInfo_.kernel_h * runInfo_.kernel_w;
         } else {
-            // 不变量失效兜底（B-1；按设计不可达）：全载可容则退化全载，否则钳最小段并告警。
-            // 禁止盲目回退 kValueSegment=0——全载 region ≥ 2×minSeg，只会更超限。
+            // 兜底（按设计不可达，仅当上述“必有解保障”失效才会进入）：全量 B1 可容纳则退化
+            // 全载，否则钳到最小段并告警。不能无条件回退全载——全量 B1 比双缓冲最小段更大，
+            // 若连最小段都放不下，全载只会更超限。
             if (CheckSmallKernelL1Layout(l0Params.baseM, a1Pbuffer, CalcSmallKernelB1Size())) {
                 tilingRunInfo_.kValueSegment = 0;
             } else {
@@ -457,15 +466,16 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelBank0End(uint64_t a1Size, u
     return Ops::Base::CeilAlign(end, SMALL_KERNEL_L1_ALIGN_32B); // GetBank0EndBytes
 }
 
-// kernel：a1PongOff = max(bank0End, TOTAL_L1_SIZE / 2)；单缓冲时不使用 pong。
+// kernel：a1PongOff = max(bank0End, L1 半容量)；单缓冲时不使用 pong。
 uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelPongEnd(uint64_t a1Size, uint32_t a1Pbuffer,
                                                              uint64_t b1RegionBytes) const
 {
     const uint64_t bank0End = CalcSmallKernelBank0End(a1Size, b1RegionBytes);
-    if (a1Pbuffer <= 1U) {
+    if (a1Pbuffer <= DB_OFF) {
         return bank0End;
     }
-    const uint64_t pongOff = std::max(bank0End, static_cast<uint64_t>(platformInfo_.l1_size) / 2U);
+    const uint64_t pongOff = std::max(bank0End,
+                                      static_cast<uint64_t>(platformInfo_.l1_size) / SMALL_KERNEL_L1_BANK_CNT);
     return pongOff + a1Size;
 }
 
@@ -489,7 +499,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelRepoTilingLayout()
         return true;
     }
     const uint64_t repoBaseM = tilingData_.get_baseM();
-    const uint32_t repoA1Pbuffer = tilingData_.get_al1Pbuffer() == 0U ? 1U : tilingData_.get_al1Pbuffer();
+    const uint32_t repoA1Pbuffer = tilingData_.get_al1Pbuffer() == 0U ? DB_OFF : tilingData_.get_al1Pbuffer();
     const uint64_t repoKValueSegment = tilingData_.get_kValueSegment();
     uint64_t b1RegionBytes = CalcSmallKernelB1Size();
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) != ge::FORMAT_FRACTAL_Z &&
@@ -499,7 +509,7 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelRepoTilingLayout()
         if (blockK == 0U || repoKValueSegment % blockK != 0U) {
             return false;
         }
-        b1RegionBytes = 2 * CalcSmallKernelSegBufBytes(repoKValueSegment / blockK);
+        b1RegionBytes = DB_ON * CalcSmallKernelSegBufBytes(repoKValueSegment / blockK);
     }
     return CheckSmallKernelL1Layout(repoBaseM, repoA1Pbuffer, b1RegionBytes);
 }
@@ -587,7 +597,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     }
     const uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                                    static_cast<uint64_t>(tilingRunInfo_.n0));
-    // 与规划侧口径一致：L0C 单缓冲全量预算、L0A pingpong 半缓冲预算（2026-11-19 策略调整）
+    // 与规划侧口径一致：L0C 单缓冲全量预算、L0A pingpong 半缓冲预算
     const uint64_t maxMByL0C = CalcSmallKernelMaxMByL0C(cinAlign, DB_OFF);
     const uint64_t maxMByL0A = CalcSmallKernelMaxMByL0A(DB_ON);
     if (maxMByL0C < tilingRunInfo_.m0 || maxMByL0A < tilingRunInfo_.m0) {
@@ -604,7 +614,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z) {
         return false;
     }
-    return CalcMaxSingleCoreMByL1(maxMCandidate, DB_OFF, 2 * CalcSmallKernelMinSegBytes()) >= tilingRunInfo_.m0;
+    return CalcMaxSingleCoreMByL1(maxMCandidate, DB_OFF, DB_ON * CalcSmallKernelMinSegBytes()) >= tilingRunInfo_.m0;
 }
 
 bool Conv3DDXV2SmallKernelTiling::Has1CoreKernelSplitAlternative() const

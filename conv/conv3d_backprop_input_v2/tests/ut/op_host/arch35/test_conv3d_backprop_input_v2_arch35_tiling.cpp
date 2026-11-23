@@ -2702,13 +2702,14 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_bank_layout_bias64_and_pong_g
         // bank0End 对齐链：96 | 64 → bias@192 + 2048 → 2240（32B 对齐（无 scale））
         EXPECT_EQ(tiling.CalcSmallKernelBank0End(96U, 64U), 2240U);
         // 单缓冲：pong 不使用，pongEnd == bank0End
-        EXPECT_EQ(tiling.CalcSmallKernelPongEnd(96U, 1U, 64U), 2240U);
+        EXPECT_EQ(tiling.CalcSmallKernelPongEnd(96U, Ops::NN::Conv::DB_OFF, 64U), 2240U);
         // 双缓冲：pong 驻留 max(bank0End, L1/2) + a1（bank0End < L1/2 → 落半容量处）
-        EXPECT_EQ(tiling.CalcSmallKernelPongEnd(96U, 2U, 64U), static_cast<uint64_t>(256U * 1024U) + 96U);
+        EXPECT_EQ(tiling.CalcSmallKernelPongEnd(96U, Ops::NN::Conv::DB_ON, 64U),
+                  static_cast<uint64_t>(256U * 1024U) + 96U);
         // 精确落位放行：baseM=16 → A1=40960B，双缓冲 pongEnd 远小于 L1
-        EXPECT_TRUE(tiling.CheckSmallKernelL1Layout(16U, 2U, 64U));
+        EXPECT_TRUE(tiling.CheckSmallKernelL1Layout(16U, Ops::NN::Conv::DB_ON, 64U));
         // 区域占满 L1 时拒收：a1Size 超过 L1
-        EXPECT_FALSE(tiling.CheckSmallKernelL1Layout(4096U, 1U, 512U * 1024U));
+        EXPECT_FALSE(tiling.CheckSmallKernelL1Layout(4096U, Ops::NN::Conv::DB_OFF, 512U * 1024U));
     });
 }
 
@@ -2760,9 +2761,12 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_bank_layout_seg_planning_exac
 
         // 精确落位：bank0End=40960+2×segD1×147456；pong=max(bank0End,L1/2)+40960 ≤ 512KB → segD1=1。
         EXPECT_EQ(l1Params.bl1Pbuffer, Ops::NN::Conv::DB_ON);
-        EXPECT_EQ(tiling.tilingRunInfo_.kValueSegment, static_cast<uint64_t>(144));
-        // 分段结果自洽：2×段区 + A1 在双缓冲下精确落位放行
-        EXPECT_TRUE(tiling.CheckSmallKernelL1Layout(16U, 2U, 2 * tiling.CalcSmallKernelSegBufBytes(1)));
+        // 期望最小段：segD1=1，kValueSegment = k0 × kernel_h × kernel_w = 16 × 3 × 3
+        EXPECT_EQ(tiling.tilingRunInfo_.kValueSegment,
+                  tiling.tilingRunInfo_.k0 * tiling.runInfo_.kernel_h * tiling.runInfo_.kernel_w);
+        // 分段结果自洽：DB_ON × 段区 + A1 在双缓冲下精确落位放行
+        EXPECT_TRUE(tiling.CheckSmallKernelL1Layout(16U, Ops::NN::Conv::DB_ON,
+                                                    Ops::NN::Conv::DB_ON * tiling.CalcSmallKernelSegBufBytes(1)));
     });
 }
 
@@ -2792,16 +2796,19 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_bank_layout_repo_replan)
         tiling.dtypeByteL0a_ = 2;
         tiling.dtypeByteL0b_ = 2;
         tiling.platformInfo_.l1_size = 512 * 1024;
-        tiling.loadB1Condition_ = 4; // ENABLE_SMALL_KERNEL
+        // loadB1Condition_ 取值与 host 侧 ENABLE_SMALL_KERNEL（定义于 tiling .cpp 内部）一致
+        constexpr uint8_t enableSmallKernel = 4;
+        tiling.loadB1Condition_ = enableSmallKernel;
 
         // 全载条目（kValueSegment=0）：全量 B1 4.5MB 越 L1 → 拒收走重规划。
         tiling.tilingData_.set_baseM(16);
-        tiling.tilingData_.set_al1Pbuffer(2);
+        tiling.tilingData_.set_al1Pbuffer(Ops::NN::Conv::DB_ON);
         tiling.tilingData_.set_kValueSegment(0);
         EXPECT_FALSE(tiling.CheckSmallKernelRepoTilingLayout());
 
-        // 分段条目（segD1=1 → 2×147456B）可容 → 放行。
-        tiling.tilingData_.set_kValueSegment(144);
+        // 分段条目（最小段 segD1=1 → 2×147456B）可容 → 放行。
+        const uint64_t minSegK = tiling.tilingRunInfo_.k0 * tiling.runInfo_.kernel_h * tiling.runInfo_.kernel_w;
+        tiling.tilingData_.set_kValueSegment(minSegK);
         EXPECT_TRUE(tiling.CheckSmallKernelRepoTilingLayout());
 
         // 非 hkWk×k0 整数倍的畸形条目 → 拒收（评审 D-2 整除性防御）。
@@ -2812,7 +2819,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_bank_layout_repo_replan)
         tiling.runInfo_.dedy_h = 100;
         tiling.runInfo_.dedy_w = 100;
         tiling.tilingData_.set_baseM(1024);
-        tiling.tilingData_.set_kValueSegment(144);
+        tiling.tilingData_.set_kValueSegment(minSegK);
         EXPECT_FALSE(tiling.CheckSmallKernelRepoTilingLayout());
     });
 }
