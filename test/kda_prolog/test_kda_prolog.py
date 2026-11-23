@@ -120,7 +120,7 @@ def call(inputs, metadata=None, **kwargs):
             inputs.indices, inputs.cu, inputs.initial)
     return module.kda_prolog(
         inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta, inputs.weight, inputs.state,
-        A_log=inputs.A_log, dt_bias=inputs.bias, metadata=metadata,
+        inputs.A_log, inputs.bias, metadata,
         cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
         lower_bound=inputs.lower_bound, **kwargs)
 

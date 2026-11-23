@@ -158,7 +158,7 @@ def prolog_prefill(data: PrefillInputs, lower_bound: float, chunk_size: int, rou
     q, k, v, gate_prefix, beta, conv_cache = kda_prolog(
         data.hidden, data.qkv_weight, data.f_a_weight, data.f_b_weight,
         data.beta_weight, data.conv_weight, conv_cache, data.a_log, data.dt_bias,
-        metadata=prolog_metadata,
+        prolog_metadata,
         cache_indices=data.conv_slots, cu_seqlens=data.cu_seqlens,
         initial_state_mode=data.conv_has_history, lower_bound=lower_bound,
     )

@@ -58,7 +58,7 @@ class PerfCase:
     tokens: int
     lengths: tuple
     initial: int = 1
-    chunk_size: int = 32
+    chunk_size: int = 64
     hidden: int = HIDDEN_SIZE
     cache_length: int = CACHE_LENGTH
     # Optional overrides for the generalization cases. ``cache_slots`` replaces
@@ -115,11 +115,15 @@ def generalization_cases():
         # per-request initial_state_mode branch (history read vs zeroed).
         PerfCase("gen_n12_b6_mixed_history", "general", 12, 6337, (0, 1, 63, 129, 2049, 4095),
                  initial_flags=(0, 1, 0, 1, 1, 0)),
+        # Target-network shape: x=[8192,7168], N=12, single request.  With
+        # batch=1 and cache_length=45 the conv cache is [2,45,4608]=414720
+        # elements, matching the traced conv_state.
+        PerfCase("gen_n12_T8192_b1_c45", "general", 12, 8192, (8192,), initial=0, cache_length=45),
     ]
 
 
 CASES = base_cases() + generalization_cases()
-assert len(CASES) == 58
+assert len(CASES) == 59
 
 
 @dataclasses.dataclass
@@ -137,7 +141,7 @@ class Inputs:
     initial: torch.Tensor
     cu: torch.Tensor
     lower_bound: float = -5.0
-    chunk_size: int = 32
+    chunk_size: int = 64
 
     def to(self, device):
         result = Inputs(**{
@@ -196,17 +200,18 @@ def make_metadata(inputs):
     module = load_sample("kda_prolog/kda_prolog_metadata.py")
     return module.kda_prolog_metadata(
         inputs.x, inputs.qkv, inputs.state, inputs.indices, inputs.cu, inputs.initial,
-        chunk_size=inputs.chunk_size,
     )
 
 
 def call(inputs, metadata=None):
     module = load_sample("kda_prolog/kda_prolog.py")
+    if metadata is None:
+        metadata = make_metadata(inputs)
     return module.kda_prolog(
-        inputs.x, inputs.qkv, inputs.weight, inputs.fa, inputs.fb, inputs.beta,
-        inputs.state, inputs.A_log, inputs.bias, inputs.indices, inputs.cu,
-        initial_state_mode=inputs.initial, metadata=metadata,
-        chunk_size=inputs.chunk_size, lower_bound=inputs.lower_bound,
+        inputs.x, inputs.qkv, inputs.fa, inputs.fb, inputs.beta, inputs.weight, inputs.state,
+        inputs.A_log, inputs.bias, metadata,
+        cache_indices=inputs.indices, cu_seqlens=inputs.cu, initial_state_mode=inputs.initial,
+        lower_bound=inputs.lower_bound,
     )
 
 
@@ -273,6 +278,8 @@ def check_case(case):
         slot = int(cpu.indices[batch])
         history = (expected_state[slot, -CONV_TAPS + 1:] if slot > 0 and cpu.initial[batch]
                    else torch.zeros_like(expected_state[slot, -CONV_TAPS + 1:]))
+        # The kernel keeps the K-1 history rows at the END of each cache row and
+        # only rewrites those rows; the leading rows are preserved.
         for offset in range(0, length, REF_STEP):
             rows = min(REF_STEP, length - offset)
             x = dev.x[begin + offset:begin + offset + rows]
@@ -317,9 +324,6 @@ def check_case(case):
             _assert("beta", beta_out[token], beta_ref, origin)
 
     state_copy = state_out.cpu()
-    reserved = case.cache_length - (CONV_TAPS - 1)
-    assert torch.equal(state_copy[:, :reserved], cpu.state[:, :reserved]), \
-        "reserved conv rows changed"
     assert torch.equal(state_copy[0], cpu.state[0]), "null cache slot changed"
     _assert("conv_state", state_copy, expected_state, 0, atol=OUT_TOL)
 

@@ -13,14 +13,14 @@ kda_prolog(
     beta_projection_weight,
     conv1d_weight,
     conv_state,
+    A_log,
+    dt_bias,
+    metadata,
     *,
     cache_indices=None,
     pad_slot_id=None,
     null_block_id=None,
     initial_state_mode=None,
-    A_log,
-    dt_bias,
-    metadata=None,
     cu_seqlens=None,
     conv_prefix_hidden=None,
     qkv_projection_weight_mxscale=None,
@@ -29,7 +29,7 @@ kda_prolog(
 ```
 
 设 `H=7168`、`D=128`、`P=N*D`、`K=4`。`B` 为本次活动请求数，`T=cu_seqlens[-1]`。
-必选参数（位置或关键字）：前 7 个投影/状态输入 + keyword-only 的 `A_log`、`dt_bias`；其余均为可选（keyword-only）。
+前 10 个参数为必选（7 个投影/状态输入 + `A_log`、`dt_bias`、`metadata`）；其余均为可选（keyword-only）。
 
 | 参数 | Shape | dtype | 方向 | 说明 |
 |:---|:---|:---|:---|:---|
@@ -46,7 +46,7 @@ kda_prolog(
 | initial_state_mode | `[B]` | int32 | in，可选 | 默认全零；1 读取已有 Conv 历史，0 使用零历史；独立于 ChunkKDA 的 FP32 递推初态。 |
 | A_log | `[N]` | FP32 | in | 逐 head 的 log 衰减参数。 |
 | dt_bias | `[N,D]` | FP32 | in | 逐 head、逐 key channel 偏置。 |
-| metadata | `[M]` | int32 | in，可选 | 配套 metadata；省略时在当前流异步生成，不增加 Host 回读。 |
+| metadata | `[M]` | int32 | in | 配套 metadata，必选；由 `kda_prolog_metadata` 生成。更新算子版本、修改请求长度/cache 索引/Conv 初态标志/核配额后需重新生成。 |
 | cu_seqlens | `[B+1]` | int32 | in，可选 | 从 0 开始的累计长度，末项为 T；传了代表 layout 是 TND，对应整网 query_start_loc。 |
 | conv_prefix_hidden | `[B,K-1,H]` | BF16 | in，可选 | 接口已预留；目标语义为右对齐、前补零的 prefix hidden，优先于 Conv 历史。当前非 None 明确报不支持。 |
 | qkv_projection_weight_mxscale | `[3P,H/64,2]` | int32 | in，可选 | 预留：Q/K/V 投影的 mxscale，传入时 hidden_state 做在线量化、qkv 投影为 FP8 矩阵乘；当前非 None 明确报不支持。 |
@@ -69,7 +69,7 @@ metadata = kda_prolog_metadata(
 )
 ```
 
-可在调用 Prolog 时显式传入该 metadata。更新算子版本或修改请求长度、cache 索引、Conv 初态标志、核配额后重新生成。设备端的非法长度、索引或重复非 null 槽位会设置 metadata 状态并阻止计算写回；正常路径不回读状态。
+调用 Prolog 时需显式传入该 metadata。更新算子版本或修改请求长度、cache 索引、Conv 初态标志、核配额后重新生成。设备端的非法长度、索引或重复非 null 槽位会设置 metadata 状态并阻止计算写回；正常路径不回读状态。
 
 ## 计算与验证
 
