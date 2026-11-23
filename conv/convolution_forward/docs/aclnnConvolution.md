@@ -126,7 +126,7 @@ aclnnStatus aclnnConvolution(
   <td><ul><li>无bias场景，可传入nullptr。</li><li>当transposed=false时为一维且数值与weight第一维相等；当transposed=true时为一维且数值与weight.shape[1] * groups相等。</li></ul></td>
   <td>FLOAT、FLOAT16、BFLOAT16</td>
   <td>ND、NCL、NCHW、NCDHW</td>
-  <td>1-5</td>
+  <td>1</td>
   <td style="text-align:center">√</td>
   </tr>
   <tr>
@@ -323,6 +323,8 @@ aclnnStatus aclnnConvolution(
   aclnnStatus：返回状态码，具体参见<a href="../../../docs/zh/context/aclnn_return_code.md">aclnn返回码</a>。
 
 ## 约束说明
+
+除下表中的产品约束外，bias 非空时必须为一维 Tensor。
 
 - 确定性计算
   - aclnnConvolution默认确定性实现。
