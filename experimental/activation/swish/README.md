@@ -52,8 +52,8 @@ bash build.sh --run_example swish eager cust --vendor_name=custom --experimental
 ```
 
 <table>
-    <th>目录</th><th>描述</th>
+    <tr><th>目录</th><th>描述</th></tr>
     <tr>
-        <td><a href="./examples/test_aclnn_swish.cpp"></a>test_aclnn_swish.cpp</td><td>通过aclnn调用的方式调用Swish算子。</td>
+        <td><a href="./examples/test_aclnn_swish.cpp">test_aclnn_swish.cpp</a></td><td>通过aclnn调用的方式调用Swish算子。</td>
     </tr>
 </table>
