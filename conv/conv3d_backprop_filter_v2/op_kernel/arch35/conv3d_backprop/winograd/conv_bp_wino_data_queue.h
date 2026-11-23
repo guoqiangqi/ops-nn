@@ -95,32 +95,11 @@ __aicore__ inline void CopyK0GM2L1(const CopyK0Params& p, const AscendC::GlobalT
 
     AscendC::DataCopy(l1, gm[gmOffset], params);
 }
-
-template <typename T>
-__aicore__ inline void CopyK0UB2L1(const CopyK0Params& p, const AscendC::LocalTensor<T>& ub,
-                                   const AscendC::LocalTensor<T>& l1)
-{
-    for (uint32_t c1 = 0; c1 < p.c1Length; c1++) {
-        AscendC::DataCopyParams params;
-        params.blockCount = F23_TRANSFORM_TILE_ELEMENTS_16;
-        params.blockLen = p.tiles;
-        params.srcGap = p.srcBufWidthBlockStride - p.tiles;
-        params.dstGap = 0;
-
-        uint32_t ubOffset = p.srcBufWidthBlockStride * F23_TRANSFORM_TILE_ELEMENTS_16 * C0<T>() * c1;
-        uint32_t l1Offset = p.tiles * F23_TRANSFORM_TILE_ELEMENTS_16 * C0<T>() * c1;
-        AscendC::DataCopy(l1[l1Offset], ub[ubOffset], params);
-    }
-}
 } // namespace NK1C1K0C0
 
 // CrossCoreSetFlag内计数器上限不能超过15
-// 这里设置连续EnQue12次就要等待DeQue通知，防止计数器超限
-static constexpr uint8_t DEFAULT_FREE_SLOTS = 12;
 // 纯PingPong写入,只允许连续EnQue2次就要等DeQue通知
 static constexpr uint8_t PINGPONG_FREE_SLOTS = 2;
-// 没有pingpong,只允许一个写入
-static constexpr uint8_t SINGLE_FREE_SLOTS = 1;
 
 // SrcPipe 输出数据的pipe
 // DST_PIPE 数据输出后触发执行的pipe
@@ -224,138 +203,6 @@ protected:
 
 private:
     uint8_t freeSlots_ = FREE_SLOTS;
-};
-
-// ub正变换到l1的队列,分成ub->l1和ub->gm->l1这2类
-// 使用接口:
-//   Init()初始化
-//   1.ub写出
-//     q.WaitSlot() 等待队列空间
-//     q.Write() 写入数据
-//     q.EnQue() 完成写入,执行CrossCore通知可读
-//  2. l1读出
-//     q.WaitData() 等待队列数据
-//     LoadL1 读取数据到L1
-//     q.DeQue() 释放队列空间
-//  End()释放资源
-//
-
-template <typename T, uint8_t PUSH_FLAG, uint8_t POP_FLAG>
-class UB2L1Queue
-    : public CVSyncQue<
-          CVSyncQueConfig<PIPE_MTE3, PIPE_MTE1, PIPE_MTE1, PUSH_FLAG, POP_FLAG, PINGPONG_FREE_SLOTS, false> > {
-public:
-    __aicore__ inline void Init(AscendC::LocalTensor<T> (&l1FmapBuf)[2], AscendC::LocalTensor<T> (&l1DyBuf)[2])
-    {
-        l1Fmap_[0] = l1FmapBuf[0];
-        l1Fmap_[1] = l1FmapBuf[1];
-        l1Dy_[0] = l1DyBuf[0];
-        l1Dy_[1] = l1DyBuf[1];
-    }
-
-    __aicore__ inline void WriteFmap(const NK1C1K0C0::CopyK0Params& p, const AscendC::LocalTensor<T>& ub,
-                                     const uint32_t l1Offset)
-    {
-        Write<true>(p, ub, l1Offset);
-    }
-
-    __aicore__ inline void WriteDy(const NK1C1K0C0::CopyK0Params& p, const AscendC::LocalTensor<T>& ub,
-                                   const uint32_t l1Offset)
-    {
-        Write<false>(p, ub, l1Offset);
-    }
-
-    __aicore__ inline void EnQue()
-    {
-        if ASCEND_IS_AIV {
-            UB2L1Queue::QueT::EnQue();
-            writeFmapPingPongFlag_ = !writeFmapPingPongFlag_;
-            writeDyPingPongFlag_ = !writeDyPingPongFlag_;
-        }
-    }
-
-private:
-    template <bool WriteFmap>
-    __aicore__ inline void Write(const NK1C1K0C0::CopyK0Params& p, const AscendC::LocalTensor<T>& ub,
-                                 const uint32_t l1Offset)
-    {
-        if ASCEND_IS_AIV {
-            if constexpr (WriteFmap) {
-                NK1C1K0C0::CopyK0UB2L1(p, ub, this->l1Fmap_[writeFmapPingPongFlag_][l1Offset]);
-            } else {
-                NK1C1K0C0::CopyK0UB2L1(p, ub, this->l1Dy_[writeDyPingPongFlag_][l1Offset]);
-            }
-        }
-    }
-
-    AscendC::LocalTensor<T> l1Fmap_[2];
-    AscendC::LocalTensor<T> l1Dy_[2];
-    bool writeFmapPingPongFlag_ = false;
-    bool writeDyPingPongFlag_ = false;
-};
-
-template <typename T, uint8_t PUSH_FLAG, uint8_t POP_FLAG, uint8_t AIC_MTE2_SYNC_FLAG>
-class GM2L1Queue
-    : public CVSyncQue<
-          CVSyncQueConfig<PIPE_MTE3, PIPE_MTE2, PIPE_MTE2, PUSH_FLAG, POP_FLAG, DEFAULT_FREE_SLOTS, false> > {
-public:
-    __aicore__ inline GM2L1Queue(__gm__ T* gm, const NK1C1K0C0::Shape<T>& shape) : shape_(shape)
-    {
-        gm_.SetGlobalBuffer(gm);
-    }
-
-    __aicore__ inline void Write(const NK1C1K0C0::CopyK0Params& p, const AscendC::LocalTensor<T>& ub)
-    {
-        if ASCEND_IS_AIV {
-            NK1C1K0C0::CopyK0UB2GM(p, ub, gm_, shape_);
-        }
-    }
-
-    __aicore__ inline void WaitData()
-    {
-        if ASCEND_IS_AIC {
-            // 所有cube核接收到aiv发送的通知后才表示这一轮数据都准备好了
-            // 但整个矩阵都变换完后就不需要对cube做全局同步额外等通知
-
-            // 这里aiv通知后trigger的pipe为Fixpipe而非MTE2
-            // 如果直接触发mte2,后续全核同步就需要在mte2做SetWaitFlag，
-            // 这需要等待全核当前所有mte2搬运操作完成，从而大大降低mte2的并行度
-            // Fixpipe负责L0C的搬出，一版只有在k轴完成累加后才触发，执行频率相对mte2低不少
-            // 因此这里借用执行Fixpipe作为中转流水,通过Fixpipe做全核同步降低对整体并行度的影响
-            GM2L1Queue::QueT::template WaitData<PIPE_FIX>();
-            AscendC::CrossCoreSetFlag<0, PIPE_FIX>(AIC_MTE2_SYNC_FLAG);
-            AscendC::CrossCoreWaitFlag<0, PIPE_MTE2>(AIC_MTE2_SYNC_FLAG);
-        }
-    }
-
-    __aicore__ inline void WaitSlot()
-    {
-        if ASCEND_IS_AIV {
-            GM2L1Queue::QueT::WaitSlot();
-        }
-    }
-
-    __aicore__ inline void DeQue()
-    {
-        if ASCEND_IS_AIC {
-            GM2L1Queue::QueT::DeQue();
-        }
-    }
-
-    __aicore__ inline void EnQue()
-    {
-        if ASCEND_IS_AIV {
-            GM2L1Queue::QueT::EnQue();
-        }
-    }
-
-    __aicore__ inline const AscendC::GlobalTensor<T>& GetGlobalTensor() const { return gm_; }
-
-    __aicore__ inline const NK1C1K0C0::Shape<T>& GetGMShape() const { return shape_; }
-
-private:
-    AscendC::GlobalTensor<T> gm_;
-    const NK1C1K0C0::Shape<T> shape_;
 };
 
 #endif // CONV_BP_WINO_DATA_QUEUE_H
