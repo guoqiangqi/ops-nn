@@ -81,6 +81,8 @@ torch.use_deterministic_algorithms(False)  # 关闭，使用原有快速路径
 
 开启时，`dA/dBias` 使用独立的逐核部分结果并按固定顺序归约，使相同设备、核数、输入和
 metadata 下的重复计算逐位一致；保存缓存和重算模式均支持。其余梯度计算保持原有路径。
+Native 全量构建同时导出普通和确定性变体，安装新构建的 wheel 后可在
+`CANNBOTDSL_NATIVE_BINARY_MODE=require` 下切换上述开关，无需回退源码编译。
 
 ## 接口说明
 

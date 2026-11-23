@@ -5878,9 +5878,10 @@ def _export_recompute_programs(shard=(0, 1)):
         if index % shard[1] != shard[0]:
             continue
         for parts in (0, 1, 2, 4) if variant[4] else (0,):
-            specs, scalars = _recompute_dynamic_compile_request(*variant, plan_parts=parts)
-            program = cannbotdsl.compile(_RecomputeBackward().run, *specs, *scalars)
-            program.close()
+            for deterministic in (False, True):
+                specs, scalars = _recompute_dynamic_compile_request(*variant, deterministic=deterministic, plan_parts=parts)
+                program = cannbotdsl.compile(_RecomputeBackward().run, *specs, *scalars)
+                program.close()
 _PRECISION_ORIGINAL_QK = ContextVar('kdag_precision_original_qk', default=None)
 SCALAR_REPLAY_PARTS = 8
 SCALAR_REPLAY_ROWS = VALUE_DIM // SCALAR_REPLAY_PARTS
@@ -6732,14 +6733,15 @@ from cannbotdsl import aot
 
 @aot.export('flash_kda_grad')
 def export_flash_kda_grad():
-    """Export both templates, cache modes and independent g/beta storage types."""
+    """Export both templates, cache/determinism modes and g/beta storage types."""
     shard = _backward_export_shard()
     entries = []
     try:
         for index, variant in enumerate(_backward_variants()):
             if index % shard[1] == shard[0]:
                 for parts in (0, 1, 2, 4) if variant[4] else (0,):
-                    entries.append(_compile_backward_program(*variant, plan_parts=parts))
+                    for deterministic in (False, True):
+                        entries.append(_compile_backward_program(*variant, deterministic=deterministic, plan_parts=parts))
     finally:
         for entry in entries:
             _close_backward_program(entry)

@@ -131,8 +131,8 @@ def test_native_package_count_matches_actual_full_and_sharded_export():
     requests = []
     program = SimpleNamespace(close=lambda: None)
 
-    def compile_saved(*variant, plan_parts=0):
-        requests.append(("saved", variant, plan_parts))
+    def compile_saved(*variant, deterministic=False, plan_parts=0):
+        requests.append(("saved", variant, plan_parts, deterministic))
         return program
 
     def compile_other(function, *args):
@@ -143,7 +143,7 @@ def test_native_package_count_matches_actual_full_and_sharded_export():
         "_compile_backward_program": compile_saved,
         "_close_backward_program": lambda entry: None,
         "_RecomputeBackward": lambda: SimpleNamespace(run="recompute"),
-        "_recompute_dynamic_compile_request": lambda *v, plan_parts=0: ((v, plan_parts), ()),
+        "_recompute_dynamic_compile_request": lambda *v, deterministic=False, plan_parts=0: ((v, plan_parts, deterministic), ()),
         "_scalar_replay_compile_request": lambda *v: ((v,), ()),
         "_run_scalar_gradient_replay": "scalar",
         "cannbotdsl": SimpleNamespace(compile=compile_other),
@@ -208,7 +208,7 @@ def _fake_kdag_native_part(path, indices, flat=False):
 def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path, flat):
     parts = [
         _fake_kdag_native_part(tmp_path / "a", range(40), flat=flat),
-        _fake_kdag_native_part(tmp_path / "b", range(40, 114), flat=flat),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 222), flat=flat),
     ]
     output = builder.merge_flash_kda_native(parts, tmp_path / "merged")
     manifest = json.loads((output / "manifest.json").read_text())
@@ -216,7 +216,7 @@ def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path, fla
         assert hashlib.sha256((output / relative).read_bytes()).hexdigest() == digest
     index = json.loads((output / "index.json").read_text())
     task = json.loads((output / "operators/flash_kda_grad/operator.json").read_text())
-    assert len(index) == task["requests"] == len(task["artifacts"]) == 114
+    assert len(index) == task["requests"] == len(task["artifacts"]) == 222
     assert task["variants"] == index
 
 
@@ -224,7 +224,7 @@ def test_native_merge_preserves_inventory_and_validates_all_hashes(tmp_path, fla
 def test_native_merge_rejects_incomplete_or_inconsistent_artifacts(tmp_path, problem):
     parts = [
         _fake_kdag_native_part(tmp_path / "a", range(40)),
-        _fake_kdag_native_part(tmp_path / "b", range(40, 114)),
+        _fake_kdag_native_part(tmp_path / "b", range(40, 222)),
     ]
     manifest_file = parts[0] / "manifest.json"
     manifest = json.loads(manifest_file.read_text())
@@ -246,10 +246,10 @@ def test_native_merge_rejects_incomplete_or_inconsistent_artifacts(tmp_path, pro
     assert not (tmp_path / "merged").exists()
 
 
-@pytest.mark.parametrize("count", [78, 113, 115])
+@pytest.mark.parametrize("count", [78, 114, 221, 223])
 def test_native_merge_rejects_wrong_provider_count(tmp_path, count):
     part = _fake_kdag_native_part(tmp_path / "part", range(count))
-    with pytest.raises(ValueError, match=rf"requests={count}, providers={count}; expected 114"):
+    with pytest.raises(ValueError, match=rf"requests={count}, providers={count}; expected 222"):
         builder.merge_flash_kda_native([part], tmp_path / "merged")
     assert not (tmp_path / "merged").exists()
 

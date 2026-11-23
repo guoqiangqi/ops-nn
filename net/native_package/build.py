@@ -315,13 +315,14 @@ def native_compile_jobs(requested: int | str) -> int:
     return count
 
 
-# 54 saved-cache + 54 recompute + 6 parameter replay Providers. Stage
-# variants each export plan_parts 0/1/2/4 within their existing shard.
-FLASH_KDA_NATIVE_PROVIDER_COUNT = 114
+# Each determinism mode has 54 saved-cache and 54 recompute Providers.
+# Stage plan_parts 0/1/2/4 and both modes stay within the existing 72 shards;
+# the six parameter replay Providers are shared by both modes.
+FLASH_KDA_NATIVE_PROVIDER_COUNT = 222
 
 
 def flash_kda_compile_schedule(sources: Path, jobs: int) -> list[list[int]]:
-    """LPT scheduling over the existing 72 shards, covering all 114 Providers."""
+    """LPT scheduling over the existing 72 shards, covering all 222 Providers."""
     source = sources / "flash_kda_grad.py"
     node = next(
         n
@@ -352,7 +353,7 @@ def flash_kda_compile_schedule(sources: Path, jobs: int) -> list[list[int]]:
         if staged:
             cost += 1
         # With shard count 72, shards 0-5 also export parameter replay 72-77.
-        weights.append(cost + (2 if index < 6 else 0))
+        weights.append(2 * cost + (2 if index < 6 else 0))
     schedule, loads = [[] for _ in range(jobs)], [0] * jobs
     for index in sorted(range(72), key=lambda i: (-weights[i], i)):
         worker = min(range(jobs), key=lambda i: (loads[i], i))

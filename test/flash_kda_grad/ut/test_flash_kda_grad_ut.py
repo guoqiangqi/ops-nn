@@ -9024,21 +9024,22 @@ def test_export_collects_beta_and_chunk_path_variants_without_launch(monkeypatch
     assert len(variants) == 36
     assert set(variants) == expected_variants
     saved_variants = [
-        (variant, parts)
+        (variant, parts, deterministic)
         for variant in variants
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ]
-    assert len(saved_variants) == 54
-    assert len(calls) == len(closed) == 114
-    for args, (variant, parts) in zip(calls[:54], saved_variants):
-        specs, scalars = integration.backward_dynamic_compile_request(*variant, plan_parts=parts)
+    assert len(saved_variants) == 108
+    assert len(calls) == len(closed) == 222
+    for args, (variant, parts, deterministic) in zip(calls[:108], saved_variants):
+        specs, scalars = integration.backward_dynamic_compile_request(*variant, deterministic=deterministic, plan_parts=parts)
         inspect.signature(integration.FlashKDAGrad.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, (variant, parts) in zip(calls[54:108], saved_variants):
-        specs, scalars = integration._recompute_dynamic_compile_request(*variant, plan_parts=parts)
+    for args, (variant, parts, deterministic) in zip(calls[108:216], saved_variants):
+        specs, scalars = integration._recompute_dynamic_compile_request(*variant, deterministic=deterministic, plan_parts=parts)
         inspect.signature(integration._RecomputeBackward.run).bind(None, *specs, *scalars)
         assert args == (*specs, *scalars)
-    for args, variant in zip(calls[108:], integration._scalar_replay_variants()):
+    for args, variant in zip(calls[216:], integration._scalar_replay_variants()):
         specs, scalars = integration._scalar_replay_compile_request(*variant)
         assert args == (*specs, *scalars)
 
@@ -9105,21 +9106,23 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
     """Worker partitions must preserve both cache modes and every dtype/path."""
     variants = list(integration._backward_variants())
     expected = [
-        (index, (False, variant, parts))
+        (index, (False, variant, parts, deterministic))
         for index, variant in enumerate(variants)
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ] + [
-        (index, (True, variant, parts))
+        (index, (True, variant, parts, deterministic))
         for index, variant in enumerate(variants, start=36)
         for parts in ((0, 1, 2, 4) if variant[4] else (0,))
+        for deterministic in (False, True)
     ] + [
-        (index, ("scalar", variant, None))
+        (index, ("scalar", variant, None, None))
         for index, variant in enumerate(integration._scalar_replay_variants(), start=72)
     ]
-    assert len(expected) == 114
+    assert len(expected) == 222
     monkeypatch.setattr(integration, "_close_backward_program", lambda entry: None)
     monkeypatch.setattr(
-        integration, "_recompute_dynamic_compile_request", lambda *v, plan_parts=0: ((v, plan_parts), ())
+        integration, "_recompute_dynamic_compile_request", lambda *v, deterministic=False, plan_parts=0: ((v, plan_parts, deterministic), ())
     )
     monkeypatch.setattr(
         integration, "_scalar_replay_compile_request", lambda *v: (v, ())
@@ -9133,13 +9136,13 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
         monkeypatch.setattr(
             integration,
             "_compile_backward_program",
-            lambda *v, plan_parts=0: calls.append((False, v, plan_parts)),
+            lambda *v, deterministic=False, plan_parts=0: calls.append((False, v, plan_parts, deterministic)),
         )
         monkeypatch.setattr(
             integration.cannbotdsl,
             "compile",
             lambda fn, *args: (
-                calls.append(("scalar", args, None) if fn is integration._run_scalar_gradient_replay else (True, args[0], args[1])) or SimpleNamespace(close=lambda: None)
+                calls.append(("scalar", args, None, None) if fn is integration._run_scalar_gradient_replay else (True, args[0], args[1], args[2])) or SimpleNamespace(close=lambda: None)
             ),
         )
         integration.export_flash_kda_grad()
@@ -9147,7 +9150,7 @@ def test_native_export_shards_cover_every_variant_once(monkeypatch, shards):
                     if index % shards == shard]
         assert calls == [call for _, call in assigned]
         seen.extend(position for position, _ in assigned)
-    assert sorted(seen) == list(range(114))
+    assert sorted(seen) == list(range(222))
 
 
 @pytest.mark.parametrize("shard", ["bad", "0/0", "-1/8", "8/8", "0/73", "0/1/2"])
@@ -9582,7 +9585,7 @@ def test_missing_metadata_obeys_native_policy(tmp_path, monkeypatch):
 @pytest.mark.whitebox
 @pytest.mark.ascendc_toolchain
 def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
-    """Publish 54 saved, 54 recompute and 6 parameter-replay providers."""
+    """Publish both determinism modes: 108 saved, 108 recompute, 6 replay."""
     import subprocess
     import sys
 
@@ -9606,7 +9609,7 @@ def test_native_backward_export_aot_compiles(monkeypatch, tmp_path):
     inventory = json.loads(
         (native / "operators/flash_kda_grad/operator.json").read_text()
     )
-    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 114
+    assert len(index) == inventory["requests"] == len(inventory["variants"]) == 222
     for entry in index.values():
         descriptor = json.loads((native / entry["descriptor"]).read_text())
         program = integration.cannbotdsl.load(str(native / descriptor["binary"]))
