@@ -160,35 +160,30 @@ aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/
 
 ## 约束说明
 
-- 支持blockShape=[1,Y]，Y为4、8、16或128；unionSize=8、maskType为0或1、layoutSparsePattern=4、isInputIdxSorted为true或false、residualBlockMode为0或1。块形状恰有两个元素。
-- 稀疏输入为[H,T,K]和[H,T]；H>0、K>0，维度非负。块编号相对于请求的KV起点；负编号和超出有效KV逻辑域的编号忽略。声明有序时有效前缀须非降序；无序输入同样支持重复编号。
-- 输入、输出元素个数、字节数及访问地址范围均须能由INT64表示。尾块、mask与padding规则见功能说明。
+- 仅支持`blockShape=[1,Y]`, `Y∈{4,8,16,128}`、`unionSize=8`、`maskType∈{0,1}`、`layoutSparsePattern=4`、`isInputIdxSorted=true/false`、`residualBlockMode=0/1`；不开放窗口或Union消费mask模式。blockShape非空且恰有两个元素。
+- cu前缀为INT64，其余输入、输出Tensor为INT32，均位于同一Device，数据格式为ND。`K>0`，维度非负，输入输出的维度及INT32字节范围均须能由INT64表示。
+- 支持非连续输入，ACLNN在计算前将其转连续；支持各元素存储位置不重叠的非连续输出，按输出的shape、stride和storageOffset回写。调用方须提供合法的stride及足够的底层存储。
+- sparseBlockIdx为[H,T,K]，sparseBlockCount为[H,T]。`isInputIdxSorted=true`时每行有效前缀须非降序；false允许无序，两者均允许重复。块ID相对于请求的KV起点；负ID及超过该请求有效KV逻辑域的ID忽略。`residual=0` 保留合法显式块。`residual=1` 按 query 选择块：显式块仅保留完整位于可见范围内的块（`d < floor(max(V,0)/Y)`），并在 `V>0` 且 `V%Y!=0` 时加入不完整尾块 `floor(V/Y)`，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。`maskType=1` 时 `V=KV-Q+query局部位置+1`，`maskType=0` 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。
+- cuSqlenQOptional非空时为[B+1]，从0开始、非降序、末项为T；请求存储起点为cuQ[b]，Q容量为相邻差分。seqUsedQOptional非空时为[B]，其值须在对应Q容量内。
 
-- 块索引、块数、实际长度及输出为INT32，前缀为INT64，所有Tensor采用ND格式。ACLNN非空Tensor均位于同一设备；输入支持非连续Tensor，输出支持各元素存储位置不重叠的非连续Tensor。调用方提供正确的stride、storageOffset和足够的底层存储，算子按输出视图回写。
+  Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 `max≥0`。
 
-下文maxQ、maxKV分别指maxQSeqlen、maxKvSeqlen。Q、KV独立选择长度来源。下表中的cu、seqUsed、max分别表示对应侧的前缀和、实际长度及max属性；提供长度Tensor时，max的任意int64值均被忽略。
+  | cuX | seqUsedX | 有效长度 | maxX |
+  | --- | --- | --- | --- |
+  | 传入 | 传入 | `seqUsedX[b]`，不得超过 cuX 差分容量 | 完全忽略 |
+  | 传入 | nullptr | `cuX[b+1]−cuX[b]` | 完全忽略 |
+  | nullptr | 传入 | `seqUsedX[b]` | 完全忽略 |
+  | nullptr | nullptr | `Q=min(maxQ,剩余Q行)`，KV=maxKV | 定长槽宽/长度，必须非负 |
 
-| cu | seqUsed | 有效长度 | max |
-|---|---|---|---|
-| 提供 | 提供 | seqUsed[b]，不得超过cu相邻差分 | 忽略 |
-| 提供 | 省略 | cu相邻差分 | 忽略 |
-| 省略 | 提供 | seqUsed[b] | 忽略 |
-| 省略 | 省略 | Q取max与剩余查询行数的较小值；KV取max | 必须非负 |
+  Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 `T%B=0`，`slot=T/B`，请求 b 从 `b×slot` 开始，`seqUsedQ[b]≤slot`。Q 两个长度 Tensor 都为空时，`slot=maxQ`，`B=ceil(T/slot)`，请求 b 从 `b×slot` 开始，有效Q=`min(slot,T-b×slot)`，允许最后一槽不足 slot。
 
-- Q有前缀和时，前缀从0开始、非降序、末项为T，请求起点为cu[b]。KV前缀同样从0开始、非降序；KV长度不受Q槽宽限制。
-- Q只有seqUsed时，由其shape确定B；B>0时要求T能被B整除，槽宽为T/B，请求b从b×槽宽开始，seqUsedQ[b]不得超过槽宽。
-- Q两个长度Tensor均省略且maxQ>0时，槽宽为maxQ，B=ceil(T/maxQ)，请求b的有效Q为min(maxQ,T-b×maxQ)，允许末槽不足。maxQ=0时必须T=0；若有KV长度Tensor则沿用其B，否则B=0。
-- 所有已传长度Tensor须对应相同B，cu为[B+1]，seqUsed为[B]；定长Q的B还须与KV长度描述符一致。B=0时必须T=0，实际有效组数为0。
-- 有效长度非负；实际长度与前缀同时提供时不得超过对应差分容量。定长KV须满足ceil(maxKV/Y)不大于INT32_MAX。不要求有效KV长度大于或等于有效Q长度。默认max=-1仅在被忽略时合法。
+  KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]。
 
-- 公共Torch入口使用功能说明中的G、Lmax、U公式，按实际长度分配输出；低层Torch及Fake/Meta仍须显式提供准确的G和Lmax，几何默认值-1仅用于检测遗漏，不请求自动推导。
-- ACLNN直调以 `unionSparseIdx.shape[1]` 为输出组数 $G$。`totalqUnionNum=-1` 时使用该组数，其他值须等于 $G$。
-- `maxLogicalBlocks` 为排序及成员表规划上限 $L$。正值须在 `[1, INT32_MAX]` 内并覆盖有效KV逻辑域。取 `-1` 时，提供KV长度Tensor则使用 `INT32_MAX`，定长KV使用 `max(1, ceil(maxKvSeqlen/Y))`。
-- ACLNN按 `U=min(W*(K+R),L)` 在GetWorkspaceSize阶段校验预分配的三个输出形状 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`，包括 $G=0$ 的情况。$U$ 表示输出存储容量。
-- GE图模式的InferShape只读取Host上的输入shape和属性，不读取长度Tensor内容，不引入Device到Host同步。totalq_union_num>0时直接作为G，否则G=floor((T+7B)/8)；max_logical_blocks>0时直接作为U，否则U=W(K+R)。B由长度Tensor的shape或定长Q规则确定。GE的 `max_logical_blocks` 正值同时用作 $U$ 和规划上限 $L$。传入 `-1` 时，$U$ 使用上述默认公式，$L$ 按变长或定长KV规则推导。tiling使用输出 $G$ 处理 `totalq_union_num=-1`，其他取值须与输出 $G$ 一致。
-- G须覆盖全部实际有效组，U须覆盖每组实际并集。额外输出组填idx=-1、count=0、mask=0。G不足不保证报错，可能遗漏有效组；kernel检测到实际并集超过U时触发设备错误，可能在执行或流同步时暴露，不能保证在GetWorkspaceSize阶段拦截。该检查不校验G。
+  四个 Tensor 均为空时，正 maxQ 通过 `ceil(T/maxQ)` 确定 B，最后不足一槽也计为一个 batch；`maxQ=0` 时必须 `T=0`，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 `maxQ=0`、`T=0`。`B=0` 时 `T=0`、实际组数为0；显式提供额外输出组时全部填充为空。定长 KV 要求 `ceil(maxKV/Y)≤INT32_MAX`；不要求 `KV≥Q`。默认 `max=-1` 仅在被忽略时合法。
 
-各属性实参按C函数签名传入；GE的属性默认值不表示可省略C实参。
+- ACLNN 的 G、L 和 U 按上述规则确定，支持 `G=0` 空输出；空输出也校验属性与 shape。
+- 容量由公式自动确定，不能静默截断。`residual=0` 时`residual=0` 时两种mask类型下并集和count相同；尾部越界token及padding mask均为0。位掩码采用INT32位模式；本轮W8仅使用低8位，不开放W32。
+- aclnnUnionSparseGen默认确定性实现。
 
 ## 确定性计算
 

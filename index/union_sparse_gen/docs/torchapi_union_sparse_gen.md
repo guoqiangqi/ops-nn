@@ -126,31 +126,26 @@ cann_ops_nn.union_sparse_gen(
 
 ## 约束说明
 
-- 支持block_shape=[1,Y]，Y为4、8、16或128；union_size=8、mask_type为0或1、layout_sparse_pattern=4、is_input_idx_sorted为True或False、residual_block_mode为0或1。块形状恰有两个元素。
-- 稀疏输入为[H,T,K]和[H,T]；H>0、K>0，维度非负。块编号相对于请求的KV起点；负编号和超出有效KV逻辑域的编号忽略。声明有序时有效前缀须非降序；无序输入同样支持重复编号。
-- 输入、输出元素个数、字节数及访问地址范围均须能由INT64表示。尾块、mask与padding规则见功能说明。
+- 仅支持`block_shape=[1,Y]`（`Y∈{4,8,16,128}`）、`union_size=8`、`mask_type=0/1`、`layout_sparse_pattern=4`、`sorted=true/false`、`residual=0/1`。
+- `is_input_idx_sorted=true`时输入有效前缀须非降序，false允许无序，两者均允许重复，长度由sparse_block_count指定；非法块ID忽略。`residual=0` 保留合法显式块。`residual=1` 沿用旧版逐 query 选择规则：显式块仅保留完整位于可见范围内的块（`d < floor(max(V,0)/Y)`），并在 `V>0` 且 `V%Y!=0` 时加入不完整尾块 `floor(V/Y)`，然后合并去重；尾块同时参与 unionSparseIdx、unionSparseCount 和 exactMask。`maskType=1` 时 `V=KV-Q+query局部位置+1`，`maskType=0` 时 V 为该请求实际有效 KV 长度。完整尾块不自动补入，已选择的尾块不会重复计数。
 
-- 支持单算子模式调用。块索引、块数位于同一NPU，均为int32。长度Tensor位于CPU，采用int32或int64；前缀值在非负INT64范围内，seq_used值在非负INT32范围内。公共入口校验后将前缀转为NPU int64，将实际长度转为NPU int32。
+- Q、KV 独立选择长度来源：seqUsed 优先，其次为 cu 相邻差分；对应 cu、seqUsed 任意一个非空时，max 的任意 int64 值均被忽略。两者均为空时才使用 max 作为每个请求的定长有效长度，要求 `max≥0`。
 
-下文maxQ、maxKV分别指max_q_seqlen、max_kv_seqlen。Q、KV独立选择长度来源。下表中的cu、seqUsed、max分别表示对应侧的前缀和、实际长度及max属性；提供长度Tensor时，max的任意int64值均被忽略。
+  | cuX | seqUsedX | 有效长度 | maxX |
+  | --- | --- | --- | --- |
+  | 传入 | 传入 | `seqUsedX[b]`，不得超过 cuX 差分容量 | 完全忽略 |
+  | 传入 | nullptr | `cuX[b+1]−cuX[b]` | 完全忽略 |
+  | nullptr | 传入 | `seqUsedX[b]` | 完全忽略 |
+  | nullptr | nullptr | KV 为 maxKV；Q 为 `min(maxQ,T-b×maxQ)` | 定长槽宽/长度，必须非负 |
 
-| cu | seqUsed | 有效长度 | max |
-|---|---|---|---|
-| 提供 | 提供 | seqUsed[b]，不得超过cu相邻差分 | 忽略 |
-| 提供 | 省略 | cu相邻差分 | 忽略 |
-| 省略 | 提供 | seqUsed[b] | 忽略 |
-| 省略 | 省略 | Q取max与剩余查询行数的较小值；KV取max | 必须非负 |
+  Q 有 cu 时通过前缀定位。Q 只有 seqUsed 时，B 由其长度确定，要求 `T%B=0`，`slot=T/B`，请求 b 从 `b×slot` 开始，`seqUsedQ[b]≤slot`。Q 两个长度 Tensor 都为空时，`slot=maxQ`，`B=ceil(T/maxQ)`，有效Q=`min(maxQ,T-b×maxQ)`，允许最后一槽不足 maxQ。例如 T=10、maxQ=6 时 Q 长度为 [6,4]。
 
-- Q有前缀和时，前缀从0开始、非降序、末项为T，请求起点为cu[b]。KV前缀同样从0开始、非降序；KV长度不受Q槽宽限制。
-- Q只有seqUsed时，由其shape确定B；B>0时要求T能被B整除，槽宽为T/B，请求b从b×槽宽开始，seqUsedQ[b]不得超过槽宽。
-- Q两个长度Tensor均省略且maxQ>0时，槽宽为maxQ，B=ceil(T/maxQ)，请求b的有效Q为min(maxQ,T-b×maxQ)，允许末槽不足。maxQ=0时必须T=0；若有KV长度Tensor则沿用其B，否则B=0。
-- 所有已传长度Tensor须对应相同B，cu为[B+1]，seqUsed为[B]；定长Q的B还须与KV长度描述符一致。B=0时必须T=0，实际有效组数为0。
-- 有效长度非负；实际长度与前缀同时提供时不得超过对应差分容量。定长KV须满足ceil(maxKV/Y)不大于INT32_MAX。不要求有效KV长度大于或等于有效Q长度。默认max=-1仅在被忽略时合法。
+  KV 只有 seqUsed 时不受 Q slot 限制。所有已传长度 Tensor 必须具有相同 B；cu 形状为 [B+1]，seqUsed 为 [B]，定长 Q 时 KV 描述符的 B 必须等于 `ceil(T/maxQ)`。
 
-- 公共入口根据CPU长度计算$G$、$L_{\max}$、$U$并分配输出，$L_{\max}$不大于INT32_MAX；调用成本包含校验和长度下发。
-- 低层torch.ops.cann_ops_nn.union_sparse_gen_launch不属于本页公共原型：长度Tensor均位于同一NPU，前缀为int64、实际长度为int32，且须显式提供准确的G/Lmax。其默认值-1仅检测遗漏，不请求自动推导；Fake/Meta不读取长度内容。
-- GE直接构图采用Host shape和属性推导容量，不读取Device长度，其G/U规则与公共Torch精确分配规则不同；具体见[ACLNN文档的约束说明](./aclnnUnionSparseGen.md#约束说明)。
-- 首次调用可能即时编译C++桥接，需要可用的C++编译器和ninja。安装算子包及PyTorch扩展后使用；缺少ninja时可在当前环境执行`python -m pip install ninja`。
+  四个 Tensor 均为空时，正 maxQ 通过 `ceil(T/maxQ)` 确定 B；`maxQ=0` 时必须 `T=0`，并按空 batch 处理。有 KV 长度 Tensor 时可确定非空 B，允许 `maxQ=0`、`T=0`。`B=0` 时 `T=G=0`。定长 KV 要求 `ceil(maxKV/Y)≤INT32_MAX`；不要求 `KV≥Q`。默认 `max=-1` 仅在被忽略时合法。
+
+- CPU长度校验后，cu转为NPU INT64，seqUsed转为NPU INT32。不新增Q/KV布局参数。
+- 公共入口根据CPU长度计算G/Lmax/U并分配输出，调用成本包含校验和长度下发；首次调用可能JIT编译C++桥接，需可用的C++编译器与ninja；缺少ninja时，在当前Python环境执行`python -m pip install ninja`。
 
 ## 确定性计算
 
