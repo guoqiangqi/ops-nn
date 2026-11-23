@@ -603,7 +603,7 @@ aclnnStatus aclnnRepeatInterleaveGetWorkspaceSize(const aclTensor* self, const a
 }
 
 // 判定是否可走 NDDMA 非连续直读路径(跳过 Contiguous 物化, view 直达 kernel)。
-// 路由约定(与导师对齐): 仅 slice / stride-slice 家族走 NC 直读; transpose / broadcast /
+// 路由约定: 仅 slice / stride-slice 家族走 NC 直读; transpose / broadcast /
 // as_strided 等场景一律 Contiguous 物化兜底(物化侧由 ops-math l0op::Contiguous 按 stride
 // 模式识别路由到 Slice/StridedSlice/Transpose/BroadcastTo/AsStrided)。
 // tiling 侧(IsCapable/ValidateNcParams)仍支持任意正 stride 作为保底, 本门控只在 op_api 生效。
