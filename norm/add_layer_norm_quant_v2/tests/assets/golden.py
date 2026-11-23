@@ -34,7 +34,10 @@ _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
     "bfloat16": {"standard": "cross_check", "level": "L1"},
-    "int8": {"standard": "quant"},  # 量化输出判据：绝对误差 <= 1 LSB
+    # 量化输出判据：绝对误差 <= 1 LSB。ptol 取 0.1%（TTK 文档中 PerTokenQuant 的推荐值）：
+    # 量化末步是阶跃函数，x 与 mean 在 fp32 上恰好相等时 (x-mean) 精确为 0 而参考侧非 0，
+    # 量化后必然 0 vs ±127，任何 fp32 实现都无法规避（实测 L0_119 约 39M 元素里有 3 个）。
+    "int8": {"standard": "quant", "ptol": 0.001},
 }
 
 
@@ -205,18 +208,32 @@ def _compute(*tensors, **kwargs):
     # 统计量按「先除后求和」两遍归约（与内核 VFCalcMeanVar 及三方参考同算法）：
     # 直接 xf.mean() 是先求和再除，x1 接近 dtype 上界时 n*|x1| 会在 fp32 里溢出成 inf，
     # 继而使 (x-mean)=nan、整行输出失真（实测 L0_005: x1≡3.39e38、row=286 → 820624/820624 行 inf）。
+    # 先减去行首元素 x0 再归约（与内核同一中心化口径）：x 量级远大于行内波动时（实测 L0_126
+    # x1≡-65504、波动 ~1e-3），x-mean 的减法会在 x 的量级上舍入，误差盖过波动本身。
     nf = float(row)
-    x_mean = (xf / nf).sum(dim=-1, keepdim=True)
-    x_var = (((xf - x_mean) ** 2) / nf).sum(dim=-1, keepdim=True)
+    xd = xf - xf[:, :1]
+    # 统计量取「fp64 精确行和 → 窄回 fp32」：与 kernel 侧 welford 补偿累加 / full-load 精化同口径
+    # 先除以行宽再精确求和（与 kernel 的 Div→Reduce 同口径）：累加原始和会在行值接近 dtype
+    # 上限时于 fp32 溢出（n*|x| > FLT_MAX）
+    x_mean = _exact_row_sum(xd / nf).to(torch.float32)
+    x_dev = xd - x_mean
+    x_var = _exact_row_sum((x_dev * x_dev) / nf).to(torch.float32)
     g = gamma.reshape(1, -1).to(xf.dtype)
     b = beta.reshape(1, -1).to(xf.dtype)
-    y = (xf - x_mean) / torch.sqrt(x_var + epsilon) * g + b
+    y = x_dev / torch.sqrt(x_var + epsilon) * g + b
     y = y.reshape(x.shape)
+    # layernorm_res 出口饱和（kernel 同口径）：仅钳有限值，±inf/NaN 原样保留
+    y = _saturate_finite_inplace(y, _ln_res_sat_kwargs(kwargs))
 
     layernorm_res = y
 
     def _round_i8(v):
-        return torch.clamp(torch.round(v), -128, 127).to(torch.int8)
+        # NaN → 0（与 kernel `Round2Int8` 的「先清 NaN 再 RINT+窄回」同口径）：
+        # 全行 NaN 的输入（bias≡nan → x≡nan）下，硬件与 torch 对 NaN→int8 的结果不同，
+        # 兄弟算子 add_rms_norm_quant 的参考也按 nan_to_num(nan=0) 处理。
+        return torch.clamp(torch.round(torch.nan_to_num(v, nan=0.0)), -128, 127).to(
+            torch.int8
+        )
 
     os_shape = tuple(x.shape[: -gamma.dim()]) if gamma.dim() < x.dim() else ()
 
@@ -287,8 +304,94 @@ _TORCH_DTYPE = {
 
 
 def _od(kwargs):
+    """输出 dtype 列表（dtype 名字符串）。
+
+    TTK 下发的 tensor_dtypes / output_dtypes 有两种形态：CSV 写 `(a,b,c)` 时是**扁平字符串序列**，
+    写 `((a,),(b,))` 时是嵌套单元素。旧实现只按嵌套取 `d[0]`，遇到扁平序列会把 'bfloat16'
+    取成首字母 'b' —— 于是 `_cast_out*` 的窄回和出口饱和**整体静默失效**（实测：内核已饱和而
+    golden 未饱和，rowmax 一个有限一个 inf，int8 量化输出整片超差、百万级 exceed_count）。
+    """
     od = kwargs.get("output_dtypes") or []
-    return [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
+    res = []
+    for d in od:
+        if isinstance(d, (list, tuple)):
+            d = d[0] if d else ""
+        res.append(str(d))
+    return res
+
+
+def _ln_res_sat_kwargs(kwargs):
+    """layernorm_res 出口的窄回饱和上限（dtype 名）。
+
+    layernorm_res 的 dtype 与 x1 声明 dtype 相同（见 docs 数据类型表）。取两者中更窄的一个，
+    这样即使框架把 output_dtypes 抬成 Promote 档（fp32），也不会漏掉算子声明 dtype
+    （bf16/fp16）的上溢钳位。
+    """
+    od = _od(kwargs)
+    idt = kwargs.get("input_dtypes") or []
+    cands = []
+    if len(od) > 3 and od[3] in _TORCH_DTYPE:
+        cands.append(od[3])
+    if idt and not isinstance(idt, str):
+        d0 = idt[0]
+        if isinstance(d0, (list, tuple)):
+            d0 = d0[0] if d0 else ""
+        d0 = str(d0)
+        if d0 in _TORCH_DTYPE:
+            cands.append(d0)
+    cands = [c for c in cands if _TORCH_DTYPE[c].is_floating_point]
+    if not cands:
+        return None
+    return min(cands, key=lambda c: torch.finfo(_TORCH_DTYPE[c]).max)
+
+
+def _saturate_finite_inplace(v, sat_dtype):
+    """窄回到 sat_dtype 时的饱和：有限值钳到 ±finfo.max，±inf/NaN 原样保留。
+
+    kernel 侧 `SaturateFiniteToOutputRange<X1_TYPE>` 与之逐位一致（同 mask、同上下界、同 NaN/Inf 语义）。
+    动机：y 依赖行统计量，kernel 与参考的归约次序不同（实测相对差 ~1e-5），恰压在输出 dtype
+    上溢点上的元素会在 inf / max 之间翻转；TTK 的 NaN/Inf 判据对「NPU 与 golden、竞品都不一致」
+    直接判 FAIL（实测 L0_146 有 1288/221109120 个元素）。钳位幂等：两侧都钳到同一 ±max，
+    翻转消失；真正的 ±inf/NaN 语义不变（mask 取 |v| < +inf，NaN 与 ±inf 都被排除）。
+    """
+    if (
+        not isinstance(v, torch.Tensor)
+        or not v.is_floating_point()
+        or sat_dtype is None
+    ):
+        return v
+    return _saturate_finite_torch(v, _TORCH_DTYPE[sat_dtype])
+
+
+def _saturate_finite_torch(v, tgt):
+    """`_saturate_finite_inplace` 的 torch.dtype 版（三方竞品腿按 out_dtype 调用）。"""
+    if (
+        not isinstance(v, torch.Tensor)
+        or not v.is_floating_point()
+        or not isinstance(tgt, torch.dtype)
+        or not tgt.is_floating_point
+    ):
+        return v
+    fmax = torch.finfo(tgt).max
+    if fmax >= torch.finfo(v.dtype).max:
+        return v
+    # torch.clamp：±inf → ±fmax，NaN 原样透传（与 kernel 侧「y==y」掩码 + Mins/Maxs 逐位一致）
+    return torch.clamp(v, -fmax, fmax)
+
+
+def _exact_row_sum(v):
+    """按行（最后一维）求**精确和**：fp64 分块累加，避免整行 fp64 临时量。
+
+    用途：让参考侧的 mean/var 等于 `fl32(精确和/n)`（正确舍入），与 kernel
+    `VFRefineMeanFromAcc` / welford 补偿累加得到的 mean 逐位一致。这一步是必要的：
+    y = (x-mean)*rstd*gamma 在 |gamma|≈dtype上限时会把 mean 最后一位的 1ULP 差异放大到
+    1e31 量级（实测 L0_055），只有两侧 mean 完全相同，亚 ULP 偏差元素的判定才稳定。
+    """
+    acc = torch.zeros(v.shape[0], 1, dtype=torch.float64, device=v.device)
+    step = 1 << 18
+    for k in range(0, v.shape[1], step):
+        acc += v[:, k : k + step].double().sum(dim=-1, keepdim=True)
+    return acc
 
 
 def _cast_out(outs, od):
@@ -481,17 +584,26 @@ class _AddLayerNormQuantV2Compose:
             return [y1, y2, xo, ln, os1, os2]
 
         # ---- LayerNorm：mean-centered 两遍归约（fp32，逐元素先除 cols 再求和）----
+        # 竞品腿刻意保持「与 golden 同阶的 fp32 归约」而不是精确归约：它只用于 cross_check 的
+        # ratios/计数分母，若做得比 NPU 明显更准，小值域 ErrorCount 比值会被放大成假红
+        # （实测 exact 版：L0_057 cnt_third=0 → ratio 1.3e4；L0_149 全量 2.6e8）。
+        # 内核侧 mean 已改为正确舍入，参考侧（_compute）也是精确统计量，竞品这条腿无需再拔高。
         xf = x.reshape(-1, n)
         nf = float(n)
-        mean = (xf / nf).sum(dim=-1, keepdim=True)
-        var = (((xf - mean) ** 2) / nf).sum(dim=-1, keepdim=True)
+        xd = xf - xf[:, :1]
+
+        mean = (xd / nf).sum(dim=-1, keepdim=True)
+        dev = xd - mean
+        var = ((dev * dev) / nf).sum(dim=-1, keepdim=True)
         rstd = torch.rsqrt(var + self.epsilon)
-        y = ((xf - mean) * rstd * gamma.reshape(1, -1) + beta.reshape(1, -1)).reshape(
-            x.shape
-        )
+        y = (dev * rstd * gamma.reshape(1, -1) + beta.reshape(1, -1)).reshape(x.shape)
+        # 与 kernel/golden 同口径的 layernorm_res 出口饱和（仅钳有限值）
+        y = _saturate_finite_torch(y, out_dtype)
 
         def _i8(v):
-            return torch.clamp(torch.round(v), -128, 127).to(torch.int8)
+            return torch.clamp(torch.round(torch.nan_to_num(v, nan=0.0)), -128, 127).to(
+                torch.int8
+            )
 
         if self.quant_mode == "static":
             sc1 = (

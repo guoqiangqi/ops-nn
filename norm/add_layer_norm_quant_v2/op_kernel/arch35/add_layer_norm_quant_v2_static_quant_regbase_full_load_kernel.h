@@ -289,6 +289,7 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+                    SaturateFiniteToOutputRange<X1_TYPE>(y, pregLoop);
                     if constexpr (IS_LAYERNORM_RES_EXIST) {
                         StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
                     }
@@ -385,6 +386,8 @@ public:
                                                    colsPerLoopAlign_, vlFp32_, binaryAddLastNum_, binaryAddNum_,
                                                    binaryAddK_);
             }
+            // 用 UB 里的中心化行数据重算行均值（等价参考侧 fp64 统计量），见 VFRefineRowMeanFromX32
+            VFRefineRowMeanFromX32<X1_TYPE>(x32Local, meanLocal, rowsCount, colsPerLoop_, colsPerLoopAlign_, vlFp32_);
 
             x1Queue_.FreeTensor(x1Local);
             x2Queue_.FreeTensor(x2Local);

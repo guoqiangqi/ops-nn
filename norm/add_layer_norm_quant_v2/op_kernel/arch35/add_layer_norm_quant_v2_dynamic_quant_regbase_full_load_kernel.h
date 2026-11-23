@@ -309,6 +309,7 @@ public:
                     Mul(y, x, rstd, pregLoop);
                     Mul(y, y, gamma, pregLoop);
                     Add(y, y, beta, pregLoop); // LayerNorm result
+                    SaturateFiniteToOutputRange<X1_TYPE>(y, pregLoop);
                     if constexpr (IS_LAYERNORM_RES_EXIST) {
                         StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
                     }
@@ -376,6 +377,8 @@ public:
             RegTensor<int8_t> q1;
             RegTensor<int8_t> q2;
 
+            RegTensor<float> rescale;
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
 
             for (uint16_t k = 0; k < (uint16_t)rowsCount; k++) {
@@ -388,6 +391,10 @@ public:
 
                     CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (LoadAlign<float, LoadDist::DIST_BRC_B32>(
                                                                 outScale2, ((__ubuf__ float*)outScale2Addr + k))));
+                    // outScale 落入次正规区时同比放大被除数/除数（见 CalcQuantRescale 注释）
+                    CalcQuantRescale(rescale, outScale1, pregMain);
+                    CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (Mul(outScale2, outScale2, rescale, pregMain)));
+                    Mul(x, x, rescale, pregLoop);
 
                     if constexpr (IS_SCALE2_EXIST) {
                         // Dual Quant need to re-compute smooth
@@ -475,6 +482,8 @@ public:
                                                    colsPerLoopAlign_, vlFp32_, BINARY_ADD_LAST_NUM_, BINARY_ADD_NUM_,
                                                    BINARY_ADD_K_);
             }
+            // 用 UB 里的中心化行数据重算行均值（等价参考侧 fp64 统计量），见 VFRefineRowMeanFromX32
+            VFRefineRowMeanFromX32<X1_TYPE>(x32Local, meanLocal, rowsCount, COLS_PER_LOOP_, colsPerLoopAlign_, vlFp32_);
 
             x1Queue_.FreeTensor(x1Local);
             x2Queue_.FreeTensor(x2Local);

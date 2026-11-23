@@ -107,6 +107,8 @@ public:
         pipe_->InitBuffer(tmpBuf_, 2 * outNums_ * colsPerLoopAlign_ * sizeof(float)); // always DB
         pipe_->InitBuffer(meanTmpBuf_, blockSize_);
         pipe_->InitBuffer(rstdTmpBuf_, blockSize_);
+        // 精确行和的逐 lane 补偿累加：[0,VL) accHi；[VL,2VL) accLo；[2VL] 中心化基准 x0
+        pipe_->InitBuffer(meanAccBuf_, (4 * vlFp32_ + 8) * sizeof(float));
         pipe_->InitBuffer(tmpMax1_, blockSize_);
         pipe_->InitBuffer(tmpMax2_, blockSize_);
 
@@ -279,6 +281,7 @@ public:
             RegTensor<float> gamma;
             RegTensor<float> mean;
             RegTensor<float> rstd;
+            RegTensor<float> x0Shift;
             RegTensor<float> smooth1;
             RegTensor<float> smooth2;
 
@@ -300,6 +303,8 @@ public:
             // Locad mean/rstd/localMax12
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)meanAddr));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)rstdAddr));
+            // 中心化基准 x0（VFRefineStatsFromAcc 从 meanAccBuf_ 转存到 meanAddr+1）
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(x0Shift, ((__ubuf__ float*)meanAddr + 1));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(tmpMax1, ((__ubuf__ float*)localMax1Addr));
             if constexpr (IS_SCALE2_EXIST) {
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(tmpMax2, ((__ubuf__ float*)localMax2Addr));
@@ -312,10 +317,14 @@ public:
                 CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
                 CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
 
+                // dev = (x - x0) - mean(x-x0)：两段减法均精确（与 golden 的 xd = x - x[:, :1] 同域）；
+                // 直接用 x - mean(x) 在 |x| >> 行内波动时会灾难性消去。
+                Sub(x, x, x0Shift, pregLoop);
                 Sub(x, x, mean, pregLoop);
                 Mul(y, x, rstd, pregLoop);
                 Mul(y, y, gamma, pregLoop);
                 Add(y, y, beta, pregLoop); // LayerNorm result
+                SaturateFiniteToOutputRange<X1_TYPE>(y, pregLoop);
                 if constexpr (IS_LAYERNORM_RES_EXIST) {
                     StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32);
                 }
@@ -423,6 +432,8 @@ public:
             RegTensor<int8_t> y1;
             RegTensor<int8_t> y2;
 
+            RegTensor<float> rescale;
+            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregLoop;
 
             uint32_t sreg0 = colsCount;
@@ -432,6 +443,9 @@ public:
             if constexpr (IS_SCALE2_EXIST) {
                 LoadAlign<float, LoadDist::DIST_BRC_B32>(scale2, ((__ubuf__ float*)scale2Addr));
             }
+            // outScale 落入次正规区时同比放大被除数/除数（见 CalcQuantRescale 注释）
+            CalcQuantRescale(rescale, scale1, pregMain);
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (Mul(scale2, scale2, rescale, pregMain)));
             for (uint16_t i = 0; i < colsLoopCount; i++) {
                 pregLoop = UpdateMask<float>(sreg0);
 
@@ -440,8 +454,10 @@ public:
                     LoadAlign(smoothedNorm2, ((__ubuf__ float*)smoothedNorm2Addr + i * vlFp32));
                 }
 
+                Mul(smoothedNorm1, smoothedNorm1, rescale, pregLoop);
                 ComputeDynamicQuantWithOutSmooth(y1, smoothedNorm1, scale1, pregLoop);
                 if constexpr (IS_SCALE2_EXIST) {
+                    Mul(smoothedNorm2, smoothedNorm2, rescale, pregLoop);
                     ComputeDynamicQuantWithOutSmooth(y2, smoothedNorm2, scale2, pregLoop);
                 }
 
@@ -466,6 +482,7 @@ public:
 
         LocalTensor<float> meanLocal = meanTmpBuf_.Get<float>();
         LocalTensor<float> rstdLocal = rstdTmpBuf_.Get<float>();
+        LocalTensor<float> meanAccLocal = meanAccBuf_.Get<float>();
         LocalTensor<float> binaryAddLocal = binaryAddBuf_.Get<float>();
         LocalTensor<float> tmpMaxLocal1 = tmpMax1_.Get<float>();
         LocalTensor<float> tmpMaxLocal2 = tmpMax2_.Get<float>();
@@ -531,10 +548,12 @@ public:
 
                 if (j == 0) {
                     VFWelfordParallelUpdateCommon<true, X1_TYPE, TILING_KEY>(
-                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
+                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale,
+                        meanAccLocal, static_cast<float>(COLS_));
                 } else {
                     VFWelfordParallelUpdateCommon<false, X1_TYPE, TILING_KEY>(
-                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
+                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale,
+                        meanAccLocal, static_cast<float>(COLS_));
                 }
 
                 // copy out x
@@ -572,6 +591,9 @@ public:
                                                COLS_PER_LOOP_, BINARY_ADD_NUM_, BINARY_ADD_K_, BINARY_ADD_LAST_NUM_, 0,
                                                reduceScale, scale, count, EPS_);
             }
+
+            // 用逐 lane 补偿累加结果重算 mean / rstd（等价参考侧 fp64 统计量），见 VFRefineStatsFromAcc 注释
+            VFRefineStatsFromAcc(meanLocal, rstdLocal, meanAccLocal, 1, static_cast<float>(COLS_), EPS_);
 
             // calc y with VF
             inputOffsetTemp = inputOffset;
@@ -830,6 +852,7 @@ private:
 
     TBuf<TPosition::VECCALC> meanTmpBuf_;
     TBuf<TPosition::VECCALC> rstdTmpBuf_;
+    TBuf<TPosition::VECCALC> meanAccBuf_;
 
     TBuf<TPosition::VECCALC> tmpMax1_;
     TBuf<TPosition::VECCALC> tmpMax2_;

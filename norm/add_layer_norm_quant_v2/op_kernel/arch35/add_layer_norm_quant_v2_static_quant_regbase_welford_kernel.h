@@ -105,6 +105,8 @@ public:
 
         pipe_->InitBuffer(meanTmpBuf_, blockSize_);
         pipe_->InitBuffer(rstdTmpBuf_, blockSize_);
+        // 精确行和的逐 lane 补偿累加：[0,VL) accHi；[VL,2VL) accLo；[2VL] 中心化基准 x0
+        pipe_->InitBuffer(meanAccBuf_, (4 * vlFp32_ + 8) * sizeof(float));
 
         int64_t binaryAddBufSize = BLOCK_ALIGN((binaryAddNum_ / vlFp32_) * sizeof(float), blockSize_);
         if (binaryAddBufSize > 0) {
@@ -192,15 +194,13 @@ public:
         }
     }
 
-    static __aicore__ inline void VFCalcYQuant(LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local,
-                                               LocalTensor<X1_TYPE>& biasLocal, LocalTensor<X1_TYPE>& betaLocal,
-                                               LocalTensor<X1_TYPE>& gammaLocal, LocalTensor<SCALE_TYPE>& scale1Local,
-                                               LocalTensor<SCALE_TYPE>& scale2Local,
-                                               LocalTensor<SCALE_TYPE>& offset1Local,
-                                               LocalTensor<SCALE_TYPE>& offset2Local, float mean, float rstd,
-                                               LocalTensor<X1_TYPE>& yOutLocal, LocalTensor<int8_t>& y1Local,
-                                               LocalTensor<int8_t>& y2Local, uint32_t colsCount, uint32_t vlFp32,
-                                               __ubuf__ X1_TYPE* layernormResAddr = nullptr)
+    static __aicore__ inline void VFCalcYQuant(
+        LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local, LocalTensor<X1_TYPE>& biasLocal,
+        LocalTensor<X1_TYPE>& betaLocal, LocalTensor<X1_TYPE>& gammaLocal, LocalTensor<SCALE_TYPE>& scale1Local,
+        LocalTensor<SCALE_TYPE>& scale2Local, LocalTensor<SCALE_TYPE>& offset1Local,
+        LocalTensor<SCALE_TYPE>& offset2Local, float mean, float rstd, float x0Shift, LocalTensor<X1_TYPE>& yOutLocal,
+        LocalTensor<int8_t>& y1Local, LocalTensor<int8_t>& y2Local, uint32_t colsCount, uint32_t vlFp32,
+        __ubuf__ X1_TYPE* layernormResAddr = nullptr)
     {
         __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
         __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
@@ -265,10 +265,14 @@ public:
                                            LoadQuantParams(offset2Addr, offset2, pregLoop, i * vlFp32));
                 }
 
+                // dev = (x - x0) - mean(x-x0)：两段减法均精确（x0 为本行首元素，与 golden 的
+                // xd = x - x[:, :1] 同域）；直接用 x - mean(x) 在 |x| >> 行内波动时会灾难性消去。
+                Adds(x, x, -x0Shift, pregLoop);
                 Adds(x, x, mean, pregLoop);
                 Muls(y, x, rstd, pregLoop);
                 Mul(y, y, gamma, pregLoop);
                 Add(y, y, beta, pregLoop); // LayerNorm result
+                SaturateFiniteToOutputRange<X1_TYPE>(y, pregLoop);
                 if constexpr (IS_LAYERNORM_RES_EXIST) {
                     StoreRegToOutput<X1_TYPE>(layernormResAddr, y, pregLoop, i * vlFp32);
                 }
@@ -322,6 +326,7 @@ public:
 
             LocalTensor<float> meanLocal = meanTmpBuf_.Get<float>();
             LocalTensor<float> rstdLocal = rstdTmpBuf_.Get<float>();
+            LocalTensor<float> meanAccLocal = meanAccBuf_.Get<float>();
 
             for (int64_t j = 0; j < colsLoopCount_; j++) {
                 int32_t copyLen = (j == colsLoopCount_ - 1) ? colsTail_ : colsPerLoop_;
@@ -350,10 +355,12 @@ public:
 
                 if (j == 0) {
                     VFWelfordParallelUpdateCommon<true, X1_TYPE, TILING_KEY>(
-                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
+                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale,
+                        meanAccLocal, static_cast<float>(cols_));
                 } else {
                     VFWelfordParallelUpdateCommon<false, X1_TYPE, TILING_KEY>(
-                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale);
+                        x1Local, x2Local, biasLocal, xLocal, tmpMeanLocal, tmpVarLocal, copyLen, loopCount, scale,
+                        meanAccLocal, static_cast<float>(cols_));
                 }
 
                 // copy out x
@@ -392,11 +399,16 @@ public:
                                                reduceScale, scale, count, eps_);
             }
 
+            // 用逐 lane 补偿累加结果重算 mean / rstd（等价参考侧 fp64 统计量），见 VFRefineStatsFromAcc 注释
+            VFRefineStatsFromAcc(meanLocal, rstdLocal, meanAccLocal, 1, static_cast<float>(cols_), eps_);
+
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);
             WaitFlag<HardEvent::V_S>(eventId);
             float mean = meanLocal(0) * float(-1.0);
             float rstd = rstdLocal(0);
+            // 中心化基准 x0（VFRefineStatsFromAcc 从 meanAccBuf_ 转存到 meanLocal(1)）
+            float x0Shift = meanLocal(1);
 
             // calc y with VF
             inputOffsetTemp = inputOffset;
@@ -465,7 +477,8 @@ public:
                 }
 
                 VFCalcYQuant(x1Local, x2Local, biasLocal, betaLocal, gammaLocal, scale1Local, scale2Local, offset1Local,
-                             offset2Local, mean, rstd, x1Local, y1Local, y2Local, copyLen, vlFp32_, layernormResAddr);
+                             offset2Local, mean, rstd, x0Shift, x1Local, y1Local, y2Local, copyLen, vlFp32_,
+                             layernormResAddr);
 
                 // copy out y
                 y1Queue_.EnQue(y1Local);
@@ -532,6 +545,7 @@ private:
 
     TBuf<TPosition::VECCALC> meanTmpBuf_;
     TBuf<TPosition::VECCALC> rstdTmpBuf_;
+    TBuf<TPosition::VECCALC> meanAccBuf_;
 
     GlobalTensor<X1_TYPE> x1Gm_;
     GlobalTensor<X1_TYPE> x2Gm_;
