@@ -55,8 +55,8 @@ public:
 
     __aicore__ inline void Init(GM_ADDR grads, GM_ADDR x, GM_ADDR diffScale, GM_ADDR diffOffset, GM_ADDR scale,
                                 GM_ADDR batchMean, GM_ADDR batchVar, GM_ADDR y,
-                                const BNTrainingReduceGradTilingData& tiling, TPipe& pipe,
-                                uint32_t indexCount, uint32_t tileSize)
+                                const BNTrainingReduceGradTilingData& tiling, TPipe& pipe, uint32_t indexCount,
+                                uint32_t tileSize)
     {
         tiling_ = &tiling;
         indexCount_ = indexCount;
@@ -134,7 +134,8 @@ private:
     {
         const int64_t block = GetBlockIdx();
         int64_t plane = block < tiling_->formerCoreNum ? block * tiling_->formerUnits :
-            tiling_->formerCoreNum * tiling_->formerUnits + (block - tiling_->formerCoreNum) * tiling_->latterUnits;
+                                                         tiling_->formerCoreNum * tiling_->formerUnits +
+                                                             (block - tiling_->formerCoreNum) * tiling_->latterUnits;
         const int64_t planeCount = block < tiling_->formerCoreNum ? tiling_->formerUnits : tiling_->latterUnits;
         const int64_t end = plane + planeCount;
         const int64_t channels = tiling_->numC;
@@ -175,8 +176,8 @@ private:
         WaitFlag<HardEvent::S_V>(event);
     }
 
-    __aicore__ inline void CopyStat(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<float>& gm,
-                                    int64_t channel, const DataCopyExtParams& copy)
+    __aicore__ inline void CopyStat(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<float>& gm, int64_t channel,
+                                    const DataCopyExtParams& copy)
     {
         auto ub = queue.AllocTensor<float>();
         DataCopyPad(ub, gm[channel], copy, DataCopyPadExtParams<float>{false, 0, 0, 0});
@@ -197,12 +198,11 @@ private:
         auto scale = scaleQue_.DeQue<float>();
         auto mean = batchMeanQue_.DeQue<float>();
         auto variance = batchVarQue_.DeQue<float>();
-        PrecomputeCoefficients(
-            reinterpret_cast<__ubuf__ float*>(diffScale.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(diffOffset.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(scale.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(mean.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(variance.GetPhyAddr()), count);
+        PrecomputeCoefficients(reinterpret_cast<__ubuf__ float*>(diffScale.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(diffOffset.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(scale.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(mean.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(variance.GetPhyAddr()), count);
         diffScaleQue_.FreeTensor(diffScale);
         diffOffsetQue_.FreeTensor(diffOffset);
         scaleQue_.FreeTensor(scale);
@@ -211,8 +211,8 @@ private:
     }
 
     __aicore__ inline void PrecomputeCoefficients(__ubuf__ float* diffScale, __ubuf__ float* diffOffset,
-                                                 __ubuf__ float* scale, __ubuf__ float* mean,
-                                                 __ubuf__ float* variance, uint32_t count)
+                                                  __ubuf__ float* scale, __ubuf__ float* mean, __ubuf__ float* variance,
+                                                  uint32_t count)
     {
         auto multiplier = reinterpret_cast<__ubuf__ float*>(multiplierBuf_.Get<float>().GetPhyAddr());
         auto addend = reinterpret_cast<__ubuf__ float*>(addendBuf_.Get<float>().GetPhyAddr());
@@ -258,8 +258,8 @@ private:
         xUb = xQue_.DeQue<T>();
         auto yUb = yQue_.AllocTensor<T>();
         ComputeTile(reinterpret_cast<__ubuf__ T*>(gradsUb.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ T*>(xUb.GetPhyAddr()),
-                    reinterpret_cast<__ubuf__ T*>(yUb.GetPhyAddr()), extent);
+                    reinterpret_cast<__ubuf__ T*>(xUb.GetPhyAddr()), reinterpret_cast<__ubuf__ T*>(yUb.GetPhyAddr()),
+                    extent);
         gradsQue_.FreeTensor(gradsUb);
         xQue_.FreeTensor(xUb);
 
