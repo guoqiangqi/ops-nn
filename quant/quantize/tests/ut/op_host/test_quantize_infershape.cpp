@@ -13,6 +13,7 @@
  */
 #include <iostream>
 #include <gtest/gtest.h>
+#include <optional>
 #include <vector>
 #include "array_ops.h"
 #include "register/op_impl_registry.h"
@@ -55,7 +56,7 @@ TEST_F(QuantizeTest, quantize_test_case_1)
 }
 
 namespace {
-ge::graphStatus RunInferDataType(const std::string& dtypeAttr, ge::DataType& outDtype)
+ge::graphStatus RunInferDataType(const std::optional<std::string>& dtypeAttr, ge::DataType& outDtype)
 {
     const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Quantize");
     if (impl == nullptr || impl->infer_datatype == nullptr) {
@@ -65,6 +66,10 @@ ge::graphStatus RunInferDataType(const std::string& dtypeAttr, ge::DataType& out
     ge::DataType scalesDtype = ge::DT_FLOAT;
     ge::DataType zeroPointDtype = ge::DT_INT8;
     ge::DataType yDtype = ge::DT_INT8;
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (dtypeAttr.has_value()) {
+        attrs.emplace_back("dtype", Ops::NN::AnyValue::CreateFrom<std::string>(*dtypeAttr));
+    }
     auto holder = gert::InferDataTypeContextFaker()
                       .IrInputNum(3)
                       .NodeIoNum(3, 1)
@@ -74,7 +79,7 @@ ge::graphStatus RunInferDataType(const std::string& dtypeAttr, ge::DataType& out
                       .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputDataTypes({&xDtype, &scalesDtype, &zeroPointDtype})
                       .OutputDataTypes({&yDtype})
-                      .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<std::string>(dtypeAttr)}})
+                      .NodeAttrs(attrs)
                       .Build();
     auto* ctx = holder.GetContext<gert::InferDataTypeContext>();
     const ge::graphStatus ret = impl->infer_datatype(ctx);
@@ -112,4 +117,12 @@ TEST_F(QuantizeTest, quantize_infer_datatype_unknown_rejected)
     // 对齐 rt1.0：未知 dtype 值报错拒绝，不做静默零值插入
     ge::DataType dt = ge::DT_UNDEFINED;
     ASSERT_EQ(RunInferDataType("torch.invalid", dt), ge::GRAPH_FAILED);
+}
+
+TEST_F(QuantizeTest, quantize_infer_datatype_attr_missing_default)
+{
+    // nullptr 防护看护：不设置 dtype 属性，GetAttrPointer 返回 nullptr，走默认 torch.qint8 → DT_INT8
+    ge::DataType dt = ge::DT_UNDEFINED;
+    ASSERT_EQ(RunInferDataType(std::nullopt, dt), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(dt, ge::DT_INT8);
 }
