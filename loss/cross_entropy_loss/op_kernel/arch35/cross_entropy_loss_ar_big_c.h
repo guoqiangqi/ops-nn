@@ -98,7 +98,6 @@ private:
     // labelS==0 行段化 UB 驻留：驻留前缀装载（GM->UB 直拷）、chunk 粒度在线统计与 chunk 输出 helper
     __aicore__ inline void PrefetchResidentSeg(int64_t rowBase);
     __aicore__ inline void LoadResidentSeg(int64_t rowBase);
-    __aicore__ inline void ResidentMaxSum(LocalTensor<T1>& xUb, int32_t elems, LocalTensor<float>& maxUb);
     __aicore__ inline void ChunkMaxSum(LocalTensor<T1>& xUb, int32_t off, int32_t elems, LocalTensor<float>& maxUb,
                                        LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb);
     __aicore__ inline void ComputeLogProbChunk(LocalTensor<T1>& xUb, int32_t off, int32_t elems,
@@ -1404,50 +1403,6 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// labelS==0 驻留段统计：整段一次 GetRowMax 求段内最大值 m_res 后，按 VReg 段在寄存器内折页累加
-// Σ exp(x−m_res)（免 chunk 级 exp 暂存/ReduceSum/在线递推开销），结果累入 cacheStart_ 槽；流区在线递推
-// 自 maxUb(=m_res) 续算，S 代数上等价于逐 chunk 在线递推（仅 fp32 求和序变化，与冻结契约同类已验收口径）。
-template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
-__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ResidentMaxSum(
-    LocalTensor<T1>& xUb, int32_t elems, LocalTensor<float>& maxUb)
-{
-    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
-    __ubuf__ float* sSlot = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
-    auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
-    auto srcUbAddr = (__ubuf__ T1*)xUb.GetPhyAddr();
-    int32_t vfLenB32 = VF_LEN_B32;
-    uint16_t repeatTimes = CeilDivision(elems, vfLenB32);
-    uint32_t sreg = elems;
-    GetRowMax<T1>(elems, maxUb, xUb);
-    __VEC_SCOPE__
-    {
-        RegTensor<float> maxReg, srcRegFp32, subReg, expReg, accReg, sReg, sumReg;
-        RegTensor<T1> srcReg;
-        MaskReg maskAll = Reg::CreateMask<float, MaskPattern::ALL>();
-        MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, maxUbAddr);
-        AscendC::Reg::Duplicate(accReg, 0.0f);
-        MaskReg pMask;
-        for (uint16_t t = 0; t < repeatTimes; ++t) {
-            pMask = UpdateMask<float>(sreg);
-            AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
-            if constexpr (sizeof(T1) == 2) {
-                AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
-                AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
-            } else {
-                AscendC::Reg::LoadAlign((RegTensor<T1>&)srcRegFp32, srcUbAddr, srcOffsetJ);
-            }
-            AscendC::Reg::Sub(subReg, srcRegFp32, maxReg, pMask);
-            AscendC::Reg::Exp(expReg, subReg, pMask);
-            AscendC::Reg::Add(accReg, accReg, expReg, pMask);
-        }
-        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, accReg, maskAll);
-        AscendC::Reg::LoadAlign(sReg, sSlot);
-        AscendC::Reg::Add(sReg, sReg, sumReg, pOne);
-        AscendC::Reg::StoreAlign(sSlot, sReg, pOne);
-    }
-}
-
 // labelS==0 pass1：行段化在线融合 max+sumexp。驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）整段经
 // LoadResidentSeg 一次装载 UB 贯穿两阶段，统计时不发起 GM 读；流区 [RES,C) 按 CHUNK 双缓冲恰好 1 遍 GM 读
 // （MTE2 拷贝与 VEC 统计按 chunk 交替）。x 流区每元素仅读一次，驻留段全程零 GM 读。
@@ -1470,7 +1425,10 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
     LoadResidentSeg((nOffset + j) * c_);
     LocalTensor<T1> residentUb = residentUb_.Get<T1>();
-    ResidentMaxSum(residentUb, resElems, maxUb);
+    for (int32_t off = 0; off < resElems; off += CHUNK_ELEMS) {
+        int32_t elems = resElems - off >= CHUNK_ELEMS ? CHUNK_ELEMS : resElems - off;
+        ChunkMaxSum(residentUb, off, elems, maxUb, tmpUb, sumUb);
+    }
     const int32_t streamElems = c_ - resElems;
     const int32_t nChunks = (streamElems + CHUNK_ELEMS - 1) / CHUNK_ELEMS;
     if (nChunks > 0) {
