@@ -31,9 +31,10 @@ import torch
 
 __golden__ = {
     "kernel": {"extend_conv2d": "extend_conv2d_golden"},
-    # GEIR（GE 图模式）通路：GE IR ExtendConv2D 与 kernel 模式属性面完全一致
-    # （含 pads/round_mode/pad_mode/enable_hf32/enable_relu0/1/dual_output/dtype0/1
-    # 及其默认值），数值合同一致，GEIR 直接复用同一 kernel golden 实现。
+    # GEIR (GE graph mode) pathway: GE IR ExtendConv2D has exactly the same attribute
+    # surface as the kernel mode (pads/round_mode/pad_mode/enable_hf32/enable_relu0/1/
+    # dual_output/dtype0/1 and their defaults) with the same numeric contract, so GEIR
+    # reuses the same kernel golden implementation.
     "geir": {"extend_conv2d": "extend_conv2d_golden", "ExtendConv2D": "extend_conv2d_golden"},
 }
 
@@ -65,12 +66,12 @@ def simulate_hf32_precision(data):
 
 
 def _dtype_name_of(dtype_like):
-    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
 
-    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
-    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
-    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
-    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
     """
     if isinstance(dtype_like, str):
         return dtype_like
@@ -130,7 +131,7 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
         out = due_fp16_overflow(out)
 
     if dtype_name == "int8":
-        # 硬件按 CAST_RINT（就近取偶）舍入后饱和，astype 的向零截断与之一致性错误
+        # the hardware rounds with CAST_RINT (round-half-to-even) and saturates; astype truncates toward zero, which is inconsistent
         out = np.clip(np.rint(out), -128, 127)
 
     if isinstance(dtype_ref, str):
@@ -148,8 +149,9 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False):
     else:
         out = out.astype(dtype_ref)
 
-    # 注意: HF32截断已在输入端完成(见extend_conv2d_golden中的enable_hf32处理),
-    # 此处不再对输出做HF32截断(输出是fp32累加结果, 不在HF32网格上)
+    # Note: HF32 truncation is already done on the inputs (see the enable_hf32 handling in
+    # extend_conv2d_golden); the output is not truncated again (it is an fp32 accumulation
+    # result and not on the HF32 grid).
 
     return out
 
@@ -183,15 +185,17 @@ def process_output_format(out, output_format, input_format=None):
     """
     Convert output tensor to target format.
 
-    计算（torch conv2d）始终在 NCHW 上进行，所以输出布局**只由 output_format 决定**：
-    目标 NHWC 就做一次 NCDHW->NHWC 的 transpose，目标 NCHW 则保持不动。
-    （原实现还把 input_format 作为条件：output=NHWC 且 input=NHWC 时不转置、
-     output=NCHW 且 input=NHWC 时反而多转一次，两种组合都会算错。）
+    The computation (torch conv2d) is always done in NCHW, so the output layout depends
+    **only on output_format**: an NHWC target needs one NCHW->NHWC transpose, while an
+    NCHW target stays as is.
+    (The original implementation also used input_format as a condition: output=NHWC with
+    input=NHWC did not transpose, while output=NCHW with input=NHWC transposed twice, so
+    both combinations were wrong.)
 
     Args:
         out: Output tensor in computation format (NCHW)
         output_format: Target output format ("NCHW" or "NHWC")
-        input_format: 保留参数（兼容调用方），不再参与判断
+        input_format: kept for signature compatibility, no longer used
 
     Returns:
         Output tensor in target format
@@ -345,7 +349,7 @@ def extend_conv2d_golden(
 
     x_np, filter_np = process_input_format(x, filter, input_formats)
 
-    # int8 走整数累加，float32 只能精确表示 2^24 内整数，大 tap 数/bias 会丢低位
+    # int8 is accumulated as integers; float32 represents integers only up to 2^24 exactly, so large tap counts / bias lose low bits
     if x_dtype_str in ("float32", "int8", "uint8", "int16"):
         calc_dtype = np.float64
     else:
@@ -353,9 +357,10 @@ def extend_conv2d_golden(
     x_np = x_np.astype(calc_dtype)
     filter_np = filter_np.astype(calc_dtype)
 
-    # HF32截断在输入端做(与NPU的SetHF32Mode一致: L0A/L0B中的FP32数据
-    # 在矩阵乘之前被舍入到HF32, 即只影响cube operand即fmap/weight;
-    # bias不走cube路径, 在fixpipe以FP32精度参与累加, 不截断)
+    # HF32 truncation is done on the inputs (matching the NPU SetHF32Mode: the FP32 data in
+    # L0A/L0B is rounded to HF32 before the matrix multiply, i.e. only the cube operands
+    # (fmap/weight) are affected; bias does not go through the cube path and is accumulated
+    # in FP32 on the fixpipe, so it is not truncated).
     if enable_hf32 and x_dtype_str == FP32_STR:
         x_np = simulate_hf32_precision(x_np.astype(np.float32)).astype(calc_dtype)
         filter_np = simulate_hf32_precision(filter_np.astype(np.float32)).astype(
@@ -367,7 +372,7 @@ def extend_conv2d_golden(
     scale0_np = None
     if scale0 is not None:
         scale0_arr = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-        # NPU fixpipe取bits[31:13]共19位作为fp32做dequant
+        # The NPU fixpipe takes bits[31:13] (19 bits) as the fp32 dequant value
         # (set_quant_pre: "bits[31:13] is deq value of fp32")
         scale0_np = np.bitwise_and(
             scale0_arr.astype(np.uint32), np.uint32(0xFFFFE000)
@@ -490,21 +495,25 @@ _FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8"
 
 
 def _is_fp8_dtype(dtype):
-    """是否为 fp8/hifloat8 系列（比对时需按目标 dtype 对齐）。"""
+    """Whether this is an fp8/hifloat8 dtype family (must be aligned to the target dtype when comparing)."""
     name = getattr(dtype, "name", None)
     if isinstance(name, str):
         return name in _FP8_COMPARE_DTYPES
     return any(token in str(dtype) for token in _FP8_COMPARE_DTYPES)
 
 def _align_fp8_golden_for_compare(arrays):
-    """fp8/hif8 输出：先把 golden 侧量化到 NPU 输出的真实 dtype，再统一升 fp32 比对。
+    """fp8/hif8 outputs: quantize the golden side to the real dtype of the NPU output
+    first, then upcast both sides to fp32 for the comparison.
 
-    背景：Promote 模式下 golden 的输入与 output_dtypes 都被抬到 fp32，golden 返回的是
-    未量化的精确值，而 NPU 输出已经量化到 fp8/hifloat8；1 个最小精度 ulp 可达
-    6.25%~12.5%，正好压在 mix_tolerance 的 rtol/绝对误差上限上，产生假失败。
-    aclnn 通路的 golden 直接按 tensor_dtypes 里的真实输出 dtype 转；kernel/GEIR 通路
-    拿不到未抬精度的 dtype，就用地侧输出张量的 dtype 反推（钩子入参顺序是
-    npu 输出在前、golden 在后，按对半切分），把 golden 对齐后再交给数值比对。
+    Background: under Promote mode the golden inputs and output_dtypes are upcast to
+    fp32, so the golden returns unquantized exact values while the NPU output is already
+    quantized to fp8/hifloat8; one minimum-precision ulp can be 6.25%~12.5%, which sits
+    right on the rtol / max-abs-error limits of mix_tolerance and produces false
+    failures. The aclnn pathway golden casts by the real output dtype from
+    tensor_dtypes; the kernel/GEIR pathway does not receive an un-promoted dtype, so it
+    derives it from the device output tensor dtype (hook arguments are the NPU outputs
+    first and the goldens second, split in half) and aligns the golden before the
+    numeric comparison.
     """
     arrays = list(arrays)
     half = len(arrays) // 2
@@ -539,12 +548,13 @@ def _upcast_fp8_for_compare(arr):
 
 
 class ExtendConv2DSpec:
-    """ExtendConv2D 测试规范（kernel / GEIR 两条通路共用同一计算核）。
+    """ExtendConv2D test spec (the kernel and GEIR pathways share the same compute core).
 
-    GE IR ExtendConv2D 的输入/属性面与 kernel 模式逐项一致（见 _def.cpp 与本文件
-    的 extend_conv2d_golden 签名），因此 golden 直接指向上库的 kernel golden 函数
-    本体（同一函数对象，非复制实现）；本类此前只承载 pre_compare，GEIR 通路补齐
-    golden 属性后，kernel/GEIR 均由本 spec 解析到同一实现。
+    The input/attribute surface of the GE IR ExtendConv2D matches the kernel mode item by
+    item (see _def.cpp and the extend_conv2d_golden signature in this file), so the golden
+    points directly at the kernel golden function itself (the same function object, not a
+    copy); this class used to carry only pre_compare, and after the golden attribute was
+    added for the GEIR pathway both kernel and GEIR resolve to the same implementation.
 
     pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
 

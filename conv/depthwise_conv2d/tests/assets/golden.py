@@ -11,8 +11,9 @@
 # ----------------------------------------------------------------------------
 """TTK golden plugin for DepthwiseConv2D (kernel/geir flow).
 
-golden 数学：深度卷积 = groups=C_in 的分组卷积，参考实现用 torch.nn.functional.conv2d
-在 CPU 上计算，fp16/bf16 输入先升 fp32 计算再转回，保证 golden 精度。
+golden math: depthwise convolution = grouped convolution with groups=C_in, computed on
+CPU with torch.nn.functional.conv2d; fp16/bf16 inputs are upcast to fp32 first and cast
+back afterwards to keep golden precision.
 """
 
 __spec__ = {
@@ -20,8 +21,9 @@ __spec__ = {
     "DepthwiseConv2D": "DepthwiseConv2DTestSpec",
 }
 
-# GEIR（GE 图模式）通路注册：GE IR DepthwiseConv2D 与 kernel 模式同一套输入/属性，
-# 数值合同一致，计算核共用下面的 TestSpec.golden（见文件末 GEIR 段说明）。
+# GEIR (GE graph mode) pathway registration: GE IR DepthwiseConv2D shares the same inputs
+# and attributes as the kernel mode with the same numeric contract, so the compute core is
+# the TestSpec.golden below (see the GEIR section at the end of this file).
 __golden__ = {
     "geir": {
         "depthwise_conv2d": "depthwise_conv2d_geir_golden",
@@ -38,17 +40,20 @@ HF32_SHIFT = 13
 
 
 def simulate_hf32_precision(data):
-    """HF32 精度模拟：fp32 尾数 RNE 到 10 bit（低 13 bit 舍入，指数保持 8 bit）。
+    """Simulate HF32 precision: round the fp32 mantissa to 10 bits (RNE on the low 13
+    bits, keeping the 8-bit exponent).
 
-    来源：fp32 depthwise 在图上会被改写成 Conv2D(groups=C) → Conv2DV2，
-    conv_fusion_utils_pass 里 enable_hf32 = (fmap 为 FLOAT) 且
-    _op_impl_mode_enum ∈ {0x1, 0x2, 0x40}（默认 1），并带 fixed_shift_value = 13；
-    Conv2DV2 的 HF32 通路据此把输入尾数压到 10 bit（等价于 fp16 的尾数宽度，
-    但保留 fp32 指数范围），因此 fp32 真值必须做同样的截断才能对上设备。
+    Origin: an fp32 depthwise convolution is rewritten on the graph into Conv2D(groups=C)
+    -> Conv2DV2; conv_fusion_utils_pass computes
+    enable_hf32 = (fmap dtype is FLOAT) and _op_impl_mode_enum in {0x1, 0x2, 0x40}
+    (the default is 1) and sets fixed_shift_value = 13, so the Conv2DV2 HF32 path reduces
+    the input mantissa to 10 bits (the fp16 mantissa width, but with the fp32 exponent
+    range). The fp32 reference must apply the same truncation to match the device.
     """
     arr = np.ascontiguousarray(data)
-    # Promote 模式下 TTK 会把 fp32 输入抬成 float64，先落回 fp32 再做 HF32 截断；
-    # fp16/bf16（尾数 <= 10 bit）本身已是 HF32 网格上的点，截断是幂等 no-op。
+    # Under Promote mode TTK upcasts fp32 inputs to float64, so convert back to fp32
+    # before the HF32 truncation; fp16/bf16 (mantissa <= 10 bits) are already on the HF32
+    # grid, so the truncation is an idempotent no-op.
     if arr.dtype == np.float64:
         arr = arr.astype(np.float32)
     if arr.dtype != np.float32:
@@ -75,7 +80,7 @@ class DepthwiseConv2DTestSpec:
         padding_mode = str(kwargs.get("padding", "") or "").upper()
         bias = args[0] if args and args[0] is not None else None
 
-        # 量化输入输出 INT32；fp16/bf16 升 fp32 比对（容差覆盖低精度舍入）；其余与输入一致
+        # Quantized inputs/outputs are INT32; fp16/bf16 are compared in fp32 (the tolerance covers the low-precision rounding); otherwise follow the input dtype
         if x.dtype in (np.int8, np.int16):
             out_dtype = np.int32
         elif x.dtype in (np.float16,) or str(x.dtype) == "bfloat16":
@@ -83,8 +88,9 @@ class DepthwiseConv2DTestSpec:
         else:
             out_dtype = x.dtype
 
-        # 空/退化输入防线：TTK 版本差异可能以非 4D 形态传空 filter（隔离环境实测崩溃），
-        # 统一返回空数组（0 元素），与空输出图（0 字节）按 size=0 对齐
+        # Empty/degenerate input guard: TTK versions may pass an empty filter with a non-4D
+        # shape (crash observed in an isolated environment); return an empty array (0
+        # elements) so it aligns with an empty output graph (0 bytes) by size=0.
         if (
             x is None
             or w is None
@@ -94,18 +100,17 @@ class DepthwiseConv2DTestSpec:
             or w.size == 0
         ):
             return [np.zeros((0,), dtype=out_dtype)]
-        # bf16（ml_dtypes）不能进 torch.from_numpy，先升 float32；fp16/fp32 语义不变
-        # fp32 在设备侧走 HF32（融合后 Conv2DV2 的 enable_hf32=true、
-        # fixed_shift_value=13），输入尾数先 RNE 到 10 bit 才能与设备对齐；
-        # bf16/fp16 输入不受影响。
-        # fp32 输入在图上固定走 HF32：融合链里
-        # enable_hf32 = (fmap 为 FLOAT) 且 _op_impl_mode_enum ∈ {0x1,0x2,0x40}（默认 1），
-        # 并不读 CSV 的 enable_hf32 属性；Promote 模式下输入还可能被抬成 float64。
-        # fp16/bf16 输入截断后不变，因此这里对所有浮点输入统一做 HF32 截断即可。
+        # bf16 (ml_dtypes) cannot be fed to torch.from_numpy, so upcast to float32 first; fp16/fp32 semantics are unchanged
+        # fp32 inputs always take HF32 on the graph: in the fusion chain
+        # enable_hf32 = (fmap dtype is FLOAT) and _op_impl_mode_enum in {0x1,0x2,0x40}
+        # (the default is 1) with fixed_shift_value=13, so the input mantissa must be
+        # rounded to 10 bits to match the device. The CSV enable_hf32 attribute is not
+        # consulted, Promote mode may upcast inputs to float64, and fp16/bf16 inputs are
+        # already on the HF32 grid, so all floating inputs are truncated here.
         x = simulate_hf32_precision(x)
         w = simulate_hf32_precision(w)
-        # 注意：bias 不参与 HF32 截断——设备侧 bias 由 fixpipe 在 fp32 上相加
-        # （实测只对 x/filter 做 HF32 才能与设备逐 bit 对齐）
+        # Note: bias is NOT HF32-truncated - the device adds bias in fp32 on the fixpipe
+        # (measured: only truncating x/filter matches the device bit-exactly).
         bt = bias
         xt = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
         wt = torch.from_numpy(np.ascontiguousarray(w, dtype=np.float32))
@@ -118,20 +123,20 @@ class DepthwiseConv2DTestSpec:
         if data_format == "NHWC":
             # x: [N,H,W,C] -> [N,C,H,W]
             xt = xt.permute(0, 3, 1, 2)
-            # filter HWCN [kh,kw,C,M] -> [C*M,1,kh,kw]（组主序）
+            # filter HWCN [kh,kw,C,M] -> [C*M,1,kh,kw] (group-major)
             kh, kw, _, _ = wt.shape
             wt = wt.permute(2, 3, 0, 1).reshape(-1, 1, kh, kw)
             sh, sw = strides[1], strides[2]
             dh, dw = dilations[1], dilations[2]
         else:
-            # filter NCHW [C*M,1,kh,kw] 直接可用
+            # filter NCHW [C*M,1,kh,kw] can be used as is
             sh, sw = strides[2], strides[3]
             dh, dw = dilations[2], dilations[3]
         groups = xt.shape[1]
         in_h, in_w = int(xt.shape[2]), int(xt.shape[3])
         kh, kw = int(wt.shape[2]), int(wt.shape[3])
 
-        # padding attr 覆盖 pads（与 infershape 三层取值一致：_padding > "padding" > pads）
+        # the padding attr overrides pads (same three-level precedence as infershape: _padding > "padding" > pads)
         if padding_mode == "SAME":
             pt, pb, pl, pr = DepthwiseConv2DTestSpec._same_pads(
                 in_h, in_w, kh, kw, sh, sw, dh, dw
@@ -147,7 +152,7 @@ class DepthwiseConv2DTestSpec:
         else:
             pad2 = (int(pt), int(pl))
 
-        # 零张量/零输出通道守卫：depthwise outC=filterN*filterC，为 0 时直接给零数组
+        # Zero-tensor/zero-output-channel guard: depthwise outC = filterN * filterC; return a zero array when it is 0
         if data_format == "NHWC":
             out_c = int(w.shape[2]) * int(w.shape[3])
         else:
@@ -189,22 +194,24 @@ class DepthwiseConv2DTestSpec:
 
 
 # ---------------------------------------------------------------------------
-# GEIR 通路（GE 图模式）
+# GEIR pathway (GE graph mode)
 # ---------------------------------------------------------------------------
-# GE IR 为 DepthwiseConv2D（op_graph/depthwise_conv2d_proto.h），属性面与 kernel
-# 模式完全同构（strides/pads REQUIRED、dilations、data_format、offset_x），数值
-# 合同一致（y = depthwise_conv(x, filter) + bias），故 GEIR 通路复用上面的计算核，
-# 不新增第二份数值实现（避免两份实现漂移）。
+# The GE IR is DepthwiseConv2D (op_graph/depthwise_conv2d_proto.h); its attribute surface
+# is identical to the kernel mode (strides/pads REQUIRED, dilations, data_format,
+# offset_x) and the numeric contract matches (y = depthwise_conv(x, filter) + bias), so
+# the GEIR pathway reuses the compute core above instead of adding a second numeric
+# implementation (which would let the two drift apart).
 #
-# 与 kernel 模式唯一的差异是默认值：GE IR / def.cpp 的 data_format 默认 NHWC
-# （ATTR(data_format, String, "NHWC")），而计算核的历史默认是 NCHW，因此这里在
-# 入口补齐 GE 默认值，再交给计算核。GEIR CSV 仍建议显式声明 data_format
-# （tests/st/arch35/ttk_geir_depthwise_conv2d.csv 即显式声明 NCHW）。
+# The only difference from the kernel mode is the default value: the GE IR / def.cpp
+# defaults data_format to NHWC (ATTR(data_format, String, "NHWC")) while the compute core
+# historically defaults to NCHW, so the entry point fills in the GE default before
+# calling the core. GEIR CSVs should still declare data_format explicitly
+# (tests/st/arch35/ttk_geir_depthwise_conv2d.csv declares NCHW).
 GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT = "NHWC"
 
 
 def depthwise_conv2d_geir_golden(x, w, *args, **kwargs):
-    """GEIR（GE 图模式）入口：补 GE 默认属性后委托 kernel 通路同一计算核。"""
+    """GEIR (GE graph mode) entry: fill in the GE defaults and delegate to the same kernel compute core."""
     if not kwargs.get("data_format"):
         kwargs["data_format"] = GEIR_DEPTHWISE_DEFAULT_DATA_FORMAT
     return DepthwiseConv2DTestSpec.golden(x, w, *args, **kwargs)

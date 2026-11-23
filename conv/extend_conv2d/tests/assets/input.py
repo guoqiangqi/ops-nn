@@ -86,8 +86,9 @@ def extend_conv2d_input(
 
     if scale0 is not None:
         scale0_np = scale0 if isinstance(scale0, np.ndarray) else np.array(scale0)
-        # 重新生成有效 scale0 值并按原始 dtype 位编码（VDEQF16 量化向量只保留
-        # fp32 高 19 bit，见 quant_conv2d/input.py 的同类处理）
+        # Regenerate valid scale0 values and encode them as bits of the original dtype
+        # (the VDEQF16 quant vector keeps only the high 19 bits of fp32; see the same
+        # handling in quant_conv2d/input.py)
         n_channels = scale0_np.shape[0] if scale0_np.ndim > 0 else 1
         scale0_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
         scale0_float = np.bitwise_and(scale0_float.view(np.uint32), 0xFFFFE000).view(np.float32)
@@ -98,7 +99,7 @@ def extend_conv2d_input(
 
     if scale1 is not None:
         scale1_np = scale1 if isinstance(scale1, np.ndarray) else np.array(scale1)
-        # 重新生成有效 scale1 值并按原始 dtype 位编码（同上）
+        # Regenerate valid scale1 values and encode them as bits of the original dtype (same as above)
         n_channels = scale1_np.shape[0] if scale1_np.ndim > 0 else 1
         scale1_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
         scale1_float = np.bitwise_and(scale1_float.view(np.uint32), 0xFFFFE000).view(np.float32)

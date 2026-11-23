@@ -30,11 +30,11 @@ import numpy as np
 
 __golden__ = {
     "kernel": {"conv2dv2": "conv2d_v2_golden", "conv2d_v2": "conv2d_v2_golden"},
-    # GEIR（GE 图模式）通路：算子 IR 为 Conv2D，计算核见 conv2d_geir_golden
+    # GEIR (GE graph mode) pathway: the operator IR is Conv2D, compute core conv2d_geir_golden
     "geir": {"conv2d": "conv2d_geir_golden", "Conv2D": "conv2d_geir_golden"},
 }
 
-# GEIR 通路 spec 注册（op_name = GE 图模式算子名 Conv2D / conv2d）
+# GEIR pathway spec registration (op_name = GE graph mode operator name Conv2D / conv2d)
 __spec__ = {"conv2d": "Conv2DGeirSpec", "Conv2D": "Conv2DGeirSpec"}
 
 FP32_STR = "float32"
@@ -70,12 +70,12 @@ def simulate_hf32_precision(data):
 
 
 def _dtype_name_of(dtype_like):
-    """把 golden 收到的 output_dtypes 归一成 dtype 名字字符串。
+    """Normalize the output_dtypes value received by the golden into a dtype name string.
 
-    TTK 在 kernel/GEIR 通路上既可能下发 CSV 里的字符串（"float16"），也可能下发
-    numpy/ml_dtypes 的 dtype 对象（例如 float8_e4m3fn 被 resolve 成 dtype），
-    甚至 torch.dtype / torch_npu 的 int 编码。原实现只按字符串查表，非字符串会
-    落到 float32 兜底、导致输出没按目标 dtype 舍入（fp8 上就是 1 个 ulp 的差异）。
+    TTK may pass either the CSV string ("float16") or a numpy/ml_dtypes dtype object
+    (e.g. float8_e4m3fn resolved to a dtype), or even a torch.dtype / torch_npu int
+    code. The original implementation only looked up strings and silently fell back
+    to float32, leaving the output unrounded for the target dtype (1 ulp on fp8).
     """
     if isinstance(dtype_like, str):
         return dtype_like
@@ -348,21 +348,23 @@ def conv2d_v2_golden(
 
 
 # ---------------------------------------------------------------------------
-# GEIR 通路 golden（GE 图模式）
+# GEIR pathway golden (GE graph mode)
 # ---------------------------------------------------------------------------
-# GE IR 是 Conv2D（../../conv2d/op_graph/conv2d_proto.h），与 kernel 通路的
-# Conv2DV2 是同一算子的两代 IR，数值合同一致（y = conv(x, filter) + bias），
-# 差异只在属性面与默认值：
+# The GE IR is Conv2D (../../conv2d/op_graph/conv2d_proto.h); it is the previous
+# generation IR of the same operator as the kernel-path Conv2DV2, with the same
+# numeric contract (y = conv(x, filter) + bias); only attributes and defaults differ:
 #
-#   Conv2D   : x/filter/bias/offset_w；strides(REQUIRED) pads(REQUIRED) dilations
-#              groups data_format("NHWC") offset_x；y 允许 INT32
-#   Conv2DV2 : 同一组输入；pads 有默认值，另有 pad_mode("SPECIFIC") enable_hf32(false)
+#   Conv2D   : x/filter/bias/offset_w; strides(REQUIRED) pads(REQUIRED) dilations
+#              groups data_format("NHWC") offset_x; y also allows INT32
+#   Conv2DV2 : same inputs; pads has a default; plus pad_mode("SPECIFIC") enable_hf32(false)
 #
-# 因此 GEIR golden 以 conv2d_v2_golden 为唯一计算核，只做「GE 属性面 → kernel
-# 计算核」的适配（补齐 pad_mode/enable_hf32、按 GE 语义解析布局），不重复实现卷积。
-# int8/fp×int8 是唯一 kernel 计算核覆盖不到的路径：GE IR 规定 y=INT32
-# （conv2d_graph_infer.cpp），而 kernel 计算核走 float32 累加，tap 数多时整数
-# 求和会丢位，故该分支在此以 float64 精确累加后回投 INT32。
+# The GEIR golden therefore uses conv2d_v2_golden as its only compute core and only
+# maps the GE attribute surface onto that core (fills in pad_mode/enable_hf32, resolves
+# layouts with GE semantics) instead of re-implementing the convolution.
+# int8/fp x int8 is the only path the kernel core cannot cover: the GE IR defines
+# y=INT32 (conv2d_graph_infer.cpp) while the kernel core accumulates in float32, which
+# loses low bits for large tap counts, so that branch accumulates exactly in float64
+# here and casts the result back to INT32.
 
 GEIR_CONV2D_DEFAULT_DATA_FORMAT = "NHWC"
 _GEIR_2D_LAYOUTS = ("NCHW", "NHWC")
@@ -370,7 +372,7 @@ _GEIR_2D_FILTER_LAYOUTS = ("NCHW", "NHWC", "HWCN")
 
 
 def _geir_fmt_at(formats, index):
-    """取 formats 第 index 项的布局名；缺省/空值返回 ""。"""
+    """Return the layout name at index; "" when absent/empty."""
     if isinstance(formats, (list, tuple)) and len(formats) > index:
         layout = formats[index]
         if layout:
@@ -379,12 +381,14 @@ def _geir_fmt_at(formats, index):
 
 
 def _geir_conv2d_formats(kwargs, data_format):
-    """把 GEIR 的格式元信息规整成 kernel 计算核吃的 (input_formats, output_formats)。
+    """Normalize GEIR format metadata into what the kernel core expects,
+    (input_formats, output_formats).
 
-    GEIR 张量的内存布局由 CSV 的 input_formats/output_formats 声明；声明为非布局
-    值（ND/缺省）时由算子自身的 data_format 属性决定，最后回落到 GE IR 的默认值
-    NHWC。filter 在 Conv2D 里没有独立格式属性，按 data_format 推导
-    （channels-last → HWCN）。
+    The memory layout of GEIR tensors is declared by the CSV input_formats/output_formats.
+    When the declared value is not a layout (ND/absent) it is taken from the operator
+    data_format attribute and finally falls back to the GE IR default NHWC. In Conv2D the
+    filter has no separate format attribute, so it is derived from data_format
+    (channels-last -> HWCN).
     """
     input_formats = kwargs.get("input_formats") or ()
     output_formats = kwargs.get("output_formats") or ()
@@ -409,7 +413,7 @@ def _geir_conv2d_formats(kwargs, data_format):
 
 
 def _geir_hw(values, layout):
-    """1/2/4 元 stride/dilation 列表 → (h, w)，索引规则同 kernel 计算核。"""
+    """Map a 1/2/4-element stride/dilation list to (h, w); indexing follows the kernel core."""
     if isinstance(values, (list, tuple)):
         if len(values) == 4:
             if layout == "NHWC":
@@ -434,11 +438,13 @@ def _geir_conv2d_int_golden(
     output_dtype,
     offset_x,
 ):
-    """int8/fp×int8 的精确累加分支（GE IR: y=INT32，见 conv2d_graph_infer.cpp）。
+    """Exact accumulation branch for int8/fp x int8 (GE IR: y=INT32, see conv2d_graph_infer.cpp).
 
-    Conv2DV2 内核不接受 int8，GE 侧 int8 Conv2D 目前会被 Conv2dToConv2dV2 融合
-    pass 改写后在编译期被拒绝；本分支仍按 GE IR 合同给出 INT32 真值，保持 golden
-    对 IR 的完整性，也避免把 float32 累加的丢位误差带进 int32 的逐 bit 比对。
+    The Conv2DV2 kernel does not accept int8: an int8 Conv2D on the GE side is currently
+    rewritten by the Conv2dToConv2dV2 fusion pass and then rejected at compile time. This
+    branch still produces the INT32 ground truth required by the GE IR contract, keeping
+    the golden complete for the IR and avoiding the bit loss of float32 accumulation in
+    the bit-exact int32 comparison.
     """
     layout, filter_layout = input_formats
     if layout == "NHWC":
@@ -535,10 +541,11 @@ def conv2d_geir_golden(
     forwarded = dict(kwargs)
     forwarded["input_formats"] = input_formats
     forwarded["output_formats"] = output_formats
-    # GE IR Conv2D 无 pad_mode/enable_hf32 属性：CSV 若沿用 Conv2DV2 写法带了这两个键，
-    # 需先摘掉再按 GE IR 语义计算（图侧 Conv2D 同样按 SPECIFIC/false 执行）
-    # CSV 若沿用 Conv2DV2 写法带了 pad_mode/enable_hf32，则按声明值计算；
-    # 未声明时回落 GE IR 语义（SPECIFIC / false）
+    # The GE IR Conv2D has no pad_mode/enable_hf32 attributes: if the CSV keeps the
+    # Conv2DV2-style keys they are popped before the GE IR computation (the graph-side
+    # Conv2D also runs with SPECIFIC/false).
+    # Values declared in the CSV are honoured below; when absent the GE IR semantics
+    # (SPECIFIC / false) are used.
     pad_mode = kwargs.get("pad_mode") or "SPECIFIC"
     enable_hf32 = bool(kwargs.get("enable_hf32", False))
     forwarded.pop("pad_mode", None)
@@ -562,15 +569,18 @@ def conv2d_geir_golden(
 
 
 class Conv2DGeirSpec:
-    """Conv2D GEIR（GE 图模式）通路 spec：计算核与 kernel 通路共用同一套格式/精度处理。
+    """Conv2D GEIR (GE graph mode) pathway spec: the compute core and the format/precision
+    handling are shared with the kernel pathway.
 
-    注册名：CSV op_name 为 conv2d / Conv2D（GE 图模式算子名），见 __spec__ / __golden__。
+    Registered names: CSV op_name is conv2d / Conv2D (the GE graph mode operator name),
+    see __spec__ / __golden__.
     """
 
     golden = staticmethod(conv2d_geir_golden)
 
-    # GEIR 用例精度：Ascend950 上 fp32 卷积走 fp16 精度的 cube（实测 device 输出与
-    # "输入按 fp16 舍入后相乘" 逐 bit 相同，最大绝对误差 ~3e-4），故 float32 采用
-    # isclose(rtol=atol=1e-3)，与算子仓 ST 用例声明的 precision_tolerances 一致；
-    # 低精度 dtype 不在此声明，沿用框架默认。
+    # GEIR case tolerance: on Ascend950 an fp32 convolution runs on the cube at fp16
+    # precision (measured: the device output is bit-identical to multiplying inputs
+    # rounded to fp16, max abs error ~3e-4), so float32 uses isclose(rtol=atol=1e-3),
+    # matching the precision_tolerances declared by the operator repository ST cases;
+    # lower precision dtypes are left to the framework default.
     tolerance = {"float32": {"standard": "isclose", "rtol": 0.001, "atol": 0.001}}
