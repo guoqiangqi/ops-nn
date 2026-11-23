@@ -62,7 +62,9 @@ class TestLocalBuildFileList(unittest.TestCase):
         self.assertNotIn("Detected Remote", result.stdout)
 
     def test_nonempty_explicit_file_is_used(self):
-        (self.root / "changes.txt").write_text("activation/foo/op_host/foo.cpp\n", encoding="utf-8")
+        (self.root / "changes.txt").write_text(
+            "activation/foo/op_host/foo.cpp\n", encoding="utf-8"
+        )
         (self.root / "build.sh").write_text(
             "#!/bin/bash\nprintf '%s\\n' \"$*\" >> build_calls.log\n", encoding="utf-8"
         )

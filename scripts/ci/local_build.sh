@@ -228,23 +228,23 @@ if [[ "$ENABLE_UTEST" == "true" ]]; then
     echo "==============================build utest start======================================"
     rm -f ut_test.log
     rm -f ut_kernel.log
-    
+
     echo "--------------------------build ophost ut start-----------------------------------" | tee -a ut_test.log
     echo "exec cmd: [bash build.sh -u --ophost -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
     bash build.sh -u --ophost -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
     check_ut_result ${PIPESTATUS[0]} ut_test.log "ophost"
-    
+
     echo "--------------------------build opapi ut start------------------------------------" | tee -a ut_test.log
     echo "exec cmd: [bash build.sh -u --opapi -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
     bash build.sh -u --opapi -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
     check_ut_result ${PIPESTATUS[0]} ut_test.log "opapi"
-    
+
     if [ "$BASE_BRANCH_NAME" = "master" ]; then
         echo "--------------------------build opgraph ut start-----------------------------------" | tee -a ut_test.log
         echo "exec cmd: [bash build.sh -u --opgraph -f $PR_FILELIST --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM}]" | tee -a ut_test.log
         bash build.sh -u --opgraph -f "$PR_FILELIST" --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j${THREAD_NUM} 2>&1 | tee -a ut_test.log
         check_ut_result ${PIPESTATUS[0]} ut_test.log "opgraph"
-        
+
         echo "--------------------------build opkernel ut start-----------------------------------" | tee -a ut_kernel.log
         echo "exec cmd: [bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov]" | tee -a ut_kernel.log
         bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov 2>&1 | tee -a ut_kernel.log
@@ -307,7 +307,7 @@ if [[ "$ENABLE_SMOKE" == "true" ]]; then
             fi
         fi
     fi
-fi  
+fi
 
 echo "==============================check experimental===================================="
 rm -rf build && rm -rf build_out
@@ -318,7 +318,7 @@ if [ -f "${workspace_dir}/build_out/"*.run ]; then
     compile_package_name=$(get_pkg_name)
     if [[ -z "${compile_package_name}" ]]; then
         echo "[ERROR] Not find *.run in  ${workspace_dir}/build_out !"
-        exit 1 
+        exit 1
     fi
     chmod +x ./build_out/${compile_package_name}
     echo "exec cmd: [bash scripts/ci/check_experimental_example.sh $PR_FILELIST]"
