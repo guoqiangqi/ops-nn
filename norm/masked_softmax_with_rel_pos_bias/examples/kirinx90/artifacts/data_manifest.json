@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "operator": "MaskedSoftmaxWithRelPosBias",
+  "fixture": {
+    "input_shapes": [
+      [
+        48,
+        1,
+        1,
+        16,
+        16
+      ],
+      [
+        1,
+        16,
+        16
+      ],
+      [
+        1,
+        16,
+        16
+      ]
+    ],
+    "output_shape": [
+      48,
+      1,
+      1,
+      16,
+      16
+    ],
+    "dtype": "float32",
+    "format": "ND",
+    "scale_value": 2.0,
+    "inner_precision_mode": 0
+  },
+  "x": {
+    "path": "float32_input_x_masked_softmax_with_rel_pos_bias.bin",
+    "dtype": "float32",
+    "shape": [
+      48,
+      1,
+      1,
+      16,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 49152,
+    "sha256": "3bb317a10b4e00f6bc3d707bec4e5ebea6b9b175aa65c5d2e312271c74a37729"
+  },
+  "atten_mask": {
+    "path": "float32_input_atten_mask_masked_softmax_with_rel_pos_bias.bin",
+    "dtype": "float32",
+    "shape": [
+      1,
+      16,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 1024,
+    "sha256": "4c50a03cada1aa91ea87b221afb9e80510ce0def9ac336a071ddcd21cb259b01"
+  },
+  "relative_pos_bias": {
+    "path": "float32_input_relative_pos_bias_masked_softmax_with_rel_pos_bias.bin",
+    "dtype": "float32",
+    "shape": [
+      1,
+      16,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 1024,
+    "sha256": "0ba359e4b75050b9489bda1c34941cc0fa6927a4ebe41dbb824bfe32890aaee4"
+  },
+  "golden": {
+    "path": "float32_golden_masked_softmax_with_rel_pos_bias.bin",
+    "dtype": "float32",
+    "shape": [
+      48,
+      1,
+      1,
+      16,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 49152,
+    "sha256": "f77f24e3ae850ef2881e1924dc6fa2a0df6d1a9cd5a3a101b6159472a6add4c3",
+    "comparison": {
+      "method": "allclose",
+      "rtol": 0.0001,
+      "atol": 1e-05,
+      "equal_nan": false
+    }
+  },
+  "generation": {
+    "method": "independent-python-formula",
+    "formula": "softmax(2.0 * x + atten_mask + relative_pos_bias) along the last axis",
+    "stability": "subtract row maximum before exp"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "norm/masked_softmax_with_rel_pos_bias/tests/ut/op_host/test_masked_softmax_with_rel_pos_bias_tiling.cpp:B_tiling_50",
+    "formula_source": "norm/masked_softmax_with_rel_pos_bias/README.md"
+  }
+}

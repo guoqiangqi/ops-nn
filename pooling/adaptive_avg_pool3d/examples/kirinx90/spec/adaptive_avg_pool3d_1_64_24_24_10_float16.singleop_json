@@ -1,0 +1,47 @@
+[
+  {
+    "op": "AdaptiveAvgPool3d",
+    "name": "adaptive_avg_pool3d_1_64_24_24_10_float16",
+    "input_desc": [
+      {
+        "name": "x",
+        "param_type": "required",
+        "format": "ND",
+        "shape": [
+          1,
+          64,
+          24,
+          24,
+          10
+        ],
+        "type": "float16"
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "y",
+        "param_type": "required",
+        "format": "ND",
+        "shape": [
+          1,
+          16,
+          12,
+          12,
+          10
+        ],
+        "type": "float16"
+      }
+    ],
+    "attr": [
+      {
+        "name": "output_size",
+        "type": "list_int",
+        "value": [
+          16,
+          12,
+          12
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "operator": "AdaptiveAvgPool3d",
+  "fixture": {
+    "input_shape": [
+      1,
+      64,
+      24,
+      24,
+      10
+    ],
+    "output_shape": [
+      1,
+      16,
+      12,
+      12,
+      10
+    ],
+    "output_size": [
+      16,
+      12,
+      12
+    ],
+    "dtype": "float16",
+    "format": "ND",
+    "pool_block": [
+      4,
+      2,
+      2
+    ]
+  },
+  "input": {
+    "path": "float16_input_adaptive_avg_pool3d.bin",
+    "dtype": "float16",
+    "shape": [
+      1,
+      64,
+      24,
+      24,
+      10
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 737280,
+    "sha256": "433f16765a1e2b6f2ccc9deea42e1fd6bf1c6c9a44c4e6e97c9cfe4dd27b2800"
+  },
+  "golden": {
+    "path": "float16_golden_adaptive_avg_pool3d.bin",
+    "dtype": "float16",
+    "shape": [
+      1,
+      16,
+      12,
+      12,
+      10
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 46080,
+    "sha256": "44f74b0e528501fd19ab54bffd7da788d74f38459db0de92c534dc13075fc323",
+    "comparison": {
+      "method": "byte-exact"
+    }
+  },
+  "generation": {
+    "method": "independent-uniform-adaptive-average",
+    "formula": "each 4x2x2 block is offset + (local_index - 7.5), so its exact average is offset"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "pooling/adaptive_avg_pool3d/tests/ut/op_host/test_adaptive_avg_pool3d_tiling.cpp:test_case_multi_w_float16_1",
+    "semantics_source": "pooling/adaptive_avg_pool3d/docs/aclnnAdaptiveAvgPool3d.md"
+  }
+}

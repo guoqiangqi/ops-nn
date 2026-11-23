@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "operator": "Heaviside",
+  "fixture": {
+    "shape": [
+      2,
+      4
+    ],
+    "dtype": "float32",
+    "format": "ND",
+    "input_values": [
+      -2.0,
+      -1.0,
+      0.0,
+      0.0,
+      0.5,
+      1.0,
+      2.0,
+      -0.25
+    ],
+    "values_values": [
+      10.0,
+      20.0,
+      0.25,
+      -3.0,
+      50.0,
+      60.0,
+      70.0,
+      80.0
+    ]
+  },
+  "input": {
+    "path": "float32_input_heaviside.bin",
+    "dtype": "float32",
+    "shape": [
+      2,
+      4
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 32,
+    "sha256": "1a64ab0d35fded35fbba29cbbabcdff1e1ba73e1b0bac34c16103a86857cc7c7"
+  },
+  "values": {
+    "path": "float32_values_heaviside.bin",
+    "dtype": "float32",
+    "shape": [
+      2,
+      4
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 32,
+    "sha256": "3aa67e1e391014dcc5705bf6ad7dcc123d2b9143d4d60f0ba776ab6d5a27a224"
+  },
+  "golden": {
+    "path": "float32_golden_heaviside.bin",
+    "dtype": "float32",
+    "shape": [
+      2,
+      4
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 32,
+    "sha256": "a5d6f6910b04cf27f7c52c89547bc00d7ab87f1c6a21b2ff82a2b1dbb9e73dda",
+    "comparison": {
+      "method": "byte-exact"
+    }
+  },
+  "generation": {
+    "method": "official-piecewise-formula",
+    "formula": "0 if input < 0, values if input == 0, otherwise 1"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "activation/heaviside/tests/ut/op_host/test_heaviside_tiling.cpp:HeavisideTilingData_01",
+    "formula_source": "activation/heaviside/README.md"
+  }
+}

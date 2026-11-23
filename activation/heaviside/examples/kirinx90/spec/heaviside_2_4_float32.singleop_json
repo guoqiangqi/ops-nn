@@ -1,0 +1,31 @@
+[
+  {
+    "op": "Heaviside",
+    "name": "heaviside_2_4_float32",
+    "input_desc": [
+      {
+        "name": "input",
+        "param_type": "required",
+        "format": "ND",
+        "shape": [2, 4],
+        "type": "float"
+      },
+      {
+        "name": "values",
+        "param_type": "required",
+        "format": "ND",
+        "shape": [2, 4],
+        "type": "float"
+      }
+    ],
+    "output_desc": [
+      {
+        "name": "output",
+        "param_type": "required",
+        "format": "ND",
+        "shape": [2, 4],
+        "type": "float"
+      }
+    ]
+  }
+]

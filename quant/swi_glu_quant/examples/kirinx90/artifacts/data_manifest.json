@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "operator": "SwiGluQuant",
+  "fixture": {
+    "x_shape": [
+      3,
+      32
+    ],
+    "smooth_scales_shape": [
+      2,
+      16
+    ],
+    "offsets_shape": [
+      2,
+      16
+    ],
+    "group_index": [
+      1,
+      3
+    ],
+    "output_shapes": [
+      [
+        3,
+        16
+      ],
+      [
+        3
+      ]
+    ],
+    "activate_left": false,
+    "quant_mode": "dynamic",
+    "dst_type": "int8"
+  },
+  "input_x": {
+    "path": "float16_input_x_swi_glu_quant.bin",
+    "dtype": "float16",
+    "shape": [
+      3,
+      32
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 192,
+    "sha256": "376caa69a343e2d6163ed9a1ac00acd70cc7d99ec08985c65f61d17b426d915f"
+  },
+  "input_smooth_scales": {
+    "path": "float32_input_smooth_scales_swi_glu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      2,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "b638277a8690e175a9137feff1e43c067f9faf4e2f600caf468fb05b0403b717"
+  },
+  "input_offsets": {
+    "path": "float32_input_offsets_swi_glu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      2,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "38723a2e5e8a17aa7950dc008209944e898f69a7bd10a23c839d341e935fd5ca"
+  },
+  "input_group_index": {
+    "path": "int32_input_group_index_swi_glu_quant.bin",
+    "dtype": "int32",
+    "shape": [
+      2
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 8,
+    "sha256": "30656bde983020b4a04d4fb8027463ad8cd15d89d4b953f961654b1d6579b9b9"
+  },
+  "golden_y": {
+    "path": "int8_y_golden_swi_glu_quant.bin",
+    "dtype": "int8",
+    "shape": [
+      3,
+      16
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 48,
+    "sha256": "a1fa26e9a041c510e9f8412accef2e5e0cda5eddd97fa6db80b30400b7964d42",
+    "verification": {
+      "mode": "exact",
+      "dtype": "bytes",
+      "rtol": 0.0,
+      "atol": 0.0,
+      "nan_equal": false
+    }
+  },
+  "golden_scale": {
+    "path": "float32_scale_golden_swi_glu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      3
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 12,
+    "sha256": "03b3579eeca55c37462b9941dcf07c9d30877e5f4b67cebb144e351c4fcd3930",
+    "verification": {
+      "mode": "allclose",
+      "dtype": "float32",
+      "rtol": 0.0001,
+      "atol": 0.0001,
+      "nan_equal": false
+    }
+  },
+  "generation": {
+    "method": "independent-python-swiglu-dynamic-symmetric-quant",
+    "fixture_policy": "unit inputs make every int8 output exactly 127"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "definition_source": "quant/swi_glu_quant/op_host/swi_glu_quant_def.cpp",
+    "example_source": "quant/swi_glu_quant/examples/test_aclnn_swi_glu_quant.cpp",
+    "formula_source": "quant/swi_glu_quant/docs/aclnnSwiGluQuant.md"
+  }
+}

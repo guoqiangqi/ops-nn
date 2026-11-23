@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "operator": "DequantSwigluQuant",
+  "fixture": {
+    "x_shape": [
+      96,
+      3072
+    ],
+    "weight_scale_shape": [
+      1,
+      3072
+    ],
+    "activation_scale_shape": [
+      96,
+      1
+    ],
+    "quant_scale_shape": [
+      1,
+      1536
+    ],
+    "output_shapes": [
+      [
+        96,
+        1536
+      ],
+      [
+        96
+      ]
+    ],
+    "activate_left": false,
+    "activate_dim": -1,
+    "swiglu_mode": 0,
+    "quant_mode": "dynamic",
+    "round_mode": "rint",
+    "dst_type": "int8"
+  },
+  "input0": {
+    "path": "int32_input_x_dequant_swiglu_quant.bin",
+    "dtype": "int32",
+    "shape": [
+      96,
+      3072
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 1179648,
+    "sha256": "62f90f53dcb1910078af4ddf1759a620cb5391d3f6d0caa925405e4a0745a2a3"
+  },
+  "input1": {
+    "path": "float32_input_weight_scale_dequant_swiglu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      1,
+      3072
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 12288,
+    "sha256": "83343ed0f6123c1b9be3da8f7d30468fb4a3c49efd0ec60439ce0bd703a49b4d"
+  },
+  "input2": {
+    "path": "float32_input_activation_scale_dequant_swiglu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      96,
+      1
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 384,
+    "sha256": "23a90de3949c5b5e42f5a28198b6126ce4153737353b42d4af5fe4f5cf13021f"
+  },
+  "input3": {
+    "path": "float32_input_quant_scale_dequant_swiglu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      1,
+      1536
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 6144,
+    "sha256": "4fcbec4ade9b5fcfda8422bf0b5f41c5b79645bf5e47e7af4a947470a1822770"
+  },
+  "golden0": {
+    "path": "int8_y_golden_dequant_swiglu_quant.bin",
+    "dtype": "int8",
+    "shape": [
+      96,
+      1536
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 147456,
+    "sha256": "94dee27b89d296e752d67feca6df583c2a6dc2b4e0dae1becb8d35530c858770",
+    "verification": {
+      "mode": "exact",
+      "dtype": "bytes",
+      "rtol": 0.0,
+      "atol": 0.0,
+      "nan_equal": false
+    }
+  },
+  "golden1": {
+    "path": "float32_scale_golden_dequant_swiglu_quant.bin",
+    "dtype": "float32",
+    "shape": [
+      96
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 384,
+    "sha256": "91b852880b454ee95084a81498086e0e07e32f41de9c44c542ac7c072c2e986e",
+    "verification": {
+      "mode": "allclose",
+      "dtype": "float32",
+      "rtol": 0.0001,
+      "atol": 0.0001,
+      "nan_equal": false
+    }
+  },
+  "generation": {
+    "method": "independent-python-dequant-swiglu-dynamic-quant",
+    "fixture_policy": "unit inputs and scales make every quantized output exactly 127"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "quant/dequant_swiglu_quant/tests/ut/op_host/test_dequant_swiglu_quant_tiling.cpp:dequant_swiglu_quant_tiling_30013",
+    "formula_source": "quant/dequant_swiglu_quant/op_kernel/dequant_swiglu_quant_dynamic_base.hpp",
+    "precision_source": "project-approved exact int8 and float32 rtol=atol=0.0001"
+  }
+}

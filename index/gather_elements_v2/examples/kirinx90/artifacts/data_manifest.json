@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "operator": "GatherElementsV2",
+  "fixture": {
+    "shape": [
+      3,
+      4096,
+      7
+    ],
+    "dim": 1,
+    "input_dtype": "float32",
+    "index_dtype": "int32",
+    "output_dtype": "float32",
+    "format": "ND",
+    "index_formula": "(row * 37 + batch * 101 + column * 17) % 4096"
+  },
+  "input": {
+    "path": "float32_input_gather_elements_v2.bin",
+    "dtype": "float32",
+    "shape": [
+      3,
+      4096,
+      7
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 344064,
+    "sha256": "9aa2af3b71bafb3ab1a5cb9cd20167d913a799786ee6c3928b812ada489b81ca"
+  },
+  "index": {
+    "path": "int32_index_gather_elements_v2.bin",
+    "dtype": "int32",
+    "shape": [
+      3,
+      4096,
+      7
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 344064,
+    "sha256": "167b8638d358573dac9c9e93d613a8424b87afb2a5fd5792f02a4e2099d69587"
+  },
+  "golden": {
+    "path": "float32_golden_gather_elements_v2.bin",
+    "dtype": "float32",
+    "shape": [
+      3,
+      4096,
+      7
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 344064,
+    "sha256": "9aade21e948061406d7706c75b5aca6020aff822baa70733cfff16fe400be673",
+    "comparison": {
+      "method": "byte-exact"
+    }
+  },
+  "generation": {
+    "method": "independent-dim1-gather",
+    "formula": "y[b,r,c] = x[b,index[b,r,c],c]"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "index/gather_elements_v2/tests/ut/op_host/test_gather_elements_v2_tiling.cpp:gather_elements_v2_tiling_1_fp32_small",
+    "definition_source": "index/gather_elements_v2/op_host/gather_elements_v2_def.cpp"
+  }
+}

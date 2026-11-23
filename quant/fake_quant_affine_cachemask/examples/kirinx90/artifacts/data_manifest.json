@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "operator": "FakeQuantAffineCachemask",
+  "fixture": {
+    "x_shape": [
+      32,
+      1
+    ],
+    "parameter_shape": [
+      32
+    ],
+    "output_shapes": [
+      [
+        32,
+        1
+      ],
+      [
+        32,
+        1
+      ]
+    ],
+    "axis": 0,
+    "quant_min": -200,
+    "quant_max": 200,
+    "rounding_boundary_policy": "quarter-step-away-from-half-ties"
+  },
+  "x": {
+    "path": "float32_input_x_fake_quant_affine_cachemask.bin",
+    "dtype": "float32",
+    "shape": [
+      32,
+      1
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "8b78845add5ecae4bc1913c0573b6eb558e841c1f00475ac82fc25a3fb56c789"
+  },
+  "scale": {
+    "path": "float32_input_scale_fake_quant_affine_cachemask.bin",
+    "dtype": "float32",
+    "shape": [
+      32
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "b500a744a6c26614eb958a700a9b8c781c3b02b618098d8d223fc143d17cf1cb"
+  },
+  "zero_point": {
+    "path": "int32_input_zero_point_fake_quant_affine_cachemask.bin",
+    "dtype": "int32",
+    "shape": [
+      32
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "fb8563f6e8b872c4363e05c31a73dc4cdeac149764b6bd10f7afcfb35b329ced"
+  },
+  "golden_y": {
+    "path": "float32_y_golden_fake_quant_affine_cachemask.bin",
+    "dtype": "float32",
+    "shape": [
+      32,
+      1
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 128,
+    "sha256": "0ff85b5973cc6d6c5c726ab1de7a22806b3cc7ba2b89c7b2740e4120da244c5b",
+    "verification": {
+      "mode": "allclose",
+      "dtype": "float32",
+      "rtol": 0.0,
+      "atol": 0.0,
+      "nan_equal": false
+    }
+  },
+  "golden_mask": {
+    "path": "bool_mask_golden_fake_quant_affine_cachemask.bin",
+    "dtype": "bool",
+    "shape": [
+      32,
+      1
+    ],
+    "format": "ND",
+    "byte_order": "little",
+    "size": 32,
+    "sha256": "8b9b4e815fc721bebb607a3944e0bf0a36e280f50aa01d21b342741519a9621c",
+    "verification": {
+      "mode": "exact",
+      "dtype": "bool",
+      "rtol": 0.0,
+      "atol": 0.0,
+      "nan_equal": false
+    }
+  },
+  "generation": {
+    "method": "independent-python-formula",
+    "qval_formula": "nearby_int(x / scale) + zero_point",
+    "y_formula": "(clip(qval, quant_min, quant_max) - zero_point) * scale",
+    "mask_formula": "quant_min <= qval <= quant_max"
+  },
+  "provenance": {
+    "repository": "https://gitcode.com/cann/ops-nn.git",
+    "ref": "v9.0.0",
+    "commit": "0413e303e6cd1986b592c3e039f2579ac0f10b62",
+    "contract_source": "quant/fake_quant_affine_cachemask/tests/ut/op_host/test_fake_quant_affine_cachemask_tiling.cpp:test_fake_quant_affine_cachemask_float32",
+    "formula_source": "quant/fake_quant_affine_cachemask/docs/aclnnFakeQuantPerChannelAffineCachemask.md"
+  }
+}
