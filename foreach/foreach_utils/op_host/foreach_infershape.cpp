@@ -58,15 +58,6 @@ static ge::graphStatus InferShape4ForeachCommon(gert::InferShapeContext* context
         if ((xShape == nullptr) || (yShape == nullptr)) {
             return ge::GRAPH_FAILED;
         }
-        // 未知秩输入不能把 -2 透传给输出：GE 运行期遇到未知秩输出只会分配 1 个元素，
-        // 导致输出尺寸与 golden 不一致（issue #81）。这里按输出已声明的 rank 置为
-        // rank-known 的全未知维（-1），运行期才能按实际输入正常推导输出尺寸。
-        if (Ops::Base::IsUnknownRank(*xShape)) {
-            if (!Ops::Base::IsUnknownRank(*yShape)) {
-                Ops::Base::SetUnknownShape(static_cast<int64_t>(yShape->GetDimNum()), *yShape);
-            }
-            continue;
-        }
         *yShape = *xShape;
     }
     return ge::GRAPH_SUCCESS;
