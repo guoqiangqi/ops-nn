@@ -14,6 +14,14 @@
 #include <iostream>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
+#include <map>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
+#include "kernel_run_context_facker.h"                // NOLINT
+#include "platform/platform_infos_def.h"              // NOLINT
+#include "test_cube_util.h"                           // NOLINT
+#include "../../../../../tests/ut/common/any_value.h" // NOLINT
+#include "../../../op_kernel/arch35/apply_keras_momentum_tiling_data.h"
 #include "../../../op_graph/apply_keras_momentum_proto.h"
 
 class ApplyKerasMomentum : public testing::Test {
@@ -22,6 +30,177 @@ protected:
 
     static void TearDownTestCase() { std::cout << "ApplyKerasMomentum TearDown" << std::endl; }
 };
+
+namespace {
+namespace errmsg_test {
+inline void ClearErrorMessages() { (void)ErrorManager::GetInstance().GetRawErrorMessages(); }
+
+inline void ExpectFirstError(const std::string& expectedCode, const std::map<std::string, std::string>& expectedArgs)
+{
+    auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().error_id, expectedCode);
+    for (const auto& expected : expectedArgs) {
+        const auto actual = errors.front().args_map.find(expected.first);
+        ASSERT_NE(actual, errors.front().args_map.end());
+        EXPECT_EQ(actual->second, expected.second);
+    }
+}
+} // namespace errmsg_test
+
+// 构造tiling context并执行tiling，返回执行状态（用于错误码负向用例）
+ge::graphStatus RunTilingExpectFail(const std::vector<int64_t>& varDims, const std::vector<int64_t>& accumDims,
+                                    const std::vector<int64_t>& lrDims, const std::vector<int64_t>& gradDims,
+                                    const std::vector<int64_t>& momentumDims, ge::DataType varDtype,
+                                    ge::DataType lrDtype, ge::DataType momentumDtype)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyKerasMomentum");
+    if (opImpl == nullptr || opImpl->tiling == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    std::string compileInfoStr = R"({"hardware_info": {"UB_SIZE": 245760, "CORE_NUM": 64}})";
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics);
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    auto makeShape = [](const std::vector<int64_t>& dims) {
+        gert::StorageShape s;
+        for (auto d : dims) {
+            s.MutableOriginShape().AppendDim(d);
+            s.MutableStorageShape().AppendDim(d);
+        }
+        return s;
+    };
+    gert::StorageShape varS = makeShape(varDims);
+    gert::StorageShape accumS = makeShape(accumDims);
+    gert::StorageShape lrS = makeShape(lrDims);
+    gert::StorageShape gradS = makeShape(gradDims);
+    gert::StorageShape momentumS = makeShape(momentumDims);
+    gert::StorageShape varOutS = makeShape(varDims);
+
+    struct DummyCompileInfo {
+    } dummyCompileInfo;
+    auto tilingData = gert::TilingData::CreateCap(4096);
+    auto workspace = gert::ContinuousVector::Create<size_t>(4096);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varS, &accumS, &lrS, &gradS, &momentumS})
+                      .OutputShapes({&varOutS})
+                      .CompileInfo(&dummyCompileInfo)
+                      .NodeAttrs({{"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeInputTd(0, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, lrDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, momentumDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .Build();
+    auto* ctx = holder.GetContext<gert::TilingContext>();
+    ctx->GetPlatformInfo()->Init();
+    ctx->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    return opImpl->tiling(ctx);
+}
+} // namespace
+
+// lr 非标量 → EZ0015
+TEST_F(ApplyKerasMomentum, errmsg_infershape_lr_not_scalar_ez0015)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyKerasMomentum")->infer_shape, nullptr);
+    gert::StorageShape varShape = {{4, 3}, {4, 3}};
+    gert::StorageShape accumShape = {{4, 3}, {4, 3}};
+    gert::StorageShape lrShape = {{2}, {2}};
+    gert::StorageShape gradShape = {{4, 3}, {4, 3}};
+    gert::StorageShape momentumShape = {{1}, {1}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .Build();
+    errmsg_test::ClearErrorMessages();
+    ASSERT_EQ(gert::OpImplRegistry::GetInstance()
+                  .GetOpImpl("ApplyKerasMomentum")
+                  ->infer_shape(holder.GetContext<gert::InferShapeContext>()),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0015", {{"param_name", "lr"}});
+}
+
+// momentum 非标量 → EZ0015
+TEST_F(ApplyKerasMomentum, errmsg_infershape_momentum_not_scalar_ez0015)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyKerasMomentum")->infer_shape, nullptr);
+    gert::StorageShape varShape = {{4, 3}, {4, 3}};
+    gert::StorageShape accumShape = {{4, 3}, {4, 3}};
+    gert::StorageShape lrShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4, 3}, {4, 3}};
+    gert::StorageShape momentumShape = {{2}, {2}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &accumShape, &lrShape, &gradShape, &momentumShape})
+                      .Build();
+    errmsg_test::ClearErrorMessages();
+    ASSERT_EQ(gert::OpImplRegistry::GetInstance()
+                  .GetOpImpl("ApplyKerasMomentum")
+                  ->infer_shape(holder.GetContext<gert::InferShapeContext>()),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0015", {{"param_name", "momentum"}});
+}
+
+// tiling: var rank 超过8 → EZ0012
+TEST_F(ApplyKerasMomentum, errmsg_tiling_var_rank_exceeds_ez0012)
+{
+    errmsg_test::ClearErrorMessages();
+    EXPECT_EQ(RunTilingExpectFail({1, 2, 3, 4, 5, 6, 7, 8, 9}, {1, 2, 3, 4, 5, 6, 7, 8, 9}, {1},
+                                  {1, 2, 3, 4, 5, 6, 7, 8, 9}, {1}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0012", {{"param_name", "var"}});
+}
+
+// tiling: accum shape与var不一致 → EZ0010
+TEST_F(ApplyKerasMomentum, errmsg_tiling_accum_shape_mismatch_ez0010)
+{
+    errmsg_test::ClearErrorMessages();
+    EXPECT_EQ(RunTilingExpectFail({4, 3}, {3, 4}, {1}, {4, 3}, {1}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0010", {{"param_names", "var, accum"}});
+}
+
+// tiling: var dtype不支持(int32) → EZ0020
+TEST_F(ApplyKerasMomentum, errmsg_tiling_var_dtype_unsupported_ez0020)
+{
+    errmsg_test::ClearErrorMessages();
+    EXPECT_EQ(RunTilingExpectFail({4, 3}, {4, 3}, {1}, {4, 3}, {1}, ge::DT_INT32, ge::DT_FLOAT, ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0020", {{"param_name", "var"}});
+}
+
+// tiling: lr dtype非float32 → EZ0020
+TEST_F(ApplyKerasMomentum, errmsg_tiling_lr_dtype_not_f32_ez0020)
+{
+    errmsg_test::ClearErrorMessages();
+    EXPECT_EQ(RunTilingExpectFail({4, 3}, {4, 3}, {1}, {4, 3}, {1}, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0020", {{"param_name", "lr"}});
+}
+
+// tiling: lr 非标量 → EZ0015
+TEST_F(ApplyKerasMomentum, errmsg_tiling_lr_not_scalar_ez0015)
+{
+    errmsg_test::ClearErrorMessages();
+    EXPECT_EQ(RunTilingExpectFail({4, 3}, {4, 3}, {2}, {4, 3}, {1}, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT),
+              ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0015", {{"param_name", "lr"}});
+}
 
 TEST_F(ApplyKerasMomentum, ApplyKerasMomentum_infershape_3d_fp32)
 {
