@@ -25,7 +25,7 @@
 
 ## Function
 
-Backward propagation of the forward max pooling [aclnnMaxPool3dWithArgmax](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool3dWithArgmax.md). Gradients are backfilled to the coordinates of the maximum value in each window, and accumulated at the same coordinates.
+Backward propagation of the forward max pooling [aclnnMaxPool3dWithArgmax](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool3dWithArgmax_en.md). Gradients are backfilled to the coordinates of the maximum value in each window, and accumulated at the same coordinates.
 
 ## Function Prototype
 
