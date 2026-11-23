@@ -16,6 +16,7 @@
 #include "aclnn_convolution.h"
 #include "convolution_util.h"
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -47,6 +48,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "../../../../matmul/common/op_host/op_api/matmul_util.h"
 #include "../../../../matmul/common/op_host/op_api/batch_matmul_util.h"
+#include "../../../convolution_backward/op_api/convolutionbackward.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -5115,6 +5117,168 @@ static aclnnStatus CheckN2HAndTranspose(const aclTensor*& input, const aclTensor
     return ACLNN_SUCCESS;
 }
 
+static bool IsConvTransposeVecFallbackDtypeSupported(const aclTensor* input, const aclTensor* weight,
+                                                     const aclTensor* output)
+{
+    if (input == nullptr || weight == nullptr || output == nullptr) {
+        return false;
+    }
+    auto dtype = input->GetDataType();
+    if (dtype != op::DataType::DT_FLOAT16 && dtype != op::DataType::DT_BF16 && dtype != op::DataType::DT_FLOAT) {
+        return false;
+    }
+    return weight->GetDataType() == dtype && output->GetDataType() == dtype;
+}
+
+static bool GetConvTransposeLocalMemSize(uint64_t& l1Size)
+{
+    auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
+    return l1Size != 0;
+}
+
+static bool ShouldUseConvTranspose2DVecFallback(const aclTensor* input, const aclTensor* weight, const aclTensor* bias,
+                                                const aclTensor* output)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 ||
+        !IsConvTransposeVecFallbackDtypeSupported(input, weight, output)) {
+        return false;
+    }
+    auto inputShape = input->GetViewShape();
+    auto weightShape = weight->GetViewShape();
+    auto outputShape = output->GetViewShape();
+    bool input4d = inputShape.GetDimNum() == CONV_2D_DIM_SIZE;
+    bool input5d = inputShape.GetDimNum() == CONV3D_SHAPE_SIZE;
+    if ((!input4d && !input5d) || weightShape.GetDimNum() != inputShape.GetDimNum() ||
+        outputShape.GetDimNum() != CONV_2D_DIM_SIZE) {
+        return false;
+    }
+    auto expectedFormat = input4d ? Format::FORMAT_NCHW : Format::FORMAT_NCDHW;
+    if (op::GetPrimaryFormat(input->GetStorageFormat()) != expectedFormat ||
+        op::GetPrimaryFormat(weight->GetStorageFormat()) != expectedFormat ||
+        op::GetPrimaryFormat(output->GetStorageFormat()) != Format::FORMAT_NCHW) {
+        return false;
+    }
+
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    constexpr int64_t kBlockSize = 16;
+    constexpr int64_t kByteBlock = 32;
+    auto dtypeBytes = static_cast<int64_t>(ge::GetSizeByDataType(weight->GetDataType()));
+    auto filterCo0 = (weight->GetDataType() == DataType::DT_FLOAT) ? kByteBlock / dtypeBytes : kBlockSize;
+    auto kernelElements = weightShape.GetDim(weightShape.GetDimNum() - 2) *
+                          weightShape.GetDim(weightShape.GetDimNum() - 1);
+    uint64_t weightL1Size = static_cast<uint64_t>(kernelElements) * filterCo0 * kBlockSize * dtypeBytes;
+    uint64_t biasL1Size = bias == nullptr ? 0 : kBlockSize * ge::GetSizeByDataType(bias->GetDataType());
+    return weightL1Size + biasL1Size > l1Size;
+}
+
+static bool ShouldUseConvTranspose3DVecFallback(const aclTensor* input, const aclTensor* weight,
+                                                const aclTensor* output, const aclIntArray* stride,
+                                                const aclIntArray* dilation)
+{
+    if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 ||
+        !IsConvTransposeVecFallbackDtypeSupported(input, weight, output)) {
+        return false;
+    }
+    auto inputShape = input->GetViewShape();
+    auto weightShape = weight->GetViewShape();
+    auto outputShape = output->GetViewShape();
+    if (inputShape.GetDimNum() != CONV3D_SHAPE_SIZE || weightShape.GetDimNum() != CONV3D_SHAPE_SIZE ||
+        outputShape.GetDimNum() != CONV3D_SHAPE_SIZE || stride->Size() != CONV3D_SHAPE_SIZE - 2 ||
+        dilation->Size() != CONV3D_SHAPE_SIZE - 2) {
+        return false;
+    }
+    if (op::GetPrimaryFormat(input->GetStorageFormat()) != Format::FORMAT_NCDHW ||
+        op::GetPrimaryFormat(weight->GetStorageFormat()) != Format::FORMAT_NCDHW ||
+        op::GetPrimaryFormat(output->GetStorageFormat()) != Format::FORMAT_NCDHW) {
+        return false;
+    }
+
+    uint64_t l1Size = 0;
+    if (!GetConvTransposeLocalMemSize(l1Size)) {
+        return false;
+    }
+    constexpr int64_t kBlockSize = 16;
+    constexpr int64_t kFP32BlockReduce = 8;
+    constexpr int64_t kByteBlock = 32;
+    constexpr int64_t kDimWNormalUp = 4096;
+    auto dtypeBytes = static_cast<int64_t>(ge::GetSizeByDataType(weight->GetDataType()));
+    bool isFp32 = input->GetDataType() == DataType::DT_FLOAT;
+    int64_t aC0 = isFp32 ? kFP32BlockReduce : kBlockSize;
+    int64_t filterCo0 = isFp32 ? kByteBlock / dtypeBytes : kBlockSize;
+    int64_t filterCi0 = kBlockSize;
+
+    int64_t aC = inputShape.GetDim(CI_DIM_CO_CI_DHW_INDEX);
+    int64_t aD = inputShape.GetDim(D_DIM_NCDHW_INDEX);
+    int64_t aH = inputShape.GetDim(H_DIM_NCDHW_INDEX);
+    int64_t aW = inputShape.GetDim(W_DIM_NCDHW_INDEX);
+    int64_t kD = weightShape.GetDim(D_DIM_NCDHW_INDEX);
+    int64_t kH = weightShape.GetDim(H_DIM_NCDHW_INDEX);
+    int64_t kW = weightShape.GetDim(W_DIM_NCDHW_INDEX);
+    int64_t cW = outputShape.GetDim(W_DIM_NCDHW_INDEX);
+    if (aC <= 0 || aD <= 0 || aH <= 0 || aW <= 0 || cW <= 0) {
+        return false;
+    }
+    int64_t strideD = (*stride)[0];
+    int64_t strideH = (*stride)[1];
+    int64_t strideW = (*stride)[2];
+    int64_t filterHDilation = (kH - 1) * (*dilation)[1] + 1;
+    int64_t filterWDilation = (kW - 1) * (*dilation)[2] + 1;
+
+    int64_t wValue = std::max(aW * strideW, filterWDilation);
+    int64_t hValueMax = (filterHDilation - 1) + kBlockSize / cW + 2;
+    if (cW > kBlockSize) {
+        hValueMax = filterHDilation + 1;
+    } else if (kBlockSize % cW == 0) {
+        hValueMax = (filterHDilation - 1) + kBlockSize / cW;
+    }
+    hValueMax = std::max(std::min(hValueMax, aH * strideH), filterHDilation);
+
+    int64_t aC1 = (aC + aC0 - 1) / aC0;
+    int64_t l1RealDkCheck = (aC1 == 1) ? kD : 1;
+    int64_t aL1D = (l1RealDkCheck - 1 + strideD - 1) / strideD + 1;
+    aL1D = std::max(std::min(aL1D, aD), static_cast<int64_t>(1));
+
+    uint64_t aL1Size = static_cast<uint64_t>(hValueMax) * wValue * aL1D * aC0 * dtypeBytes;
+    uint64_t bL1Size = static_cast<uint64_t>(kH) * filterCo0 * kW * filterCi0 * dtypeBytes;
+    uint64_t fillZeroSize = isFp32 ? 0 : kBlockSize * kBlockSize * dtypeBytes;
+    bool wSizeLimit = std::max(aC, wValue) <= kDimWNormalUp;
+    // Cube tiling also needs alignment and auxiliary L1 space, so leave a 25% safety margin.
+    constexpr uint64_t kL1MarginNumerator = 3;
+    constexpr uint64_t kL1MarginDenominator = 4;
+    uint64_t l1Threshold = l1Size / kL1MarginDenominator * kL1MarginNumerator;
+    return wSizeLimit && aL1Size + bL1Size + fillZeroSize > l1Threshold;
+}
+
+static const aclTensor* GetConvTransposeVecFallbackOutputInfo(aclTensor* output, aclOpExecutor* executor)
+{
+    auto outputShape = output->GetViewShape();
+    if (outputShape.GetDimNum() == CONV3D_SHAPE_SIZE) {
+        return output;
+    }
+    if (outputShape.GetDimNum() != CONV_2D_DIM_SIZE) {
+        return nullptr;
+    }
+    op::Shape outputShape5d(
+        {outputShape.GetDim(0), outputShape.GetDim(1), 1, outputShape.GetDim(2), outputShape.GetDim(3)});
+    auto outputInfo = executor->CreateView(output, outputShape5d, output->GetViewOffset());
+    if (outputInfo == nullptr) {
+        return nullptr;
+    }
+    const_cast<aclTensor*>(outputInfo)->SetStorageShape(outputShape5d);
+    const_cast<aclTensor*>(outputInfo)->SetOriginalShape(outputShape5d);
+    const_cast<aclTensor*>(outputInfo)->SetStorageFormat(Format::FORMAT_NCDHW);
+    const_cast<aclTensor*>(outputInfo)->SetOriginalFormat(Format::FORMAT_NCDHW);
+    const_cast<aclTensor*>(outputInfo)->SetViewFormat(Format::FORMAT_NCDHW);
+    return outputInfo;
+}
+
 class ConvTransposed3dImpl : public ConvolutionImpl {
 public:
     CONV_CONSTRUCTOR(Transposed3d)
@@ -5148,8 +5312,18 @@ public:
         if (PreProcessCheckOutputDtype(bias, opInfo, entityName) != ACLNN_SUCCESS) {
             return ACLNN_ERR_PARAM_INVALID;
         }
+        vecFallback_ = isPseudo3d_ ? ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) :
+                                     ShouldUseConvTranspose3DVecFallback(input, weight, output, stride, dilation);
+        if (vecFallback_) {
+            OP_LOGI("convTranspose3d using Conv3DBackpropInputV2 vector fallback, pseudo3d=%d.",
+                    static_cast<int>(isPseudo3d_));
+        }
+        needChangeFormat = needChangeFormat && !vecFallback_;
         auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (vecFallback_) {
+            return ACLNN_SUCCESS;
+        }
         TransposeAdaptParam adptParams = {nullptr};
         GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adptParams);
         return CheckN2HAndTranspose(input, weight, groups, executor, &adptParams);
@@ -5157,6 +5331,34 @@ public:
 
     aclnnStatus Impl() override
     {
+        if (vecFallback_) {
+            auto outputInfo = GetConvTransposeVecFallbackOutputInfo(output, executor);
+            CHECK_RET(outputInfo != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+            TransposeAdaptParam adapt = {nullptr};
+            GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adapt);
+            CHECK_RET(adapt.adaptStride != nullptr && adapt.adaptDilation != nullptr && adapt.adaptPad != nullptr,
+                      ACLNN_ERR_INNER_NULLPTR);
+            l0op::AdaptParam vecAdapt = {adapt.adaptStride, adapt.adaptDilation, adapt.adaptPad, true};
+
+            // ConvTranspose(input, weight, outputShape) == Conv3DBackpropInput(outputShape, weight, input).
+            // Bias remains in the existing PostProcess path.
+            if (input->GetDataType() == op::DataType::DT_FLOAT16) {
+                convOut = l0op::Conv3DBackpropInputFp162Fp16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else if (input->GetDataType() == op::DataType::DT_BF16) {
+                convOut = l0op::Conv3DBackpropInputBf162Bf16(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            } else {
+                convOut = l0op::Conv3DBackpropInputFp322Fp32(outputInfo, weight, input, stride, padding, dilation,
+                                                             groups, executor, &vecAdapt);
+            }
+            if (convOut == nullptr) {
+                OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "convTranspose3d vector fallback failed.");
+                return ACLNN_ERR_RUNTIME_ERROR;
+            }
+            return ACLNN_SUCCESS;
+        }
         convOut = FUNCTION_CALL(l0Functions, opInfo, input, weight, bias, stride, padding, dilation, transposed,
                                 outputPadding, groups, useHf32, executor);
         if (convOut == nullptr) {
@@ -5239,6 +5441,12 @@ public:
     };
 
     ~ConvTransposed3dImpl() override = default;
+
+protected:
+    bool isPseudo3d_ = false;
+
+private:
+    bool vecFallback_ = false;
 };
 
 class ConvTranspose2dTo3dImpl : public ConvTransposed3dImpl {
@@ -5277,6 +5485,7 @@ public:
         CHECK_RET(dilation != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto changeRes = ChangeConv2dInputToConv3d(input, weight, executor);
         CHECK_RET(changeRes == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        isPseudo3d_ = true;
         return ConvTransposed3dImpl::PreProcess();
     };
 
@@ -5440,7 +5649,8 @@ std::shared_ptr<ConvolutionImpl> CreateConvolutionImpl(const aclTensor* input, c
                                                           executor, entityName);
         }
         case CONV_2D_DIM_SIZE: {
-            if (IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
+            if (ShouldUseConvTranspose2DVecFallback(input, weight, bias, output) ||
+                IsSupportConv2DTransposeTo3D(input, weight, bias, stride, padding, dilation, outputPadding, groups,
                                              output)) {
                 return std::make_shared<ConvTranspose2dTo3dImpl>(input, weight, bias, stride, padding, dilation,
                                                                  transposed, outputPadding, groups, output, useHf32,
