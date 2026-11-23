@@ -10,7 +10,7 @@
 
 /*!
  * \file test_legacy_fusion_pass_stub_registration.cpp
- * \brief fe 融合 pass 桩登记基线校验 UT：校验 legacy_fusion_pass.cc 的 60 条登记
+ * \brief fe 融合 pass 桩登记基线校验 UT：校验 legacy_fusion_pass.cc 的 68 条登记
  *        （名字/类型/attr 逐条对照基线表）、排除名单不登记，以及运行期版本门槛分层行为。
  *
  * 前置条件：构建 soc 含 ascend950 且构建环境 ge_compiler >= 9.0.0 时，注册代码经
@@ -37,8 +37,8 @@ namespace {
 constexpr uint64_t kAttrForbiddenClose = 0x01;
 constexpr uint64_t kAttrSingleSceneOpen = 0x04;
 
-// 登记基线表：名字/类型/attr 与 legacy_fusion_pass.cc 的 60 条登记一一对应（照抄 canndev 注册体）。
-// 本表是独立于实现的期望值，legacy_fusion_pass.cc 改动导致偏差时在此基线断言失败。
+// 登记基线表：名字/类型/attr 与 legacy_fusion_pass.cc 的 68 条登记一一对应（照抄 canndev 注册体，为与实现同源的
+// 回归护栏：单侧改动会被本表拦截；两侧同时改错需依赖 PR 数据核对与实机验证兜底）。
 struct BaselineEntry {
     const char* name;
     fe::GraphFusionPassType type;
@@ -219,7 +219,9 @@ TEST(LegacyFusionPassStubRegistration, RegistryQueryConsistentWithRecords)
 TEST(LegacyFusionPassStubGateEnv, ExpectCount)
 {
     const char* expect = std::getenv("LEGACY_STUB_UT_EXPECT_COUNT");
-    ASSERT_NE(expect, nullptr);
+    if (expect == nullptr) {
+        GTEST_SKIP() << "child-only case: run via LegacyFusionPassStubGateTest (exec self with env)";
+    }
     EXPECT_EQ(ut_stub_fe::GetRecords().size(), static_cast<size_t>(std::atoi(expect)));
 }
 
