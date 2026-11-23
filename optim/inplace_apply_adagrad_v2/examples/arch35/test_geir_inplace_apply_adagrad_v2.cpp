@@ -132,8 +132,7 @@ ge::Operator AddInitializerAssign(const std::string& name, ge::Operator& variabl
     auto assign = ge::op::Assign(name.c_str())
                       .set_input_ref(variable)
                       .set_input_value(value)
-                      .set_attr_validate_shape(true)
-                      .set_attr_use_locking(false);
+                      .set_attr_validate_shape(true);
     assign.update_input_desc_ref(desc);
     assign.update_input_desc_value(desc);
     assign.update_output_desc_ref(desc);
@@ -166,7 +165,6 @@ void BuildGraph(const ShapeVector& shape, ge::Graph& graph, std::vector<ge::Oper
     op.set_input_grad(grad);
     op.set_attr_epsilon(kEpsilon);
     op.set_attr_update_slots(true);
-    op.set_attr_use_locking(false);
     op.update_input_desc_var(tensorDesc);
     op.update_input_desc_accum(tensorDesc);
     op.update_input_desc_lr(scalarDesc);
