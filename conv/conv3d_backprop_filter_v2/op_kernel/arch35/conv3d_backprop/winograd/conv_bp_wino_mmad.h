@@ -41,7 +41,6 @@ public:
                 mte1madFlag_[i] = EventFlag::template Alloc<HardEvent::MTE1_M, HardEvent::M_MTE1>(pipe);
                 SetFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
-            SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
             SetHF32Mode(hf32Flag_);
@@ -54,7 +53,6 @@ public:
         if ASCEND_IS_AIC {
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             for (uint8_t i = 0; i < L0_BUF_CNT; i++) {
                 WaitFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
@@ -63,9 +61,12 @@ public:
         }
     }
 
-    template <BlockConfig::InputTensor LoadTarget>
-    __aicore__ inline void LoadL1(const GlobalTensor<T>& gm, const NK1C1K0C0::Shape<T>& shape,
-                                  NK1C1K0C0::CopyK0Params& copyParams, bool l1PingPongFlag)
+    // 双边一次装载: fmap/dy两条GM->L1搬运共用一次mte2mte1 flag握手
+    // (该flag的token环为每buffer严格1:1, 拆成两次LoadL1会让第二次Wait因token耗尽死锁)
+    __aicore__ inline void LoadBothL1(const GlobalTensor<T>& dyGm, const NK1C1K0C0::Shape<T>& dyShape,
+                                      NK1C1K0C0::CopyK0Params& dyParams, const GlobalTensor<T>& fmapGm,
+                                      const NK1C1K0C0::Shape<T>& fmapShape, NK1C1K0C0::CopyK0Params& fmapParams,
+                                      bool l1PingPongFlag)
     {
         const EventFlag& mte2mte1 = mte2mte1Flag_[l1PingPongFlag];
         WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1.dst2src);
@@ -73,14 +74,10 @@ public:
         // 确认读L1越界的影响，否则 要留一个(tile.elements%16)的空间
         //  让load2d取最后一个点的最后一个分形时凑满512字节
         auto l1Buf = GetL1Buf(l1PingPongFlag);
-
-        if constexpr (LoadTarget == BlockConfig::InputTensor::FMAP) {
-            LocalTensor<T>& l1b = Std::get<1>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1b, shape);
-        } else {
-            LocalTensor<T>& l1a = Std::get<0>(l1Buf);
-            NK1C1K0C0::CopyK0GM2L1(copyParams, gm, l1a, shape);
-        }
+        LocalTensor<T>& l1a = Std::get<0>(l1Buf);
+        LocalTensor<T>& l1b = Std::get<1>(l1Buf);
+        NK1C1K0C0::CopyK0GM2L1(dyParams, dyGm, l1a, dyShape);
+        NK1C1K0C0::CopyK0GM2L1(fmapParams, fmapGm, l1b, fmapShape);
 
         SetFlag<HardEvent::MTE2_MTE1>(mte2mte1.src2dst);
     }
@@ -88,10 +85,6 @@ public:
     __aicore__ inline void Compute(const HWBox& tiles, uint32_t cout, uint32_t coutC1, uint32_t cin, uint32_t cinC1,
                                    bool firstK, bool l1PingPongFlag)
     {
-        if (firstK) {
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
-        }
-
         MmadParams mad;
         mad.m = cout;
         mad.n = cin;
@@ -141,6 +134,10 @@ public:
         SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag.dst2src);
     }
 
+    // M/FIX同步统一在本函数头尾控制: 头部M_FIX即时对保证Mmad完成后才搬出;
+    // 尾部FIX_M自排空保证返回即本段Fixpipe全部退休, 下段Mmad覆写L0C的WAR保护
+    // 由此承接(原Compute(firstK)等待/Init预置/End收尾/全pad段特判均删除),
+    // set/wait在函数内相邻配对, 跨段set/set失配类挂死从构造上消除
     template <typename SyncQueConfig>
     __aicore__ inline void Fixpipe2UB(CVSyncQue<SyncQueConfig>& syncQue, uint32_t cout, uint32_t cin,
                                       const LocalTensor<float>& outputTransformVBuf)
@@ -163,7 +160,7 @@ public:
             //  判断尾块非C0对齐有没有问题
             FixpipeParamsArch3510 fp;
             fp.mSize = aivNums == 2 ? coutLength + (coutLength & 1) : coutLength;
-            // N维(cin)向上对齐到C0(32B),否则ub2l1有异常, cin已对齐时无变化
+            // N维(cin)向上对齐到C0(32B),否则fixpipe到ub有异常, cin已对齐时无变化
             uint32_t alignedCin = Ops::Base::CeilAlign(cin, C0<float>());
             fp.nSize = alignedCin;
             fp.srcStride = Ops::Base::CeilAlign(cout, static_cast<uint32_t>(BLOCK_CUBE));
@@ -185,7 +182,9 @@ public:
             invBufIdx_ = (invBufIdx_ + 1) % invTransBufCnt;
             index++;
         }
+        // 尾部自排空: 返回即本段Fixpipe已全部退休, 下段Mmad(firstK覆写L0C)可安全发射
         SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
+        WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
     }
 
     static __aicore__ inline Std::tuple<LocalTensor<T>, LocalTensor<T> > GetL1Buf(bool flagPingPong)
