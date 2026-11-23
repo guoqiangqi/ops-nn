@@ -136,8 +136,7 @@ def _compute(dy, x, rstd, mean, scale, gamma, beta):
     return [pd_x, pd_scale, pd_shift, pd_gamma, pd_beta]
 
 
-# 判据：kernel / geir 三方 cross_check L1（NPU 误差 / 竞品误差比值）。
-# aclnn/e2e 当前 TTK 不取用三方，tolerance 仅占位、不影响本地 golden 判定。
+# kernel、geir 和 aclnn 共用 L1 三方精度判据。
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
@@ -187,6 +186,27 @@ class AdaLayerNormGradKernelSpec:
 
     third_party = {"torch": _Compose}
     tolerance = _TOL
+
+
+class _AclnnCompose(_Compose):
+    def __call__(
+        self, gradOut, input, rstd, mean, scale, weightOptional=None, biasOptional=None
+    ):
+        dtype = next(
+            (t.dtype for t in (weightOptional, biasOptional) if t is not None),
+            torch.float32,
+        )
+        if weightOptional is None:
+            weightOptional = torch.ones(
+                input.shape[-1:], dtype=dtype, device=input.device
+            )
+        if biasOptional is None:
+            biasOptional = torch.zeros(
+                input.shape[-1:], dtype=dtype, device=input.device
+            )
+        return super().__call__(
+            gradOut, input, rstd, mean, scale, weightOptional, biasOptional
+        )
 
 
 class AdaLayerNormGradAclnnSpec:
@@ -299,8 +319,7 @@ class AdaLayerNormGradAclnnSpec:
         # 全部输出均为 None 是合法用例状态（如 L2_exc_dtype_007），不得回填或报错。
         return [o if m is not None else None for o, m in zip(cast_outs, masks)]
 
-    # 【预留】TTK aclnn 通路当前不取用 third_party（仅 kernel/geir 取用）；写在此处不生效也无副作用。
-    third_party = {"torch": _Compose}
+    third_party = {"torch": _AclnnCompose}
     tolerance = _TOL
 
 
