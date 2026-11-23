@@ -93,7 +93,7 @@ aclnnStatus aclnnRmsNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</td>
+      <td>shape需要满足gamma_shape = x_shape[n:]，n的取值范围为[0, x_shape.dims()-1]；当n = 0时gamma与x同shape，等价于对全部轴归一化，此时rstdOut的有效元素数为1。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnRmsNorm(
       <td>epsilon（double）</td>
       <td>输入</td>
       <td>表示添加到方差中的值，以避免出现除以零的情况。对应公式中的`epsilon`。</td>
-      <td>缺省值为1e-6。</td>
+      <td>缺省值为1e-6。该参数实际按float32精度承载，绝对值小于约1.18e-38的数值会下溢为±0（此时与传入0.0的行为一致）。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
