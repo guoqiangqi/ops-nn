@@ -29,8 +29,6 @@
 
 namespace {
 constexpr size_t ANTIQUANT_OFFSET_INDEX = 3UL;
-constexpr size_t QUANT_SCALE_INDEX = 4UL;
-constexpr size_t QUANT_OFFSET_INDEX = 5UL;
 constexpr size_t BIAS_INDEX = 6UL;
 constexpr size_t MM_SHAPE_LEN_ND = 2UL;
 constexpr size_t MX_SCALE_SHAPE_LEN = 3UL;
@@ -63,15 +61,16 @@ static bool HasEmptyDim(const gert::Shape& shape)
 bool WeightQuantBatchMatmulV2CheckerFor920R1::IsBlazeB8Candidate(const gert::TilingContext* context)
 {
     const auto* weight = context->GetInputDesc(1);
-    const auto* scale = context->GetInputDesc(2);
-    if (weight == nullptr || scale == nullptr || weight->GetStorageFormat() != ge::FORMAT_ND) {
+    const auto* antiquantScaleDesc = context->GetInputDesc(2);
+    if (weight == nullptr || antiquantScaleDesc == nullptr || weight->GetStorageFormat() != ge::FORMAT_ND) {
         return false;
     }
 
     const auto weightDtype = weight->GetDataType();
-    const auto scaleDtype = scale->GetDataType();
+    const auto antiquantScaleDtype = antiquantScaleDesc->GetDataType();
     if ((weightDtype != ge::DT_INT8 && weightDtype != ge::DT_FLOAT8_E4M3FN && weightDtype != ge::DT_HIFLOAT8) ||
-        scaleDtype == ge::DT_UINT64 || scaleDtype == ge::DT_INT64 || scaleDtype == ge::DT_FLOAT8_E8M0) {
+        antiquantScaleDtype == ge::DT_UINT64 || antiquantScaleDtype == ge::DT_INT64 ||
+        antiquantScaleDtype == ge::DT_FLOAT8_E8M0) {
         return false;
     }
     const auto* attrs = context->GetAttrs();
@@ -109,9 +108,8 @@ ge::graphStatus WeightQuantBatchMatmulV2CheckerFor920R1::CheckContext()
     return ge::GRAPH_SUCCESS;
 }
 
-bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckBiasDtype() const
+bool CheckBiasDtype(gert::TilingContext* context, WeightQuantBatchMatmulInfo inputParams)
 {
-    const auto& inputParams = inputParams_;
     bool isA16MxFp4 = inputParams.bDtype == ge::DT_FLOAT4_E2M1 && inputParams.antiQuantScaleDtype == ge::DT_FLOAT8_E8M0;
     bool isA16HiF4 = inputParams.bDtype == Ops::NN::DT_HIFLOAT4;
     bool isA16S4 = inputParams.bDtype == ge::DT_INT4;
@@ -119,7 +117,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckBiasDtype() const
     bool isA16S8 = inputParams.bDtype == ge::DT_INT8;
     bool isA16Fp8 = inputParams.bDtype == ge::DT_FLOAT8_E4M3FN;
 
-    auto biasDesc = context_->GetOptionalInputDesc(BIAS_INDEX);
+    auto biasDesc = context->GetOptionalInputDesc(BIAS_INDEX);
     if (biasDesc == nullptr) {
         return true;
     }
@@ -139,12 +137,13 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckBiasDtype() const
                         return false);
     }
     if (isA16Fp4 || isA16Fp8 || isA16MxFp4 || isA16HiF4 ||
-        (isBlazeB8_ && inputParams.bDtype == ge::DT_HIFLOAT8)) {
+        (inputParams.bDtype == ge::DT_HIFLOAT8 &&
+         WeightQuantBatchMatmulV2CheckerFor920R1::IsBlazeB8Candidate(context))) {
         OP_TILING_CHECK(inputParams.aDtype == ge::DT_BF16 && biasDtype != ge::DT_BF16,
                         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                             inputParams.opName, "bias", ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
                             "When the dtype of x is BF16 and the dtype of weight is FLOAT4_E2M1, FLOAT8_E4M3FN, "
-                            "HIFLOAT4 or Blaze HIFLOAT8, the dtype of bias must be BF16"),
+                            "HIFLOAT4 or HIFLOAT8, the dtype of bias must be BF16"),
                         return false);
     }
 
@@ -195,8 +194,8 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckDtype()
                             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                                 inputParams_.opName, "antiquantScale",
                                 ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
-                                "The dtype of antiquantScale must equal the dtype of x for INT8 ND, HIFLOAT8 ND, "
-                                "Blaze E4M3FN ND and non-transposed INT4 NZ"),
+                                "When the dtype of weight is INT8, HIFLOAT8 or FLOAT8_E4M3FN with ND format, or INT4 with "
+                                "non-transposed NZ format, the dtype of antiquantScale must equal the dtype of x"),
                             return false);
         } else {
             OP_TILING_CHECK(
@@ -243,7 +242,7 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckDtype()
                 .c_str(),
             "the dtype of y must equal the dtype of x"),
         return false);
-    OP_TILING_CHECK(!CheckBiasDtype(),
+    OP_TILING_CHECK(!CheckBiasDtype(context_, inputParams_),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check bias dtype failed."), return false);
     return true;
 }
@@ -276,11 +275,6 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAttr()
         innerPrecisePtr = attrs->GetAttrPointer<int64_t>(idx++);
     }
 
-    OP_TILING_CHECK(
-        isBlazeB8_ && (transposeX == nullptr || transposeWeight == nullptr),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transA, transB", "missing",
-                                              "Blaze B8 requires both transpose attributes"),
-        return false);
     inputParams_.transA = transposeX != nullptr && *transposeX;
     inputParams_.transB = transposeWeight != nullptr && *transposeWeight;
 
@@ -345,31 +339,17 @@ bool CheckBiasShape(WeightQuantBatchMatmulInfo inputParams, const gert::StorageS
     return true;
 }
 
-static bool CheckBlazeTensorLayout(const char* opName, const char* name,
-                                   const gert::CompileTimeTensorDesc* desc, const gert::StorageShape* shape)
-{
-    if (desc == nullptr && shape == nullptr) {
-        return true;
-    }
-
-    OP_TILING_CHECK(desc == nullptr || shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, name), return false);
-    OP_TILING_CHECK(
-        desc->GetStorageFormat() != ge::FORMAT_ND,
-        OP_LOGE_FOR_INVALID_FORMAT(opName, name, ge::TypeUtils::FormatToSerialString(desc->GetStorageFormat()).c_str(),
-                                   "ND"),
-        return false);
-    OP_TILING_CHECK(
-        shape->GetOriginShape() != shape->GetStorageShape(),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, name, "different origin and storage shapes",
-                                              "Blaze B8 requires equal origin and storage shapes"),
-        return false);
-    return true;
-}
-
 /*
- * Check the shapes of the input matrices, antiquant parameters, bias and output.
- * The size limits and alignment requirements depend on the weight layout and quantization mode.
- */
+The function is check the shape limit:
+    1. the input x shape dims should be 2(ND), weight shape dims should be 2(ND)
+    2. the k of x and weight must be same
+    3. antiquant shape must be:
+        per_channel: not trans_n: (1, n) or (n); trans_b: (n, 1) or (n)
+        per_tensor: (1,)
+    4. quant shape must be empty tensor
+    5. bias shape must be empty tensor
+    6. nk must <= 65535, m <= 65535(trans_a) or int32_max(not trans_a);
+*/
 bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShape()
 {
     size_t idx = 0;
@@ -386,17 +366,6 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShape()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, weightShape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, antiQuantScaleShape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
-
-    if (isBlazeB8_ &&
-        (!CheckBlazeTensorLayout(inputParams_.opName, "x", context_->GetInputDesc(0), xShape) ||
-         !CheckBlazeTensorLayout(inputParams_.opName, "weight", context_->GetInputDesc(1), weightShape) ||
-         !CheckBlazeTensorLayout(inputParams_.opName, "antiquantScale", context_->GetInputDesc(2), antiQuantScaleShape) ||
-         !CheckBlazeTensorLayout(inputParams_.opName, "antiquantOffset",
-                                 context_->GetOptionalInputDesc(ANTIQUANT_OFFSET_INDEX), antiQuantOffsetShape) ||
-         !CheckBlazeTensorLayout(inputParams_.opName, "bias", context_->GetOptionalInputDesc(BIAS_INDEX), biasShape) ||
-         !CheckBlazeTensorLayout(inputParams_.opName, "y", context_->GetOutputDesc(0), outputShape))) {
-        return false;
-    }
 
     // not yet support empty tensor for input
     OP_TILING_CHECK(
@@ -417,29 +386,18 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShape()
     OP_TILING_CHECK(!CheckInputShape(xShape, weightShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check input x and weight shape failed"),
                     return false);
-    if (isBlazeB8_) {
-        const auto& shape = outputShape->GetStorageShape();
-        OP_TILING_CHECK(
-            shape.GetDimNum() != MM_SHAPE_LEN_ND || static_cast<uint64_t>(shape.GetDim(0)) != inputParams_.mSize ||
-                static_cast<uint64_t>(shape.GetDim(1)) != inputParams_.nSize,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(inputParams_.opName, "y", Ops::Base::ToString(shape).c_str(),
-                                                  "Blaze B8 requires output shape [M,N]"),
-            return false);
-    }
     // check antiquant scale, antiquant offset, judge antiquant type
     OP_TILING_CHECK(!CheckAntiQuantShape(antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check antiquant shape failed"), return false);
     // check quant scale, quant offset
-    OP_TILING_CHECK(
-        quantScaleShape != nullptr || (isBlazeB8_ && context_->GetOptionalInputDesc(QUANT_SCALE_INDEX) != nullptr),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "quantScale", "present",
-                                              "quantScale can not be provided"),
-        return false);
-    OP_TILING_CHECK(
-        quantOffsetShape != nullptr || (isBlazeB8_ && context_->GetOptionalInputDesc(QUANT_OFFSET_INDEX) != nullptr),
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "quantOffset", "present",
-                                              "quantOffset can not be provided"),
-        return false);
+    OP_TILING_CHECK(quantScaleShape != nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "quantScale", "present",
+                                                          "quantScale can not be provided"),
+                    return false);
+    OP_TILING_CHECK(quantOffsetShape != nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "quantOffset", "present",
+                                                          "quantOffset can not be provided"),
+                    return false);
     // check bias
     OP_TILING_CHECK(!CheckBiasShape(inputParams_, biasShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Check bias shape failed"), return false);
@@ -579,31 +537,17 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
     isA16W4C016PerG_ = (inputParams_.bDtype == ge::DT_INT4 || inputParams_.bDtype == ge::DT_FLOAT4_E2M1) && isNZC016_ &&
                        inputParams_.groupSize > 0;
     bool isA16W8C016PerG = inputParams_.bDtype == ge::DT_INT8 && isNZC016_ && inputParams_.groupSize > 0;
+    // 判定是否存在antiquantOffset
+    const bool hasAntiquantOffset =
+        isBlazeB8_ ? CheckOptionalInputByShape(antiQuantOffsetShape) : antiQuantOffsetShape != nullptr;
     if ((inputParams_.bDtype == ge::DT_FLOAT4_E2M1 && isNZC016_) ||
         (inputParams_.bFormat == ge::Format::FORMAT_FRACTAL_NZ && !isNZC016_) ||
         ((inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_HIFLOAT8) &&
          inputParams_.bFormat == ge::Format::FORMAT_ND)) {
-        OP_TILING_CHECK(antiQuantOffsetShape != nullptr,
+        OP_TILING_CHECK(hasAntiquantOffset,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "antiquantOffset", "present",
                                                               "antiquantOffset can not be provided"),
                         return false);
-    }
-
-    if (isBlazeB8_) {
-        const auto& scaleShape = antiQuantScaleShape->GetStorageShape();
-        const bool scalarShape = scaleShape == gert::Shape{1} || scaleShape == gert::Shape{1, 1};
-        const bool scalarAllowed = inputParams_.bDtype == ge::DT_INT8 || inputParams_.nSize == 1;
-        OP_TILING_CHECK(
-            antiQuantScaleDimNum == 0 || (antiQuantScaleShapeSize == 1 && (!scalarShape || !scalarAllowed)),
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                inputParams_.opName, "antiquantScale", Ops::Base::ToString(scaleShape).c_str(),
-                "Blaze B8 requires N elements per channel or a scalar for INT8 weight"),
-            return false);
-        OP_TILING_CHECK(
-            antiQuantOffsetShape != nullptr && antiQuantOffsetShape->GetStorageShape() != scaleShape,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "antiquantOffset", "shape mismatch",
-                                                  "antiquantOffset shape must equal antiquantScale shape"),
-            return false);
     }
 
     if (antiQuantScaleShapeSize != 1) {
@@ -704,19 +648,6 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
                                                       Ops::Base::ToString(expectShape).c_str())
                                     .c_str()),
                             return false);
-            if (!isBlazeB8_ && antiQuantOffsetShape != nullptr) {
-                OP_TILING_CHECK(
-                    expectShape != antiQuantOffsetShape->GetStorageShape(),
-                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                        inputParams_.opName, "antiquantOffset",
-                        Ops::Base::ToString(antiQuantOffsetShape->GetStorageShape())
-                            .substr(1, Ops::Base::ToString(antiQuantOffsetShape->GetStorageShape()).size() - 2)
-                            .c_str(),
-                        Ops::NN::FormatString("the shape of antiquantOffset must be %s",
-                                              Ops::Base::ToString(expectShape).c_str())
-                            .c_str()),
-                    return false);
-            }
         } else {
             // PerChannel 量化
             OP_TILING_CHECK(antiQuantScaleShapeSize != inputParams_.nSize,
@@ -731,7 +662,28 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
         }
     } else {
         // PerTensor 量化
+        // A16W8 FLOAT8_E4M3FN/HIFLOAT8
+        OP_TILING_CHECK(
+            isBlazeB8_ && (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_HIFLOAT8) && inputParams_.nSize != 1,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                inputParams_.opName, "antiquantScale", Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
+                "FLOAT8_E4M3FN and HIFLOAT8 weights only support perchannel"),
+            return false);
         inputParams_.antiQuantType = QuantType::PER_TENSOR;
+    }
+
+    // 存量场景只校验非标量且达到允许最大维数的反量化参数。
+    if (hasAntiquantOffset &&
+        (isBlazeB8_ || (antiQuantScaleShapeSize != 1 && antiQuantScaleDimNum == maxAntiQuantScaleShapeLen))) {
+        const auto& scaleShape = antiQuantScaleShape->GetStorageShape();
+        const auto& offsetShape = antiQuantOffsetShape->GetStorageShape();
+        OP_TILING_CHECK(
+            offsetShape != scaleShape,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                inputParams_.opName, "antiquantOffset", Ops::Base::ToString(offsetShape).c_str(),
+                Ops::NN::FormatString("the shape of antiquantOffset must equal antiquantScale shape %s",
+                                      Ops::Base::ToString(scaleShape).c_str()).c_str()),
+            return false);
     }
 
     return true;
@@ -767,9 +719,9 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShapeAdvanced()
     }
 
     // A16W8 仅支持 n 和 k 对 32 对齐，A16S8ND支持非对齐
-    if (!isBlazeB8_ &&
-        ((inputParams_.bDtype == ge::DT_INT8 && inputParams_.bFormat != ge::Format::FORMAT_ND) ||
-         inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN)) {
+    // A16W8的FLOAT8_E4M3FN需要放行
+    if ((inputParams_.bDtype == ge::DT_INT8 && inputParams_.bFormat != ge::Format::FORMAT_ND) ||
+        (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN && !isBlazeB8_)) {
         OP_TILING_CHECK(
             // 32 对齐
             inputParams_.nSize % 32 != 0 || inputParams_.kSize % 32 != 0,
@@ -784,13 +736,12 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckShapeAdvanced()
 
     bool w4NzNoTrans = inputParams_.bFormat == ge::Format::FORMAT_FRACTAL_NZ && inputParams_.bDtype == ge::DT_INT4 &&
                        !inputParams_.transB;
-    if (isBlazeB8_ ||
-        (inputParams_.bFormat == ge::Format::FORMAT_ND &&
-         (inputParams_.bDtype == ge::DT_INT4 || inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN) &&
+    if ((inputParams_.bFormat == ge::Format::FORMAT_ND &&
+         (inputParams_.bDtype == ge::DT_INT4 || inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || isBlazeB8_) &&
          (inputParams_.antiQuantType == QuantType::PER_CHANNEL ||
           inputParams_.antiQuantType == QuantType::PER_TENSOR)) ||
         isA16W4C016PerG_ || (inputParams_.bDtype == ge::DT_INT8 && isNZC016_) || w4NzNoTrans) {
-        // Blaze B8 ND 与存量大尺寸场景都使用 INT32 上限。
+        // A16W4/A16Fp8 PerChannel/PerTensor ND 和 A16W4/A16W8 PerGroup NZ C016 支持 n、k 大于 65535
         OP_TILING_CHECK(inputParams_.kSize > MAX_INT32 || inputParams_.nSize > MAX_INT32,
                         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                             inputParams_.opName, "x, weight",

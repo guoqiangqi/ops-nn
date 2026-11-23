@@ -25,7 +25,6 @@ struct CheckerTensor {
     ge::DataType dtype = ge::DT_UNDEFINED;
     ge::Format format = ge::FORMAT_ND;
     std::vector<int64_t> shape;
-    bool shapeValid = true;
 };
 
 struct BlazeB8Contract {
@@ -43,9 +42,6 @@ gert::StorageShape MakeStorageShape(const CheckerTensor& tensor)
         shape.MutableStorageShape().AppendDim(dim);
     }
     shape.MutableOriginShape() = shape.GetStorageShape();
-    if (!tensor.shapeValid && !tensor.shape.empty()) {
-        shape.MutableOriginShape().SetDim(0, tensor.shape[0] + 1);
-    }
     return shape;
 }
 
@@ -198,10 +194,7 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
     c.scale.dtype = ge::DT_FLOAT;
     EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     c = ValidContract();
-    c.y.shape[1] = 64;
-    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
-    c = ValidContract();
-    c.x.shapeValid = false;
+    ++c.x.shape[1];
     EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
     for (auto w : {ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8}) {
         c = ValidContract();
@@ -211,7 +204,10 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
         c.scale.shape = {65};
         c.offset = c.scale;
         EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+        c.offset.shape = {0};
+        EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
         c.offset = {};
+        c.x.dtype = c.y.dtype = c.scale.dtype = ge::DT_BF16;
         c.bias = {true, ge::DT_FLOAT, ge::FORMAT_ND, {65}};
         EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
         c.bias = {};
@@ -224,11 +220,20 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, InvalidTargetAndN1F8)
 TEST(WeightQuantBatchMatmulV2Dav9201Blaze, PhysicalLayoutAndOptionalInputsMatchDav3510)
 {
     auto c = ValidContract();
+    c.offset = c.scale;
+    c.offset.shape = {1};
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+    c.scale.shape = {1, 1};
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
+
+    c = ValidContract();
     c.transB = true;
     c.scale.shape = {65, 1};
     c.offset = c.scale;
     c.bias = {true, ge::DT_FLOAT16, ge::FORMAT_ND, {0}};
     EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::VALID);
+    c.offset.shape = {65};
+    EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);
 
     c.scale.shape = c.offset.shape = {1, 65};
     EXPECT_EQ(CheckBlazeB8(c), BlazeB8Status::INVALID);

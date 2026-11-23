@@ -41,7 +41,6 @@ private:
     bool isNZC016_ = false;
     ge::graphStatus CheckContext();
     bool CheckDtype();
-    bool CheckBiasDtype() const;
     bool CheckAttr();
     bool CheckShape();
     bool CheckInputShape(const gert::StorageShape* xShape, const gert::StorageShape* weightShape);
