@@ -68,7 +68,7 @@ STUB_REG_PASS("UniqueSortFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
 STUB_REG_PASS("WhereFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("ZZMatMulTOQBMMV3FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS, 0x04, 90000000);
 
-// ===== REG_DECOMPOSE_PASS（分解改写类，9 个）：V1→V2 算子承接改写，实现无守卫或守卫 90000000，
+// ===== REG_DECOMPOSE_PASS（分解改写类，11 个）：V1→V2 算子承接改写，实现无守卫或守卫 90000000，
 // 固定 kCompatibleInherited（运行门槛 9.0），与融合 pass 同体系注册到 kCompat 分区、同等待遇桥接 =====
 STUB_REG_PASS("ADeformableConv2dPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 STUB_REG_PASS("Conv2DBackpropFilterToV3FusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
@@ -83,7 +83,7 @@ STUB_REG_PASS("Conv3dToConv3dV2FusionPass", fe::SECOND_ROUND_BUILT_IN_GRAPH_PASS
 STUB_REG_PASS("DepthwiseToConv2dFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-// ===== 编译门槛 9.1 组（22 个）：实现编译守卫为 90000000 < 90100000 =====
+// ===== 编译门槛 9.1 组（23 个）：实现编译守卫为 90100000 =====
 // 固定 kCompatibleInherited（运行期不降级，运行门槛 9.0）
 STUB_REG_PASS("AConv2dMulFusion", fe::BUILT_IN_GRAPH_PASS, 0x04, 90000000);
 STUB_REG_PASS("ADepthwiseFusionPass", fe::BUILT_IN_GRAPH_PASS, 0x01, 90000000);
