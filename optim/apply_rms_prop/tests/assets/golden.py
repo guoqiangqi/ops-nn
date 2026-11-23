@@ -91,7 +91,8 @@ def apply_rms_prop_golden(
         # 无损转 numpy bf16 载体空数组（ttk resolve_numpy_dtype 解析，缺失
         # ml_dtypes 时兜底 tensorflow），与 _to_torch 的非空路径同口径
         if isinstance(var, torch.Tensor) and var.dtype == torch.bfloat16:
-            return [var.view(torch.uint16).numpy().view(_numpy_dtype("bfloat16")).copy()]
+            bf16_view = var.view(torch.uint16).numpy()
+            return [bf16_view.view(_numpy_dtype("bfloat16")).copy()]
         return [np.asarray(var).copy()]
 
     target_dtype_name = _dtype_name(var)
