@@ -45,7 +45,7 @@ public:
         pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueTarget_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueDout_, BUFFER_NUM, tileSize * sizeof(T));
-        pipe_.InitBuffer(outQueue_, BUFFER_NUM, tileSize * sizeof(T));
+        pipe_.InitBuffer(outQueue_, 1, tileSize * sizeof(T));
         pipe_.InitBuffer(tmpBufA_, tileSize * sizeof(float));
         pipe_.InitBuffer(tmpBufB_, tileSize * sizeof(float));
         pipe_.InitBuffer(tmpBufC_, tileSize * sizeof(float));
@@ -69,14 +69,14 @@ public:
     }
 
 private:
-    __aicore__ inline uint32_t GetTileLength(int64_t tileIdx)
+    __aicore__ inline int32_t GetTileLength(int64_t tileIdx)
     {
         int64_t processed = tileIdx * elemsPerTile_;
         int64_t remaining = coreLength_ - processed;
-        return static_cast<uint32_t>(remaining < elemsPerTile_ ? remaining : elemsPerTile_);
+        return static_cast<int32_t>(remaining < elemsPerTile_ ? remaining : elemsPerTile_);
     }
 
-    __aicore__ inline void CopyIn(int64_t tileIdx, uint32_t len)
+    __aicore__ inline void CopyIn(int64_t tileIdx, int32_t len)
     {
         uint64_t offset = coreOffset_ + tileIdx * elemsPerTile_;
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
@@ -92,7 +92,7 @@ private:
         inQueueDout_.EnQue(doutLocal);
     }
 
-    __aicore__ inline void Compute(uint32_t len)
+    __aicore__ inline void Compute(int32_t len)
     {
         AscendC::LocalTensor<T> predictT = inQueuePredict_.DeQue<T>();
         AscendC::LocalTensor<T> targetT = inQueueTarget_.DeQue<T>();
@@ -139,7 +139,7 @@ private:
         AscendC::Reciprocal(output, output, len);
     }
 
-    __aicore__ inline void CopyOut(int64_t tileIdx, uint32_t len)
+    __aicore__ inline void CopyOut(int64_t tileIdx, int32_t len)
     {
         uint64_t offset = coreOffset_ + tileIdx * elemsPerTile_;
         AscendC::LocalTensor<T> outLocal = outQueue_.DeQue<T>();
@@ -165,7 +165,7 @@ private:
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueuePredict_;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueTarget_;
     AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inQueueDout_;
-    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> outQueue_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQueue_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufA_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufB_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpBufC_;

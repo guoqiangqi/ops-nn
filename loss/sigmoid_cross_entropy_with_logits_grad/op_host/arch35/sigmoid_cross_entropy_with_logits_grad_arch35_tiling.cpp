@@ -71,8 +71,8 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
     int64_t elemsPerCore = Ops::Base::CeilAlign(Ops::Base::CeilDiv(totalElements, usedCoreNum), ELEM_ALIGN);
     int64_t launchCoreNum = Ops::Base::CeilDiv(totalElements, elemsPerCore);
 
-    // 2.UB切分：每个 tile 的 UB 占用 = 4 队列 × BUFFER_NUM(2) × dtype 字节 + 5 个 float 临时 buffer
-    int64_t perElemBytes = 4 * BUFFER_NUM * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
+    // 2.UB切分：UB 占用 = (3 输入队列 × BUFFER_NUM + 1 输出队列) × dtype 字节 + 5 个 float 临时 buffer
+    int64_t perElemBytes = (3 * BUFFER_NUM + 1) * dtypeBytes + 5 * static_cast<int64_t>(sizeof(float));
     int64_t ubAvailableBytes = Ops::Base::FloorAlign(ubSize, vRegSize) - UB_RESERVE_BYTES;
     if (ubAvailableBytes <= 0) {
         return false;
