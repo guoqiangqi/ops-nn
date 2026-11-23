@@ -147,6 +147,46 @@ TEST_F(AdaLayerNormQuantTiling, AdaLayerNormQuantTiling_001)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
 }
+
+TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
+{
+    auto* op_impl = gert::OpImplRegistry::GetInstance().GetOpImpl("AdaLayerNormQuant");
+    ASSERT_NE(op_impl, nullptr);
+    ASSERT_NE(op_impl->tiling, nullptr);
+
+    auto tiling_data = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(tiling_data, nullptr);
+    auto workspace_holder = gert::ContinuousVector::Create<size_t>(1);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+
+    gert::StorageShape x = {{4, 4, 0}, {4, 4, 0}};
+    gert::StorageShape scale = {{1}, {1}};
+    gert::StorageShape shift = {{1}, {1}};
+    gert::StorageShape weight = {{1}, {1}};
+    gert::StorageShape bias = {{1}, {1}};
+    gert::StorageShape smooth_scales = {{1}, {1}};
+    gert::StorageShape out = {{4, 4, 0}, {4, 4, 0}};
+    gert::StorageShape quant_scale = {{4, 4}, {4, 4}};
+    auto holder = gert::TilingContextFaker()
+                     .NodeIoNum(6, 2)
+                     .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                     .InputShapes({&x, &scale, &shift, &weight, &bias, &smooth_scales})
+                     .OutputShapes({&out, &quant_scale})
+                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                     .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001)}})
+                     .TilingData(tiling_data.get())
+                     .Workspace(workspace)
+                     .Build();
+
+    EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+}
 // namespace error_message
 
 #define EXPECT_ERROR_CODE(expected) EXPECT_TRUE(HasEZCode(expected)) << "Expected error code " << expected
