@@ -58,6 +58,9 @@ constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MIN_GROUP_NUM = 1;
 constexpr int64_t MAX_GROUP_NUM = 1024;
+constexpr int64_t MIN_GROUPED_ROT_DIM_NUM = 3;
+constexpr int64_t MAX_GROUPED_ROT_DIM_NUM = 4;
+constexpr int64_t MN_OVERFLOW_GUARD = 4; // guard factor: M*N*4 (max element bytes) must not overflow INT64_MAX
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t ROT_K_SIZE_32 = 32;
@@ -655,7 +658,9 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     const auto& rotShape = rotation->GetViewShape();
     const auto& groupShape = groupList->GetViewShape();
     const auto rotRank = rotShape.GetDimNum();
-    OP_CHECK(xShape.GetDimNum() == 2 && (rotRank == 3 || rotRank == 4) && groupShape.GetDimNum() == 1,
+    OP_CHECK(xShape.GetDimNum() == DIM_MIN &&
+                 (rotRank == MIN_GROUPED_ROT_DIM_NUM || rotRank == MAX_GROUPED_ROT_DIM_NUM) &&
+                 groupShape.GetDimNum() == 1,
              OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                  kOpName, "x, rotation, groupList",
                  FormatString("%zuD, %zuD, %zuD", xShape.GetDimNum(), rotRank, groupShape.GetDimNum()).c_str(),
@@ -692,7 +697,8 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
         return false);
     OP_CHECK(
         M >= 0 && N > 0 && N % K == 0 && M <= std::numeric_limits<uint32_t>::max() &&
-            N <= std::numeric_limits<uint32_t>::max() && M <= std::numeric_limits<int64_t>::max() / N / 4,
+            N <= std::numeric_limits<uint32_t>::max() &&
+            M <= std::numeric_limits<int64_t>::max() / N / MN_OVERFLOW_GUARD,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             kOpName, "x.M, x.N, rotation.K",
             FormatString("%s, %s, %s", std::to_string(M).c_str(), std::to_string(N).c_str(), std::to_string(K).c_str())
@@ -701,7 +707,7 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
             "and M*N <= INT64_MAX/4"),
         return false);
     OP_CHECK(
-        rotRank != 4 || rotShape.GetDim(1) == N / K,
+        rotRank != MAX_GROUPED_ROT_DIM_NUM || rotShape.GetDim(1) == N / K,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(kOpName, "rotation.dim1, x.N, rotation.K",
                                                FormatString("%s, %s, %s", std::to_string(rotShape.GetDim(1)).c_str(),
                                                             std::to_string(N).c_str(), std::to_string(K).c_str())
@@ -752,13 +758,11 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    CHECK_RET(x != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
-
     CHECK_RET(workspaceSize != nullptr && executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto ret = CheckParams(x, rotation, alpha, yOut, scaleOut, nullptr, 0);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
     const char* roundModeValue = (roundMode != nullptr) ? roundMode : "rint";
     CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckScaleAlgValid(scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
@@ -831,13 +835,11 @@ aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(const aclTensor* x, const aclTens
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    CHECK_RET(x != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
-
     CHECK_RET(workspaceSize != nullptr && executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto ret = CheckParams(x, rotation, alpha, yOut, scaleOut, groupList, groupListType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
     const char* roundModeValue = (roundMode != nullptr) ? roundMode : "rint";
     CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckScaleAlgValid(scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
