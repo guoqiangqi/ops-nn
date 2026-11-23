@@ -26,15 +26,13 @@ update_slots 两分支均显式传参比对。
 运行时, stdin/stdout 长度前缀 + pickle 通信, 启动一次后复用)。
 
 精度口径: float32 输入提升到 float64(TF float64)计算, 结果按目标 dtype
-舍入交付; float16 输入提升到 float32 计算(镜像 kernel 的低精度计算路径)。
-epsilon 与 lr 在提升计算前先量化到 float32(与被测算子按 float32 消费
+舍入交付。epsilon 与 lr 在提升计算前先量化到 float32(与被测算子按 float32 消费
 这两值的口径一致)。
 
 注册名(按各调用路径查找键并集注册):
   - "inplace_apply_adagrad_v2"   <- Kernel/GEIR 路径 CSV op_name(snake_case)
   - "InplaceApplyAdagradV2"      <- GE 类型名变体(REG_OP 注册名)
-  (本算子无公开 aclnn 接口, 函数注册表中的 aclnn 键为休眠保留;
-   TF API 参数序入口 InplaceApplyAdagradV2TfSpec 为内部 oracle 复用实现,
+  (TF API 参数序入口 InplaceApplyAdagradV2TfSpec 为内部 oracle 复用实现,
    无 TF E2E 路由绑定, 不经 __spec__ 暴露 api_name)
 
 golden_mode 契约(由测试框架经 kwarg 下发):
@@ -64,7 +62,6 @@ import numpy as np
 # 外部插件函数注册表(旧约定兼容层): 模式 → {查找名 → 模块级函数名}
 __golden__ = {
     "kernel": {"inplace_apply_adagrad_v2": "_inplace_apply_adagrad_v2_golden"},
-    "aclnn": {"aclnnInplaceApplyAdagradV2": "_inplace_apply_adagrad_v2_golden"},
 }
 
 
@@ -94,11 +91,9 @@ _TF_SERVER_SCRIPT = textwrap.dedent(r'''
     import tensorflow as tf
 
     # numpy dtype → TF 计算精度映射(提升口径, 见模块 docstring):
-    #   float16 → float32(镜像 kernel 低精度路径)
     #   float32 → float64(高精度真值)
     #   float64 → float64
     _NP_TO_TF_DTYPE = {
-        np.dtype(np.float16): tf.float32,
         np.dtype(np.float32): tf.float64,
         np.dtype(np.float64): tf.float64,
     }
@@ -350,9 +345,8 @@ def _is_bf16(x):
     return "bfloat16" in str(getattr(x, "dtype", ""))
 
 
-# TF subprocess 支持的 numpy dtype(fp16/fp32/fp64, 均按提升口径计算)
+# TF subprocess 支持的 numpy dtype(fp32/fp64, 均按提升口径计算)
 _TF_SUPPORTED_DTYPES = {
-    np.dtype(np.float16),
     np.dtype(np.float32),
     np.dtype(np.float64),
 }
@@ -376,19 +370,14 @@ def _resolve_native_dtype(var, golden_mode):
 
 
 def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
-    """InplaceApplyAdagradV2 golden(兼容 kernel 与 aclnn 两种位置参数布局)。
+    """InplaceApplyAdagradV2 golden。
 
-    kernel 模式: args = (var, accum, lr, grad), 4 个 numpy 数组按位置传入
-    aclnn 模式: 按 C header 参数布局传位置参数
-                args = (var, accum, lr, grad, epsilon, updateSlots, outVar, outAccum, ...)
-                tensor 位传 torch.Tensor, scalar 位传 scalar, attr 位传 attr 值
-
-    两种模式都取前 4 个作为输入, epsilon/update_slots 优先从 kwargs 取
-    (kernel 模式), 回退到位置参数(aclnn 模式)。
+    kernel/geir 模式: args = (var, accum, lr, grad), 4 个 numpy 数组按位置传入;
+    epsilon/update_slots 从 kwargs 取。
     use_locking 不消费(本算子仅支持 false, TF 侧固定传 false)。
 
     路由策略(fail-fast, 无静默回退):
-      - float16/float32/float64 + 非 bf16 → 持久化 subprocess 实调
+      - float32/float64 + 非 bf16 → 持久化 subprocess 实调
         tf.raw_ops.ResourceApplyAdagradV2(提升精度计算); TF 子进程异常显式上抛,
         不做任何静默降级(ImportError/异常驱动回退属违禁形态)
       - bfloat16 等 TF 计算核不支持的 dtype → 显式报错(本算子 dtype 域仅
@@ -409,12 +398,9 @@ def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
     # 提取标量 lr
     lr = float(lr_tensor.flat[0]) if lr_tensor.size > 0 else 0.0
 
-    # 提取 attributes(kernel 模式从 kwargs, aclnn 模式从位置参数回退)
-    # aclnn 头文件布局: var, accum, lr, grad, epsilon, updateSlots, outVar, outAccum
-    epsilon = float(kwargs.get("epsilon", args[4] if len(args) > 4 else 1e-10))
-    update_slots = kwargs.get(
-        "update_slots", kwargs.get("updateSlots", args[5] if len(args) > 5 else True)
-    )
+    # 提取 attributes(kernel/geir 模式从 kwargs 取)
+    epsilon = float(kwargs.get("epsilon", 1e-10))
+    update_slots = kwargs.get("update_slots", kwargs.get("updateSlots", True))
 
     # 参数 dtype 契约对齐: epsilon 为 float32 必填属性, lr 为 float32 张量的
     # 首元素(标量因子), 被测算子均按 float32 消费(TilingData float /
@@ -432,7 +418,7 @@ def _inplace_apply_adagrad_v2_golden(*args, **kwargs):
     # 记录原始 numpy dtype(用于路由判断)
     original_np_dtype = var.dtype
 
-    # 判断是否走 TF: fp16/fp32/fp64 + 非 bf16
+    # 判断是否走 TF: fp32/fp64 + 非 bf16
     use_tf = not orig_is_bf16 and np.dtype(original_np_dtype) in _TF_SUPPORTED_DTYPES
 
     if not use_tf:
