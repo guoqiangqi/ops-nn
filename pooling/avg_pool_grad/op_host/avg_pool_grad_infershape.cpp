@@ -226,11 +226,14 @@ ge::graphStatus InferShape4AvgPoolGrad(gert::InferShapeContext* context)
 
 ge::graphStatus InferDataType4AvgPoolGrad(gert::InferDataTypeContext* context)
 {
-        if (context == nullptr) {
-            return ge::GRAPH_FAILED;
-        }
-        return context->SetOutputDataType(IDX_OUTPUT, context->GetInputDataType(IDX_GRAD_INPUT));
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    return context->SetOutputDataType(IDX_OUTPUT, context->GetInputDataType(IDX_GRAD_INPUT));
 }
 
-IMPL_OP_INFERSHAPE(AvgPoolGrad).InputsDataDependency({0}).InferShape(InferShape4AvgPoolGrad).InferDataType(InferDataType4AvgPoolGrad);
+IMPL_OP_INFERSHAPE(AvgPoolGrad)
+    .InputsDataDependency({0})
+    .InferShape(InferShape4AvgPoolGrad)
+    .InferDataType(InferDataType4AvgPoolGrad);
 } // namespace ops
