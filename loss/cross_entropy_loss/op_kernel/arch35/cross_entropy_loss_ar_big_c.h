@@ -1269,10 +1269,11 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
 }
 
 // labelS==0 pass1：在线融合行 max 与 sumexp。每块先经 GetRowMax 更新运行最大值 m_k，再以 exp(x-m_k)
-// 求块内和 s_k（ReduceSum AR），按逐块 m_k/s_k 缩放维护运行和 S = S*exp(m_prev-m_k)+s_k；
-// S 与 m_prev 复用 cacheUb_ 槽位：cacheStart_ 块第 0 元素为 S，前一块（cacheStart_-1，labelS==0 路径
-// 不经 UpdateCache，为空闲 scratch，且 cacheStart_>=1 恒成立）第 0 元素为 m_prev；不得落在 cacheUb_
-// 末尾之后（紧邻 lossUb_，会别名 row0 的 lse 暂存）。x 每块仅读一次。
+// 求块内和 s_k（ReduceSum AR），按逐块 m_k/s_k 缩放维护运行和 S = S*exp(m_prev-m_k)+s_k。
+// S 位于 cacheStart_ 槽第 0 元素（pass2 的 ComputeSubLast 广播读取同一槽）；m_prev 仅在 cLoopTimes_>=2
+// （此时 cacheStart_>=1，tiling countOnes 返回 popcount-1）时使用 cacheStart_-1 空闲槽（labelS==0 路径
+// 不经 UpdateCache）；cLoopTimes_==1 时 cacheStart_==0，仅单块、无缩放，S=s_0 直存，mSlot 不得访问
+// （cacheUb_ 仅 1 块，前后访问均越界）。x 每块仅读一次。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
@@ -1283,7 +1284,7 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     auto sumUbAddr = (__ubuf__ float*)sumUb.GetPhyAddr();
     __ubuf__ float* sSlot = cacheUbAddr + cacheStart_ * ONE_BLOCK_NUM_B32;
     __ubuf__ float* mSlot = sSlot - ONE_BLOCK_NUM_B32;
-    {
+    if (cLoopTimes_ > 1) {
         __VEC_SCOPE__
         {
             RegTensor<float> initReg;
@@ -1307,20 +1308,30 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         inputQueue_.FreeTensor(inputUB);
         uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignC)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, tmpUb, srcShape, false);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> sReg, mPrevReg, mCurReg, sNewReg, subReg, expReg, mulReg, addReg;
-            MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-            AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
-            AscendC::Reg::LoadAlign(mPrevReg, mSlot);
-            AscendC::Reg::LoadAlign(mCurReg, maxUbAddr);
-            AscendC::Reg::LoadAlign(sReg, sSlot);
-            AscendC::Reg::Sub(subReg, mPrevReg, mCurReg, pOne);
-            AscendC::Reg::Exp(expReg, subReg, pOne);
-            AscendC::Reg::Mul(mulReg, sReg, expReg, pOne);
-            AscendC::Reg::Add(addReg, mulReg, sNewReg, pOne);
-            AscendC::Reg::StoreAlign(sSlot, addReg, pOne);
-            AscendC::Reg::StoreAlign(mSlot, mCurReg, pOne);
+        if (cLoopTimes_ > 1) {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> sReg, mPrevReg, mCurReg, sNewReg, subReg, expReg, mulReg, addReg;
+                MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+                AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
+                AscendC::Reg::LoadAlign(mPrevReg, mSlot);
+                AscendC::Reg::LoadAlign(mCurReg, maxUbAddr);
+                AscendC::Reg::LoadAlign(sReg, sSlot);
+                AscendC::Reg::Sub(subReg, mPrevReg, mCurReg, pOne);
+                AscendC::Reg::Exp(expReg, subReg, pOne);
+                AscendC::Reg::Mul(mulReg, sReg, expReg, pOne);
+                AscendC::Reg::Add(addReg, mulReg, sNewReg, pOne);
+                AscendC::Reg::StoreAlign(sSlot, addReg, pOne);
+                AscendC::Reg::StoreAlign(mSlot, mCurReg, pOne);
+            }
+        } else {
+            __VEC_SCOPE__
+            {
+                RegTensor<float> sNewReg;
+                MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+                AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
+                AscendC::Reg::StoreAlign(sSlot, sNewReg, pOne);
+            }
         }
     }
 }
