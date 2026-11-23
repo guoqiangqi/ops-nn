@@ -61,6 +61,7 @@ constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr int64_t MIN_GROUPED_ROT_DIM_NUM = 3;
 constexpr int64_t MAX_GROUPED_ROT_DIM_NUM = 4;
 constexpr int64_t MN_OVERFLOW_GUARD = 4; // guard factor: M*N*4 (max element bytes) must not overflow INT64_MAX
+constexpr int64_t MAX_SCALE_ALG = 2;     // same name and value as the tiling layer's MAX_SCALE_ALG
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t ROT_K_SIZE_32 = 32;
@@ -592,7 +593,7 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
                  return false);
     } else if (yDtype == op::DataType::DT_FLOAT4_E2M1) {
         OP_CHECK(
-            scaleAlg == 0 || scaleAlg == 2,
+            scaleAlg == 0 || scaleAlg == MAX_SCALE_ALG,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 kOpName, "scaleAlg", FormatString("%ld", scaleAlg).c_str(),
                 FormatString("The value of %s must be in %s for %s output", "scaleAlg", "{0, 2}", "MXFP4").c_str()),
@@ -618,7 +619,7 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
 static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclTensor* yOut)
 {
     auto yDtype = yOut->GetDataType();
-    if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == 2) {
+    if (yDtype == op::DataType::DT_FLOAT4_E2M1 && scaleAlg == MAX_SCALE_ALG) {
         OP_CHECK(dstTypeMax >= SIX && dstTypeMax <= TWELVE,
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                      kOpName, "dstTypeMax", FormatString("%.17g", dstTypeMax).c_str(),
