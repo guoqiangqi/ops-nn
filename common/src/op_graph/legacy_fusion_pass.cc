@@ -36,7 +36,7 @@
 //   - 运行期门槛（STUB_REG_PASS 第 4 参）= 实现的运行期 Stage 判定阈值：实现为
 //     IsTargetVersion()/IsGeVersionSupported()/Get*Stage() 判定型的（不足时降级 kAfterInferShape），
 //     桩取同一阈值；实现为固定 kCompatibleInherited 的，桩取 90000000
-//   - 构建形态门槛：单算子选择性构建（build.sh --ops=，CMake 变量 ASCEND_OP_NAME 非空）时本文件
+//   - 构建形态门槛：单算子选择性构建（build.sh --ops=，CMake 变量 ASCEND_OP_NAME 已定义）时本文件
 //     不参与编译（common/CMakeLists.txt 门控 add_subdirectory）——pattern 实现随算子模块被 --ops 裁剪，
 //     名字与实现分离会让 fe 图优化报 E29999 pattern fusion is nullptr（issue #9971）；
 //     单算子包的内置 pass 注册表由全量部署的基础环境提供
