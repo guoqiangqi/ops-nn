@@ -39,7 +39,7 @@ kda_prolog(
 | decay_projection_b_weight | `[D,P]` | BF16/NZ | in | 本地 TP 分片。 |
 | beta_projection_weight | `[H,N]` | BF16/NZ | in | 本地 beta 投影；NZ 存储包含所需的物理 padding。 |
 | conv1d_weight | `[4,3P]` | BF16/ND | in | 无 bias 的 depthwise 权重，当前使用整网已准备的 `[4,3P]`；原始 `[3P,1,4]` / `[3,N,4,D]` 布局已预留，尚未实现。 |
-| conv_state | `[pool,K-1+next_n,3P]` | BF16 | in/out | 请求池通常为全局 batch 容量加 1，可大于本次活动 B；slot 0 为 null。Prefill 只更新前 3 行，后续 next_n 行保持不变。允许 0 轴非连续（分页池）：其余轴必须连续、0 轴 stride ≥ `[K-1+next_n,3P]` 块长，内核按 `stride(0)` 定位槽位。 |
+| conv_state | `[pool,K-1+next_n,3P]` | BF16 | in/out | 请求池通常为全局 batch 容量加 1，可大于本次活动 B；slot 0 为 null。Prefill 只更新行尾的末 3 行（K-1=3 的 Conv 历史，位于 offset = cache_length - (K-1)），前面的 next_n 行保持不变。允许 0 轴非连续（分页池）：其余轴必须连续、0 轴 stride ≥ `[K-1+next_n,3P]` 块长，内核按 `stride(0)` 定位槽位。 |
 | cache_indices | `[B]` | int32 | in，可选 | 请求在 Conv cache 中的槽位；0 不读取或写入 cache，多个请求可以使用 null slot。 |
 | pad_slot_id | scalar | int32 | in，可选 | 预留：框架填充出来的请求位置（如 -1 indices），无真实缓存槽；当前非 None 明确报不支持。 |
 | null_block_id | `[1]` | int32 | in，可选 | 预留：状态池空块编号（如 0 indices），命中时跳过该请求；当前非 None 明确报不支持。 |
