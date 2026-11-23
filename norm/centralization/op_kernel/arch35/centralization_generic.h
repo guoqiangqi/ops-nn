@@ -124,10 +124,7 @@ private:
         return (elements + blockElements - 1) / blockElements * blockElements;
     }
 
-    // 窄列行距：valid < 64 lane 时从向量对齐（64 元素）压到 32B 块对齐（4-16 元素），
-    // UB 密度提升 4-16x——每批多处理 4-16x 行，队列操作次数同比例减少。
-    // AccumulateRowsSmallInnerKahan / CentralizeRowsSmallInnerHiLo 的掩码向量加载
-    // 不依赖 64-lane 对齐（preg 按 activeCount 截断），仅要求地址可寻址。
+    // 不足一个向量的行按 32 字节对齐，其余按 V_LENGTH 个元素对齐。
     __aicore__ inline int64_t OptimalRowStride(int64_t validElements) const
     {
         return validElements < V_LENGTH ? AlignToBlock(validElements) : AlignToVector(validElements);
@@ -165,13 +162,16 @@ private:
         return base;
     }
 
-    __aicore__ inline int64_t IrregularReduceOuterOffset(int64_t reduceOuter) const
+    __aicore__ inline int64_t IrregularReduceOuterOffset(int64_t reduceOuter, int64_t* coords = nullptr) const
     {
         int64_t offset = 0;
         int64_t value = reduceOuter;
         for (int64_t i = 0; i < tiling_->irregularReduceOuterRank; ++i) {
             const int64_t coord = value / tiling_->irregularReduceOuterIndexStrides[i];
             value %= tiling_->irregularReduceOuterIndexStrides[i];
+            if (coords != nullptr) {
+                coords[i] = coord;
+            }
             offset += coord * tiling_->reduceStrides[i];
         }
         return offset;
@@ -351,7 +351,7 @@ private:
                 LoadRegForDtype<T>(inputAddr, xReg, pregLoop, static_cast<uint32_t>(inputOffset) + offset);
                 LoadRegForDtype<float>(sumAddr, sumReg, pregLoop, static_cast<uint32_t>(sumOffset) + offset);
                 LoadRegForDtype<float>(sumAddr, corrReg, pregLoop, static_cast<uint32_t>(corrOffset) + offset);
-                // Neumaier: t = sum + x; corr += (sum - t) + x（真值 = sum + corr）
+                // 按 sum 和 x 的绝对值选择补偿公式，保留本次加法的舍入残差。
                 Add(tReg, sumReg, xReg, pregLoop);
                 Abs(absSum, sumReg, pregLoop);
                 Abs(absX, xReg, pregLoop);
@@ -361,7 +361,7 @@ private:
                 Sub(c2Reg, xReg, tReg, pregLoop);
                 Add(c2Reg, c2Reg, sumReg, pregLoop);
                 Select(addReg, c1Reg, c2Reg, dom);
-                // inf/NaN 保护：t 非有限时补偿置 0，避免 inf-inf=NaN 污染
+                // t 非有限时，本次加法的残差取零。
                 Abs(absSum, tReg, pregLoop);
                 Compares<float, CMPMODE::LE>(fin, absSum, 3.4028235e38f, pregLoop);
                 Select(addReg, addReg, zeroReg, fin);

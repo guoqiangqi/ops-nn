@@ -29,7 +29,7 @@ class TestCentralizationNumerics(unittest.TestCase):
 
         @tf.function(autograph=False)
         def centralize(x, axis):
-            return op(x=x, axes=[axis])
+            return op(x=x, axes=list(axis) if isinstance(axis, tuple) else [axis])
 
         cls.centralize = staticmethod(centralize)
 
@@ -38,6 +38,61 @@ class TestCentralizationNumerics(unittest.TestCase):
         with np.errstate(invalid="ignore", over="ignore"):
             expected = (wide - wide.mean(axis=axis, keepdims=True)).astype(x.dtype)
         np.testing.assert_array_equal(self.centralize(x, axis).numpy(), expected)
+
+    def test_packed_rows_with_partial_tail(self):
+        for dtype in (np.float16, np.float32):
+            for width in (1, 2, 3, 5, 15, 20, 64):
+                with self.subTest(dtype=dtype, width=width):
+                    values = np.arange(2053 * width, dtype=np.int32) % 173 - 86
+                    x = values.astype(dtype).reshape(-1, width)
+                    x[[0, 63, -1], 0] = [np.inf, np.nan, -np.inf]
+                    if dtype == np.float32:
+                        x[1] = 2.0**-120
+                    self.assert_centered(x, 1)
+
+    def test_short_reduction_between_kept_axes(self):
+        for width, inner in ((2, 4), (3, 3), (4, 5), (6, 12)):
+            with self.subTest(width=width, inner=inner):
+                x = (np.arange(2053 * width * inner, dtype=np.int32) % 173 - 86).astype(
+                    np.float32
+                )
+                x = x.reshape(-1, width, inner)
+                x[0, 0, 0] = np.inf
+                x[-1, :, -1] = np.finfo(np.float32).max
+                self.assert_centered(x, 1)
+
+    def test_segmented_suffix_cancels_before_overflow(self):
+        x = np.zeros((7, 6, 2, 7, 4, 3, 8, 2), dtype=np.float32)
+        peak = np.float32(np.finfo(np.float32).max * 0.75)
+        # The second segment sums to zero. Flattening both segments would add peak to peak first.
+        x[0, 0, 0, 0, 0, 0, 0, 0] = peak
+        x[0, 0, 0, 0, 1, 0, 0] = [peak, -peak]
+        self.assert_centered(x, (1, 4, 7))
+
+    def test_parallel_suffix_segments(self):
+        for dtype in (np.float16, np.float32):
+            for outer, suffix in ((97, 160), (151, 159)):
+                with self.subTest(dtype=dtype, outer=outer, suffix=suffix):
+                    # Each group spans several cores. Exercise both offset-table and computed offsets.
+                    rows = np.arange(outer, dtype=dtype)[:, None] - outer // 2
+                    x = np.empty((outer, 2, suffix), dtype=dtype)
+                    x[:, 0, :] = rows + 32
+                    x[:, 1, :] = -rows - 16
+                    self.assert_centered(x, (0, 2))
+                    x[-1, 0, -1] = np.inf
+                    self.assert_centered(x, (0, 2))
+
+    def test_repeating_physical_groups(self):
+        for dtype in (np.float16, np.float32):
+            for shape in ((16388, 2, 2, 4), (16386, 2, 4)):
+                with self.subTest(dtype=dtype, shape=shape):
+                    x = np.broadcast_to(
+                        np.arange(np.prod(shape[1:])).reshape(shape[1:]), shape
+                    ).astype(dtype)
+                    x[1::2] += 8
+                    self.assert_centered(x, (0, 2))
+                    x.reshape(-1)[-1] = np.inf
+                    self.assert_centered(x, (0, 2))
 
     def test_finite_mean_at_float_limit(self):
         for sign in (-1, 1):
@@ -62,6 +117,9 @@ class TestCentralizationNumerics(unittest.TestCase):
                         x[1, -1] = 1.0
                         x[3] = x[1]
                         x[3, -1] = 2.0**-120
+                        if width == 64:
+                            x[4:6] = x[1]
+                            x[4:6, -1] = [2.0**-121, 2.0**-126]
                     x[2, :3] = [limit, limit, -np.inf]
                 self.assert_centered(x, 1)
 

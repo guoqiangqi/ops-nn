@@ -11,6 +11,10 @@
 #define OPS_NORM_CENTRALIZATION_TILING_DATA_H_
 #include <cstdint>
 
+namespace Centralization {
+constexpr int64_t kMaxPackedFp32Columns = 128;
+} // namespace Centralization
+
 struct CentralizationTilingData {
     int64_t reduceRank = 0;
     int64_t keepRank = 0;
