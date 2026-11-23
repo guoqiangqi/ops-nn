@@ -130,6 +130,15 @@ public:
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
         DEFINE_STUCT_FIELD(uint32_t, realMSize_);
+        // ---- 核间切K（Cout 轴）运行期状态 ----
+        DEFINE_STUCT_FIELD(uint8_t, enableCoreKSplit_);   // tiling 常量（全 launch 恒定）
+        DEFINE_STUCT_FIELD(uint8_t, isTailSlice_);        // phase 量：本块是否处于 K 切片相
+        DEFINE_STUCT_FIELD(uint8_t, coreKSplitMode_);     // 0=off 1=U 2=T
+        DEFINE_STUCT_FIELD(uint32_t, kSplitNum_);         // kSplit（协作核数）
+        DEFINE_STUCT_FIELD(uint64_t, kSplitSliceM_);      // 归约片 M 行数（8 对齐）
+        DEFINE_STUCT_FIELD(uint32_t, kSplitChunkM_);      // v1.4：每 lane 行段行数（§3.3）
+        DEFINE_STUCT_FIELD(uint64_t, kSplitSliceStride_); // 相邻切片在 fp32 workspace 中的元素跨度
+        DEFINE_STUCT_FIELD(uint64_t, kSplitBaseElems_);   // 本核切片在 fp32 workspace 中的元素起始偏移
 
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);
@@ -192,11 +201,15 @@ public:
         DEFINE_STUCT_FIELD(bool, hasSecondOutput_);
 #endif
         DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
+        // 核间切K：K 切片部分和区（以 usrWsp 为绝对基址，不受 vecTrans/splitK 段相对偏移影响）
+        DEFINE_STUCT_FIELD(GlobalTensor<float>, kSplitWspGm_);
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_); // tmp workspace for kernel split
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) || __DAV_35_FAMILY__
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, redAccBuf_, TPosition::VECIN);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, redPeerBuf_, TPosition::VECCALC);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, ndVecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, idxVecBuf_, TPosition::VECCALC);

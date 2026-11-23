@@ -41,7 +41,17 @@ static __aicore__ inline uint64_t ComputeDstOffset(Intf* self,
                                                    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams)
 {
     uint64_t dstOffset = 0;
-    if (self->ctx.enableSplitDk_) {
+    if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+        // 片内布局: NCDHW -> [n][m]（n 方向行距 kSplitSliceM_）；NDHWC -> [m][n]（m 方向行距 singleCoreCin）
+        const bool ndhwc = (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        fixPipeParams.dstStride = ndhwc ? self->ctx.tiling_->singleCoreCin :
+                                          static_cast<uint32_t>(self->ctx.kSplitSliceM_);
+        const uint64_t nStride = ndhwc ? 1ULL : self->ctx.kSplitSliceM_;
+        const uint64_t mStride = ndhwc ? static_cast<uint64_t>(self->ctx.tiling_->singleCoreCin) : 1ULL;
+        dstOffset = self->ctx.kSplitBaseElems_ +
+                    static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * nStride +
+                    static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * mStride;
+    } else if (self->ctx.enableSplitDk_) {
         // workspace格式: D singleCoreCin/baseN singleCoreM/baseM baseN baseM
         fixPipeParams.dstStride = self->ctx.baseUseM_;
         uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
@@ -75,7 +85,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf* self, const GlobalTensor<
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> fixPipeParams;
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
     // SplitK/SplitDk场景需将FP32中间结果写入workspace继续累加，避免Fixpipe提前量化为DstT
-    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_ || self->ctx.enableCoreKSplit_) {
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
     }
 
@@ -95,13 +105,24 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf* self, const GlobalTensor<
                                                                              self->ctx.tiling_->enRelu0);
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
-    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_ || self->ctx.enableCoreKSplit_) {
 #if !__CUBE_VECTOR_FUSION_ONLY__
-        if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
-            Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
-                                                    useC1Buf.template ReinterpretCast<float>(), fixPipeParams);
+        // 切K：目的地址用 usrWsp 绝对基址；基线 splitK/splitDk 仍用 l0cOutGm_
+        // 注意：不在 device 侧拷贝 GlobalTensor（避免运行期构造不确定），改为两条直接调用分支
+        if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+            if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+                Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.kSplitWspGm_[dstOffset],
+                                                        useC1Buf.template ReinterpretCast<float>(), fixPipeParams);
+            } else {
+                Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.kSplitWspGm_[dstOffset], useC1Buf, fixPipeParams);
+            }
         } else {
-            Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
+            if constexpr (std::is_same<typename Intf::L0cT, int32_t>::value) {
+                Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset],
+                                                        useC1Buf.template ReinterpretCast<float>(), fixPipeParams);
+            } else {
+                Fixpipe<float, float, CFG_COLUMN_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
+            }
         }
 #endif
     } else {
@@ -114,7 +135,15 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
                                                  LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
     uint64_t dstOffset = 0;
-    if (self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+        // 切片内布局: NCDHW -> [n][m]；NDHWC -> [m][n]
+        const bool ndhwc = (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NDHWC);
+        const uint64_t nStride = ndhwc ? 1ULL : self->ctx.kSplitSliceM_;
+        const uint64_t mStride = ndhwc ? static_cast<uint64_t>(self->ctx.tiling_->singleCoreCin) : 1ULL;
+        dstOffset = self->ctx.kSplitBaseElems_ +
+                    static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN * nStride +
+                    static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM * mStride;
+    } else if (self->ctx.useUbAccumForSplitK_) {
         dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, GetBlockIdx());
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
@@ -134,8 +163,12 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     // loop2_dst_stride, element
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)
+    if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+        // 切K片内布局 [m][n]：m 方向行距 singleCoreCin
+        fixPipeParams.dstStride = self->ctx.tiling_->singleCoreCin;
+    }
     SetFixPipeQuantVal<Intf, CO2Layout::ROW_MAJOR>(self, fixPipeParams);
-    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_ || self->ctx.enableCoreKSplit_) {
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
     }
     fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
@@ -143,11 +176,18 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(Intf* self, const GlobalTensor<
     fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
                                                                              self->ctx.tiling_->enRelu0);
 #endif
-    if (self->ctx.useUbAccumForSplitK_) {
+    if (self->ctx.useUbAccumForSplitK_ || self->ctx.enableCoreKSplit_) {
 #if !__CUBE_VECTOR_FUSION_ONLY__
         // 写入workspace需要保证数据连续便于UB搬运和Cast
-        fixPipeParams.dstStride = self->ctx.baseUseN_;
-        Fixpipe<float, float, CFG_ROW_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
+        if (!self->ctx.enableCoreKSplit_) {
+            // 既有 splitK：按当前 N 块连续写；切K：按 [m][n] 切片布局（行距 singleCoreCin）
+            fixPipeParams.dstStride = self->ctx.baseUseN_;
+        }
+        if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+            Fixpipe<float, float, CFG_ROW_MAJOR>(self->ctx.kSplitWspGm_[dstOffset], useC1Buf, fixPipeParams);
+        } else {
+            Fixpipe<float, float, CFG_ROW_MAJOR>(self->ctx.l0cOutGm_[dstOffset], useC1Buf, fixPipeParams);
+        }
 #endif
     } else {
         LoadL0c2GMFixPipeRow(self, 0, dstOffset, output, useC1Buf, fixPipeParams);

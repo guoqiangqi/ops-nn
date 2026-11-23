@@ -74,7 +74,7 @@ static __aicore__ inline void SetEnAtomic(Intf* self, uint8_t enAtomic)
                 SetAtomicAdd<float>();
             }
         }
-        if (self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) {
+        if ((self->ctx.enableSplitK_ && self->ctx.useUbAccumForSplitK_) || self->ctx.enableCoreKSplit_) {
             if (enAtomic == 1) {
                 SetAtomicAdd<float>();
             }

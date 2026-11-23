@@ -308,6 +308,49 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
 }
 
 template <class Intf>
+__aicore__ inline void InitCoreKSplitParams(Intf* self)
+{
+    const auto* tiling = self->ctx.tiling_;
+    self->ctx.enableCoreKSplit_ = 0;
+    self->ctx.isTailSlice_ = 0;
+    self->ctx.coreKSplitMode_ = 0;
+    self->ctx.kSplitNum_ = 1;
+    self->ctx.kSplitSliceStride_ = 0;
+    self->ctx.kSplitBaseElems_ = 0;
+    // 双条件：防 KB / 旧二进制缺字段
+    if (tiling->enableCoreKSplit != 1 || tiling->coreKSplitNum < 2) {
+        self->ctx.kSplitSliceM_ = 0;
+        return;
+    }
+    self->ctx.enableCoreKSplit_ = 1;
+    self->ctx.coreKSplitMode_ = tiling->coreKSplitMode;
+    self->ctx.kSplitNum_ = tiling->coreKSplitNum;
+    self->ctx.kSplitSliceM_ = (tiling->singleCoreM + 7U) & ~static_cast<uint64_t>(7U); // CeilAlign(singleCoreM, 8)
+    // v1.4 §3.3：chunkM 由 lane 数决定（laneNum = 2×kSplit），UB 兜底再分段
+    {
+        const uint32_t sCin = static_cast<uint32_t>(tiling->singleCoreCin);
+        const uint32_t laneNum = 2U * static_cast<uint32_t>(self->ctx.kSplitNum_);
+        uint32_t chunkM = static_cast<uint32_t>(DivCeil(self->ctx.kSplitSliceM_, static_cast<uint64_t>(laneNum)));
+        chunkM = (chunkM + 7U) & ~7U;
+        if (chunkM < 8U) {
+            chunkM = 8U;
+        }
+        constexpr uint32_t ubBudget = AscendC::TOTAL_UB_SIZE - (16U * 1024U);
+        // P1-2：三块缓冲 = acc(4B) + peer(4B) + store(sizeof(DstT)) ⇒ 每元素 (8 + sizeof(DstT)) 字节
+        const uint32_t perElemBytes = 8U + static_cast<uint32_t>(sizeof(typename Intf::DstT));
+        if (sCin > 0) {
+            while (chunkM * sCin * perElemBytes > ubBudget / 2U && chunkM > 8U) {
+                chunkM = (chunkM / 2U + 7U) & ~7U;
+            }
+        }
+        self->ctx.kSplitChunkM_ = chunkM;
+    }
+    const uint64_t sliceBytes = AlignUp(self->ctx.kSplitSliceM_ * tiling->singleCoreCin * sizeof(float),
+                                        static_cast<uint64_t>(512));
+    self->ctx.kSplitSliceStride_ = sliceBytes / sizeof(float);
+}
+
+template <class Intf>
 __aicore__ inline void InitParams(Intf* self)
 {
     InitSingleShapeParams<Intf>(self);
@@ -318,6 +361,7 @@ __aicore__ inline void InitParams(Intf* self)
     InitParamsForSplitDkSplit<Intf>(self);
     self->ctx.enableSplitK_ = self->ctx.tiling_->enableSplitK;
     self->ctx.useUbAccumForSplitK_ = self->ctx.tiling_->useUbAccumForSplitK;
+    InitCoreKSplitParams<Intf>(self);
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         InitParamsForKernelSplitHW<Intf>(self);
     } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {

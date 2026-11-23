@@ -85,6 +85,10 @@ __aicore__ inline void CastToDstType(Intf* self, const GlobalTensor<typename Int
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return;
     }
+    // 核间切K：cut cast 链由统一归约阶段接管，抑制既有 splitK 的搬出
+    if (self->ctx.enableCoreKSplit_) {
+        return;
+    }
     if (GetSubBlockIdx() > 0) {
         return;
     }
@@ -131,6 +135,10 @@ __aicore__ inline void CastToDstType(Intf* self, const GlobalTensor<typename Int
 template <class Intf>
 __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<typename Intf::DstT>& output)
 {
+    // 核间切K：由统一归约阶段接管
+    if (self->ctx.enableCoreKSplit_) {
+        return;
+    }
     // 计算workspace中当前核切片的偏移
     // workspace格式: [Din][singleCoreCinAlignBaseN][singleCoreMAlignBaseM]
     uint64_t singleCoreCinAlignBaseN = AlignUp(self->ctx.tiling_->singleCoreCin, self->ctx.tiling_->baseN);
@@ -200,6 +208,10 @@ __aicore__ inline void AccumulateSegmentOnWorkspace(Intf* self, const GlobalTens
                                                     bool enSequentialWrite = false)
 {
     if ASCEND_IS_AIC_SHOULD_RETURN {
+        return;
+    }
+
+    if (self->ctx.enableCoreKSplit_) {
         return;
     }
 
