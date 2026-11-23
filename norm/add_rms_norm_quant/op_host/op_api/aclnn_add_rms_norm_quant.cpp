@@ -349,12 +349,16 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
                                                  zeroPoints2Optional, y1Out, y2Out, xOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // epsilon 值域校验：IEEE-754 下 NaN 的任何比较恒为假、+Inf 恒为正，`eps < 0` 类写法无法拦截；
-    // NaN/+Inf 会致量化输出静默清零（issue #9032）。资料约束「建议传较小的正数」⇒ 须为有限正数，
-    // 负值/0/非有限值均按 161002 拒绝（同族先例：GroupNorm `!(*epsilon > 0.0F)` → 161002、
-    // add_rms_norm #7397 的 isfinite 范式）。
-    OP_CHECK(std::isfinite(epsilon) && epsilon > 0.0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "epsilon must be a finite positive number, but got %lf.", epsilon),
+    // epsilon 值域校验：接口入参为 double，但经 l0op（add_rms_norm_quant.cpp:46/:110）与 tiling
+    // （add_rms_norm_quant_tiling.h:35/:56）按 float32 承载，校验必须在窄化后的值上判定——
+    // 直接判 double 会留下可达窗口：1e300 → float +Inf、1e-300 → float 0.0，均绕过校验后
+    // 使 kernel 静默清零/等价 eps=0（issue #9032 及检视意见）。IEEE-754 下 NaN 的任何比较恒为假，
+    // `eps < 0` 类写法无法拦截；资料约束「建议传较小的正数」⇒ 负值/0/非有限值均按 161002 拒绝
+    // （同族先例：GroupNorm `!(*epsilon > 0.0F)` → 161002、add_rms_norm #7397 的 isfinite 范式）。
+    const float epsilonF32 = static_cast<float>(epsilon);
+    OP_CHECK(std::isfinite(epsilonF32) && epsilonF32 > 0.0f,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "epsilon must be a finite positive number at float32 precision, but got %lf.", epsilon),
              return ACLNN_ERR_PARAM_INVALID);
 
     // 支持空tensor
