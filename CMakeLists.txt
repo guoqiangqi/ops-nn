@@ -181,16 +181,6 @@ if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
 endif()
 
-# 预登记需要附加编译宏的 tiling 源文件（按算子圈定）。共享 tiling target
-# (ophost_nn_tiling_obj) 的编译规则生成于首个算子目录，源文件属性必须在该目录
-# 设置才生效；add_tiling_modules 首次创建 target 时读取以下全局属性并就地设置。
-file(GLOB_RECURSE _compat_tiling_srcs
-  ${CMAKE_CURRENT_SOURCE_DIR}/conv/conv3d_backprop_input_v2/op_host/op_tiling/*.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/conv/conv3d_backprop_filter_v2/op_host/op_tiling/*.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/conv/conv3d_transpose_v2/op_host/op_tiling/*.cpp)
-set_property(GLOBAL PROPERTY OPHOST_PRESET_COMPAT_FILES ${_compat_tiling_srcs})
-set_property(GLOBAL PROPERTY OPHOST_PRESET_COMPAT_DEFS "ASCEND_OP_COMPATIBILITY_MODE=1")
-
 add_category_subdirectory()
 
 gen_allow_hf32_ini()
