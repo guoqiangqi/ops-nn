@@ -167,7 +167,7 @@ function(add_tiling_modules)
                                         $<$<BOOL:${ENABLE_TEST}>:ASCEND_OPTILING_UT> LOG_CPP
                                         $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
                                         ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
-                                        ASCEND_OP_COMPATIBILITY_MODE=1
+                                        $<$<NOT:$<BOOL:${ENABLE_TEST}>>:ASCEND_OP_COMPATIBILITY_MODE=1>
       )
     target_compile_options(
       ${OPHOST_NAME}_tiling_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
@@ -1246,7 +1246,10 @@ endfunction()
 # ######################################################################################################################
 function(add_ops_compile_options OP_TYPE)
   cmake_parse_arguments(OP_COMPILE "" "OP_TYPE" "COMPUTE_UNIT;OPTIONS" ${ARGN})
-  list(APPEND OP_COMPILE_OPTIONS -DASCEND_OP_COMPATIBILITY_MODE=1)
+  # UT 构建保持 master 行为; 仅在正式/兼容构建注入 A5 兼容宏
+  if(NOT ENABLE_TEST)
+    list(APPEND OP_COMPILE_OPTIONS -DASCEND_OP_COMPATIBILITY_MODE=1)
+  endif()
   execute_process(
     COMMAND
       ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_gen_options.py
