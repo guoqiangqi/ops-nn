@@ -508,9 +508,9 @@ public:
     }
 
     __aicore__ inline void Fixpipe2UB(InvTransformL0C2UBSyncQueue<TilingT>& syncQue, const CoutCinRange& localBlock,
-                                      const LocalTensor<float>& invBuf, bool segmentHasValidK)
+                                      const LocalTensor<float>& invBuf)
     {
-        winoMmad_.Fixpipe2UB(syncQue, localBlock.coutLength, localBlock.cinLength, invBuf, segmentHasValidK);
+        winoMmad_.Fixpipe2UB(syncQue, localBlock.coutLength, localBlock.cinLength, invBuf);
     }
 
 private:

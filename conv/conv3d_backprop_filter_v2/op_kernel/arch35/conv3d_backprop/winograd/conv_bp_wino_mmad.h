@@ -41,7 +41,6 @@ public:
                 mte1madFlag_[i] = EventFlag::template Alloc<HardEvent::MTE1_M, HardEvent::M_MTE1>(pipe);
                 SetFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
-            SetFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             SetFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
             SetHF32Mode(hf32Flag_);
@@ -53,7 +52,6 @@ public:
         if ASCEND_IS_AIC {
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[0].dst2src);
             WaitFlag<HardEvent::MTE1_MTE2>(mte2mte1Flag_[1].dst2src);
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
             for (uint8_t i = 0; i < L0_BUF_CNT; i++) {
                 WaitFlag<HardEvent::M_MTE1>(mte1madFlag_[i].dst2src);
             }
@@ -86,10 +84,6 @@ public:
     __aicore__ inline void Compute(const HWBox& tiles, uint32_t cout, uint32_t coutC1, uint32_t cin, uint32_t cinC1,
                                    bool firstK, bool l1PingPongFlag)
     {
-        if (firstK) {
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
-        }
-
         MmadParams mad;
         mad.m = cout;
         mad.n = cin;
@@ -141,15 +135,8 @@ public:
 
     template <typename SyncQueConfig>
     __aicore__ inline void Fixpipe2UB(CVSyncQue<SyncQueConfig>& syncQue, uint32_t cout, uint32_t cin,
-                                      const LocalTensor<float>& outputTransformVBuf, bool segmentHasValidK)
+                                      const LocalTensor<float>& outputTransformVBuf)
     {
-        // 整段均为D轴pad区时本段无任何MmadCompute(见AicMmadComputer::RunMmad), Compute(firstK)本应
-        // 消费的FIX_M事件token无人消费; 此处位于段首握手(Mmad发射后、Fixpipe搬出前)之前, 与Compute(firstK)
-        // 等价地消费一次token, 维持每个非空段恰好一次wait+一次set的配对, 避免Fixpipe2UB结尾的
-        // SetFlag<FIX_M>形成连续set使SET无法退休、FIX管道排不空、kd子轮屏障挂死
-        if (unlikely(!segmentHasValidK)) {
-            WaitFlag<HardEvent::FIX_M>(mad2fixpipeFlag_.dst2src);
-        }
         SetFlag<HardEvent::M_FIX>(mad2fixpipeFlag_.src2dst);
         WaitFlag<HardEvent::M_FIX>(mad2fixpipeFlag_.src2dst);
 

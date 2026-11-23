@@ -234,10 +234,8 @@ private:
 
         if (likely(localBlock.NotEmpty())) {
             if ASCEND_IS_AIC {
-                // 整段pad区时AIC仍照常Fixpipe(维持l0c2ubSync配对), 残留内容由AIV侧清零输入覆盖;
-                // segmentHasValidK传至Fixpipe2UB: 整段无MmadCompute时代Compute(firstK)消费FIX_M token,
-                // 否则Fixpipe尾部SetFlag<FIX_M>与Init预置形成set/set失配, FIX管道排不空导致屏障挂死
-                dwMmad_.Fixpipe2UB(l0c2ubSync_, localBlock, invBuf, segmentHasValidK);
+                // 整段pad区时AIC仍照常Fixpipe(维持l0c2ubSync配对), 残留内容由AIV侧清零输入覆盖
+                dwMmad_.Fixpipe2UB(l0c2ubSync_, localBlock, invBuf);
             }
             if ASCEND_IS_AIV {
                 dwInv_.template TransformOutput<IsTailSplitK>(
