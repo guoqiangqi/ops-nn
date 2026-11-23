@@ -39,6 +39,11 @@ constexpr uint8_t LOAD3D_PAD_DOWN_VALUE = 255;
 // bias 在 L1 中需按 64B 对齐存放：紧随其后的 scale 数据起始地址要求 64B 对齐，否则触发 AIC error。
 // 32B（ONE_BLK_SIZE）对齐无法满足该约束，故 bias 区长度按 64B 向上取整。
 constexpr uint32_t SMALL_KERNEL_BIAS_L1_ALIGN_BYTES = 64;
+// L1 bank 分离 bank 数：bank0（A1-ping/B1 区/bias/scale 读工作集）与 bank1（A1-pong 预载写流）各占
+// 半容量，与 host 侧 SMALL_KERNEL_L1_BANK_CNT 口径一致。
+constexpr uint32_t SMALL_KERNEL_L1_BANK_CNT = 2;
+// B1 分段双缓冲段数（ping + pong 两段），与 host 侧 B1 段区预算（DB_ON × 单段大小）口径一致。
+constexpr uint32_t SMALL_KERNEL_B1_SEG_DB_CNT = 2;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode,
@@ -200,7 +205,7 @@ private:
         // B1 非全载段几何（复审检查点②：模式谓词守卫——kValueSegment==0/FZ 时直接保持 b1SegCnt_=1，
         // 跳过全部段几何计算，不做 DivCeil(totalD1, 0) 除零）。
         // 全载默认 b1SegK_=kTotal_：段循环退化为单段 [0, kTotal_)；若保持 0 则 segEndK=min(0,kTotal_)=0，
-        // k 循环零迭代不计算（板端全载 case 实测发现，2026-11-12）。
+        // k 循环零迭代不计算（板端全载 case 实测发现）。
         // 契约仅由 kValueSegment 驱动（host 唯一生产者，恒为 segD1*k0*hk*wk，天然 hkWk*c0 对齐）；
         // kValueSegment 超 kTotal_ 时 DivCeil(totalD1, segD1)=1 退化为全载，segEndK 的 min() 钳制保证安全。
         // D 轴恒等于 1（小核固有准入）：K 轴 = cout×hk×wk，不含 kd；GM 滤波 NDHWC 步长 = hkWk*cin。
@@ -219,7 +224,7 @@ private:
         }
         // A1-pong 驻留 bank1：默认置于 L1 半容量处；B1/bias/scale 溢出 bank0 时 pong 区顺延，避免覆盖。
         // 依赖上方 B1 段几何（GetB1RegionBytes 分段形态），故置于 ComputeScalarTiling 末尾。
-        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / SMALL_KERNEL_L1_BANK_CNT;
         uint32_t bank0EndBytes = GetBank0EndBytes();
         a1PongOffBytes_ = bank0EndBytes > halfL1Size ? bank0EndBytes : halfL1Size;
 #ifdef __CCE_KT_TEST__
@@ -246,8 +251,8 @@ private:
 
     __aicore__ inline uint32_t GetB1RegionBytes() const
     {
-        // 分段模式 B1 区为双缓冲（2×段大小）；全载为整块（b1ElemCount_）
-        return b1SegCnt_ > 1 ? 2U * b1SegBufBytes_ : b1ElemCount_ * sizeof(filterType);
+        // 分段模式 B1 区为双缓冲（ping + pong 两段）；全载为整块（b1ElemCount_）
+        return b1SegCnt_ > 1 ? SMALL_KERNEL_B1_SEG_DB_CNT * b1SegBufBytes_ : b1ElemCount_ * sizeof(filterType);
     }
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
@@ -490,14 +495,6 @@ private:
         if (hasBias_) {
             LoadBiasToBT(curN, nStart);
         }
-        bool hasVectorScale = tiling_->quantMode0 ==
-                                  static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
-                              tiling_->quantMode1 ==
-                                  static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
-        if (hasVectorScale) {
-            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-            WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-        }
     }
 
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
@@ -581,6 +578,11 @@ private:
                 SetFlag<HardEvent::M_MTE1>(eventId);
             }
         }
+        // MTE2→FIX 同步（对应 MTE2 pingpong 流）：置位随本块 MTE2 流尾入队——覆盖本块发射窗内的
+        // A1 ping/pong 预载、B1 段 ping/pong 预载以及 bias/scale 静态装载；与 CalSmallBlockCore 中
+        // CopyOut 前的 WaitFlag<MTE2_FIX> 配对，把 Fixpipe 发射点约束在 MTE2 pingpong 流之后
+        // （fixpipe 的 L1 读源 scale 已落位，仿真口径下 Fixpipe 不越过 MTE2 流过早发射）。
+        SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
@@ -615,6 +617,10 @@ private:
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
+
+        // MTE2→FIX：Fixpipe 发射前等待 MTE2 pingpong 流排空至本块流尾（置位点为 CalSmallBlockMmad
+        // 末尾），与上述 SetFlag<MTE2_FIX> 逐块配对；C0 数据就绪仍由 unitFlag 硬件状态机保证。
+        WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
 
         // unitFlag 硬件同步已接管 M→FIX / FIX→M 两个方向（末次 mmad WITH_FLIP 写后翻为 FIX 可读、
         // fixpipe WITH_FLIP 读后翻回 MAD 可写），原 SetFlag/WaitFlag<HardEvent::M_FIX>/<FIX_M> 软件同步对删除
