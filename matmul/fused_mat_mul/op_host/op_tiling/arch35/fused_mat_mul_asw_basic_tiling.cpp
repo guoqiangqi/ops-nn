@@ -117,9 +117,12 @@ bool FusedMatMulAswBasicApiTiling::CheckBatch() const
 
 bool FusedMatMulAswBasicApiTiling::IsCapable()
 {
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    const auto* attrs = context_->GetAttrs();
+    const char* opTypePtr = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : nullptr;
+    if (opTypePtr == nullptr) {
+        return false;
+    }
+    const std::string opType(opTypePtr);
     if (opType == "scale_add" || !CheckBatch()) {
         return false;
     }
