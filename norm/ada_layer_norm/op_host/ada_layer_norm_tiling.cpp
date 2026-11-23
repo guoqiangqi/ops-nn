@@ -36,6 +36,7 @@ constexpr int32_t INDEX_THREE = 3;
 constexpr int32_t INDEX_FOUR = 4;
 constexpr int32_t INDEX_FIVE = 5;
 constexpr int32_t BLOCK_SIZE = 32;
+constexpr int64_t MAX_QUANT_X_RANK = 8;
 
 constexpr int64_t MULTI_ROW_SIZE = 3072;
 constexpr int64_t SINGLE_ROW_SIZE = 6144;
@@ -124,6 +125,22 @@ ge::graphStatus AdaLayerNormTiling::RunBigKernelTiling()
 {
     auto xShape = tilingContext->GetInputShape(INDEX_ZERO)->GetOriginShape();
     int64_t xDim = xShape.GetDimNum();
+    if (opCode == QUANT_OP_CODE) {
+        const std::string rank = std::to_string(xDim) + "D";
+        const std::string shape = Ops::Base::ToString(xShape);
+        OP_CHECK_IF(xDim < INDEX_TWO || xDim > MAX_QUANT_X_RANK,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(tilingContext->GetNodeName(), "x", rank.c_str(),
+                                                             "the number of dims of x should be between 2 and 8"),
+                    return ge::GRAPH_FAILED);
+        for (int64_t i = 0; i < xDim; ++i) {
+            const std::string reason = "all dimensions of x must be positive; invalid dimension index " +
+                                       std::to_string(i);
+            OP_CHECK_IF(
+                xShape.GetDim(i) <= 0,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x", shape.c_str(), reason.c_str()),
+                return ge::GRAPH_FAILED);
+        }
+    }
     batchSize = 1;
     for (int64_t i = 0; i < xDim - INDEX_TWO; i++) {
         batchSize *= xShape.GetDim(i);
