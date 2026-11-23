@@ -316,7 +316,9 @@ bool AddLayerNormQuantV2RegbaseTiling::GetShapeInfo()
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Check tensor shape and attr failed."), return false);
     OP_CHECK_IF((!CheckOptionalTensor()),
                 OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Check optional tensor shape failed."), return false);
-    this->dataTypeX1_ = context_->GetInputTensor(X1_IDX)->GetDataType();
+    const gert::CompileTimeTensorDesc* x1Desc = context_->GetInputDesc(X1_IDX);
+    OP_CHECK_IF(x1Desc == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "x1Desc is nullptr!"), return false);
+    this->dataTypeX1_ = x1Desc->GetDataType();
     this->dtSizeX1_ = GetSizeByDataType(this->dataTypeX1_);
     auto xShape = context_->GetInputShape(X1_IDX)->GetStorageShape();
     auto gammaShape = context_->GetInputShape(GAMMA_IDX)->GetStorageShape();
@@ -769,8 +771,8 @@ bool AddLayerNormQuantV2RegbaseTiling::CheckOptionalTensor()
                                                "The shapes of zeroPoints2 and gamma should be the same"),
         return false);
 
-    const gert::Tensor* scale1Tensor = context_->GetOptionalInputTensor(SCALE1_IDX);
-    this->dataTypeScale_ = (nullptr != scale1Tensor) ? scale1Tensor->GetDataType() : ge::DataType::DT_FLOAT;
+    const gert::CompileTimeTensorDesc* scale1Desc = context_->GetOptionalInputDesc(SCALE1_IDX);
+    this->dataTypeScale_ = (nullptr != scale1Desc) ? scale1Desc->GetDataType() : ge::DataType::DT_FLOAT;
     this->dtSizeScale_ = GetSizeByDataType(this->dataTypeScale_);
 
     const gert::StorageShape* y2Shape = this->context_->GetOutputShape(Y2_IDX);
