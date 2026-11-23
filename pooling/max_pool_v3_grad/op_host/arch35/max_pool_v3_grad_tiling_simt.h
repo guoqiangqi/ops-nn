@@ -8,35 +8,33 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
- * \file matmul_v3_to_multi_mul_tiling.h
- * \brief
+/*!
+ * \file max_pool_v3_grad_tiling_simt.h
+ * \brief SIMT tiling template for MaxPoolV3Grad.
  */
-#pragma once
 
-#include "matmul_v3_base_tiling_advanced.h"
+#ifndef MAX_POOL_V3_GRAD_TILING_SIMT_H
+#define MAX_POOL_V3_GRAD_TILING_SIMT_H
+
+#include "max_pool_v3_grad_tiling_base.h"
 
 namespace optiling {
-namespace matmul_v3_advanced {
-class MatMulV3ToVectorTiling : public MatMulV3BaseTiling {
+
+class MaxPoolV3GradSimtTiling : public MaxPoolV3GradTilingBase {
 public:
-    MatMulV3ToVectorTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
-
-    ~MatMulV3ToVectorTiling() override = default;
-
-protected:
-    bool IsCapable() override;
-
-    void CalcBasicBlock();
-
-    ge::graphStatus DoOpTiling() override;
-
-    uint64_t GetTilingKey() const override;
-
-    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
+    explicit MaxPoolV3GradSimtTiling(gert::TilingContext* context) : MaxPoolV3GradTilingBase(context) {}
+    ~MaxPoolV3GradSimtTiling() override = default;
 
 private:
-    static constexpr uint64_t BASE = 64;
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+    int32_t needCoreNum_{1};
+    bool needInt64Indices_{false};
 };
-} // namespace matmul_v3_advanced
+
 } // namespace optiling
+#endif // MAX_POOL_V3_GRAD_TILING_SIMT_H
