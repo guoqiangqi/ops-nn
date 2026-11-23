@@ -112,7 +112,12 @@ static ge::graphStatus ValidateScalarInputs(gert::TilingContext* context, const 
         const bool isLogicalScalar = shape.GetDimNum() == 0;
         const bool isSingleElementStorage = shape.GetDimNum() == 1 && shape.GetShapeSize() == 1;
         if (!isLogicalScalar && !isSingleElementStorage) {
-            OP_LOGE(opName, "%s must be rank-0 or shape [1]", scalarNames[i]);
+            const std::string incorrectDim = shape.GetDimNum() == 1 ?
+                "axis 0 of size " + std::to_string(shape.GetDim(0)) : "rank " + std::to_string(shape.GetDimNum());
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                opName, scalarNames[i], incorrectDim,
+                "A scalar (rank 0) or a one-dimensional tensor of length 1 is required. Actual shape: " +
+                    Ops::Base::ToString(shape));
             return ge::GRAPH_FAILED;
         }
     }
@@ -210,7 +215,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     OP_CHECK_IF(ValidateInputShapes(context, opName, varShape) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context, "ValidateInputShapes error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateScalarInputs(context, opName) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ValidateScalarInputs error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateScalarInputs error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateInputDtypes(context, opName, dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE_WITHOUT_REPORT(context, "ValidateInputDtypes error"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(ValidateFormats(context, opName) != ge::GRAPH_SUCCESS,

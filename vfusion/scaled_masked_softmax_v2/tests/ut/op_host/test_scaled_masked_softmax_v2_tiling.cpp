@@ -534,7 +534,26 @@ static void CheckInvalidTiling(gert::StorageShape xShape, gert::StorageShape mas
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
 {
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     CheckInvalidTiling({{1, 32, 32, 128}, {1, 32, 32, 128}}, {{2, 32, 32, 128}, {2, 32, 32, 128}}, ge::DT_FLOAT);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0026");
+    EXPECT_NE(errors[0].error_message.find("[2, 32, 32, 128]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("[1, 32, 32, 128]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("Dimensions 0 and 1"), std::string::npos);
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_mismatched_mask_height)
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    CheckInvalidTiling({{2, 2, 2, 64}, {2, 2, 2, 64}}, {{2, 2, 3, 64}, {2, 2, 3, 64}}, ge::DT_FLOAT);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0026");
+    EXPECT_NE(errors[0].error_message.find("[2, 2, 3, 64]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("[2, 2, 2, 64]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("Dimensions 2 and 3"), std::string::npos);
 }
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_unsupported_dtype)

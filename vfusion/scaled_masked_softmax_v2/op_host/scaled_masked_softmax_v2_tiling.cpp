@@ -181,11 +181,19 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     uint64_t maskHeight = maskShapeVal.GetDim(DIM_2);
     uint64_t maskWidth = maskShapeVal.GetDim(DIM_3);
 
-    OP_CHECK_IF(maskHeight != height || maskWidth != width, OP_LOGE(context, "x and mask height or width not equal."),
+    OP_CHECK_IF(maskHeight != height || maskWidth != width,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    Ops::Base::GetOpInfo(context), "mask.shape", Ops::Base::ToString(maskShapeVal),
+                    "Dimensions 2 and 3 must match the corresponding dimensions of x with shape " +
+                        Ops::Base::ToString(xShapeVal)),
                 return false);
 
     OP_CHECK_IF((batch != maskBatch && maskBatch != 1) || (channel != maskChannel && maskChannel != 1),
-                OP_LOGE(context, "x and mask batch or channel can't broadcast."), return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    Ops::Base::GetOpInfo(context), "mask.shape", Ops::Base::ToString(maskShapeVal),
+                    "Dimensions 0 and 1 must each be 1 or match the corresponding dimension of x with shape " +
+                        Ops::Base::ToString(xShapeVal)),
+                return false);
     return true;
 }
 

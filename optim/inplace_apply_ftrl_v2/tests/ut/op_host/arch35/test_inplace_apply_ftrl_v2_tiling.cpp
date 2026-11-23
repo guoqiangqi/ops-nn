@@ -176,7 +176,25 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_rank2_hyperparameter)
 {
     gert::StorageShape varShape = {{8}, {8}};
     gert::StorageShape scalarShape = {{1, 1}, {1, 1}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("rank 2"), std::string::npos);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_vector_hyperparameter)
+{
+    gert::StorageShape varShape = {{8}, {8}};
+    gert::StorageShape scalarShape = {{2}, {2}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("lr"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("axis 0 of size 2"), std::string::npos);
 }
 
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_reject_use_locking_true)
