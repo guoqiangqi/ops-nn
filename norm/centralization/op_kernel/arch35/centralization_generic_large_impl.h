@@ -12,8 +12,14 @@
 
 __aicore__ inline void ProcessLarge(uint32_t core, uint32_t cores)
 {
+    if (tiling_->largePath == kInterleavedColumnsPath) {
+        ProcessInterleavedColumns(core, cores);
+        return;
+    }
     if (tiling_->largePath == kStridedSuffixPath) {
-        ProcessStridedSuffix(core);
+        for (int64_t task = core; task < tiling_->groupCount * tiling_->coresPerRow; task += cores) {
+            ProcessStridedSuffix(task);
+        }
         return;
     }
     if (tiling_->largePlane != 0) {

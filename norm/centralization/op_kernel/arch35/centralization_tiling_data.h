@@ -12,8 +12,10 @@
 #include <cstdint>
 
 namespace Centralization {
-constexpr int64_t kMaxPackedFp32Columns = 128;
+constexpr int64_t kMaxPackedFp32Columns = 320;
 constexpr int64_t kStridedSuffixPath = 2;
+constexpr int64_t kInterleavedColumnsPath = 3;
+constexpr int64_t kMaxInterleavedGroups = 32;
 } // namespace Centralization
 
 struct CentralizationTilingData {

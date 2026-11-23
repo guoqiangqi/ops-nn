@@ -56,7 +56,9 @@ class TestCentralizationNumerics(unittest.TestCase):
             extra = ((5, 8), (7, 4), (8, 5)) if dtype == np.float16 else ()
             for width, inner in layouts + extra:
                 with self.subTest(dtype=dtype, width=width, inner=inner):
-                    x = (np.arange(2053 * width * inner, dtype=np.int32) % 173 - 86).astype(dtype)
+                    x = (
+                        np.arange(2053 * width * inner, dtype=np.int32) % 173 - 86
+                    ).astype(dtype)
                     x = x.reshape(-1, width, inner)
                     x[0, 0, 0] = np.inf
                     x[-1, :, -1] = np.finfo(dtype).max
@@ -90,6 +92,9 @@ class TestCentralizationNumerics(unittest.TestCase):
             ((3, 2, 3001, 3, 3), (0, 2, 4)),
             ((3, 3, 8201), (0, 2)),
             ((2, 149, 2, 71, 2), (1, 3)),
+            ((8201, 3), (0,)),
+            ((2, 8201, 3, 2), (1, 3)),
+            ((2, 149, 2, 71, 33), (1, 3)),
         )
         for dtype in (np.float16, np.float32):
             for shape, axes in layouts:
@@ -110,13 +115,15 @@ class TestCentralizationNumerics(unittest.TestCase):
         x[0, 2, :4] = [peak, peak, -peak, -peak]
         self.assert_centered(x, (0, 2))
 
-        # A later chunk sees two positive peaks before their cancellation; the whole group sums to zero.
-        x = np.zeros((2, 149, 2, 71, 2), dtype=np.float32)
+        # A later chunk overflows before cancellation with the first chunk.
         peak = np.float32(peak * 0.75)
-        x[0, 0, 0, 0, 0] = -peak
-        x[0, 10, 0, :3, 0] = [peak, peak, -peak]
-        x[0, :, 0, :, 1] = np.float32(2.0**-105)
-        self.assert_centered(x, (1, 3))
+        for columns in (2, 33):
+            with self.subTest(columns=columns):
+                x = np.zeros((2, 149, 2, 71, columns), dtype=np.float32)
+                x[0, 0, 0, 0, 0] = -peak
+                x[0, 10, 0, :3, 0] = [peak, peak, -peak]
+                x[0, :, 0, :, 1] = np.float32(2.0**-105)
+                self.assert_centered(x, (1, 3))
 
     def test_repeating_physical_groups(self):
         for dtype in (np.float16, np.float32):
@@ -173,6 +180,15 @@ class TestCentralizationNumerics(unittest.TestCase):
                     x = np.tile(np.arange(1, width + 1, dtype=np.float32), (32768, 1))
                     x[0, 0] = value
                     self.assert_centered(x, 0)
+
+    def test_wide_packed_rows(self):
+        shape = (2305, 195)
+        x = (np.arange(np.prod(shape), dtype=np.int32) % 173 - 86).astype(np.float32)
+        x = x.reshape(shape)
+        x[0] = np.finfo(x.dtype).max
+        x[63, 0] = np.inf
+        x[-1, -1] = np.nan
+        self.assert_centered(x, 1)
 
 
 if __name__ == "__main__":

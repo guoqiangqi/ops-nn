@@ -253,6 +253,16 @@ private:
         AccumulateContiguousAt(input, sum, 0, validElements);
     }
 
+    __aicore__ inline uint16_t FoldLevelCount(uint16_t slots) const
+    {
+        uint16_t levels = 0;
+        while (slots > 1) {
+            slots >>= 1;
+            ++levels;
+        }
+        return levels;
+    }
+
     // 把 numSlots 个独立的 fp32 部分和按两两折叠归并到槽 0（通用树形归约）。
     // 与 norm_common 的 DichotomyAdd 同一思路，对所有 dtype 生效。
     __aicore__ inline void FoldAccumulatorSlots(LocalTensor<float>& sum, uint16_t numSlots, int64_t stride,
@@ -263,6 +273,7 @@ private:
         }
         __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
         const uint16_t loops = static_cast<uint16_t>((validElements + V_LENGTH - 1) / V_LENGTH);
+        const uint16_t levels = FoldLevelCount(numSlots);
         __VEC_SCOPE__
         {
             RegTensor<float> lhsReg;
@@ -270,7 +281,7 @@ private:
             RegTensor<float> outReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             uint16_t active = numSlots;
-            for (uint16_t pass = 0; pass < 16 && active > 1; ++pass) {
+            for (uint16_t pass = 0; pass < levels; ++pass) {
                 const uint16_t half = static_cast<uint16_t>(active / 2);
                 for (uint16_t g = 0; g < half; ++g) {
                     for (uint16_t loop = 0; loop < loops; ++loop) {
@@ -380,6 +391,7 @@ private:
         }
         __local_mem__ float* sumAddr = (__local_mem__ float*)sum.GetPhyAddr();
         const uint16_t loops = static_cast<uint16_t>((validElements + V_LENGTH - 1) / V_LENGTH);
+        const uint16_t levels = FoldLevelCount(numSlots);
         __VEC_SCOPE__
         {
             RegTensor<float> lhsS;
@@ -395,7 +407,7 @@ private:
             MaskReg dom;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             uint16_t active = numSlots;
-            for (uint16_t pass = 0; pass < 16 && active > 1; ++pass) {
+            for (uint16_t pass = 0; pass < levels; ++pass) {
                 const uint16_t half = static_cast<uint16_t>(active / 2);
                 for (uint16_t g = 0; g < half; ++g) {
                     for (uint16_t loop = 0; loop < loops; ++loop) {
@@ -701,6 +713,7 @@ private:
 #include "centralization_generic_large_impl.h"
 #include "centralization_generic_irregular_impl.h"
 #include "centralization_generic_strided_impl.h"
+#include "centralization_generic_interleaved_impl.h"
 #include "centralization_generic_group_vector_impl.h"
 
     TPipe* pipe_;

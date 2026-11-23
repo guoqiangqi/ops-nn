@@ -39,7 +39,7 @@ __aicore__ inline StridedSuffixTile GetStridedSuffixTile(int64_t base, int64_t p
     const int64_t width = Min(capacity, Min(suffix - column, remaining));
     const int64_t ubStride = AlignToBlock(width);
     constexpr int64_t kMaxDmaRows = 4095;
-    const int64_t rows = (width == suffix && suffix <= V_LENGTH) ?
+    const int64_t rows = (width == suffix && suffix <= 1024 && tiling_->reduceStrides[axis] <= UINT32_MAX / sizeof(T)) ?
                              Min(kMaxDmaRows, Min(axisDim - axisRow, Min(remaining / width, capacity / ubStride))) :
                              1;
     return {offset, rows, width, ubStride, rows > 1 ? tiling_->reduceStrides[axis] : width};
@@ -75,7 +75,7 @@ __aicore__ inline void AccumulateStridedTile(LocalTensor<T>& input, uint32_t cou
 
 template <bool Write>
 __aicore__ inline LargeCompensatedSum WalkStridedSuffix(int64_t base, int64_t begin, int64_t end, MeanHiLo mean,
-                                                        float scale = 1.0f)
+                                                        int64_t axis, float scale = 1.0f, int64_t scratchOffset = 0)
 {
     const int64_t capacity = Min(tiling_->genericInputBufferBytes, tiling_->genericOutputBufferBytes) /
                              (V_LENGTH * sizeof(float)) * V_LENGTH;
@@ -130,7 +130,7 @@ __aicore__ inline LargeCompensatedSum MergeStridedPartials(int64_t group, int64_
     return sum;
 }
 
-__aicore__ inline void ProcessStridedSuffix(uint32_t core)
+__aicore__ inline void ProcessStridedSuffix(int64_t core)
 {
     const int64_t parts = tiling_->coresPerRow;
     const int64_t group = core / parts;
@@ -139,7 +139,7 @@ __aicore__ inline void ProcessStridedSuffix(uint32_t core)
     const int64_t axis = tiling_->stridedReduceAxis;
     const int64_t count = tiling_->reduceCount;
     const int64_t suffix = tiling_->irregularReduceSuffixElements;
-    const int64_t unit = suffix <= V_LENGTH ? suffix : 32 / sizeof(T);
+    const int64_t unit = suffix <= 1024 ? suffix : 32 / sizeof(T);
     const int64_t units = (count - 1) / unit + 1;
     const int64_t begin = (units / parts * part + Min(part, units % parts)) * unit;
     const int64_t end = part + 1 == parts ? count : (units / parts * (part + 1) + Min(part + 1, units % parts)) * unit;
@@ -147,8 +147,8 @@ __aicore__ inline void ProcessStridedSuffix(uint32_t core)
     LargeCompensatedSum scaled{};
     float restore = 1.0f;
     if constexpr (IsSameType<T, float>::value) {
-        // The spare workspace pair holds a common power-of-two scale. Only an overflowing
-        // partial rereads its own input; overflow during the merge can use the saved pairs.
+        // The spare workspace pair stores the scaled partial sum and its correction.
+        // A nonfinite unscaled partial is recomputed from scaled inputs.
         restore = ReductionRestoreFactor(count);
         const float scale = 1.0f / restore;
         scaled = IsFinitePair(sum.sum, sum.correction) ? LargeCompensatedSum{sum.sum * scale, sum.correction * scale} :

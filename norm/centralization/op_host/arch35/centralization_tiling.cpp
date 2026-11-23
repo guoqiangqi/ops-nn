@@ -1050,7 +1050,7 @@ static bool ContiguousUbFits(const CentralizationTilingData* tiling, size_t elem
 // Batch short suffixes along a long reduced axis; a very long suffix can itself be split between cores.
 static int64_t StridedSuffixAxis(const CentralizationTilingData* tiling, int64_t coreNum, size_t elementBytes)
 {
-    if (tiling->reduceRank < 2 || tiling->groupCount > coreNum || tiling->reduceCount <= kLargeReduceThreshold ||
+    if (tiling->reduceRank < 2 || tiling->reduceCount <= kLargeReduceThreshold ||
         tiling->reduceStrides[tiling->reduceRank - 1] != 1) {
         return -1;
     }
@@ -1062,11 +1062,65 @@ static int64_t StridedSuffixAxis(const CentralizationTilingData* tiling, int64_t
         }
     }
     constexpr int64_t kMinStridedRows = 512;
-    const bool shortRows = suffix <= kRegbaseVectorElements && tiling->reduceDims[axis] >= kMinStridedRows &&
+    const bool manyGroups = tiling->groupCount > coreNum;
+    const bool shortRows = (manyGroups ?
+                                suffix <= kKernelTileElements && tiling->reduceDims[axis] >= 32 :
+                                suffix <= kRegbaseVectorElements && tiling->reduceDims[axis] >= kMinStridedRows) &&
                            static_cast<uint64_t>(tiling->reduceStrides[axis]) <= UINT32_MAX / elementBytes;
     const bool splitWithinSuffix = suffix >= kLargeReduceThreshold &&
-                                   tiling->reduceCount / suffix < coreNum / tiling->groupCount;
+                                   (manyGroups ? tiling->reduceCount / suffix <= 16 :
+                                                 tiling->reduceCount / suffix < coreNum / tiling->groupCount);
     return shortRows || splitWithinSuffix ? axis : -1;
+}
+
+// Process all kept columns of a physical reduction row together. Each prefix owns its workspace slots.
+static bool CanInterleaveColumns(const CentralizationTilingData* tiling, size_t perBuffer)
+{
+    if (tiling->keepRank == 0 || tiling->reduceCount <= kLargeReduceThreshold) {
+        return false;
+    }
+    const int64_t groups = tiling->keepDims[tiling->keepRank - 1];
+    const int64_t suffix = tiling->irregularReduceSuffixElements;
+    const int64_t axis = tiling->reduceRank - (suffix > 1 ? 2 : 1);
+    if (tiling->reduceRank == 1 && groups % kWorkspaceAlignElements == 0) {
+        return false;
+    }
+    if (axis < 0 || groups < 2 || groups > Centralization::kMaxInterleavedGroups ||
+        (suffix != 1 && suffix != 2 && suffix != 4) || tiling->reduceCount / suffix < kLargeReduceThreshold) {
+        return false;
+    }
+    return tiling->reduceStrides[axis] == groups * suffix && perBuffer >= 4096;
+}
+
+// Multiple parts of a group exchange their partials after one cross-core barrier.
+// When groups outnumber cores, each core finishes whole groups using only local memory.
+static void ConfigurePartitionedGroups(gert::TilingContext* context, CentralizationTilingData* tiling, int64_t coreNum,
+                                       int64_t groups, int64_t parts, int64_t slotElements, size_t* workspace,
+                                       uint32_t& blockDim)
+{
+    tiling->coresPerRow = parts;
+    const int64_t tasks = groups * parts;
+    blockDim = static_cast<uint32_t>(std::min(coreNum, tasks));
+    if (parts > 1) {
+        workspace[0] = kSystemWorkspaceBytes + static_cast<size_t>(tasks * slotElements) * sizeof(float);
+        context->SetScheduleMode(1);
+    }
+}
+
+static void ApplyInterleavedColumns(gert::TilingContext* context, CentralizationTilingData* tiling, int64_t coreNum,
+                                    size_t perBuffer, size_t* workspace, uint32_t& blockDim)
+{
+    const int64_t groups = tiling->keepDims[tiling->keepRank - 1];
+    const int64_t prefixes = tiling->groupCount / groups;
+    const int64_t slot = 2 * CeilDiv(groups, kWorkspaceAlignElements) * kWorkspaceAlignElements;
+    // The final vector load can start at the last half-slot. Reserve room for its inactive lanes.
+    const int64_t maxParts = (static_cast<int64_t>(perBuffer / sizeof(float)) - kRegbaseVectorElements) / slot;
+    const int64_t rows = tiling->reduceCount / tiling->irregularReduceSuffixElements;
+    const int64_t parts = std::min({std::max<int64_t>(1, coreNum / prefixes), maxParts, CeilDiv(rows, int64_t{128})});
+    tiling->largePath = Centralization::kInterleavedColumnsPath;
+    tiling->stridedReduceAxis = static_cast<uint32_t>(tiling->reduceRank -
+                                                      (tiling->irregularReduceSuffixElements > 1 ? 2 : 1));
+    ConfigurePartitionedGroups(context, tiling, coreNum, prefixes, parts, slot, workspace, blockDim);
 }
 
 static bool IrregularUbFits(const CentralizationTilingData* tiling, size_t elementBytes, uint64_t ubSize)
@@ -1096,10 +1150,10 @@ static bool CanUseFastPath(const CentralizationTilingData* tiling, ge::DataType 
     }
     const size_t rowBytes = static_cast<size_t>(AlignToVectorElements(tiling->reduceCount)) * elementBytes;
     if (dtype == DT_FLOAT && tiling->reduceCount > kRegbaseVectorElements) {
-        // Wider packed rows amortize column gathers when a full vector of independent rows fits per core.
+        // Each packed block carries several independent rows through the compensated reduction.
         return tiling->reduceCount <= Centralization::kMaxPackedFp32Columns &&
-               tiling->groupCount / coreNum >= kRegbaseVectorElements &&
-               perBufferBytes / rowBytes >= kRegbaseVectorElements;
+               tiling->groupCount / coreNum >= kRegbaseVectorElements / 2 &&
+               perBufferBytes / rowBytes >= kRegbaseVectorElements / 4;
     }
     return rowBytes <= perBufferBytes;
 }
@@ -1267,7 +1321,8 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
                              tiling->irregularReduceOuterCount > 1 && tiling->irregularVectorInnerCount == 1 &&
                              tiling->irregularReduceSuffixElements >= blockElems;
     const int64_t planeWidth = RepeatingPlaneWidth(tiling, blockElems);
-    const bool stridedUbFits = AlignDownBytes(UbUsableBytes(ubSize) / 5) >= kRegbaseVectorElements * sizeof(float);
+    const size_t genericPerBuffer = AlignDownBytes(UbUsableBytes(ubSize) / 5);
+    const bool stridedUbFits = genericPerBuffer >= kRegbaseVectorElements * sizeof(float);
     const int64_t stridedAxis = stridedUbFits && (dtype == DT_FLOAT || dtype == DT_FLOAT16) ?
                                     StridedSuffixAxis(tiling, coreNum, elementBytes) :
                                     -1;
@@ -1278,15 +1333,19 @@ static ge::graphStatus ConfigurePath(gert::TilingContext* context, Centralizatio
         if (ApplyLargePlanePath(context, tiling, coreNum, workspace, key, blockDim) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
+    } else if ((dtype == DT_FLOAT || dtype == DT_FLOAT16) && CanInterleaveColumns(tiling, genericPerBuffer)) {
+        key = kLargeKey;
+        ApplyInterleavedColumns(context, tiling, coreNum, genericPerBuffer, workspace, blockDim);
+        return FinalizePath(context, tiling, dtype, key, blockDim, ubSize);
     } else if (useSmallContiguous) {
         ApplySmallContiguousPath(tiling, coreNum, smallContiguousBlockElements, workspace, key, blockDim);
     } else if (useContiguousGeneric) {
         ApplyContiguousGenericPath(tiling, coreNum, contiguousTaskCount, lcsiFits, workspace, key, blockDim);
     } else if (stridedAxis >= 0) {
-        const int64_t chunks = std::min(largeCoresPerRow, coreNum / tiling->groupCount);
-        if (ConfigureLargePath(context, tiling, coreNum, false, chunks, workspace, key, blockDim) != GRAPH_SUCCESS) {
-            return GRAPH_FAILED;
-        }
+        const int64_t chunks = std::max<int64_t>(1, std::min(largeCoresPerRow, coreNum / tiling->groupCount));
+        key = kLargeKey;
+        ConfigurePartitionedGroups(context, tiling, coreNum, tiling->groupCount, chunks, kWorkspaceAlignElements,
+                                   workspace, blockDim);
         tiling->largePath = Centralization::kStridedSuffixPath;
         tiling->stridedReduceAxis = static_cast<uint32_t>(stridedAxis);
         return FinalizePath(context, tiling, dtype, key, blockDim, ubSize);

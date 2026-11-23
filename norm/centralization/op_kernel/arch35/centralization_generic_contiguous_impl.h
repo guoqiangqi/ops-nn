@@ -284,11 +284,11 @@ __aicore__ inline void CentralizeRowsSmallInnerHiLo(LocalTensor<T>& input, Local
         MaskReg preg = activeCount == V_LENGTH ? pregFull : UpdateMask<float>(activeCount);
         LoadRegForDtype<float>(meanAddr, hiReg, preg, static_cast<uint32_t>(meanOffset));
         LoadRegForDtype<float>(meanAddr, loReg, preg, static_cast<uint32_t>(meanLowOffset));
+        Muls(hiReg, hiReg, -1.0f, preg);
         for (uint16_t r = 0; r < rowLoops; ++r) {
             const uint32_t rowOffset = static_cast<uint32_t>(colOffset + r * rowStride);
             LoadRegForDtype<T>(inputAddr, xReg, preg, rowOffset);
-            Sub(xReg, xReg, hiReg, preg);
-            Sub(xReg, xReg, loReg, preg);
+            SubtractMeanWithResidual(xReg, hiReg, loReg, preg);
             StoreRegForDtype<T>(outputAddr, xReg, preg, rowOffset);
         }
     }

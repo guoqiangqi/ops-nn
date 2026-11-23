@@ -44,6 +44,7 @@ static const char* kCompileInfoStr = R"({
 
 struct TilingResult {
     uint64_t key{UINT64_MAX};
+    uint32_t blocks{};
     bool ok{false};
     size_t workspace{0};
     CentralizationTilingData td{};
@@ -139,6 +140,7 @@ static TilingResult RunTilingWithUb(const std::vector<int64_t>& dims, ge::DataTy
         return result;
     }
     result.key = tiling_context->GetTilingKey();
+    result.blocks = tiling_context->GetBlockDim();
     if (auto* ws = tiling_context->GetWorkspaceSizes(1); ws != nullptr) {
         result.workspace = ws[0];
     }
@@ -364,7 +366,11 @@ TEST(CentralizationTiling, PackedFp32TrailingRows)
 
     const auto limited = RunTilingWithUb(shape, ge::DT_FLOAT, {3}, 65536);
     ASSERT_TRUE(limited.ok);
-    EXPECT_EQ(limited.key, 7030U);
+    EXPECT_EQ(limited.key, 7000U);
+    EXPECT_GE(limited.td.rowsPerLoop, 16);
+    const auto fallback = RunTilingWithUb(shape, ge::DT_FLOAT, {3}, 32768);
+    ASSERT_TRUE(fallback.ok);
+    EXPECT_NE(fallback.key, 7000U);
 }
 
 TEST(CentralizationTiling, UbBudgetFallbackFlags)
@@ -529,6 +535,12 @@ TEST(CentralizationTiling, BatchesStridedReductionAlongLongestOuterAxis)
     ASSERT_TRUE(inner.ok);
     EXPECT_EQ(inner.td.largePath, Centralization::kStridedSuffixPath);
     EXPECT_EQ(inner.td.stridedReduceAxis, 1U);
+
+    const auto many = RunTiling({3872, 111, 64}, ge::DT_FLOAT, {0, 2});
+    ASSERT_TRUE(many.ok);
+    EXPECT_EQ(many.td.largePath, Centralization::kStridedSuffixPath);
+    EXPECT_EQ(many.td.coresPerRow, 1);
+    EXPECT_EQ(many.workspace, 0U);
 }
 
 TEST(CentralizationTiling, DividesLongSuffixWithinEachPhysicalSegment)
@@ -541,9 +553,26 @@ TEST(CentralizationTiling, DividesLongSuffixWithinEachPhysicalSegment)
     EXPECT_GT(r.td.coresPerRow, r.td.reduceSegmentCount);
 }
 
-TEST(CentralizationTiling, SplitsSegmentsForInterleavedKeptColumns)
+TEST(CentralizationTiling, DistributesInterleavedKeptColumns)
 {
     auto r = RunTiling({2, 149, 2, 71, 2}, ge::DT_FLOAT, {1, 3});
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.largePath, Centralization::kInterleavedColumnsPath);
+    EXPECT_EQ(r.td.stridedReduceAxis, 1U);
+    EXPECT_GT(r.td.coresPerRow, 1);
+    EXPECT_EQ(r.blocks, 4 * r.td.coresPerRow);
+    EXPECT_EQ(r.workspace, 16UL * 1024 * 1024 + r.blocks * 2 * 32);
+
+    const auto many = RunTiling({128, 16254, 3}, ge::DT_FLOAT, {1});
+    ASSERT_TRUE(many.ok);
+    EXPECT_EQ(many.td.largePath, Centralization::kInterleavedColumnsPath);
+    EXPECT_EQ(many.td.coresPerRow, 1);
+    EXPECT_EQ(many.workspace, 0U);
+}
+
+TEST(CentralizationTiling, SplitsSegmentsOutsideInterleavedColumnRange)
+{
+    const auto r = RunTiling({2, 149, 2, 71, 33}, ge::DT_FLOAT, {1, 3});
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.irregularVectorizable, 1);
     EXPECT_GT(r.td.irregularReduceChunks, 1);
