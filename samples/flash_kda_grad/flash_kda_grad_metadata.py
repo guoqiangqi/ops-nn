@@ -321,7 +321,7 @@ def flash_kda_grad_metadata_kernel(a: FlashKDAGradMetadataArgs):
         a.metadata[HEADER_STATUS] = STATUS_BAD_CU_START
         return STATUS_OK
     parts = 1
-    if a.batch * a.value_heads < a.core_num:
+    if a.batch * a.value_heads <= a.core_num // 2:
         parts = SUPPORTED_HEAD_DIM // STAGED_SPLIT_VALUE_ROWS
     chunk_count = 0
     chunk_work = 0
