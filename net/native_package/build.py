@@ -315,8 +315,13 @@ def native_compile_jobs(requested: int | str) -> int:
     return count
 
 
+# 54 saved-cache + 54 recompute + 6 parameter replay Providers. Stage
+# variants each export plan_parts 0/1/2/4 within their existing shard.
+FLASH_KDA_NATIVE_PROVIDER_COUNT = 114
+
+
 def flash_kda_compile_schedule(sources: Path, jobs: int) -> list[list[int]]:
-    """LPT scheduling over the existing 72 shards, covering all 78 Providers."""
+    """LPT scheduling over the existing 72 shards, covering all 114 Providers."""
     source = sources / "flash_kda_grad.py"
     node = next(
         n
@@ -438,9 +443,13 @@ def merge_flash_kda_native(parts: list[Path], output: Path) -> Path:
         for source in task["sources"]:
             if source not in sources:
                 sources.append(source)
-    if requests != 78 or len(index) != 78:
+    if (
+        requests != FLASH_KDA_NATIVE_PROVIDER_COUNT
+        or len(index) != FLASH_KDA_NATIVE_PROVIDER_COUNT
+    ):
         raise ValueError(
-            f"Incomplete KDAG Native export: requests={requests}, providers={len(index)}; expected 78"
+            f"Incomplete KDAG Native export: requests={requests}, providers={len(index)}; "
+            f"expected {FLASH_KDA_NATIVE_PROVIDER_COUNT}"
         )
     output.mkdir()
     for relative, source in files.items():
@@ -449,7 +458,9 @@ def merge_flash_kda_native(parts: list[Path], output: Path) -> Path:
         shutil.copy2(source, destination)
     index = dict(sorted(index.items()))
     (output / "index.json").write_text(json.dumps(index, sort_keys=True))
-    (output / operator_path).write_text(
+    inventory_path = output / operator_path
+    inventory_path.parent.mkdir(parents=True, exist_ok=True)
+    inventory_path.write_text(
         json.dumps(
             dict(
                 name="flash_kda_grad",
