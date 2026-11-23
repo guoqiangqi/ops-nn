@@ -744,6 +744,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     CHECK_RET(x != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
 
+    CHECK_RET(workspaceSize != nullptr && executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto ret = CheckParams(x, rotation, alpha, yOut, scaleOut, nullptr, 0);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
