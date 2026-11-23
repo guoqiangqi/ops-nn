@@ -66,6 +66,9 @@ protected:
     uint64_t coutInStride_ = 0;
     uint64_t coutOutStride_ = 0;
     uint32_t maxBatchBlocks_ = 1;
+    uint32_t smallBatchBlocks_ = 0;
+    uint64_t largeBatchesLeft_ = 0;
+    uint64_t batchesLeft_ = 0;
     bool useDoubleBuffer_ = false;
     DataCopyExtParams copyInParams_{};
     CopyOutParams copyOutParams_{};
@@ -240,9 +243,28 @@ protected:
         vecOutQueue_.FreeTensor(vecOutBuf);
     }
 
+    template <bool BALANCED>
     __aicore__ inline uint32_t CopyInNextBatch(uint64_t& srcGmOffset, uint32_t& srcCin1Idx, uint64_t& remaining)
     {
         uint32_t batchBlocks = remaining < maxBatchBlocks_ ? static_cast<uint32_t>(remaining) : maxBatchBlocks_;
+        if constexpr (BALANCED) {
+            if (batchesLeft_ == 0) {
+                uint64_t segmentBlocks = remaining;
+                if (cin0Tail_ != CIN0 && segmentBlocks > cin1_ - srcCin1Idx) {
+                    segmentBlocks = cin1_ - srcCin1Idx;
+                }
+                // 每个连续 GM 段只计算一次均分参数，避免每次预取重复除法。
+                batchesLeft_ = (segmentBlocks - 1) / maxBatchBlocks_ + 1;
+                smallBatchBlocks_ = static_cast<uint32_t>(segmentBlocks / batchesLeft_);
+                largeBatchesLeft_ = segmentBlocks - static_cast<uint64_t>(smallBatchBlocks_) * batchesLeft_;
+            }
+            batchBlocks = smallBatchBlocks_;
+            if (largeBatchesLeft_ > 0) {
+                ++batchBlocks;
+                --largeBatchesLeft_;
+            }
+            --batchesLeft_;
+        }
         uint32_t channels = batchBlocks * CIN0;
         if (cin0Tail_ != CIN0) {
             const uint32_t coutRemaining = cin1_ - srcCin1Idx;
@@ -272,13 +294,14 @@ protected:
         uint64_t remaining = coreBlocks_;
 
         if constexpr (PREFETCH) {
-            uint32_t batchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
-            uint32_t nextBatchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
+            uint32_t batchBlocks = CopyInNextBatch<true>(srcGmOffset, srcCin1Idx, remaining);
+            uint32_t nextBatchBlocks = CopyInNextBatch<true>(srcGmOffset, srcCin1Idx, remaining);
             while (nextBatchBlocks > 0) {
                 TransposeBatch(batchBlocks);
                 // 释放当前输入槽后先提交后续 MTE2，再发出本批 MTE3，避免写回抢先占用 Scalar。
-                const uint32_t prefetchedBlocks = remaining > 0 ? CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining) :
-                                                                  0;
+                const uint32_t prefetchedBlocks = remaining > 0 ?
+                                                      CopyInNextBatch<true>(srcGmOffset, srcCin1Idx, remaining) :
+                                                      0;
                 WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
                 batchBlocks = nextBatchBlocks;
                 nextBatchBlocks = prefetchedBlocks;
@@ -287,7 +310,7 @@ protected:
             WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
         } else {
             while (remaining > 0) {
-                const uint32_t batchBlocks = CopyInNextBatch(srcGmOffset, srcCin1Idx, remaining);
+                const uint32_t batchBlocks = CopyInNextBatch<false>(srcGmOffset, srcCin1Idx, remaining);
                 TransposeBatch(batchBlocks);
                 WriteBatch(dstGmOffset, dstCin1Idx, batchBlocks);
             }
