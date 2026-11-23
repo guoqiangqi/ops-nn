@@ -48,3 +48,4 @@ protected:
                        const gert::StorageShape* offsetShape, const std::vector<int64_t>& dimValueOfMKN) const;
 };
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change

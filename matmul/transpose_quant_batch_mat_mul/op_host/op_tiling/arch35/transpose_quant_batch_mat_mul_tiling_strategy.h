@@ -44,3 +44,4 @@ inline std::vector<int32_t> GetTransposeQuantBatchMatMulPriorities(NpuArch npuAr
 } // namespace strategy
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change

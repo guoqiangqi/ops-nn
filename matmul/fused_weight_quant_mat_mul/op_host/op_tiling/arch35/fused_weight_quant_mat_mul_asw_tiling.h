@@ -41,3 +41,4 @@ protected:
 } // namespace optiling
 
 #endif // OPS_MATMUL_FUSED_WEIGHT_QUANT_MAT_MUL_ASW_TILING_H
+// [st950-verify] build-trigger marker; no functional change

@@ -17,3 +17,4 @@ uint64_t MatmulEmuSplitWeightTilingKey::GetTilingKey() const { return GET_TPL_TI
 
 } // namespace matmul_emu_split_weight
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change

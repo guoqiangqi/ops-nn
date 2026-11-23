@@ -33,3 +33,4 @@ constexpr size_t ATTR_NUM = 5;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
 } // namespace transpose_batch_mat_mul_advanced
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change

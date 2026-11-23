@@ -18,3 +18,4 @@
 #include "tiling/tiling_api.h"
 
 #include "../../../op_kernel/arch35/mat_mul_tiling_data.h"
+// [st950-verify] build-trigger marker; no functional change

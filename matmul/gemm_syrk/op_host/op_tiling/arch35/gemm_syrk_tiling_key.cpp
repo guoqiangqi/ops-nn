@@ -17,3 +17,4 @@ uint64_t GemmSyrkTilingKey::GetTilingKey() const { return GET_TPL_TILING_KEY(SYR
 
 } // namespace gemm_syrk
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change

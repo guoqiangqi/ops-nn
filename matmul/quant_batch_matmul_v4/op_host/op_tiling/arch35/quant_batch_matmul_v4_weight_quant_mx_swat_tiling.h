@@ -54,3 +54,4 @@ private:
     qbmmv4_tiling::QuantBatchMatmulV4WeightQuantMxSwatTilingData tilingData_;
 };
 } // namespace optiling
+// [st950-verify] build-trigger marker; no functional change
