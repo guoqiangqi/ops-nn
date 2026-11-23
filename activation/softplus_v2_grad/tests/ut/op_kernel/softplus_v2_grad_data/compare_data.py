@@ -34,6 +34,16 @@ def compare(tag, dtype):
         print(f"COMPARE DATA FAILED! missing file: {golden_file} or {out_file}")
         return False
 
+    item_sizes = {"float32": 4, "float16": 2, "bfloat16": 2}
+    if dtype not in item_sizes:
+        print(f"COMPARE DATA FAILED! unsupported dtype {dtype}")
+        return False
+    for path in (golden_file, out_file):
+        size = os.path.getsize(path)
+        if size == 0 or size % item_sizes[dtype]:
+            print(f"COMPARE DATA FAILED! invalid {dtype} file size: {size} bytes")
+            return False
+
     if dtype == "float32":
         rtol, atol = 1e-4, 1e-5
         g = np.fromfile(golden_file, np.float32)

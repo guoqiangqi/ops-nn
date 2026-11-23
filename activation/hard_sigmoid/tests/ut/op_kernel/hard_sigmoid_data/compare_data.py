@@ -12,13 +12,27 @@ import sys
 import numpy as np
 
 
+def read_float32(path):
+    size = os.path.getsize(path)
+    if size == 0 or size % np.dtype(np.float32).itemsize:
+        raise ValueError(f"invalid float32 file size: {path} ({size} bytes)")
+    return np.fromfile(path, dtype=np.float32)
+
+
 def main():
     current_dir = os.path.dirname(os.path.realpath(__file__))
     diagnostic_path = os.path.join(current_dir, "compare_failure.txt")
     if os.path.exists(diagnostic_path):
         os.remove(diagnostic_path)
-    golden = np.fromfile(os.path.join(current_dir, "golden.bin"), dtype=np.float32)
-    output = np.fromfile(os.path.join(current_dir, "output.bin"), dtype=np.float32)
+    try:
+        golden = read_float32(os.path.join(current_dir, "golden.bin"))
+        output = read_float32(os.path.join(current_dir, "output.bin"))
+    except (OSError, ValueError) as error:
+        message = str(error)
+        with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
+            diagnostic.write(message + "\n")
+        print(message)
+        sys.exit(1)
     if golden.shape != output.shape:
         message = f"shape mismatch: output={output.shape}, golden={golden.shape}"
         with open(diagnostic_path, "w", encoding="utf-8") as diagnostic:
