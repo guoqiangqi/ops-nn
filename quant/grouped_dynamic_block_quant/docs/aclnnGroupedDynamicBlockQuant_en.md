@@ -38,7 +38,7 @@
   $$
 
   $$
-   y = cast\_to\_[HiF8/FP8](input/scale)
+   y = cast\_to\_\[HiF8/FP8\](input/scale)
   $$
 
 ## Function Prototype
