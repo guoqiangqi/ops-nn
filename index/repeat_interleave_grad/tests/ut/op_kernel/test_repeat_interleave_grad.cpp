@@ -91,7 +91,7 @@ TEST_F(repeat_interleave_grad_test, test_case_1)
 {
     kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
     // batch, repeat_dim, data_num, axis, data_type
-    kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int32"});
+    kernel_ut::RunGenData("./gen_data", {"2 16 16 1 bfloat16", "int32"});
 
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int32_t);
@@ -241,7 +241,7 @@ TEST_F(repeat_interleave_grad_test, test_case_11)
 {
     kernel_ut::SetupTestEnvironment("index/repeat_interleave_grad/tests/ut/op_kernel/gen_data", "gen_data");
     // batch, repeat_dim, data_num, axis, data_type
-    kernel_ut::RunGenData("./gen_data", {"2 16 16 1 float16", "int64"});
+    kernel_ut::RunGenData("./gen_data", {"2 16 16 1 bfloat16", "int64"});
 
     size_t inputByteSize = 2 * 16 * 2 * 16 * sizeof(half);
     size_t repeatsByteSize = 16 * sizeof(int64_t);
