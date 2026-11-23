@@ -226,10 +226,11 @@ static ge::graphStatus ForeachLerpListTilingFunc(gert::TilingContext* context)
     // A list made only of one-element (0-dim/scalar) tensors pays one VF_CALL per tensor in the
     // generic path. Packing PACKED_SCALAR_TENSORS_PER_LAUNCH tensors into a single VF launch removes
     // that per-tensor launch overhead, which dominates the runtime of long scalar lists.
-    const bool packedScalarRoute =
-        (dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT || dataType == ge::DT_BF16) && scalarList &&
-        nonemptyCount == static_cast<int64_t>(tensorNum) && totalElements == static_cast<int64_t>(tensorNum) &&
-        tensorNum >= static_cast<uint64_t>(2);
+    const bool packedScalarRoute = (dataType == ge::DT_FLOAT16 || dataType == ge::DT_FLOAT ||
+                                    dataType == ge::DT_BF16) &&
+                                   scalarList && nonemptyCount == static_cast<int64_t>(tensorNum) &&
+                                   totalElements == static_cast<int64_t>(tensorNum) &&
+                                   tensorNum >= static_cast<uint64_t>(2);
 
     int64_t needCoreNum = 0;
     uint64_t tilingKey = 0;

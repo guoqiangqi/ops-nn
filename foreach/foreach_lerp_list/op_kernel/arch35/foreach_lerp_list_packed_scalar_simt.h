@@ -46,8 +46,8 @@ __aicore__ inline void ProcessPackedScalar(GM_ADDR x1, GM_ADDR x2, GM_ADDR weigh
                                            const ForeachLerpListTilingData* tilingData)
 {
     const int32_t tensorCount = tilingData->tensorCount;
-    const int32_t stride =
-        static_cast<int32_t>(tilingData->needCoreNum) * static_cast<int32_t>(PACKED_SCALAR_THREAD_NUM);
+    const int32_t stride = static_cast<int32_t>(tilingData->needCoreNum) *
+                           static_cast<int32_t>(PACKED_SCALAR_THREAD_NUM);
     for (int32_t firstTensorId =
              static_cast<int32_t>(AscendC::GetBlockIdx()) * static_cast<int32_t>(PACKED_SCALAR_THREAD_NUM);
          firstTensorId < tensorCount; firstTensorId += stride) {

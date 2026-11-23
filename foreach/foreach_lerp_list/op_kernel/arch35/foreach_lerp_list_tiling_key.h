@@ -30,12 +30,9 @@ ASCENDC_TPL_ARGS_DECL(ForeachLerpList,
                                             FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT32,
                                             FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_BFLOAT16));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_FLOAT16,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_FLOAT32,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_BFLOAT16,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT16,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT32,
-                                                          FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_BFLOAT16)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(
+    schMode, ASCENDC_TPL_UI_LIST, FOREACH_LERP_LIST_TPL_SCH_MODE_FLOAT16, FOREACH_LERP_LIST_TPL_SCH_MODE_FLOAT32,
+    FOREACH_LERP_LIST_TPL_SCH_MODE_BFLOAT16, FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT16,
+    FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_FLOAT32, FOREACH_LERP_LIST_TPL_SCH_MODE_PACKED_BFLOAT16)));
 
 #endif // FOREACH_LERP_LIST_TILING_KEY_H
