@@ -95,6 +95,14 @@ private:
     __aicore__ inline void ComputeLseEpilogue(int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void ComputeLogProbOut(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void GatherLossBatch(int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb);
+    // labelS==0 行段化 UB 驻留：驻留前缀装载（GM->UB 直拷）、chunk 粒度在线统计与 chunk 输出 helper
+    __aicore__ inline void LoadResidentSeg(int64_t rowBase);
+    __aicore__ inline void ChunkMaxSum(LocalTensor<T1>& xUb, int32_t off, int32_t elems, LocalTensor<float>& maxUb,
+                                       LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb);
+    __aicore__ inline void ComputeLogProbChunk(LocalTensor<T1>& xUb, int32_t off, int32_t elems,
+                                               LocalTensor<float>& maxUb, LocalTensor<T1>& yLocal);
+    __aicore__ inline int32_t TmpUbElems() const;
+    __aicore__ inline int32_t ResidentCapElems() const;
 
 private:
     GlobalTensor<T1> inputGm_;
@@ -106,6 +114,12 @@ private:
     TPipe* pipe_;
     const CrossEntropyLossRegBaseTilingData* tilingData_;
     constexpr static int32_t bufferNum = 2;
+    // 行段 UB 驻留预算（book-950 950:0018 reported 口径 253,952B，保守于 0209 分配器上界 262,144B）：推导不读运行
+    // 环境、无 SKU/型号判断；fp32/fp16 实例化按 sizeof(T1) 自动降/同驻留比例。
+    static constexpr int32_t UB_BUDGET_BYTES = 253952;
+    static constexpr int32_t SMALL_BUF_RESERVE_BYTES = 2048; // max/sum/cache/loss/target/weight/clear 等小缓冲预留
+    static constexpr int32_t CHUNK_ELEMS = 4096; // 流区 chunk：32B 对齐，64 个满 VReg 段（fp32 VL=64）
+    static constexpr int32_t ALIGN32_ELEMS = ONE_BLOCK_SIZE / static_cast<int32_t>(sizeof(T1));
     TQue<QuePosition::VECIN, 1> inputQueue_;
     TQue<QuePosition::VECIN, 1> targetInQueue_;
     TQue<QuePosition::VECIN, 1> weightQueue_;
@@ -120,6 +134,8 @@ private:
     TBuf<QuePosition::VECCALC> smoothUb_;
     TBuf<QuePosition::VECCALC> clearUb_;
     TBuf<QuePosition::VECCALC> weightUb_; // 此ub存放weight gather后的结果
+    TBuf<QuePosition::VECCALC> residentUb_; // labelS==0: 行前缀驻留缓冲，贯穿 pass1 统计与 pass2 输出
+    TBuf<QuePosition::VECCALC> mPrevUb_; // labelS==0: chunk 递推 m_prev 暂存槽（GetRowMax 前自 maxUb 读出）
     int32_t c_ = 0;
     int32_t blockIdx_ = 0;
     int32_t nLoopNum_ = 0;
@@ -185,15 +201,19 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     lossGm_.SetGlobalBuffer((__gm__ T1*)loss);
     logProbGm_.SetGlobalBuffer((__gm__ T1*)logProb);
     ParserTilingData();
+    // labelS==0 行段化 UB 驻留：流区 CHUNK 双缓冲（inputQueue_/outQueue_ 深度 2）+ 驻留前缀 RES=min(c_,
+    // ResidentCapElems())（c_<=RES 时整行驻留，pass2 零 GM 重读）+ mPrev 递推槽；tmpUb 取 CHUNK 与 ComputeNLast
+    // 复用需求的较大者（见 TmpUbElems）。labelS!=0 实例化保持原 onceC_ 尺寸路径（兄弟分支字节不变）。
     if constexpr (labelS == 0) {
-        // 活跃重读波 ((realCoreNum_+1)*C*sizeof(T1)) 不超 32MiB（最小多核档 L2）时, x 两遍读驻留 L2
-        constexpr uint64_t L2_PERSIST_WAVE_BUDGET_BYTES = 33554432u; // 32MiB
-        if ((uint64_t)(realCoreNum_ + 1) * c_ * sizeof(T1) <= L2_PERSIST_WAVE_BUDGET_BYTES) {
-            inputGm_.SetL2CacheHint(CacheMode::CACHE_MODE_PERSISTENT);
-        }
+        pipe_->InitBuffer(inputQueue_, bufferNum, CHUNK_ELEMS * sizeof(T1));
+        pipe_->InitBuffer(outQueue_, bufferNum, CHUNK_ELEMS * sizeof(T1));
+        const int32_t resElems = c_ < ResidentCapElems() ? c_ : ResidentCapElems();
+        pipe_->InitBuffer(residentUb_, resElems * sizeof(T1));
+        pipe_->InitBuffer(mPrevUb_, ONE_BLOCK_SIZE);
+    } else {
+        pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
+        pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
     }
-    pipe_->InitBuffer(inputQueue_, bufferNum, onceC_ * sizeof(T1));
-    pipe_->InitBuffer(outQueue_, 1, onceC_ * sizeof(float));
     pipe_->InitBuffer(targetInQueue_, 1, CONST_64 * sizeof(T2));
     if constexpr (isWeight == 1 && labelS != 0) {
         pipe_->InitBuffer(weightQueue_, 1, onceC_ * sizeof(float));
@@ -202,7 +222,11 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         pipe_->InitBuffer(weightUb_, CONST_64 * sizeof(float));
     }
     pipe_->InitBuffer(maxUb_, ONE_BLOCK_SIZE);
-    pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float));
+    if constexpr (labelS == 0) {
+        pipe_->InitBuffer(tmpUb_, TmpUbElems() * sizeof(float)); // chunk exp 暂存 + ComputeNLast 复用
+    } else {
+        pipe_->InitBuffer(tmpUb_, onceC_ * sizeof(float));
+    }
     pipe_->InitBuffer(sumUb_, ONE_BLOCK_SIZE);
     pipe_->InitBuffer(cacheUb_, (cacheStart_ + 1) * ONE_BLOCK_NUM_B32 * sizeof(float));
     pipe_->InitBuffer(lossUb_, CONST_64 * sizeof(float));
@@ -1275,70 +1299,139 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// labelS==0 pass1：在线融合行 max 与 sumexp。每块先经 GetRowMax 更新运行最大值 m_k，再以 exp(x-m_k)
-// 求块内和 s_k（ReduceSum AR），按逐块 m_k/s_k 缩放维护运行和 S = S*exp(m_prev-m_k)+s_k。
-// S 位于 cacheStart_ 槽第 0 元素（pass2 的 ComputeSubLast 广播读取同一槽）；m_prev 仅在 cLoopTimes_>=2
-// （此时 cacheStart_>=1，tiling countOnes 返回 popcount-1）时使用 cacheStart_-1 空闲槽（labelS==0 路径
-// 不经 UpdateCache）；cLoopTimes_==1 时 cacheStart_==0，仅单块、无缩放，S=s_0 直存，mSlot 不得访问
-// （cacheUb_ 仅 1 块，前后访问均越界）。x 每块仅读一次。
+// labelS==0 chunk 级 exp 暂存尺寸：取 CHUNK_ELEMS 与 ComputeNLast 复用需求（reduction!=0 时 Process 尾段经冻结
+// 的 ComputeNLast(tmpUb) 以 realCoreNum_*3 个 32B 槽布局复用该缓冲）的较大者；reduction==0 时恒为 CHUNK_ELEMS。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::TmpUbElems() const
+{
+    int32_t tmpElems = CHUNK_ELEMS;
+    if constexpr (reduction != 0) {
+        const int32_t nlastElems = realCoreNum_ * ONE_BLOCK_NUM_B32 * 3;
+        if (nlastElems > tmpElems) {
+            tmpElems = nlastElems;
+        }
+    }
+    return tmpElems;
+}
+
+// labelS==0 驻留容量推导：RES 上限 = (UB_BUDGET_BYTES − 流区footprint − 小缓冲预留)/sizeof(T1) 按 32B 对齐下取整。
+// 流区footprint = inputQueue(2×CHUNK)+outQueue(2×CHUNK)+tmpUb（TmpUbElems），除 tmpUb 的 ComputeNLast 复用项外
+// 全部为编译期推导；推导内无 SKU/型号判断。c_ <= RES 时整行驻留（pass2 零 GM 重读，覆盖冻结功能子集小 C 用例）。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline int32_t CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ResidentCapElems() const
+{
+    const int32_t streamBytes =
+        CHUNK_ELEMS * 4 * static_cast<int32_t>(sizeof(T1)) + TmpUbElems() * static_cast<int32_t>(sizeof(float));
+    const int32_t cap = (UB_BUDGET_BYTES - streamBytes - SMALL_BUF_RESERVE_BYTES) / static_cast<int32_t>(sizeof(T1));
+    return cap / ALIGN32_ELEMS * ALIGN32_ELEMS;
+}
+
+// labelS==0 驻留段装载：行前缀 [0,resElems) 一次 GM->UB 直拷后 Mte2ToV 交给向量侧（文件内 ComputeNLast 同模式）。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::LoadResidentSeg(
+    int64_t rowBase)
+{
+    const int32_t resCap = ResidentCapElems();
+    const int32_t resElems = c_ < resCap ? c_ : resCap;
+    LocalTensor<T1> residentUb = residentUb_.Get<T1>();
+    copyParams.blockLen = resElems * sizeof(T1);
+    AscendC::DataCopyPad(residentUb, inputGm_[rowBase], copyParams, padParams_);
+    Mte2ToV();
+}
+
+// labelS==0 chunk 统计：m_prev 在 GetRowMax 之前自 maxUb 读出暂存（GetRowMax 后 maxUb 即 m_cur），块内以
+// exp(x-m_cur) 求 s_k（ReduceSum AR）后做在线递推 S = S*exp(m_prev-m_cur)+s_k；S 仅驻 cacheStart_ 槽（恒有效），
+// 不访问其前一槽（ONE_BLOCK_NUM_B32 间隔），单 chunk 行算术上退化为 S=s_0（0*exp(MIN-m_0)+s_0）。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ChunkMaxSum(
+    LocalTensor<T1>& xUb, int32_t off, int32_t elems, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb,
+    LocalTensor<float>& sumUb)
+{
+    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
+    LocalTensor<float> mPrevUb = mPrevUb_.Get<float>();
+    __ubuf__ float* sSlot = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
+    __ubuf__ float* mPrevAddr = (__ubuf__ float*)mPrevUb.GetPhyAddr();
+    __ubuf__ float* maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
+    __ubuf__ float* sumUbAddr = (__ubuf__ float*)sumUb.GetPhyAddr();
+    LocalTensor<T1> xView = xUb[off];
+    int32_t alignC = (elems + ONE_BLOCK_NUM_B32 - 1) / ONE_BLOCK_NUM_B32 * ONE_BLOCK_NUM_B32;
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> mPrevReg;
+            MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+            AscendC::Reg::LoadAlign(mPrevReg, maxUbAddr);
+            AscendC::Reg::StoreAlign(mPrevAddr, mPrevReg, pOne);
+        }
+    }
+    GetRowMax<T1>(elems, maxUb, xView);
+    ComputeSubExpTail<T1>(xView, maxUb, tmpUb, elems, alignC);
+    uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignC)};
+    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, tmpUb, srcShape, false);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> sReg, mPrevReg, mCurReg, sNewReg, subReg, expReg, mulReg, addReg;
+        MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+        AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
+        AscendC::Reg::LoadAlign(mPrevReg, mPrevAddr);
+        AscendC::Reg::LoadAlign(mCurReg, maxUbAddr);
+        AscendC::Reg::LoadAlign(sReg, sSlot);
+        AscendC::Reg::Sub(subReg, mPrevReg, mCurReg, pOne);
+        AscendC::Reg::Exp(expReg, subReg, pOne);
+        AscendC::Reg::Mul(mulReg, sReg, expReg, pOne);
+        AscendC::Reg::Add(addReg, mulReg, sNewReg, pOne);
+        AscendC::Reg::StoreAlign(sSlot, addReg, pOne);
+    }
+}
+
+// labelS==0 pass1：行段化在线融合 max+sumexp。驻留前缀 [0,RES)（RES=min(c_,ResidentCapElems())）整段经
+// LoadResidentSeg 一次装载 UB 贯穿两阶段，统计时不发起 GM 读；流区 [RES,C) 按 CHUNK 双缓冲恰好 1 遍 GM 读
+// （MTE2 拷贝与 VEC 统计按 chunk 交替）。x 流区每元素仅读一次，驻留段全程零 GM 读。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
 {
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
-    auto cacheUbAddr = (__ubuf__ float*)cacheUb.GetPhyAddr();
-    auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
-    auto sumUbAddr = (__ubuf__ float*)sumUb.GetPhyAddr();
-    __ubuf__ float* sSlot = cacheUbAddr + cacheStart_ * ONE_BLOCK_NUM_B32;
-    __ubuf__ float* mSlot = sSlot - ONE_BLOCK_NUM_B32;
-    if (cLoopTimes_ > 1) {
+    __ubuf__ float* sSlot = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
+    const int32_t resCap = ResidentCapElems();
+    const int32_t resElems = c_ < resCap ? c_ : resCap;
+    {
         __VEC_SCOPE__
         {
             RegTensor<float> initReg;
             MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
             AscendC::Reg::Duplicate(initReg, 0.0f);
             AscendC::Reg::StoreAlign(sSlot, initReg, pOne);
-            AscendC::Reg::Duplicate(initReg, MIN_FP32);
-            AscendC::Reg::StoreAlign(mSlot, initReg, pOne);
         }
     }
-    for (int32_t k = 0; k < cLoopTimes_; k++) {
-        int32_t tailC = (k == (cLoopTimes_ - 1) && (cTail_ != 0)) ? cTail_ : onceC_;
-        int32_t alignC = (tailC + ONE_BLOCK_NUM_B32 - 1) / ONE_BLOCK_NUM_B32 * ONE_BLOCK_NUM_B32;
-        int64_t offset = (nOffset + j) * c_ + k * onceC_;
-        LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
-        DataCopyInputx(tailC, offset, inputUB);
-        inputQueue_.EnQue(inputUB);
-        inputUB = inputQueue_.DeQue<T1>();
-        GetRowMax<T1>(tailC, maxUb, inputUB);
-        ComputeSubExpTail<T1>(inputUB, maxUb, tmpUb, tailC, alignC);
-        inputQueue_.FreeTensor(inputUB);
-        uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignC)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, tmpUb, srcShape, false);
-        if (cLoopTimes_ > 1) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> sReg, mPrevReg, mCurReg, sNewReg, subReg, expReg, mulReg, addReg;
-                MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-                AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
-                AscendC::Reg::LoadAlign(mPrevReg, mSlot);
-                AscendC::Reg::LoadAlign(mCurReg, maxUbAddr);
-                AscendC::Reg::LoadAlign(sReg, sSlot);
-                AscendC::Reg::Sub(subReg, mPrevReg, mCurReg, pOne);
-                AscendC::Reg::Exp(expReg, subReg, pOne);
-                AscendC::Reg::Mul(mulReg, sReg, expReg, pOne);
-                AscendC::Reg::Add(addReg, mulReg, sNewReg, pOne);
-                AscendC::Reg::StoreAlign(sSlot, addReg, pOne);
-                AscendC::Reg::StoreAlign(mSlot, mCurReg, pOne);
+    LoadResidentSeg((nOffset + j) * c_);
+    LocalTensor<T1> residentUb = residentUb_.Get<T1>();
+    for (int32_t off = 0; off < resElems; off += CHUNK_ELEMS) {
+        int32_t elems = resElems - off >= CHUNK_ELEMS ? CHUNK_ELEMS : resElems - off;
+        ChunkMaxSum(residentUb, off, elems, maxUb, tmpUb, sumUb);
+    }
+    const int32_t streamElems = c_ - resElems;
+    const int32_t nChunks = (streamElems + CHUNK_ELEMS - 1) / CHUNK_ELEMS;
+    if (nChunks > 0) {
+        const int64_t streamBase = (nOffset + j) * c_ + resElems;
+        {
+            LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
+            DataCopyInputx(streamElems < CHUNK_ELEMS ? streamElems : CHUNK_ELEMS, streamBase, inputUB);
+            inputQueue_.EnQue(inputUB);
+        }
+        for (int32_t ck = 0; ck < nChunks; ck++) {
+            int32_t off = ck * CHUNK_ELEMS;
+            int32_t elems = streamElems - off >= CHUNK_ELEMS ? CHUNK_ELEMS : streamElems - off;
+            LocalTensor<T1> inputUB = inputQueue_.DeQue<T1>();
+            if (ck + 1 < nChunks) { // 预取下一 chunk：MTE2 拷贝与 VEC 统计按 chunk 交替（950:0012）
+                int32_t remain = streamElems - (ck + 1) * CHUNK_ELEMS;
+                LocalTensor<T1> nextUB = inputQueue_.AllocTensor<T1>();
+                DataCopyInputx(remain >= CHUNK_ELEMS ? CHUNK_ELEMS : remain, streamBase + (ck + 1) * CHUNK_ELEMS,
+                               nextUB);
+                inputQueue_.EnQue(nextUB);
             }
-        } else {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> sNewReg;
-                MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
-                AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
-                AscendC::Reg::StoreAlign(sSlot, sNewReg, pOne);
-            }
+            ChunkMaxSum(inputUB, 0, elems, maxUb, tmpUb, sumUb);
+            inputQueue_.FreeTensor(inputUB);
         }
     }
 }
@@ -1369,61 +1462,104 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
-// labelS==0 pass2：输出遍重读 x（第 2 遍 GM 读），逐元素运算次序保持基线 ComputeSubLast 的 (x-max)-log(S)；
-// fp32 直接经冻结的 ComputeSubLast 写输出队列；b16 在寄存器完成 Cast(RINT) 后以 DIST_PACK_B32 折叠写入
-// 输出队列，取消独立 AscendC::Cast 的 UB 往返。
+// labelS==0 b16 chunk 输出：驻留/流区共用的逐元素 (x-max)-log(S) 计算，寄存器内 Cast(RINT) 后以
+// DIST_PACK_B32 折叠写入输出队列 chunk，取消独立 AscendC::Cast 的 UB 往返；运算次序与冻结的 ComputeSubLast 一致。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLogProbChunk(
+    LocalTensor<T1>& xUb, int32_t off, int32_t elems, LocalTensor<float>& maxUb, LocalTensor<T1>& yLocal)
+{
+    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
+    int32_t vfLenB32 = VF_LEN_B32;
+    uint16_t repeatTimes = CeilDivision(elems, vfLenB32);
+    uint32_t sreg = elems;
+    auto xMaxPtr = (__ubuf__ float*)maxUb.GetPhyAddr();
+    auto xSumPtr = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
+    auto srcUbAddr = (__ubuf__ T1*)xUb.GetPhyAddr() + off;
+    auto yAddrT1 = (__ubuf__ T1*)yLocal.GetPhyAddr();
+    __VEC_SCOPE__
+    {
+        RegTensor<float> maxReg, sumReg, logReg, srcRegFp32, subMaxReg, dstReg;
+        RegTensor<T1> srcReg, dstRegB16;
+        MaskReg maskAll = Reg::CreateMask<float, MaskPattern::ALL>();
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
+        AscendC::Reg::Log(logReg, sumReg, maskAll);
+        MaskReg pMask;
+        for (uint16_t t = 0; t < repeatTimes; ++t) {
+            pMask = UpdateMask<float>(sreg);
+            AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
+            AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
+            AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
+            AscendC::Reg::Sub(subMaxReg, srcRegFp32, maxReg, pMask);
+            AscendC::Reg::Sub(dstReg, subMaxReg, logReg, pMask);
+            AscendC::Reg::Cast<T1, float, castB32ToB16>(dstRegB16, dstReg, pMask);
+            AddrReg dstOffset = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
+            AscendC::Reg::StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(yAddrT1, dstRegB16, dstOffset,
+                                                                                pMask);
+        }
+    }
+}
+
+// labelS==0 pass2：行段化输出。驻留段 [0,RES) 数据源为 UB 驻留缓冲直接重算（零 GM 重读，驻留段无 DataCopyInputx
+// 调用），流区 [RES,C) 恰好重读 1 遍 GM（第 2 遍）按 CHUNK 双缓冲流过；输出内存序 [0,C) 升序保持（驻留段先写、
+// 流区后写）。fp32 直接经冻结的 ComputeSubLast 写输出队列；b16 经 ComputeLogProbChunk 寄存器折叠写入。
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLogProbOut(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb)
 {
+    const int64_t rowBase = (nOffset + j) * c_;
+    const int32_t resCap = ResidentCapElems();
+    const int32_t resElems = c_ < resCap ? c_ : resCap;
+    LocalTensor<T1> residentUb = residentUb_.Get<T1>();
     LocalTensor<float> cacheUb = cacheUb_.Get<float>();
-    int32_t vfLenB32 = VF_LEN_B32;
-    for (int32_t kk = 0; kk < cLoopTimes_; kk++) {
-        int32_t onceC = (kk == (cLoopTimes_ - 1) && (cTail_ != 0)) ? cTail_ : onceC_;
-        int64_t offset = (nOffset + j) * c_ + kk * onceC_;
-        LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
-        DataCopyInputx(onceC, offset, inputUB);
-        inputQueue_.EnQue(inputUB);
-        inputUB = inputQueue_.DeQue<T1>();
+    for (int32_t off = 0; off < resElems; off += CHUNK_ELEMS) {
+        int32_t elems = resElems - off >= CHUNK_ELEMS ? CHUNK_ELEMS : resElems - off;
         LocalTensor<T1> yLocal = outQueue_.AllocTensor<T1>();
         if constexpr (sizeof(T1) == sizeof(float)) {
             LocalTensor<float> yLocalB32 = yLocal.template ReinterpretCast<float>();
-            ComputeSubLast(inputUB, yLocalB32, maxUb, cacheUb, onceC);
+            LocalTensor<T1> xView = residentUb[off];
+            ComputeSubLast(xView, yLocalB32, maxUb, cacheUb, elems);
         } else {
-            uint16_t repeatTimes = CeilDivision(onceC, vfLenB32);
-            uint32_t sreg = onceC;
-            auto xMaxPtr = (__ubuf__ float*)maxUb.GetPhyAddr();
-            auto xSumPtr = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
-            auto srcUbAddr = (__ubuf__ T1*)inputUB.GetPhyAddr();
-            auto yAddrT1 = (__ubuf__ T1*)yLocal.GetPhyAddr();
-            __VEC_SCOPE__
-            {
-                RegTensor<float> maxReg, sumReg, logReg, srcRegFp32, subMaxReg, dstReg;
-                RegTensor<T1> srcReg, dstRegB16;
-                MaskReg maskAll = Reg::CreateMask<float, MaskPattern::ALL>();
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
-                AscendC::Reg::Log(logReg, sumReg, maskAll);
-                MaskReg pMask;
-                for (uint16_t t = 0; t < repeatTimes; ++t) {
-                    pMask = UpdateMask<float>(sreg);
-                    AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
-                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
-                    AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
-                    AscendC::Reg::Sub(subMaxReg, srcRegFp32, maxReg, pMask);
-                    AscendC::Reg::Sub(dstReg, subMaxReg, logReg, pMask);
-                    AscendC::Reg::Cast<T1, float, castB32ToB16>(dstRegB16, dstReg, pMask);
-                    AddrReg dstOffset = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
-                    AscendC::Reg::StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(yAddrT1, dstRegB16, dstOffset,
-                                                                                        pMask);
-                }
-            }
+            ComputeLogProbChunk(residentUb, off, elems, maxUb, yLocal);
         }
-        inputQueue_.FreeTensor(inputUB);
         outQueue_.EnQue<T1>(yLocal);
         yLocal = outQueue_.DeQue<T1>();
-        DataCopyOut1(onceC, offset, yLocal);
+        DataCopyOut1(elems, rowBase + off, yLocal);
         outQueue_.FreeTensor(yLocal);
+    }
+    const int32_t streamElems = c_ - resElems;
+    const int32_t nChunks = (streamElems + CHUNK_ELEMS - 1) / CHUNK_ELEMS;
+    if (nChunks > 0) {
+        const int64_t streamBase = rowBase + resElems;
+        {
+            LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
+            DataCopyInputx(streamElems < CHUNK_ELEMS ? streamElems : CHUNK_ELEMS, streamBase, inputUB);
+            inputQueue_.EnQue(inputUB);
+        }
+        for (int32_t ck = 0; ck < nChunks; ck++) {
+            int32_t off = ck * CHUNK_ELEMS;
+            int32_t elems = streamElems - off >= CHUNK_ELEMS ? CHUNK_ELEMS : streamElems - off;
+            LocalTensor<T1> inputUB = inputQueue_.DeQue<T1>();
+            if (ck + 1 < nChunks) { // 预取下一 chunk：MTE2 拷贝与 VEC 输出计算按 chunk 交替（950:0012）
+                int32_t remain = streamElems - (ck + 1) * CHUNK_ELEMS;
+                LocalTensor<T1> nextUB = inputQueue_.AllocTensor<T1>();
+                DataCopyInputx(remain >= CHUNK_ELEMS ? CHUNK_ELEMS : remain, streamBase + (ck + 1) * CHUNK_ELEMS,
+                               nextUB);
+                inputQueue_.EnQue(nextUB);
+            }
+            LocalTensor<T1> yLocal = outQueue_.AllocTensor<T1>();
+            if constexpr (sizeof(T1) == sizeof(float)) {
+                LocalTensor<float> yLocalB32 = yLocal.template ReinterpretCast<float>();
+                ComputeSubLast(inputUB, yLocalB32, maxUb, cacheUb, elems);
+            } else {
+                ComputeLogProbChunk(inputUB, 0, elems, maxUb, yLocal);
+            }
+            outQueue_.EnQue<T1>(yLocal);
+            yLocal = outQueue_.DeQue<T1>();
+            DataCopyOut1(elems, streamBase + off, yLocal);
+            outQueue_.FreeTensor(yLocal);
+            inputQueue_.FreeTensor(inputUB);
+        }
     }
 }
 
