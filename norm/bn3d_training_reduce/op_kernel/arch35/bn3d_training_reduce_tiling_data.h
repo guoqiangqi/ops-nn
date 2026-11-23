@@ -58,8 +58,9 @@ struct BN3DTrainingReduceDenseChannelTilingData {
     // 链长由 T 降到 T / numAccSlots + log2(numAccSlots)。
     // 槽轮转在**标量侧**完成（accUb + slot * 2 * VL_FP32），__VEC_SCOPE__ 内部一行不改，
     // 因此不触碰 VF 编程模型的两条约束（内部禁数据依赖分支、归纳变量须 uint16_t）。
-    uint64_t numAccSlots; // 累加槽数，恒为 2 的幂；1 表示退化为原单槽行为
-    uint64_t foldPasses;  // 两两折叠的趟数 = log2(numAccSlots)
+    uint64_t numAccSlots;   // 累加槽数，恒为 2 的幂；1 表示退化为原单槽行为
+    uint64_t rowPartitions; // Short spatial rows: independent ranges of N, merged in a fixed order.
+    uint64_t foldPasses;    // 两两折叠的趟数 = log2(numAccSlots)
 };
 
 #endif // OPS_NORM_BN3D_TRAINING_REDUCE_TILING_DATA_H_

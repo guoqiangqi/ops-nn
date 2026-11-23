@@ -201,7 +201,14 @@ public:
         LocalTensor<float> accLocal = accBuf_.Get<float>();
         __ubuf__ float* accUb = (__ubuf__ float*)accLocal.GetPhyAddr();
         ResetAcc(accUb);
-        AccumulateSplitRange(channel, start, end, accUb);
+        if (isSubR_ != 0) {
+            AccumulateSplitRange(channel, start, end, accUb);
+        } else {
+            const uint64_t rowsPerCore = (numN_ + coresPerChannel - 1) / coresPerChannel;
+            const uint64_t first = channelCore * rowsPerCore;
+            const uint64_t last = (first + rowsPerCore < numN_) ? first + rowsPerCore : numN_;
+            AccumulateChannelFull(channel, accUb, first, last);
+        }
         FoldAccSlots(accUb);
         CopyOutSplitPartial(accUb);
         SyncAll<true>();
@@ -342,7 +349,7 @@ private:
             if (isSubR_ != 0) {
                 AccumulateChannelSubR(c, accUb);
             } else {
-                AccumulateChannelFull(c, accUb);
+                AccumulateChannelFull(c, accUb, 0, numN_);
             }
             // FP16 sub-R 与普通 full-R 多 tile 的槽间合并均需保留新产生的舍入低位。
             if constexpr (IsSameType<T_X, half>::value) {
@@ -394,11 +401,11 @@ private:
         inQueueX_.EnQue(xLocal);
     }
 
-    __aicore__ inline void AccumulateChannelFull(uint64_t c, __ubuf__ float* accUb)
+    __aicore__ inline void AccumulateChannelFull(uint64_t c, __ubuf__ float* accUb, uint64_t first, uint64_t last)
     {
         uint32_t slot = 0;
-        for (uint64_t nBase = 0; nBase < numN_; nBase += nTile_) {
-            const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > numN_) ? (numN_ - nBase) : nTile_);
+        for (uint64_t nBase = first; nBase < last; nBase += nTile_) {
+            const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > last) ? (last - nBase) : nTile_);
             CopyInRows(c, nBase, cnt);
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
