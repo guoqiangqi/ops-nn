@@ -11,9 +11,9 @@
 # ----------------------------------------------------------------------------
 
 import sys
-import os
 import numpy as np
 import re
+from pathlib import Path
 import tensorflow as tf
 import torch
 
@@ -40,6 +40,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "bfloat16_t": torch.bfloat16,
     }[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    generated_data = []
     for index, shape in enumerate(shape_list):
         tmp_input = np.random.uniform(-0.5, 0.5, size=shape).astype(np_type)
         tmp_golden = (
@@ -48,7 +49,13 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             .numpy()
             .astype(np_type)
         )
+        generated_data.append((index, tmp_input, tmp_golden))
 
+    for pattern in ("*_input_t_foreach_sinh_*.bin", "*_golden_t_foreach_sinh_*.bin"):
+        for generated_file in Path.cwd().glob(pattern):
+            generated_file.unlink()
+
+    for index, tmp_input, tmp_golden in generated_data:
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_sinh_{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_sinh_{index}.bin")
 
@@ -57,6 +64,4 @@ if __name__ == "__main__":
     if len(sys.argv) != 3:
         print("Param num must be 3.")
         exit(1)
-    # 清理bin文件
-    os.system("rm -rf *.bin")
     gen_data_and_golden(sys.argv[1], sys.argv[2])
