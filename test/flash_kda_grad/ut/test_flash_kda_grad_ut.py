@@ -2133,6 +2133,72 @@ def _register_npu_before_autograd(request):
 
 
 @pytest.mark.whitebox
+@pytest.mark.parametrize("compact_stage", [False, True])
+@pytest.mark.parametrize("split_fp32", [False, True])
+@pytest.mark.parametrize("value_partition", [False, True])
+def test_fused_base_norm_views_fit_storage(
+    monkeypatch, compact_stage, split_fp32, value_partition
+):
+    """Check every emitted view, including views overwritten before use."""
+    width = integration.SUPPORTED_HEAD_DIM
+    chunk = integration.CHUNK_SIZE
+    rows = chunk if compact_stage or value_partition else 3 * chunk // 2
+    gradient = torch.empty((rows, width), dtype=torch.float32)
+    output = torch.empty(
+        (chunk if compact_stage else 2 * chunk, width), dtype=torch.bfloat16
+    )
+    row_pool = torch.empty((15, width), dtype=torch.float32)
+    norm_std = torch.empty((4, width), dtype=torch.float32)
+    shared = SimpleNamespace(
+        batch_fp32=[torch.empty((chunk // 2, width)) for _ in range(3)],
+        batch_bf16=[
+            torch.empty((chunk // 2, width), dtype=torch.bfloat16)
+            for _ in range(2)
+        ],
+        wy_diagonal_residual=[torch.empty((chunk // 2, width)) for _ in range(2)],
+        value_gradient=SimpleNamespace(next_read=lambda: gradient),
+        value_output=SimpleNamespace(next_read=lambda: output),
+        resident_dkg=None,
+        compact_memory=compact_stage,
+        compact_stage=compact_stage,
+        split_fp32=split_fp32,
+        value_partition=value_partition,
+        norm_std=norm_std,
+        fp32_rows=[row_pool[index:index + 1] for index in range(15)],
+    )
+
+    def checked_reinterpret(tensor, *, layout, offset=0):
+        element_bytes = tensor.element_size()
+        begin = tensor.storage_offset() * element_bytes + offset
+        end = begin + math.prod(layout) * element_bytes
+        assert end <= tensor.untyped_storage().nbytes(), (
+            f"typed window at byte offset {begin} requires {end - begin} bytes, "
+            f"exceeding root storage capacity {tensor.untyped_storage().nbytes()} bytes"
+        )
+        return tensor.as_strided(
+            layout, (layout[1], 1), storage_offset=begin // element_bytes
+        )
+
+    def tile(tensor, shape, coord):
+        row, col = (size * index for size, index in zip(shape, coord))
+        return tensor[row:row + shape[0], col:col + shape[1]]
+
+    monkeypatch.setattr(integration, "make_layout", lambda shape: shape)
+    monkeypatch.setattr(integration, "tile_slice", tile)
+    monkeypatch.setattr(integration, "reinterpret", checked_reinterpret)
+    vector = integration.FusedBaseNorm(shared)
+    if compact_stage:
+        expected = [shared.fp32_rows[index].data_ptr() for index in (8, 10)]
+    elif split_fp32:
+        expected = [norm_std[index].data_ptr() for index in (0, 2)]
+    else:
+        offset = 16384 if value_partition else 32768
+        expected = [gradient.data_ptr() + offset + delta for delta in (0, 1024)]
+    assert [vector.qstd.data_ptr(), vector.kstd.data_ptr()] == expected
+    assert vector.qstd.shape == vector.kstd.shape == (chunk // 2, 8)
+
+
+@pytest.mark.whitebox
 def test_vf_branches_are_compile_time_only():
     """Runtime switches belong outside VF; row boundaries use vector masks."""
     source = ast.parse(inspect.getsource(integration))

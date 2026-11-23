@@ -335,14 +335,17 @@ class FusedBaseNorm:
         else:
             self.qout = tile_slice(low, shape, (2, 0))
             self.kout = tile_slice(low, shape, (3, 0))
-        self.qstd = reinterpret(fp, offset=16384 if shared.value_partition else 32768, layout=make_layout((CHUNK_SIZE // 2, 8)))
-        self.kstd = reinterpret(fp, offset=17408 if shared.value_partition else 33792, layout=make_layout((CHUNK_SIZE // 2, 8)))
-        if shared.split_fp32:
-            self.qstd = reinterpret(shared.norm_std[:2, None], layout=make_layout((CHUNK_SIZE // 2, 8)))
-            self.kstd = reinterpret(shared.norm_std[2:4, None], layout=make_layout((CHUNK_SIZE // 2, 8)))
+        # Select the final storage before emitting views: compact Stage's fp
+        # buffer ends at 32768 bytes, so the fallback views would be out of bounds.
         if shared.compact_stage:
             self.qstd = reinterpret(shared.fp32_rows[8], layout=make_layout((CHUNK_SIZE // 2, 8)))
             self.kstd = reinterpret(shared.fp32_rows[10], layout=make_layout((CHUNK_SIZE // 2, 8)))
+        elif shared.split_fp32:
+            self.qstd = reinterpret(shared.norm_std[:2, None], layout=make_layout((CHUNK_SIZE // 2, 8)))
+            self.kstd = reinterpret(shared.norm_std[2:4, None], layout=make_layout((CHUNK_SIZE // 2, 8)))
+        else:
+            self.qstd = reinterpret(fp, offset=16384 if shared.value_partition else 32768, layout=make_layout((CHUNK_SIZE // 2, 8)))
+            self.kstd = reinterpret(fp, offset=17408 if shared.value_partition else 33792, layout=make_layout((CHUNK_SIZE // 2, 8)))
 
     @jit
     def process(self, gm_gamma, gm_dqg, gm_gate_pair, chunk, gm_qstd, gm_kstd, gm_public_q, gm_public_k, batch, head, row_start, use_norm, valid_rows, resident_dqg=None, row_gate: Constexpr[bool]=False, base_ready=0, gate_context=None):
@@ -2469,11 +2472,11 @@ class StageOneWyResultVector:
                         maximum_span = vmax(maximum_span, vabs(vsub(vload(gamma, row * g_stride + offset), reference, mask=full), mask=full), mask=full)
                         if const_expr(self.key_cache):
                             vstore(self.causal_query, row * SUPPORTED_HEAD_DIM + offset, d_key_row, full)
-                        elif not self.packed_features:
+                        elif const_expr(not self.packed_features):
                             vstore(self.causal_query, row * SUPPORTED_HEAD_DIM + offset, query, full)
                         if const_expr(self.resident_gradients):
                             vstore(self.causal_key, row * SUPPORTED_HEAD_DIM + offset, gate, full)
-                        elif not self.packed_features:
+                        elif const_expr(not self.packed_features):
                             vstore(self.causal_key, row * SUPPORTED_HEAD_DIM + offset, key, full)
                         vstore_pack(values, row * v_stride + offset, raw_q, full, pack_mode=PackMode.B32_TO_B16)
                 vstore_first(out, row, vreduce_sum(total, mask=full))
