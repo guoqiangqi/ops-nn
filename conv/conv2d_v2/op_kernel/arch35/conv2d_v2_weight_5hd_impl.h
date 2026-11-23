@@ -34,6 +34,7 @@ constexpr uint64_t WEIGHT_5HD_ADDR_LIST_SIZE = 16;
 constexpr uint16_t WEIGHT_5HD_DST_REP_STRIDE_8 = 8;
 constexpr uint16_t WEIGHT_5HD_DST_REP_STRIDE_16 = 16;
 constexpr uint16_t WEIGHT_5HD_DST_REP_STRIDE_32 = 32;
+constexpr uint16_t WEIGHT_5HD_REPEAT_MAX = 255;
 
 template <typename WeightT>
 struct Weight5HDCfg {
@@ -198,50 +199,101 @@ private:
         uint64_t dstList[WEIGHT_5HD_ADDR_LIST_SIZE];
         if constexpr (IS_HIF8) {
             transParams.dstRepStride = singleRepeat ? 0U : WEIGHT_5HD_DST_REP_STRIDE_32;
-            for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
-                const uint64_t dstTile = c1 * nzTileElems_;
+            if (singleRepeat && (tileCnt > 1U) && (tileCnt <= WEIGHT_5HD_REPEAT_MAX)) {
+                const uint16_t tileRepStride = static_cast<uint16_t>(nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
+                transParams.repeatTimes = static_cast<uint8_t>(tileCnt);
+                transParams.srcRepStride = tileRepStride;
+                transParams.dstRepStride = tileRepStride;
                 for (uint64_t chHalf = 0; chHalf < WEIGHT_5HD_NUM_2; chHalf++) {
                     for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
                         srcList[i] = static_cast<uint64_t>(
-                            nd[(c1 * K0 + chHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
+                            nd[(chHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
                     }
                     for (uint64_t posHalf = 0; posHalf < WEIGHT_5HD_NUM_2; posHalf++) {
                         transParams.srcHighHalf = (posHalf == 1);
                         transParams.dstHighHalf = (chHalf == 1);
                         for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
                             dstList[i] = static_cast<uint64_t>(
-                                nz[dstTile + (posHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * K0].GetPhyAddr());
+                                nz[(posHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * K0].GetPhyAddr());
                         }
                         TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                    }
+                }
+            } else {
+                for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
+                    const uint64_t dstTile = c1 * nzTileElems_;
+                    for (uint64_t chHalf = 0; chHalf < WEIGHT_5HD_NUM_2; chHalf++) {
+                        for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                            srcList[i] = static_cast<uint64_t>(
+                                nd[(c1 * K0 + chHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
+                        }
+                        for (uint64_t posHalf = 0; posHalf < WEIGHT_5HD_NUM_2; posHalf++) {
+                            transParams.srcHighHalf = (posHalf == 1);
+                            transParams.dstHighHalf = (chHalf == 1);
+                            for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                                dstList[i] = static_cast<uint64_t>(
+                                    nz[dstTile + (posHalf * WEIGHT_5HD_ADDR_LIST_SIZE + i) * K0].GetPhyAddr());
+                            }
+                            TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                        }
                     }
                 }
             }
         } else if constexpr (IS_FP32) {
             transParams.dstRepStride = singleRepeat ? 0U : WEIGHT_5HD_DST_REP_STRIDE_8;
             const uint64_t c1Pairs = CeilDiv(tileCnt, WEIGHT_5HD_NUM_2);
-            for (uint64_t p = 0; p < c1Pairs; p++) {
-                const uint64_t c1A = p * WEIGHT_5HD_NUM_2;
-                const uint64_t c1B = c1A + 1;
+            if (singleRepeat && (c1Pairs > 1U) && (c1Pairs <= WEIGHT_5HD_REPEAT_MAX)) {
+                transParams.repeatTimes = static_cast<uint8_t>(c1Pairs);
+                transParams.srcRepStride = static_cast<uint16_t>(WEIGHT_5HD_ADDR_LIST_SIZE * alignedHW_ *
+                                                                 sizeof(Weight5HDT) / C0_SIZE);
+                transParams.dstRepStride = static_cast<uint16_t>(WEIGHT_5HD_NUM_2 * nzTileElems_ * sizeof(Weight5HDT) /
+                                                                 C0_SIZE);
                 for (uint64_t j = 0; j < WEIGHT_5HD_ADDR_LIST_SIZE / WEIGHT_5HD_NUM_2; j++) {
-                    dstList[WEIGHT_5HD_NUM_2 * j] = static_cast<uint64_t>(nz[c1A * nzTileElems_ + j * K0].GetPhyAddr());
-                    dstList[WEIGHT_5HD_NUM_2 * j + 1] = static_cast<uint64_t>(
-                        nz[c1B * nzTileElems_ + j * K0].GetPhyAddr());
+                    dstList[WEIGHT_5HD_NUM_2 * j] = static_cast<uint64_t>(nz[j * K0].GetPhyAddr());
+                    dstList[WEIGHT_5HD_NUM_2 * j + 1] = static_cast<uint64_t>(nz[nzTileElems_ + j * K0].GetPhyAddr());
                 }
                 for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
-                    srcList[i] = static_cast<uint64_t>(
-                        nd[(p * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
+                    srcList[i] = static_cast<uint64_t>(nd[i * alignedHW_].GetPhyAddr());
                 }
                 TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+            } else {
+                for (uint64_t p = 0; p < c1Pairs; p++) {
+                    const uint64_t c1A = p * WEIGHT_5HD_NUM_2;
+                    const uint64_t c1B = c1A + 1;
+                    for (uint64_t j = 0; j < WEIGHT_5HD_ADDR_LIST_SIZE / WEIGHT_5HD_NUM_2; j++) {
+                        dstList[WEIGHT_5HD_NUM_2 * j] = static_cast<uint64_t>(
+                            nz[c1A * nzTileElems_ + j * K0].GetPhyAddr());
+                        dstList[WEIGHT_5HD_NUM_2 * j + 1] = static_cast<uint64_t>(
+                            nz[c1B * nzTileElems_ + j * K0].GetPhyAddr());
+                    }
+                    for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                        srcList[i] = static_cast<uint64_t>(
+                            nd[(p * WEIGHT_5HD_ADDR_LIST_SIZE + i) * alignedHW_].GetPhyAddr());
+                    }
+                    TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                }
             }
         } else {
             transParams.dstRepStride = singleRepeat ? 0U : WEIGHT_5HD_DST_REP_STRIDE_16;
-            for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
-                const uint64_t dstTile = c1 * nzTileElems_;
+            if (singleRepeat && (tileCnt > 1) && (tileCnt <= WEIGHT_5HD_REPEAT_MAX)) {
+                const uint16_t tileRepStride = static_cast<uint16_t>(nzTileElems_ * sizeof(Weight5HDT) / C0_SIZE);
+                transParams.repeatTimes = static_cast<uint8_t>(tileCnt);
+                transParams.srcRepStride = tileRepStride;
+                transParams.dstRepStride = tileRepStride;
                 for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
-                    srcList[i] = static_cast<uint64_t>(nd[(c1 * K0 + i) * alignedHW_].GetPhyAddr());
-                    dstList[i] = static_cast<uint64_t>(nz[dstTile + i * K0].GetPhyAddr());
+                    srcList[i] = static_cast<uint64_t>(nd[i * alignedHW_].GetPhyAddr());
+                    dstList[i] = static_cast<uint64_t>(nz[i * K0].GetPhyAddr());
                 }
                 TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+            } else {
+                for (uint64_t c1 = 0; c1 < tileCnt; c1++) {
+                    const uint64_t dstTile = c1 * nzTileElems_;
+                    for (uint64_t i = 0; i < WEIGHT_5HD_ADDR_LIST_SIZE; i++) {
+                        srcList[i] = static_cast<uint64_t>(nd[(c1 * K0 + i) * alignedHW_].GetPhyAddr());
+                        dstList[i] = static_cast<uint64_t>(nz[dstTile + i * K0].GetPhyAddr());
+                    }
+                    TransDataTo5HD<Weight5HDT>(dstList, srcList, transParams);
+                }
             }
         }
     }

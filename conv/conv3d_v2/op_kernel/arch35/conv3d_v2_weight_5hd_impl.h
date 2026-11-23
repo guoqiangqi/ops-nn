@@ -29,6 +29,7 @@ constexpr uint16_t WEIGHT_5HD_SYNC_ID_BASE = 9;
 constexpr uint16_t WEIGHT_5HD_BARRIER_ID = 8;
 constexpr uint64_t WEIGHT_5HD_TRANS_CHN = 16;
 constexpr uint64_t WEIGHT_5HD_DB_BYTES = 32;
+constexpr uint16_t WEIGHT_5HD_REPEAT_MAX = 255;
 
 __aicore__ inline uint64_t CalcTailSize(uint64_t step, uint64_t total, uint64_t offset)
 {
@@ -41,6 +42,10 @@ __aicore__ inline uint64_t CalcTailSize(uint64_t step, uint64_t total, uint64_t 
 template <class Intf>
 class Weight5HDConvertTools {
 public:
+    static constexpr bool IS_FP32 = AscendC::IsSameType<typename Intf::WeightT, float>::value;
+    static constexpr bool IS_FP16 = AscendC::IsSameType<typename Intf::WeightT, half>::value ||
+                                    AscendC::IsSameType<typename Intf::WeightT, bfloat16_t>::value;
+
     __aicore__ inline Weight5HDConvertTools() {}
 
     __aicore__ inline void SetParams(Intf* self, uint64_t chunk)
@@ -145,13 +150,47 @@ public:
         for (uint64_t nLocal = 0; nLocal < curCoutChunk; ++nLocal) {
             for (uint64_t dkLocal = 0; dkLocal < curDkChunk; ++dkLocal) {
                 const uint64_t ndBase = (nLocal * curDkChunk + dkLocal) * cinCoverAligned * rowElems_;
+                if constexpr (IS_FP32) {
+                    if (singleRepeat && (transCntPerNd > 1U) && (transCntPerNd <= WEIGHT_5HD_REPEAT_MAX)) {
+                        transParams.repeatTimes = static_cast<uint8_t>(transCntPerNd);
+                        transParams.srcRepStride = static_cast<uint16_t>(WEIGHT_5HD_TRANS_CHN * rowElems_ *
+                                                                         Intf::sizeOfWeight / WEIGHT_5HD_DB_BYTES);
+                        transParams.dstRepStride = static_cast<uint16_t>(2U * rowElems_ * k0 * Intf::sizeOfWeight /
+                                                                         WEIGHT_5HD_DB_BYTES);
+                        for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
+                            srcList[i] = static_cast<uint64_t>(inTensor_[ndBase + i * rowElems_].GetPhyAddr());
+                        }
+                        const uint64_t c1aBase = ndBase;
+                        const uint64_t c1bBase = ndBase + rowElems_ * k0;
+                        for (uint64_t i = 0; i < 8U; ++i) {
+                            dstList[i * 2] = static_cast<uint64_t>(outTensor_[c1aBase + i * k0].GetPhyAddr());
+                            dstList[i * 2 + 1] = static_cast<uint64_t>(outTensor_[c1bBase + i * k0].GetPhyAddr());
+                        }
+                        TransDataTo5HD<typename Intf::WeightT>(dstList, srcList, transParams);
+                        continue;
+                    }
+                } else if constexpr (IS_FP16) {
+                    if (singleRepeat && (transCntPerNd > 1U) && (transCntPerNd <= WEIGHT_5HD_REPEAT_MAX)) {
+                        transParams.repeatTimes = static_cast<uint8_t>(transCntPerNd);
+                        transParams.srcRepStride = static_cast<uint16_t>(WEIGHT_5HD_TRANS_CHN * rowElems_ *
+                                                                         Intf::sizeOfWeight / WEIGHT_5HD_DB_BYTES);
+                        transParams.dstRepStride = static_cast<uint16_t>(rowElems_ * k0 * Intf::sizeOfWeight /
+                                                                         WEIGHT_5HD_DB_BYTES);
+                        for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
+                            srcList[i] = static_cast<uint64_t>(inTensor_[ndBase + i * rowElems_].GetPhyAddr());
+                            dstList[i] = static_cast<uint64_t>(outTensor_[ndBase + i * k0].GetPhyAddr());
+                        }
+                        TransDataTo5HD<typename Intf::WeightT>(dstList, srcList, transParams);
+                        continue;
+                    }
+                }
                 for (uint64_t g = 0; g < transCntPerNd; ++g) {
                     const uint64_t srcBase = ndBase +
                                              g * WEIGHT_5HD_TRANS_CHN * rowElems_; // 本组 16 通道行首（in-half）
                     for (uint64_t i = 0; i < WEIGHT_5HD_TRANS_CHN; ++i) {
                         srcList[i] = static_cast<uint64_t>(inTensor_[srcBase + i * rowElems_].GetPhyAddr());
                     }
-                    if constexpr (Intf::sizeOfWeight == 4) {
+                    if constexpr (IS_FP32) {
                         transParams.dstRepStride = singleRepeat ? 0 : 8;
                         const uint64_t c1aBase = ndBase + g * 2U * rowElems_ * k0;
                         const uint64_t c1bBase = c1aBase + rowElems_ * k0;
