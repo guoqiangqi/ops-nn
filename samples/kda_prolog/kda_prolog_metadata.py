@@ -224,18 +224,16 @@ def kda_prolog_metadata(
 ) -> torch.Tensor:
     """Return reusable int32 metadata on the current stream without host readback.
 
-    Hidden states are packed [T,7168] (TND). Required int32 cu_seqlens has B+1
-    entries and cache_indices has B entries; optional initial_state_mode has B
-    entries. Recreate the metadata after changing those values, shapes, or the
-    stream's core quota.  The gate-prefix chunk is fixed at 64. Invalid device
-    values set HEADER_STATUS and guard the compute body.
+    Hidden states are BF16 BSH [B,S,H] or packed TH [T,H] (TND). cache_indices
+    has B entries; optional initial_state_mode has B entries. packed TH requires
+    cu_seqlens [B+1]. Recreate the metadata after changing those values, shapes,
+    or the stream's core quota.  The gate-prefix chunk is fixed at 64. Invalid
+    device values set HEADER_STATUS and guard the compute body.
     """
-    if hidden_states.dim() != 2:
-        raise ValueError("metadata requires TND hidden_states [T,7168]")
-    if cache_indices is None or cu_seqlens is None:
-        raise ValueError("cache_indices [B] and cu_seqlens [B+1] are required")
     if hidden_states.dim() not in (2, 3) or hidden_states.dtype != torch.bfloat16:
         raise ValueError("hidden_states must be BF16 BSH or TH")
+    if cache_indices is None:
+        raise ValueError("cache_indices [B] is required")
     if hidden_states.device.type not in ("npu", "privateuseone"):
         raise ValueError("kda_prolog_metadata requires NPU tensors")
     if (qkv_projection_weight.dim() != 2 or qkv_projection_weight.dtype != torch.bfloat16

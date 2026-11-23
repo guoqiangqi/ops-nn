@@ -983,8 +983,8 @@ def kda_prolog(
     raise NotImplementedError.  ``metadata`` is required and may be generated
     by ``kda_prolog_metadata`` and reused while its scheduling inputs hold.
     """
-    if hidden_states.dim() != 2 or hidden_states.shape[-1] != HIDDEN_SIZE:
-        raise ValueError("kda_prolog requires TND hidden_states [T,7168]")
+    if hidden_states.dim() not in (2, 3) or hidden_states.shape[-1] != HIDDEN_SIZE:
+        raise ValueError("hidden_states must be BSH [B,S,H] or TH [T,H] with H=7168")
     if conv_prefix_hidden is not None:
         raise NotImplementedError("conv_prefix_hidden is reserved; prefix QKV projection is not implemented")
     if pad_slot_id is not None:
@@ -1002,11 +1002,15 @@ def kda_prolog(
 
 
 def _validate_request_tensors(hidden_states, cache_indices, cu_seqlens, initial_state_mode):
-    if cu_seqlens is None or cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2:
-        raise ValueError("TND requires cu_seqlens [B+1]")
-    batch = cu_seqlens.numel() - 1
-    for name, tensor, shape in (("cu_seqlens", cu_seqlens, (batch + 1,)),
-        ("cache_indices", cache_indices, (batch,)), ("initial_state_mode", initial_state_mode, (batch,))):
+    packed = hidden_states.dim() == 2
+    if packed and (cu_seqlens is None or cu_seqlens.dim() != 1 or cu_seqlens.numel() < 2):
+        raise ValueError("packed TH [T,H] requires cu_seqlens [B+1]")
+    batch = cu_seqlens.numel() - 1 if packed else hidden_states.shape[0]
+    checks = [("cache_indices", cache_indices, (batch,)),
+              ("initial_state_mode", initial_state_mode, (batch,))]
+    if packed:
+        checks.insert(0, ("cu_seqlens", cu_seqlens, (batch + 1,)))
+    for name, tensor, shape in checks:
         if name == "initial_state_mode" and tensor is None:
             continue
         if (tensor is None or tensor.dtype != torch.int32 or tuple(tensor.shape) != shape
