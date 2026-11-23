@@ -527,7 +527,6 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::IsScaleEnable(const std::vector<Asc
 void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
     std::vector<ops::PostCubePassInfo>& matchLists) const
 {
-    const bool isDn2NzSoc = ConvFusionUtilsPass::GetArchKey() == ConvFusionUtils::NPU_ARCH_KEY_3510;
     std::vector<ops::PostCubePassInfo> tmpLists(matchLists);
     matchLists.clear();
     for (auto& postCubePass : tmpLists) {
@@ -542,15 +541,6 @@ void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
             if (std::find(SUPPORTED_NODE_TYPES.begin(), SUPPORTED_NODE_TYPES.end(), nodeType) ==
                 SUPPORTED_NODE_TYPES.end()) {
                 OP_LOGD(convDescInfo.nodeNameStr, "Node[%s] is not supported, removing cur list.",
-                        nodeType.GetString());
-                break;
-            }
-
-            if (isDn2NzSoc && nodeType == Conv2DPostCubeToExtendConv2DFusion::RELU &&
-                index == Conv2DPostCubeToExtendConv2DFusion::RELU_NODE_INDEX_IN_PASS &&
-                postCubePass.m_opnodes.size() == Conv2DPostCubeToExtendConv2DFusion::DN2NZ_UNSUPPORT_PASS_NODE_NUM) {
-                OP_LOGD(convDescInfo.nodeNameStr,
-                        "Conv2D + node[%s] fusion path is not supported on dn2nz soc, removing cur list.",
                         nodeType.GetString());
                 break;
             }

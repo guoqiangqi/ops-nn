@@ -493,9 +493,9 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv
         std::function<GraphPtr()> build;
         Status expectRes;
     } const points[] = {
-        {"relu_cut_on_dn2nz_soc",
+        {"relu_on_dn2nz_soc",
          [this]() {
-             TestGraph builder("conv2d_no_fusion_relu_dn2nz_cut");
+             TestGraph builder("conv2d_relu_fusion_success_on_dn2nz");
              return builder.SetSocDav3510()
                  .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
                  .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
@@ -503,7 +503,7 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_to_extendconv
                  .SetOutput("Relu")
                  .Build();
          },
-         CONV_NOT_CHANGED},
+         nullptr},
     };
 
     for (const auto& p : points) {
