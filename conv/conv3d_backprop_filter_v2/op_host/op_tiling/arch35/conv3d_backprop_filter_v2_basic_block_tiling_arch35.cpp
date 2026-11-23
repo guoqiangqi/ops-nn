@@ -58,6 +58,10 @@ bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 {
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    return false;
+#endif
     return platformInfo_.npuArch == NpuArch::DAV_9201 || platformInfo_.npuArch == NpuArch::DAV_9202;
 }
 

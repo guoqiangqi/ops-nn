@@ -2599,10 +2599,12 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     uint32_t maxBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(n0)));
     // DAV_9201 且 cin 超过门限值时限制搜索上界 baseM<=512，避免 baseM 过大导致 baseK 被压低
     constexpr uint32_t largeCinLimit = 64;
+#ifndef ASCEND_OP_COMPATIBILITY_MODE
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 &&
         runInfo_.dedx_cin > largeCinLimit) {
         maxBaseM = std::min(maxBaseM, BASIC_BLOCK_SIZE_512);
     }
+#endif
 
     // 预计算 L0 约束不变量，避免内层循环重复调用 CheckSearchL0Constraint
     uint32_t l0cPhysicalMax = static_cast<uint32_t>(platformInfo_.l0_c_size / ge::GetSizeByDataType(ge::DT_FLOAT));
@@ -3340,6 +3342,10 @@ bool Conv3DDXV2InnerProductTiling::IsSocVersion950() const
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion960() const
 {
+#ifdef ASCEND_OP_COMPATIBILITY_MODE
+    // A5 兼容基线: A6 板按 A5 行为处理, 不走 960 专属分支
+    return false;
+#endif
     return context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
            context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
 }
