@@ -399,6 +399,193 @@ TEST_F(RepeatInterleaveTilingAscendC, SimtRoute_UbCapacity_Gm)
     ExecuteSimtViewTestCase({m}, {m}, {1}, {m}, {m}, 0, expect, 301U, 128 * 1024 + 4096);
 }
 
+// NC TilingData 的镜像结构：字段顺序与 RepeatInterleaveTilingKernelDataNc 一致，全部为 int64_t
+struct RepeatInterleaveNcTilingMirror {
+    int64_t rowCount;
+    int64_t rowElemCount;
+    int64_t axisLen;
+    int64_t axisStride;
+    int64_t outerCount;
+    int64_t outerDimNum;
+    int64_t outerDimSize[3];
+    int64_t outerDimStride[3];
+    int64_t totalOutAxis;
+    int64_t tailDimNum;
+    int64_t tailDimSize[3];
+    int64_t tailDimStride[3];
+    int64_t dmaLevel;
+    int64_t alignUnitSize;
+    int64_t copyBlockSize;
+    int64_t xInCapacity;
+    int64_t xOutCapacity;
+    int64_t repeatCapacity;
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t tailCoreRows;
+    int64_t colTileNum;
+    int64_t colTileElemCount;
+    int64_t repeatScalarValue;
+};
+
+struct NcTilingExpect {
+    int64_t rowCount;
+    int64_t rowElemCount;
+    int64_t axisLen;
+    int64_t axisStride;
+    int64_t outerCount;
+    int64_t outerDimNum;
+    int64_t totalOutAxis;
+    int64_t tailDimNum;
+    std::vector<int64_t> tailDimSize;
+    std::vector<int64_t> tailDimStride;
+};
+
+// NC(103) 模板竞选用例: 与 ExecuteSimtViewTestCase 同骨架, 区别有三:
+// 1. version res 显式注入 NpuArch(GetCurNpuArch 读取该键), 驱动 NC 的 IsCapable 架构门控
+//    (dav_3510=ascend950/ascend350, dav_9201=ascend960dt, dav_9202=ascend960pr);
+// 2. x/y dtype 可参数化(BOOL 让出用例);
+// 3. 断言 NC 三段分解几何字段(rowCount/axisLen/tailDim* 等, 由 ComputeRowDims 直接推导),
+//    UB 容量/分核字段不校验(依赖容量推导, 由 ST/真机兜底)。
+static void ExecuteNcViewTestCase(const std::vector<int64_t>& viewDims, const std::vector<int64_t>& storageDims,
+                                  const std::vector<int64_t>& xStrides, const std::vector<int64_t>& repeatDims,
+                                  const std::vector<int64_t>& yDims, int64_t axis, const NcTilingExpect& expect,
+                                  const std::string& npuArch, ge::DataType xDtype = ge::DT_FLOAT16,
+                                  uint64_t expectedKey = 103U)
+{
+    string compileInfoString = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}
+                          })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    optiling::RepeatInterleaveCompileInfo compileInfo;
+    compileInfo.coreNumAscendc = 64;
+    compileInfo.ubSizeAscendc = 253952;
+
+    std::string opType("RepeatInterleave");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    ASSERT_NE(param, nullptr);
+
+    gert::StorageShape xStorageShape;
+    xStorageShape.MutableShape() = MakeShape(viewDims);
+    xStorageShape.MutableStorageShape() = MakeShape(storageDims);
+    gert::TensorV2 xTensor(xStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                           gert::TensorPlacement::kOnHost, xDtype, nullptr, nullptr);
+    gert::Stride stride;
+    stride.SetDimNum(xStrides.size());
+    for (size_t i = 0; i < xStrides.size(); ++i) {
+        stride.SetStride(i, xStrides[i]);
+    }
+    xTensor.MutableStride() = stride;
+
+    gert::StorageShape repeatsStorageShape;
+    repeatsStorageShape.MutableShape() = MakeShape(repeatDims);
+    repeatsStorageShape.MutableStorageShape() = MakeShape(repeatDims);
+    gert::TensorV2 repeatsTensor(repeatsStorageShape, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()},
+                                 gert::TensorPlacement::kOnHost, ge::DT_INT32, nullptr, nullptr);
+    std::vector<gert::TensorV2*> inputTensors = {&xTensor, &repeatsTensor};
+
+    gert::StorageShape yShape;
+    yShape.MutableShape() = MakeShape(yDims);
+    yShape.MutableStorageShape() = MakeShape(yDims);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputTensors(inputTensors)
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeOutputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    auto infos = tilingContext->GetPlatformInfo();
+    ASSERT_NE(infos, nullptr);
+    infos->SetPlatformRes("SoCInfo", socInfos);
+    infos->SetPlatformRes("AICoreSpec", aicoreSpec);
+    infos->SetCoreNumByCoreType("AICore");
+    infos->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    // GetCurNpuArch 读取 version res 中的 NpuArch 键, 显式模拟 NC 白名单内的目标架构
+    map<string, string> socVersionInfos = {{"NpuArch", npuArch}};
+    infos->SetPlatformRes("version", socVersionInfos);
+
+    ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tilingContext->GetTilingKey(), expectedKey);
+    if (expectedKey != 103U) {
+        // 让出用例(SIMT/存量模板接管): 仅验证路由, NC 镜像断言不适用
+        return;
+    }
+    auto rawTilingData = tilingContext->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_GE(rawTilingData->GetDataSize(), sizeof(RepeatInterleaveNcTilingMirror));
+    auto tilingData = reinterpret_cast<const RepeatInterleaveNcTilingMirror*>(rawTilingData->GetData());
+
+    EXPECT_EQ(tilingData->rowCount, expect.rowCount);
+    EXPECT_EQ(tilingData->rowElemCount, expect.rowElemCount);
+    EXPECT_EQ(tilingData->axisLen, expect.axisLen);
+    EXPECT_EQ(tilingData->axisStride, expect.axisStride);
+    EXPECT_EQ(tilingData->outerCount, expect.outerCount);
+    EXPECT_EQ(tilingData->outerDimNum, expect.outerDimNum);
+    EXPECT_EQ(tilingData->totalOutAxis, expect.totalOutAxis);
+    EXPECT_EQ(tilingData->tailDimNum, expect.tailDimNum);
+    for (size_t i = 0; i < expect.tailDimSize.size(); ++i) {
+        EXPECT_EQ(tilingData->tailDimSize[i], expect.tailDimSize[i]);
+        EXPECT_EQ(tilingData->tailDimStride[i], expect.tailDimStride[i]);
+    }
+    EXPECT_EQ(tilingData->repeatScalarValue, -1);
+    // 容量/分核字段健全性
+    EXPECT_GT(tilingData->usedCoreNum, 0);
+    EXPECT_GT(tilingData->copyBlockSize, 0);
+}
+
+// NDDMA 非连续直读: slice 族视图 + repeat 轴非尾轴, dav_3510(ascend950/ascend350) NC 认领
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_950)
+{
+    // view (4,8) strides (16,1): axis=0 左侧无 outer, 右侧 dim1 为 inner
+    NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510");
+}
+
+// dav_9201(ascend960dt) 同样具备 NDDMA 指令, NC 对非尾轴视图同样认领
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Claim_SliceView_NonTailAxis_960dt)
+{
+    NcTilingExpect expect{4, 8, 4, 16, 1, 0, 16, 1, {8, 0, 0}, {1, 0, 0}};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "9201");
+}
+
+// repeat 轴为尾轴: NC 让出(输出为源行元素逐点展开, NDDMA 无优势), SIMT 逐元素映射接管
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_TailAxis_ToSimt)
+{
+    NcTilingExpect expect{};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {4, 32}, 1, expect, "3510", ge::DT_FLOAT16, 301U);
+}
+
+// BOOL 输入: NC 不支持让出, SIMT 原始字节拷贝接管
+TEST_F(RepeatInterleaveTilingAscendC, Nc_Yield_Bool_ToSimt)
+{
+    NcTilingExpect expect{};
+    ExecuteNcViewTestCase({4, 8}, {8, 8}, {16, 1}, {4}, {16, 8}, 0, expect, "3510", ge::DT_BOOL, 301U);
+}
+
 TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_0_test0)
 {
     OpsParamInfosRepeatInterleave opsParamInfos;

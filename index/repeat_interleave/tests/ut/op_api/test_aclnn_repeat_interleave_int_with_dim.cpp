@@ -326,3 +326,26 @@ TEST_F(l2_repeat_interleave_dim_int_test, zero_repeats_invalid_output)
     test_run_invalid({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 0, -1, 0, {0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
     test_run_invalid({2, 4}, ACL_FLOAT, ACL_FORMAT_ND, {-1, 1}, 0, 0, 0, {4, 4}, ACL_FLOAT, ACL_FORMAT_ND);
 }
+
+// A6(dav_9201/9202) 非连续 slice 视图 + repeat 轴非尾轴: 视图经 isSupportNC 门控直传,
+// tiling 侧由 NC(NDDMA) 模板认领; 尾轴/BOOL 场景由 NC 让出后落 SIMT, 两条链路均应成功
+TEST_F(l2_repeat_interleave_dim_int_test, ascend960_noncontig_view_nc_route)
+{
+    SocVersionManager soc(SocVersion::RESERVED_VERSION);
+    for (auto arch : {NpuArch::DAV_9201, NpuArch::DAV_9202}) {
+        NpuArchManager platform(arch);
+        SCOPED_TRACE(static_cast<int>(arch));
+        uint64_t workspaceSize = 0;
+        // view (4,8) strides (16,1) storage (8,8): slice 族, dim=0 为非尾轴
+        auto self = TensorDesc({4, 8}, ACL_INT16, ACL_FORMAT_ND, {16, 1}, 0, {8, 8}).ValueRange(-100, 100);
+        auto out = TensorDesc({32, 8}, ACL_INT16, ACL_FORMAT_ND).Precision(0.00001, 0.00001);
+        auto ut = OP_API_UT(aclnnRepeatInterleaveIntWithDim, INPUT(self, 4, 0, 32), OUTPUT(out));
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+
+        // dim=-1 wrap 为尾轴: NC 让出, SIMT 接管, 同样应成功
+        auto selfTail = TensorDesc({4, 8}, ACL_INT16, ACL_FORMAT_ND, {8, 1}, 0, {8, 8}).ValueRange(-100, 100);
+        auto outTail = TensorDesc({4, 32}, ACL_INT16, ACL_FORMAT_ND).Precision(0.00001, 0.00001);
+        auto utTail = OP_API_UT(aclnnRepeatInterleaveIntWithDim, INPUT(selfTail, 4, -1, 32), OUTPUT(outTail));
+        EXPECT_EQ(utTail.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+    }
+}
