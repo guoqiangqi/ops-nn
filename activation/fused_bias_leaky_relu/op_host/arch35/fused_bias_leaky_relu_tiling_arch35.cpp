@@ -85,18 +85,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto outShapeY = EnsureNotScalar(outY->GetStorageShape());
 
     OP_CHECK_IF(inputShapeX != inputShapeBias,
-                OP_LOGE(context,
-                        "FusedBiasLeakyRelu: bias shape must be identical to x shape, x dim num is %ld, "
-                        "bias dim num is %ld",
-                        inputShapeX.GetDimNum(), inputShapeBias.GetDimNum()),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    context->GetNodeName(), "x, bias",
+                    Ops::Base::ToString(inputShapeX) + ", " + Ops::Base::ToString(inputShapeBias),
+                    "bias shape must be identical to x shape"),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(inputShapeX != outShapeY,
-                OP_LOGE(context,
-                        "FusedBiasLeakyRelu: y shape must be identical to x shape, x dim num is %ld, "
-                        "y dim num is %ld",
-                        inputShapeX.GetDimNum(), outShapeY.GetDimNum()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputShapeX != outShapeY,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y",
+                                               Ops::Base::ToString(inputShapeX) + ", " + Ops::Base::ToString(outShapeY),
+                                               "y shape must be identical to x shape"),
+        return ge::GRAPH_FAILED);
 
     totalNum = inputShapeX.GetShapeSize();
 
@@ -116,10 +116,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
                 OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "bias", Ops::Base::ToString(biasDtype).c_str(),
                                           "DT_FLOAT16, DT_FLOAT"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(biasDtype != dataType,
-                OP_LOGE(context->GetNodeName(), "bias dtype %s must be same as x dtype %s",
-                        Ops::Base::ToString(biasDtype).c_str(), Ops::Base::ToString(dataType).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        biasDtype != dataType,
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "bias, x",
+                                               Ops::Base::ToString(biasDtype) + ", " + Ops::Base::ToString(dataType),
+                                               "bias dtype must be identical to x dtype"),
+        return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
         inputDescX->GetFormat().GetStorageFormat() != ge::FORMAT_ND,

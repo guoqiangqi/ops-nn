@@ -13,6 +13,29 @@
 #include <iostream>
 #include <vector>
 #include <gtest/gtest.h>
+
+#include <map>
+#include <string>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
+
+namespace {
+namespace errmsg_test {
+inline void ClearErrorMessages() { (void)ErrorManager::GetInstance().GetRawErrorMessages(); }
+
+inline void ExpectFirstError(const std::string& expectedCode, const std::map<std::string, std::string>& expectedArgs)
+{
+    auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_FALSE(errors.empty());
+    EXPECT_EQ(errors.front().error_id, expectedCode);
+    for (const auto& expected : expectedArgs) {
+        const auto actual = errors.front().args_map.find(expected.first);
+        ASSERT_NE(actual, errors.front().args_map.end());
+        EXPECT_EQ(actual->second, expected.second);
+    }
+}
+} // namespace errmsg_test
+} // namespace
+
 #include "log/log.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -235,4 +258,12 @@ TEST_F(FusedBiasLeakyReluTilingTest, dtype_mismatch_rejected)
 TEST_F(FusedBiasLeakyReluTilingTest, dtype_unsupported_rejected)
 {
     FusedBiasLeakyReluTilingTestCase({8}, ge::DT_INT32, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
+}
+
+// dtype unsupported -> EZ0019 (master canonical OP_LOGE_FOR_INVALID_DTYPE)
+TEST_F(FusedBiasLeakyReluTilingTest, errmsg_dtype_unsupported_ez0020)
+{
+    errmsg_test::ClearErrorMessages();
+    FusedBiasLeakyReluTilingTestCase({8}, ge::DT_INT32, 0.2f, 1.414213562373f, ge::GRAPH_FAILED);
+    errmsg_test::ExpectFirstError("EZ0019", {{"op_name", "FusedBiasLeakyRelu"}});
 }

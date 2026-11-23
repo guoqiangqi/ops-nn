@@ -319,8 +319,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 
     // 校验 totalElements == sliceCount * blockSize * numBlocks
     OP_CHECK_IF(totalElements != sliceCount * blockSize * numBlocks,
-                OP_LOGE(context, "Renorm: shape mismatch, totalElements=%lld, expected=%lld", totalElements,
-                        sliceCount * blockSize * numBlocks),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                    context->GetNodeName(), "x",
+                    std::to_string(totalElements) + ", " + std::to_string(sliceCount * blockSize * numBlocks),
+                    "totalElements must equal sliceCount * blockSize * numBlocks"),
                 return ge::GRAPH_FAILED);
 
     // 获取 dtype
