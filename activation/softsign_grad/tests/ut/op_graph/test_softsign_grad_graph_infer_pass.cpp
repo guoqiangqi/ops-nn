@@ -9,6 +9,7 @@
  */
 
 #include <gtest/gtest.h>
+#include "../../../op_graph/softsign_grad_proto.h"
 #include "base/context_builder/op_infer_datatype_context_builder.h"
 #include "experiment/metadef/common/util/error_manager/error_manager.h"
 
@@ -43,5 +44,47 @@ TEST(SoftsignGradInferDataType, rejects_unsupported_gradients)
 TEST(SoftsignGradInferDataType, rejects_mixed_dtypes)
 {
     CheckInvalidDtypes(ge::DT_FLOAT16, ge::DT_FLOAT, "EZ0021", "features");
+}
+
+void CheckGraphInputs(const ge::Shape& gradients, const ge::Shape& features, ge::DataType featuresType,
+                      const char* expectedCode, const char* detail)
+{
+    SCOPED_TRACE(::testing::PrintToString(gradients.GetDims()) + " and " +
+                 ::testing::PrintToString(features.GetDims()));
+    ge::op::SoftsignGrad op("softsign_grad_verifier_test");
+    ASSERT_EQ(op.UpdateInputDesc("gradients", ge::TensorDesc(gradients, ge::FORMAT_ND, ge::DT_FLOAT)),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(op.UpdateInputDesc("features", ge::TensorDesc(features, ge::FORMAT_ND, featuresType)),
+              ge::GRAPH_SUCCESS);
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    const auto status = op.VerifyAllAttr(true);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    if (expectedCode == nullptr) {
+        EXPECT_EQ(status, ge::GRAPH_SUCCESS);
+        EXPECT_TRUE(errors.empty()) << (errors.empty() ? "" : errors[0].error_message);
+        return;
+    }
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, expectedCode) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find(detail), std::string::npos) << errors[0].error_message;
+}
+
+TEST(SoftsignGradGraphVerify, reports_concrete_dimension_conflict)
+{
+    CheckGraphInputs(ge::Shape({2, 3}), ge::Shape({2, 4}), ge::DT_FLOAT, "EZ0010", "[[2,3],[2,4]]");
+}
+
+TEST(SoftsignGradGraphVerify, preserves_rank_and_type_checks)
+{
+    CheckGraphInputs(ge::Shape({2, 3}), ge::Shape({6}), ge::DT_FLOAT, "EZ0012", "rank of gradients (2)");
+    CheckGraphInputs(ge::Shape({2, 3}), ge::Shape({2, 4}), ge::DT_FLOAT16, "EZ0021", "FLOAT16");
+}
+
+TEST(SoftsignGradGraphVerify, accepts_compatible_dynamic_and_scalar_shapes)
+{
+    CheckGraphInputs(ge::Shape({2, -1}), ge::Shape({2, 4}), ge::DT_FLOAT, nullptr, nullptr);
+    CheckGraphInputs(ge::Shape({-2}), ge::Shape({2, 4}), ge::DT_FLOAT, nullptr, nullptr);
+    CheckGraphInputs(ge::Shape(), ge::Shape(), ge::DT_FLOAT, nullptr, nullptr);
 }
 } // namespace

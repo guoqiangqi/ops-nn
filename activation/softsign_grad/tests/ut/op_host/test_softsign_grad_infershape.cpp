@@ -173,7 +173,14 @@ TEST_F(SoftsignGradNegativeTest, infershape_dim_conflict_rejected)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0010") << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("[2, 3]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("[2, 4]"), std::string::npos);
+    EXPECT_NE(errors[0].error_message.find("Dimension 1"), std::string::npos);
 }
 
 // rank 不一致（2D vs 3D）

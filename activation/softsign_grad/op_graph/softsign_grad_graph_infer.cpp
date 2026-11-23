@@ -17,10 +17,53 @@
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "softsign_grad_proto.h"
+#include "nlohmann/json.hpp"
 
 #include <set>
 
 using namespace ge;
+
+namespace ge {
+IMPLEMT_VERIFIER(SoftsignGrad, VerifySoftsignGrad)
+{
+    if (op.GetInputsSize() < 2U) {
+        OP_LOGE("SoftsignGrad", "Cannot obtain the input descriptors for graph verification.");
+        return GRAPH_FAILED;
+    }
+
+    const auto gradients = op.GetInputDescByName("gradients");
+    const auto features = op.GetInputDescByName("features");
+    if (gradients.GetDataType() != features.GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            "SoftsignGrad", "gradients, features",
+            Ops::Base::ToString(gradients.GetDataType()) + ", " + Ops::Base::ToString(features.GetDataType()),
+            "Both inputs must have the same data type");
+        return GRAPH_FAILED;
+    }
+    const auto gradientsDims = gradients.GetShape().GetDims();
+    const auto featuresDims = features.GetShape().GetDims();
+    if (gradientsDims == UNKNOWN_RANK || featuresDims == UNKNOWN_RANK) {
+        return GRAPH_SUCCESS;
+    }
+    if (gradientsDims.size() != featuresDims.size()) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "SoftsignGrad", "features", std::to_string(featuresDims.size()),
+            "The rank must match the rank of gradients (" + std::to_string(gradientsDims.size()) + ")");
+        return GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < gradientsDims.size(); ++i) {
+        if (gradientsDims[i] != featuresDims[i] && gradientsDims[i] != UNKNOWN_DIM && featuresDims[i] != UNKNOWN_DIM) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                "SoftsignGrad", "gradients, features", nlohmann::json({gradientsDims, featuresDims}).dump(),
+                "Dimension " + std::to_string(i) + " must match in both inputs");
+            return GRAPH_FAILED;
+        }
+    }
+    return GRAPH_SUCCESS;
+}
+VERIFY_FUNC_REG(SoftsignGrad, VerifySoftsignGrad);
+} // namespace ge
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;

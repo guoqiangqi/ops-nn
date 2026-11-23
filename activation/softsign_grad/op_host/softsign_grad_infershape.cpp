@@ -77,7 +77,9 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
         if (dim_f == -1) {
             continue; // merged 已持有具体值 dim_g
         }
-        OP_LOGE("SoftsignGrad", "shape conflict at dim %zu: gradients=%ld, features=%ld", i, dim_g, dim_f);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "SoftsignGrad", "gradients, features", Ops::Base::ToString({gradients_shape, features_shape}),
+            "Dimension " + std::to_string(i) + " must match in both inputs");
         return ge::GRAPH_FAILED;
     }
 

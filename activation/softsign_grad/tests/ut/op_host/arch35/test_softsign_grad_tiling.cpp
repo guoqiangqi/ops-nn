@@ -77,6 +77,7 @@ TEST_P(SoftsignGradTilingErrors, reports_the_invalid_parameter_once)
 const gert::StorageShape normal{{2}, {2}};
 const gert::StorageShape rankNine{{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
 const gert::StorageShape unresolved{{-1, 3}, {-1, 3}};
+const gert::StorageShape overflowing{{4294967296LL, 4294967296LL}, {4294967296LL, 4294967296LL}};
 const gert::StorageShape negative{{2, -3}, {2, -3}};
 INSTANTIATE_TEST_SUITE_P(
     InputValidation, SoftsignGradTilingErrors,
@@ -87,6 +88,8 @@ INSTANTIATE_TEST_SUITE_P(
         InvalidInput{unresolved, unresolved, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0009", "[-1, 3]"},
         InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0020", "INT32", ge::DT_INT32},
         InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0021", "FLOAT16", ge::DT_FLOAT16},
+        InvalidInput{overflowing, overflowing, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0009",
+                     "[4294967296, 4294967296]"},
         InvalidInput{negative, negative, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, "EZ0009", "Dimension 1"},
         InvalidInput{normal, normal, ge::DT_INT32, ge::DT_INT32, ge::FORMAT_ND, "EZ0020", "INT32"},
         InvalidInput{normal, normal, ge::DT_FLOAT, ge::DT_FLOAT16, ge::FORMAT_ND, "EZ0021", "FLOAT16"},

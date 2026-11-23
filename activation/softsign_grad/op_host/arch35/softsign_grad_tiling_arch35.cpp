@@ -200,15 +200,11 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
         ASCENDC_TPL_SEL_PARAM(context, bufferModeKey);
         return ge::GRAPH_SUCCESS;
     }
-    // totalNum<0 到达条件：维度乘积 int64 溢出（GetShapeSize 以 __builtin_mul_overflow
-    // 检测并返回 INT64_MIN 哨兵）或未知维/未知秩标记（-1/-2 使乘积为负）——两者均为
-    // 非法元数据，显式拒绝（CODE.05/06：文案须描述实际条件，不得与已支持的空 shape
-    // 场景混淆；空 shape 在上一分支已按受支持路径早退）。
     OP_CHECK_IF(totalNum < 0,
-                OP_LOGE(context,
-                        "SoftsignGrad: invalid shape metadata: totalNum=%ld (negative shape-size product: "
-                        "dimension multiplication overflow or unknown-dim/-rank markers in static input)",
-                        totalNum),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    Ops::Base::GetOpInfo(context), "gradients",
+                    Ops::Base::ToString(context->GetInputShape(0)->GetStorageShape()),
+                    "The product of the dimensions must fit in a signed 64-bit integer"),
                 return ge::GRAPH_FAILED);
 
     tiling->totalNum = totalNum;

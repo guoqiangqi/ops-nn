@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include "ut_op_common.h"
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
@@ -67,4 +68,27 @@ TEST_F(ScaledMaskedSoftmaxV2Proto, inferDataType)
 
     ASSERT_EQ(inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
     ASSERT_EQ(holder.GetContext<gert::InferDataTypeContext>()->GetOutputDataType(0), ge::DT_BF16);
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Proto, reports_missing_mask_during_shape_inference)
+{
+    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ScaledMaskedSoftmaxV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape xShape = {{2, 2, 32, 32}, {2, 2, 32, 32}};
+    gert::StorageShape yShape;
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("ScaledMaskedSoftmaxV2")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1U, 0U}, {1U})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    EXPECT_EQ(impl->infer_shape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0037") << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("mask shape"), std::string::npos);
 }
