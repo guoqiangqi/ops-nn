@@ -126,19 +126,20 @@ ge::graphStatus AdaLayerNormTiling::RunBigKernelTiling()
 {
     auto xInputShape = tilingContext->GetInputShape(INDEX_ZERO);
     OP_CHECK_IF(xInputShape == nullptr,
-                OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "Input x shape is null."),
+                ReportTilingStageError(tilingContext->GetNodeName(), "GetInputShape: x shape is null"),
                 return ge::GRAPH_FAILED);
     auto xShape = xInputShape->GetOriginShape();
     int64_t xDim = xShape.GetDimNum();
     OP_CHECK_IF(xDim < MIN_X_DIM_NUM || xDim > MAX_X_DIM_NUM,
-                OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(),
-                                       "Input x rank must be between 2 and 8, but got %ld.", xDim),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(tilingContext->GetNodeName(), "x",
+                                                         (std::to_string(xDim) + "D").c_str(),
+                                                         "the number of dims of x should be between 2 and 8"),
                 return ge::GRAPH_FAILED);
     for (int64_t i = 0; i < xDim; ++i) {
         OP_CHECK_IF(xShape.GetDim(i) <= 0,
-                    OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(),
-                                           "Dimension %ld of input x must be positive, but got %ld.", i,
-                                           xShape.GetDim(i)),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(tilingContext->GetNodeName(), "x",
+                                                          Ops::Base::ToString(xShape).c_str(),
+                                                          "all dimensions of x should be greater than 0"),
                     return ge::GRAPH_FAILED);
     }
 

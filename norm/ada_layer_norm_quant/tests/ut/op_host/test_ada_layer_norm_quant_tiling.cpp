@@ -158,6 +158,11 @@ TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
     ASSERT_NE(tiling_data, nullptr);
     auto workspace_holder = gert::ContinuousVector::Create<size_t>(1);
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspace_holder.get());
+    struct AdaLayerNormCompileInfo {
+        int32_t coreNum = 64;
+        uint64_t ubSizePlatForm = 0;
+        bool isRegBase = false;
+    } compile_info;
 
     gert::StorageShape x = {{4, 4, 0}, {4, 4, 0}};
     gert::StorageShape scale = {{1}, {1}};
@@ -168,22 +173,23 @@ TEST_F(AdaLayerNormQuantTiling, empty_hidden_dimension_returns_failure)
     gert::StorageShape out = {{4, 4, 0}, {4, 4, 0}};
     gert::StorageShape quant_scale = {{4, 4}, {4, 4}};
     auto holder = gert::TilingContextFaker()
-                     .NodeIoNum(6, 2)
-                     .IrInstanceNum({1, 1, 1, 1, 1, 1})
-                     .InputShapes({&x, &scale, &shift, &weight, &bias, &smooth_scales})
-                     .OutputShapes({&out, &quant_scale})
-                     .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                     .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001)}})
-                     .TilingData(tiling_data.get())
-                     .Workspace(workspace)
-                     .Build();
+                      .NodeIoNum(6, 2)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&x, &scale, &shift, &weight, &bias, &smooth_scales})
+                      .OutputShapes({&out, &quant_scale})
+                      .CompileInfo(&compile_info)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.00001)}})
+                      .TilingData(tiling_data.get())
+                      .Workspace(workspace)
+                      .Build();
 
     EXPECT_EQ(op_impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
 }
