@@ -84,9 +84,9 @@ static bool ComputeSplit(int64_t totalElements, int64_t dtypeBytes, int64_t core
     }
     int64_t elemsPerTile = std::min(elemsPerCore, Ops::Base::FloorAlign(maxElemsPerTile, alignElems));
 
-    td.coreNum = static_cast<uint32_t>(launchCoreNum);
-    td.elemsPerCore = static_cast<uint32_t>(elemsPerCore);
-    td.elemsPerTile = static_cast<uint32_t>(elemsPerTile);
+    td.coreNum = launchCoreNum;
+    td.elemsPerCore = elemsPerCore;
+    td.elemsPerTile = elemsPerTile;
     return true;
 }
 
@@ -190,7 +190,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     if (tilingData == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    tilingData->totalLength = static_cast<uint64_t>(totalElements);
+    tilingData->totalLength = totalElements;
 
     if (totalElements == 0) {
         tilingData->coreNum = 1;
@@ -210,7 +210,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
         OP_LOGE(nodeName, "failed to get platform info");
         return ge::GRAPH_FAILED;
     }
-    int64_t vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
+    int64_t vRegSize = Ops::Base::GetVRegSize(context);
 
     int64_t dtypeBytes = (inputDtype == ge::DT_FLOAT) ? 4 : 2;
     if (!ComputeSplit(totalElements, dtypeBytes, coreNum, ubSize, vRegSize, *tilingData)) {
@@ -222,7 +222,7 @@ static ge::graphStatus TilingForSigmoidCrossEntropyWithLogitsGrad(gert::TilingCo
     if (ws != nullptr) {
         ws[0] = 0;
     }
-    context->SetBlockDim(tilingData->coreNum);
+    context->SetBlockDim(static_cast<uint32_t>(tilingData->coreNum));
     return ge::GRAPH_SUCCESS;
 }
 

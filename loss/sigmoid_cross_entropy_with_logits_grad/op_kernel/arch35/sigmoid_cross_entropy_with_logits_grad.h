@@ -36,13 +36,13 @@ public:
         doutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(dout), totalLength_);
         gradientGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(gradient), totalLength_);
 
-        uint32_t coreId = AscendC::GetBlockIdx();
-        coreOffset_ = static_cast<uint64_t>(coreId) * elemsPerCore_;
-        coreLength_ = (coreId + 1 == coreNum_) ? (totalLength_ - static_cast<uint64_t>(coreNum_ - 1) * elemsPerCore_) :
+        int64_t coreId = AscendC::GetBlockIdx();
+        coreOffset_ = coreId * elemsPerCore_;
+        coreLength_ = (coreId + 1 == coreNum_) ? (static_cast<int64_t>(totalLength_) - (coreNum_ - 1) * elemsPerCore_) :
                                                  elemsPerCore_;
         loopNum_ = (coreLength_ + elemsPerTile_ - 1) / elemsPerTile_;
 
-        uint32_t tileSize = elemsPerTile_;
+        uint32_t tileSize = static_cast<uint32_t>(elemsPerTile_);
         pipe_.InitBuffer(inQueuePredict_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueTarget_, BUFFER_NUM, tileSize * sizeof(T));
         pipe_.InitBuffer(inQueueDout_, BUFFER_NUM, tileSize * sizeof(T));
@@ -59,27 +59,27 @@ public:
         if (loopNum_ == 0) {
             return;
         }
-        CopyIn(0, TileLen(0));
-        for (uint32_t i = 0; i < loopNum_; i++) {
+        CopyIn(0, GetTileLength(0));
+        for (int64_t i = 0; i < loopNum_; i++) {
             if (i + 1 < loopNum_) {
-                CopyIn(i + 1, TileLen(i + 1));
+                CopyIn(i + 1, GetTileLength(i + 1));
             }
-            Compute(TileLen(i));
-            CopyOut(i, TileLen(i));
+            Compute(GetTileLength(i));
+            CopyOut(i, GetTileLength(i));
         }
     }
 
 private:
-    __aicore__ inline uint32_t TileLen(uint32_t tileIdx)
+    __aicore__ inline uint32_t GetTileLength(int64_t tileIdx)
     {
-        uint64_t processed = static_cast<uint64_t>(tileIdx) * elemsPerTile_;
-        uint64_t remaining = coreLength_ - processed;
+        int64_t processed = tileIdx * elemsPerTile_;
+        int64_t remaining = coreLength_ - processed;
         return static_cast<uint32_t>(remaining < elemsPerTile_ ? remaining : elemsPerTile_);
     }
 
-    __aicore__ inline void CopyIn(uint32_t tileIdx, uint32_t len)
+    __aicore__ inline void CopyIn(int64_t tileIdx, uint32_t len)
     {
-        uint64_t offset = coreOffset_ + static_cast<uint64_t>(tileIdx) * elemsPerTile_;
+        uint64_t offset = coreOffset_ + tileIdx * elemsPerTile_;
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
         AscendC::LocalTensor<T> predictLocal = inQueuePredict_.AllocTensor<T>();
@@ -140,9 +140,9 @@ private:
         AscendC::Reciprocal(output, output, len);
     }
 
-    __aicore__ inline void CopyOut(uint32_t tileIdx, uint32_t len)
+    __aicore__ inline void CopyOut(int64_t tileIdx, uint32_t len)
     {
-        uint64_t offset = coreOffset_ + static_cast<uint64_t>(tileIdx) * elemsPerTile_;
+        uint64_t offset = coreOffset_ + tileIdx * elemsPerTile_;
         AscendC::LocalTensor<T> outLocal = outQueue_.DeQue<T>();
         AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
         AscendC::DataCopyPad(gradientGm_[offset], outLocal, copyParams);
@@ -150,12 +150,12 @@ private:
     }
 
     uint64_t totalLength_ = 0;
-    uint32_t coreNum_ = 0;
-    uint32_t elemsPerCore_ = 0;
-    uint32_t elemsPerTile_ = 0;
-    uint32_t loopNum_ = 0;
-    uint64_t coreOffset_ = 0;
-    uint64_t coreLength_ = 0;
+    int64_t coreNum_ = 0;
+    int64_t elemsPerCore_ = 0;
+    int64_t elemsPerTile_ = 0;
+    int64_t loopNum_ = 0;
+    int64_t coreOffset_ = 0;
+    int64_t coreLength_ = 0;
 
     AscendC::TPipe pipe_;
     AscendC::GlobalTensor<T> predictGm_;
