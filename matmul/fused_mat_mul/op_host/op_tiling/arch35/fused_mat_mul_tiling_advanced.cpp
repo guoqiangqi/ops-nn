@@ -190,6 +190,16 @@ void FusedMatMulTiling::ExtractAttrFlags()
     innerPrecise_ = !supportsInnerPrecise && innerPrecise == INNER_PRECISE_HIGH_PRECISION ?
                         INNER_PRECISE_HIGH_PERFORMANCE :
                         innerPrecise;
+    if (arch_ == NpuArch::DAV_9201 || arch_ == NpuArch::DAV_9202) {
+        if (IsGeluOpType(opType_)) {
+            // Basic GELU processes one row at a time when UB is limited. Erf needs two FP32 scratch rows.
+            args_.ubScratchBytesPerColumn = opType_ == "gelu_erf" ? NUM_TWO * DATA_SIZE_FP32 : DATA_SIZE_FP32;
+        } else if (opType_ == "sigmoid") {
+            args_.ubScratchBytesPerColumn = DATA_SIZE_FP16;
+        } else if (opType_ == "scale_add") {
+            args_.ubScratchBytesPerColumn = args_.aDtypeSize;
+        }
+    }
     OP_LOGI(args_.opName, "FusedMatMul tiling inner_precise is %ld", innerPrecise_);
     OP_LOGD(args_.opName, "Hf32 flag is: %d", args_.isHf32);
 }

@@ -434,7 +434,8 @@ ASCENDC_TPL_SEL(
 
 #endif
 #if !defined(__NPU_ARCH__) || (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-#if defined(FUSED_MATMUL_SELECT_A16) && defined(FUSED_MATMUL_SAME_DTYPE)
+#if defined(FUSED_MATMUL_SAME_DTYPE)
+#if defined(FUSED_MATMUL_SELECT_A16)
     // 920x sigmoid: a single AIV consumes the entire FP32 accumulator tile.
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
@@ -448,6 +449,8 @@ ASCENDC_TPL_SEL(
                          ASCENDC_TPL_UINT_SEL(INNER_PRECISE, ASCENDC_TPL_UI_LIST, F_INNER_PRECISE_HIGH_PRECISION,
                                               F_INNER_PRECISE_HIGH_PERFORMANCE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(MatMulV3BasicTilingData)),
+#endif
+    // ScaleAdd uses the same Basic template for FP16, BF16 and FP32 (HF32).
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
                          ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, MAT_MUL_TENSOR_LEVEL),
                          ASCENDC_TPL_UINT_SEL(TRANS_MODEL, ASCENDC_TPL_UI_LIST, F_NO_TRANS),

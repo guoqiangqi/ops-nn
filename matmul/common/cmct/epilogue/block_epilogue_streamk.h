@@ -201,6 +201,8 @@ public:
     {
         UpdateAivBasicIndex();
         UpdateAivBasicBlock();
+        mBurstBase_ = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
+                                CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
         UpdateAivMte2Num();
         for (uint64_t index = 0; index < aivMte2Num_; ++index) {
             UpdateAivParams(index);
@@ -304,8 +306,6 @@ public:
 
     __aicore__ inline void UpdateAivParams(uint64_t index)
     {
-        mBurstBase_ = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
-                                CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
         uint64_t mBurstCnt = CeilDiv(aivParams_.curML1InAiv, mBurstBase_);
         uint64_t mBurstTail = aivParams_.curML1InAiv - (mBurstCnt - 1) * mBurstBase_;
         if (aivParams_.kCntIndex >= mBurstCnt) {
@@ -315,21 +315,18 @@ public:
         }
 
         copyGm2UbParams_.kCnt = kCnt_;
-        copyGm2UbParams_.mBurst = UseGeluStaging() ? CeilDiv(copyGm2UbParams_.mBurstOri, aivMte2Num_) :
-                                                     copyGm2UbParams_.mBurstOri;
+        const uint64_t stageCount = UseGeluStaging() ? aivMte2Num_ : 1UL;
+        const uint64_t stageRows = CeilDiv(copyGm2UbParams_.mBurstOri, stageCount);
+        const uint64_t stageOffset = index * stageRows;
+        const uint64_t rowOffset = aivParams_.kCntIndex * mBurstBase_ + stageOffset;
         // Calculate init address of workspace for moving into UB.
         copyGm2UbParams_.offsetWorkspaceGM = aivParams_.indexParams * kCnt_ * baseM_ * alignBaseN_ +
-                                             (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) *
-                                                 aivParams_.curAlignedNInAiv;
+                                             rowOffset * aivParams_.curAlignedNInAiv;
         // Calculate init address of GM for moving out to GM.
-        copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ +
-                                     (aivParams_.kCntIndex * mBurstBase_ + copyGm2UbParams_.mBurst * index) * n_ +
+        copyUb2GmParams_.offsetCGm = aivParams_.nCntIndex * nL1_ + aivParams_.mCntIndex * mL1_ * n_ + rowOffset * n_ +
                                      aivParams_.bCntIndex * m_ * n_;
-        const uint64_t stageCount = UseGeluStaging() ? aivMte2Num_ : 1UL;
-        const uint64_t stageOffset = index * copyGm2UbParams_.mBurst;
-        copyGm2UbParams_.mBurst = index < stageCount && stageOffset < copyGm2UbParams_.mBurstOri ?
-                                      AscendC::Std::min(copyGm2UbParams_.mBurst,
-                                                        copyGm2UbParams_.mBurstOri - stageOffset) :
+        copyGm2UbParams_.mBurst = stageOffset < copyGm2UbParams_.mBurstOri ?
+                                      AscendC::Std::min(stageRows, copyGm2UbParams_.mBurstOri - stageOffset) :
                                       0UL;
         // datasize for moving in ub, align to 32B
         copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
@@ -356,9 +353,7 @@ private:
         // The UB stage contains all K partials for the rows assigned to this AIV.
         const uint64_t maxBurst = (AscendC::TOTAL_UB_SIZE / sizeof(float) / kCnt_ / BLOCK_SIZE) * BLOCK_SIZE;
         const uint64_t maxRows = maxBurst / aivParams_.curAlignedNInAiv;
-        const uint64_t rowsPerCore = CeilAlign(CeilDiv(aivParams_.curML1InAiv, kCnt_ * AscendC::GetTaskRation()),
-                                               CeilDiv(UB2GM_SRCGAP_UNIT, aivParams_.curAlignedNInAiv));
-        aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(rowsPerCore, maxRows));
+        aivMte2Num_ = AscendC::Std::max(aivMte2Num_, CeilDiv(mBurstBase_, maxRows));
     }
 
     __aicore__ inline void ReduceKPartials(AscendC::LocalTensor<float>& tensor)
