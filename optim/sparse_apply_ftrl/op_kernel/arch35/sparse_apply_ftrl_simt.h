@@ -147,13 +147,15 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_AD
     asc_vf_call<OpSparseApplyFtrlCopyKernel<T>>(dim3(THREAD_NUM), totalVarElements, varGm, accumGm, linearGm, varOutGm,
                                                 accumOutGm, linearOutGm);
 
-    // Candidate experiment: wait for the async copy VF on this core, then push its dirty GM lines to DDR before
-    // the cross-core barrier, so a late write-back from the copy phase cannot overwrite the update phase.
-    // If this still fails on NPU, SyncAll() does not drain the async VF queue and the sync-only route is exhausted.
-    set_flag(PIPE_V, PIPE_S, EVENT_ID0);
-    wait_flag(PIPE_V, PIPE_S, EVENT_ID0);
-    dcci(static_cast<__gm__ void*>(varOutGm), cache_line_t::ENTIRE_DATA_CACHE);
-    dsb(DSB_DDR);
+    // Wait for the async copy VF on this core (packaged V->S event), clean the core's dirty GM lines
+    // (packaged cache API) and order them with the cross-core barrier, so the copy phase cannot be
+    // written back over the update phase. Only packaged AscendC APIs are used here.
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    GlobalTensor<T> varOutGlobal;
+    varOutGlobal.SetGlobalBuffer(varOutGm);
+    DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE>(varOutGlobal);
+    DataSyncBarrier<MemDsbT::DDR>();
 
     SyncAll();
 
