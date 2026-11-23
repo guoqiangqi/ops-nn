@@ -144,7 +144,8 @@ NEUMANN_DIAG_DST_STRIDE = (NEUMANN_DIAG_BLOCK_NUM + 1) * NEUMANN_FRACTAL_ELEMS
 class StageOneMatmul:
     """StageOne Cube 侧矩阵乘计算。"""
 
-    def __init__(self):
+    def __init__(self, *, unit_flags=False):
+        self.unit_flags = unit_flags
         self.tile_power_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.packed_inv64_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
         self.tile_inv_l1 = RingBuffer(MemLoc.L1, dtypes.float16, make_layout((CHUNK_SIZE, CHUNK_SIZE)), depth=1).next_write()
@@ -223,7 +224,8 @@ class StageOneMatmul:
 
     def store_l0c_to_gm(self, gm_tile):
         value = self.l0c_db.next_read()[0:CHUNK_SIZE, 0:gm_tile.shape[1]]
-        mem_copy(gm_tile, value[:gm_tile.shape[0], :gm_tile.shape[1]])
+        options = copy_options(unit_flag=3) if self.unit_flags else None
+        mem_copy(gm_tile, value[:gm_tile.shape[0], :gm_tile.shape[1]], options=options)
 
     def c64_odd_even_pair_dst_gap_fractals(self):
         return self.c64_diag_nz_offset_elems(2) // NEUMANN_FRACTAL_ELEMS - 1
@@ -510,7 +512,7 @@ class StageOneMatmul:
 
     def _mm_resident_inv_beta(self, l0a_resident, l0b_beta):
         l0c_write = self.l0c_db.next_write()
-        matmul(l0c_write, l0a_resident[0:CHUNK_SIZE, 0:CHUNK_SIZE], l0b_beta, init=True)
+        matmul(l0c_write, l0a_resident[0:CHUNK_SIZE, 0:CHUNK_SIZE], l0b_beta, init=True, unit_flag=3 if self.unit_flags else 0)
 
     @jit
     def compute_shared_per_d_scores(self, vector, normalized_k_dhalf, normalized_q_dhalf, gate_cumsum_dhalf):
@@ -1479,8 +1481,9 @@ def _run_stage1_window_body(
 
 class StageTwoMatmul:
 
-    def __init__(self, *, dv_base: int, shared=None):
+    def __init__(self, *, dv_base: int, shared=None, unit_flags=False):
         self.dv_base = dv_base
+        self.unit_flags = unit_flags
         if shared is None:
             self.l0a_chunk = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((CHUNK_SIZE, SUPPORTED_HEAD_DIM)), depth=2)
             self.l0a_kr_t = RingBuffer(MemLoc.L0A, dtypes.bfloat16, make_layout((dv_base, CHUNK_SIZE)), depth=1).next_write()
@@ -1525,11 +1528,15 @@ class StageTwoMatmul:
         mem_copy(self.l0a_chunk.next_write(), w_l1.next_read())
 
     def compute_w_state(self):
-        matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True)
+        matmul(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True, unit_flag=3 if self.unit_flags else 0)
 
-    def compute_q_state(self, q_decayed_l1):
+    def preload_q_operand(self, q_decayed_l1):
         mem_copy(self.l0a_chunk.next_write(), q_decayed_l1.next_read())
-        matmul(self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True)
+
+    def compute_q_state(self, q_decayed_l1, *, preloaded=False):
+        if not preloaded:
+            self.preload_q_operand(q_decayed_l1)
+        matmul(self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base], self.l0a_chunk.next_read(), self.l0b_state, init=True, unit_flag=0)
 
     @jit
     def load_k_restored_operand(self, k_restored_l1, valid_rows):
@@ -1550,14 +1557,16 @@ class StageTwoMatmul:
         self._accumulate_mqk_u_tail(u_slot, valid_rows)
 
     def store_u_delta(self, ub):
-        mem_copy(ub, tile_slice(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], (CHUNK_SIZE, self.dv_base), (0, 0)).partition(dim=0))
+        options = copy_options(unit_flag=3) if self.unit_flags else None
+        mem_copy(ub, tile_slice(self.l0c_u[0:CHUNK_SIZE, 0:self.dv_base], (CHUNK_SIZE, self.dv_base), (0, 0)).partition(dim=0), options=options)
 
     def store_output(self, gm_tile):
         """用源视图的有效行列限定 FIXPIPE 尾块写回。"""
-        mem_copy(gm_tile, self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base][:gm_tile.shape[0], :gm_tile.shape[1]], options=copy_options(l2_cache_ctl=_L2_CACHE_DISABLE))
+        mem_copy(gm_tile, self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base][:gm_tile.shape[0], :gm_tile.shape[1]], options=copy_options(l2_cache_ctl=_L2_CACHE_DISABLE, unit_flag=0))
 
     def store_state_delta(self, ub):
-        mem_copy(ub, reinterpret(self.l0c_state, layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format='nz').partition(dim=1))
+        options = copy_options(unit_flag=3) if self.unit_flags else None
+        mem_copy(ub, reinterpret(self.l0c_state, layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format='nz').partition(dim=1), options=options)
 
     def _k_restored_operand(self, valid_rows):
         return self.l0b_kr[0:SUPPORTED_HEAD_DIM, 0:valid_rows]
@@ -1570,14 +1579,14 @@ class StageTwoMatmul:
         operand = self.l0a_kr_t
         write_operand = self.l0a_kr_t
         mem_copy(write_operand, source.permute(1, 0))
-        matmul(reinterpret(self.l0c_state, layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format='nz'), operand, self._k_restored_operand(CHUNK_SIZE), init=True)
+        matmul(reinterpret(self.l0c_state, layout=make_layout((self.dv_base, SUPPORTED_HEAD_DIM)), data_format='nz'), operand, self._k_restored_operand(CHUNK_SIZE), init=True, unit_flag=3 if self.unit_flags else 0)
 
     def _accumulate_mqk_u_tail(self, u_slot, valid_rows):
         source = u_slot[0:CHUNK_SIZE, 0:self.dv_base][:CHUNK_SIZE, None]
         operand = self.l0b_u
         write_operand = self.l0b_u
         mem_copy(write_operand, source.permute(1, 0))
-        matmul(self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base], self._mqk_operand(CHUNK_SIZE), operand, init=False)
+        matmul(self.l0c_o[0:CHUNK_SIZE, 0:self.dv_base], self._mqk_operand(CHUNK_SIZE), operand, init=False, unit_flag=0)
 
 class StageTwoVector:
 

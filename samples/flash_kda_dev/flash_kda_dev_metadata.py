@@ -22,6 +22,12 @@ os.environ.setdefault('TORCH_DEVICE_BACKEND_AUTOLOAD', '0')
 MAGIC = 1262764338
 ABI_VERSION = 5
 MAX_AIC_CORES = 64
+MAX_LAUNCH_CORES = 32
+FOCUS_HEADS = 12
+PIPELINED_LENGTH = 16384
+PIPELINED_GROUP_CHUNKS = 32
+PIPELINED_PRODUCER_CORES = 20
+PIPELINED_WINDOW_CHUNKS = 4
 WORKSPACE_SLOTS = 861
 CHUNK_SIZE = 64
 ROUND_FIXED_WORDS = 5 + MAX_AIC_CORES * 4
@@ -47,6 +53,7 @@ WARPED_SEQUENCE_LENGTH = HEADER_WORDS + 1
 WARPED_PRODUCER_CORES = HEADER_WORDS + 2
 WARPED_VALUE_SPLITS = HEADER_WORDS + 3
 WARPED_WORDS = HEADER_WORDS + 4
+WARPED_STREAM_WORDS = 6
 CHUNK_TASK_WORDS = 6
 CHUNK_TASK_BATCH = 0
 CHUNK_TASK_STORAGE_BATCH = 1
@@ -510,6 +517,88 @@ def _make_warped_plan(schedule_args, uniform_storage, plan):
                             plan[2] = splits
     return best_time
 
+def _make_continuous_warped_plan(schedule_args, plan):
+    if (schedule_args.calibration_enabled != 1 or schedule_args.core_num < 2
+            or schedule_args.core_num > MAX_AIC_CORES):
+        return -1
+    heads = schedule_args.value_heads
+    keys = schedule_args.query_heads
+    if heads < 1 or keys < 1 or heads % keys != 0:
+        return -1
+    if schedule_args.storage_length < 1 or schedule_args.storage_length > 2147483647:
+        return -1
+    plan[0] = PIPELINED_GROUP_CHUNKS
+    plan[1] = PIPELINED_PRODUCER_CORES
+    # Zero splits marks the extended payload; every wave describes its own heads.
+    plan[2] = 0
+    base = 64 + schedule_args.layout_kind * 8
+    if schedule_args.route_coefficients[base + 7] != 9:
+        return -1
+    for index in range(7):
+        if schedule_args.route_coefficients[base + index] < 0:
+            return -1
+    cores = schedule_args.core_num
+    if cores == MAX_LAUNCH_CORES:
+        producers = PIPELINED_PRODUCER_CORES
+        if (schedule_args.batch == 1 and heads > FOCUS_HEADS and heads <= 16
+                and schedule_args.storage_length <= CHUNK_SIZE * PIPELINED_WINDOW_CHUNKS):
+            producers = 16
+        plan[1] = producers
+        return _ragged_warped_plan_cost(schedule_args, base, producers, FOCUS_HEADS)
+    best = -1
+    # A coalesced short wave uses one GROUP-sized workspace interval per head.
+    min_producers = max(1, cores - schedule_args.workspace_slots // PIPELINED_GROUP_CHUNKS)
+    for producers in range(min_producers, cores):
+        consumers = cores - producers
+        capacity = min(consumers, schedule_args.workspace_slots // (2 * PIPELINED_GROUP_CHUNKS))
+        if capacity > 0:
+            time = _ragged_warped_plan_cost(schedule_args, base, producers, capacity)
+            if time >= 0 and (best < 0 or time < best):
+                best = time
+                plan[1] = producers
+    return best
+
+
+def _ragged_warped_plan_cost(schedule_args, base, producers, head_capacity):
+    heads = schedule_args.value_heads
+    keys = schedule_args.query_heads
+    consumers = schedule_args.core_num - producers
+    total = 0
+    per_key = heads // keys
+    for batch in range(schedule_args.batch):
+        length = schedule_args.storage_length
+        if schedule_args.has_cu == 1:
+            length = schedule_args.cu_seqlens[batch + 1] - schedule_args.cu_seqlens[batch]
+        chunks = (length - 1) // CHUNK_SIZE + 1
+        head = 0
+        while head < heads:
+            count = min(head_capacity, heads - head)
+            if per_key <= head_capacity:
+                count = min(head_capacity // per_key * per_key, heads - head)
+            else:
+                count = min(count, per_key - head % per_key)
+            splits = 1
+            if 4 * count <= consumers:
+                splits = 4
+            elif 2 * count <= consumers:
+                splits = 2
+            producer = _route_add_cost(schedule_args.route_coefficients[base + 1], schedule_args.route_coefficients[base + 2], (count * chunks - 1) // producers + 1)
+            query = _route_add_cost(0, schedule_args.route_coefficients[base + 3], ((count - 1) // per_key + 1) * chunks)
+            if producer < 0 or query < 0:
+                return -1
+            producer = _route_add_cost(producer, query // producers, 1)
+            consumer_chunk = _route_add_cost(schedule_args.route_coefficients[base + 5], schedule_args.route_coefficients[base + 6], 4 // splits)
+            consumer = _route_add_cost(schedule_args.route_coefficients[base + 4], consumer_chunk, chunks)
+            if producer < 0 or consumer < 0:
+                return -1
+            total = _route_add_cost(total, schedule_args.route_coefficients[base], 1)
+            total = _route_add_cost(total, max(producer, consumer), 1)
+            if total < 0:
+                return -1
+            head += count
+    return _route_add_cost(0, total, CHUNK_SIZE)
+
+
 @aicpu_kernel
 def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
     remaining_chunk_num = zeros(I64, MAX_ACTIVE_BATCHES)
@@ -628,19 +717,75 @@ def flash_kda_dev_metadata_kernel(a: FlashKDAMetadataArgs):
                     route_peak_chunk_num = route_core_costs[core_idx]
             persistent_peak = _route_persistent_loads(a, uniform_chunk_num, route_lpt_costs, route_valid_rows)
             selected_template = _select_route_from_model(a, route_peak_chunk_num, route_total_chunk_num, route_total_rows, route_query_rows, persistent_peak, route_valid_rows, 512, remaining_chunk_num, warped_time)
-    if selected_template == TEMPLATE_WARPED and warped_group_num < 1:
-        selected_template = TEMPLATE_STAGED
+    continuous_warped = False
+    if selected_template == TEMPLATE_WARPED:
+        # Preserve the calibrated AUTO decision. Upgrade the admitted single-sequence
+        # stream; an explicit warped request can also opt in to variable-length waves.
+        stream_fits = (a.batch == 1 and route_max_chunk_num >= PIPELINED_GROUP_CHUNKS
+                       and a.value_heads <= FOCUS_HEADS and a.core_num >= 2 * a.value_heads)
+        if stream_fits or (a.template_kind == TEMPLATE_WARPED and warped_group_num < 1):
+            continuous_plan = zeros(I64, 3)
+            if _make_continuous_warped_plan(a, continuous_plan) >= 0:
+                continuous_warped = True
+                warped_plan[0] = continuous_plan[0]
+                warped_plan[1] = continuous_plan[1]
+                warped_plan[2] = continuous_plan[2]
+                warped_group_num = continuous_plan[0]
+        if warped_group_num < 1:
+            selected_template = TEMPLATE_STAGED
     a.metadata[HEADER_TEMPLATE] = selected_template
     if selected_template == TEMPLATE_WARPED:
         if a.metadata_word_capacity < WARPED_WORDS:
             a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
             return STATUS_OK
-        chunks = (a.storage_length - 1) // CHUNK_SIZE + 1
-        a.metadata[HEADER_STAGE12_ROUND_NUM] = (chunks - 1) // warped_group_num + 1
         a.metadata[WARPED_GROUP_CHUNKS] = warped_group_num
         a.metadata[WARPED_SEQUENCE_LENGTH] = a.storage_length
         a.metadata[WARPED_PRODUCER_CORES] = warped_plan[1]
         a.metadata[WARPED_VALUE_SPLITS] = warped_plan[2]
+        if not continuous_warped:
+            chunks = (a.storage_length - 1) // CHUNK_SIZE + 1
+            a.metadata[HEADER_STAGE12_ROUND_NUM] = (chunks - 1) // warped_group_num + 1
+            return STATUS_OK
+        cursor = WARPED_WORDS
+        stream_count = 0
+        total_groups = 0
+        per_key = a.value_heads // a.query_heads
+        head_capacity = min(a.core_num - warped_plan[1], a.workspace_slots // (2 * warped_group_num))
+        if a.core_num == MAX_LAUNCH_CORES:
+            head_capacity = FOCUS_HEADS
+        for batch in range(a.batch):
+            storage_batch = batch
+            token_start = 0
+            length = a.storage_length
+            if a.has_cu == 1:
+                length = a.cu_seqlens[batch + 1] - a.cu_seqlens[batch]
+                if a.is_packed == 1:
+                    token_start = a.cu_seqlens[batch]
+            if a.is_packed == 1:
+                storage_batch = 0
+            chunks = (length - 1) // CHUNK_SIZE + 1
+            head = 0
+            while head < a.value_heads:
+                count = min(head_capacity, a.value_heads - head)
+                if per_key <= head_capacity:
+                    count = min(head_capacity // per_key * per_key, a.value_heads - head)
+                else:
+                    count = min(count, per_key - head % per_key)
+                if cursor + WARPED_STREAM_WORDS > a.metadata_word_capacity:
+                    a.metadata[HEADER_STATUS] = STATUS_BAD_METADATA_CAPACITY
+                    return STATUS_OK
+                a.metadata[cursor] = batch
+                a.metadata[cursor + 1] = storage_batch
+                a.metadata[cursor + 2] = token_start
+                a.metadata[cursor + 3] = length
+                a.metadata[cursor + 4] = head
+                a.metadata[cursor + 5] = count
+                cursor += WARPED_STREAM_WORDS
+                stream_count += 1
+                total_groups += (chunks - 1) // warped_group_num + 1
+                head += count
+        a.metadata[HEADER_CHUNK_TASK_NUM] = stream_count
+        a.metadata[HEADER_STAGE12_ROUND_NUM] = total_groups
         return STATUS_OK
     valid_seq_len_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)
     token_start_by_batch = zeros(I64, MAX_ACTIVE_BATCHES)
@@ -1028,6 +1173,71 @@ def decode_metadata(raw: Sequence[int]) -> dict[str, object]:
         raise ValueError('successful metadata requires positive shapes')
     if header['template'] == 'unknown':
         raise ValueError('metadata template is invalid')
+    if header['template'] == 'warped' and words[HEADER_CHUNK_TASK_NUM] > 0:
+        count = words[HEADER_CHUNK_TASK_NUM]
+        used = WARPED_WORDS + count * WARPED_STREAM_WORDS
+        if used > len(words):
+            raise ValueError('warped stream records are truncated')
+        producers = words[WARPED_PRODUCER_CORES]
+        consumers = header['core_num'] - producers
+        head_capacity = min(consumers, WORKSPACE_SLOTS // (2 * PIPELINED_GROUP_CHUNKS))
+        if header['core_num'] == MAX_LAUNCH_CORES:
+            head_capacity = min(head_capacity, FOCUS_HEADS)
+        if (not 1 <= producers < header['core_num']
+                or consumers > WORKSPACE_SLOTS // PIPELINED_GROUP_CHUNKS
+                or words[WARPED_GROUP_CHUNKS] != PIPELINED_GROUP_CHUNKS
+                or words[WARPED_VALUE_SPLITS] != 0):
+            raise ValueError('warped stream layout is invalid')
+        storage_length = words[WARPED_SEQUENCE_LENGTH]
+        if not 1 <= storage_length <= 2147483647 or header['value_heads'] > WORKSPACE_SLOTS:
+            raise ValueError('warped stream storage dimensions are invalid')
+        streams = []
+        sequences = {}
+        seen = set()
+        groups = 0
+        for index in range(count):
+            offset = WARPED_WORDS + index * WARPED_STREAM_WORDS
+            batch, storage, start, length, head, heads = words[offset:offset + WARPED_STREAM_WORDS]
+            if (not 0 <= batch < header['batch'] or storage not in (0, batch)
+                    or start < 0 or length <= 0 or start + length > storage_length
+                    or not 1 <= heads <= head_capacity or head < 0
+                    or head + heads > header['value_heads']):
+                raise ValueError('warped stream coordinates are invalid')
+            coordinates = storage, start, length
+            if batch in sequences and sequences[batch] != coordinates:
+                raise ValueError('warped head waves disagree on their sequence')
+            sequences[batch] = coordinates
+            for h in range(head, head + heads):
+                if (batch, h) in seen:
+                    raise ValueError('warped stream heads overlap')
+                seen.add((batch, h))
+            splits = 4 if 4 * heads <= consumers else 2 if 2 * heads <= consumers else 1
+            chunks = (length + CHUNK_SIZE - 1) // CHUNK_SIZE
+            groups += (chunks + PIPELINED_GROUP_CHUNKS - 1) // PIPELINED_GROUP_CHUNKS
+            streams.append(dict(batch_idx=batch, storage_batch_idx=storage, token_start=start,
+                                sequence_length=length, head_start=head, head_count=heads,
+                                value_splits=splits, value_tile=128 // splits))
+        if len(seen) != header['batch'] * header['value_heads']:
+            raise ValueError('warped streams do not cover every state head')
+        packed = header['batch'] > 1 and any(b > 0 and v[0] == 0 for b, v in sequences.items())
+        cursor = 0
+        for batch in range(header['batch']):
+            storage, start, length = sequences[batch]
+            if packed:
+                if storage != 0 or start != cursor:
+                    raise ValueError('packed warped sequences must be contiguous')
+                cursor += length
+            elif storage != batch or start != 0:
+                raise ValueError('padded warped sequence storage is invalid')
+        if packed and cursor != storage_length:
+            raise ValueError('packed warped sequences do not cover storage')
+        if groups != header['stage12_round_num']:
+            raise ValueError('warped stream group count is invalid')
+        header.update(used_words=used, stage12_rounds=[], group_chunks=PIPELINED_GROUP_CHUNKS,
+                      sequence_length=storage_length, producer_cores=producers,
+                      consumer_cores=consumers,
+                      value_splits=0, value_tile=0, stream_count=count, sequence_streams=streams)
+        return header
     if header['template'] == 'warped':
         if len(words) < WARPED_WORDS or header['core_num'] < 2:
             raise ValueError('warped metadata is truncated or has an unsupported core count')

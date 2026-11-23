@@ -23,6 +23,8 @@ import torch
 from .flash_kda_dev_metadata import ABI_VERSION, HEADER_ABI_VERSION, HEADER_CORE_NUM, HEADER_MAGIC, HEADER_STATUS, HEADER_TEMPLATE, HEADER_WORDS, MAGIC, MAX_AIC_CORES, STATUS_OK, TEMPLATE_PERSISTENT, TEMPLATE_WARPED, TEMPLATE_STAGED, WORKSPACE_SLOTS
 from . import flash_kda_dev_staged as _staged_template
 from .flash_kda_dev_staged import allocate_qk_exchange_workspace, allocate_stage1_workspace, run_staged_flash_kda, run_warped_flash_kda
+from .flash_kda_dev_metadata import HEADER_CHUNK_TASK_NUM
+from .flash_kda_dev_warped import run_warped_flash_kda as run_continuous_warped
 from .flash_kda_dev_persistent import run_persistent_flash_kda, run_persistent_interleaved
 from .flash_kda_dev_persistent_balanced import BalancedPersistent
 from .flash_kda_dev_persistent_pair import PairPersistent
@@ -71,7 +73,10 @@ class flash_kda_dev_kernel:
                 run_staged_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
             elif selected_template == TEMPLATE_WARPED:
                 onchip_rewind(reset_sync_id=True)
-                run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
+                if gm_metadata[HEADER_CHUNK_TASK_NUM] > 0:
+                    run_continuous_warped(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
+                else:
+                    run_warped_flash_kda(gm_K, gm_V, gm_Q, gm_beta, gm_g, gm_qk_exchange, gm_A_log, gm_dt_bias, gm_k_restored, gm_gamma, gm_q_decayed, gm_w, gm_Mqk, gm_U, gm_O, gm_state_in, gm_state_out, gm_identity16, gm_metadata, scale_value, lower_bound)
             else:
                 if const_expr(not self.interleave):
                     onchip_rewind(reset_sync_id=True)
