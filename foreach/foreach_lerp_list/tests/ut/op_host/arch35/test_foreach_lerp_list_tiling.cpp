@@ -238,6 +238,7 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_origin
         },
         std::vector<uint32_t>{1, 1, 1}, std::vector<uint32_t>{1}, &compileInfo, 48, 196608, 4096);
     ExecuteTestCase(para, ge::GRAPH_FAILED, 0, std::vector<size_t>{});
+}
 
 // x1 holds two tensors but x2 only one: the kernel would evaluate SimtGetTensorAddr(x2List, 1).
 TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_shorter_x2_tensor_list)
@@ -364,7 +365,6 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_matched_tensor_list
                                  std::vector<uint32_t>{2, 2, 2}, std::vector<uint32_t>{2}, &compileInfo, 48, 196608,
                                  4096);
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, 1, EMPTY_EXPECT_TILING_DATA, {0});
-}
 }
 
 // Negative: y's origin shape {2,4} differs from x1's {2,3}; even though y's storage size (8) is
