@@ -2428,35 +2428,30 @@ class TP16S8Dispatch(TP16S8DefaultStage):
 
 
 def _tp16_plan_s4(model_batch, tp, cores):
-    """采用保守的源码调度策略，不依赖实测性能查找表。"""
+    """Overlap a complete main wave; use the staged schedule for multiple waves."""
     if tp != TP16_TP_DEGREE or not 1 <= model_batch <= 32 or cores not in VALID_CORES:
         raise ValueError('S4 requires TP16, model batch 1..32, AIC 8/16/24/28/32')
     total_rows = model_batch * tp * S4_SEQUENCE_LENGTH
     main_rows = math.gcd(total_rows, 128)
     width = 128 if total_rows <= 128 else 384
-    template = int(total_rows <= 128 and 4 * (96 // tp) <= cores - 2 and cores == 32)
+    template = int(total_rows <= 128 and 4 * TP16_HEADS <= cores - 2 and cores == 32)
     if cores == 32 and total_rows > 128:
         candidates = []
-        for tile_rows in range(16,129,16):
+        for tile_rows in range(16, 129, 16):
             if total_rows % tile_rows:
                 continue
             groups = total_rows // tile_rows
-            for tile_width in (256,384):
+            for tile_width in (256, 384):
                 jobs = groups * (4 * TP16_HEADS * TILE // tile_width)
-                waves = (jobs + cores - 1) // cores
-                if waves == 1:
+                if jobs <= cores:
                     # Include row-dependent fused Fa/Fb work on the tail cores.
                     cost = tile_rows * (tile_width + TILE)
-                else:
-                    # Multiple waves also repeat weight transfer and setup.
-                    cost = waves * tile_width * (tile_rows + TILE)
-                candidates.append((cost,groups,-tile_rows,tile_width))
-        _,_,negative_rows,width = min(candidates)
-        main_rows,template = -negative_rows,2
-
-
+                    candidates.append((cost, groups, -tile_rows, tile_width))
+        if candidates:
+            _, _, negative_rows, width = min(candidates)
+            main_rows, template = -negative_rows, 2
     return dict(main_rows=main_rows, width=width,
-        policy=4 if total_rows <= 128 else 0, template=template)
+                policy=4 if total_rows <= 128 else 0, template=template)
 
 
 class TP16TPOptimizedKernel:
