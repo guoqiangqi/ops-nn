@@ -199,8 +199,8 @@ aclnnStatus aclnnQuantMatmulV2(
       <td>传入的x1、x2、deqScale或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="7">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1、x2、bias、deqScale或out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -413,7 +413,7 @@ int aclnnQuantMatmulV2Test(int32_t deviceId, aclrtStream &stream) {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransQuantParam failed. ERROR: %d\n", ret); return ret);
 
   std::vector<uint64_t> deqScaleVector(deqScaleArray, deqScaleArray + deqScaleSize);
-  std::vector<int64_t> deqScaleShape = {deqScaleSize};
+  std::vector<int64_t> deqScaleShape = {static_cast<int64_t>(deqScaleSize)};
   void* deqScaleDeviceAddr = nullptr;
   aclTensor* deqScale = nullptr;
   ret = CreateAclTensor(deqScaleVector, deqScaleShape, &deqScaleDeviceAddr, aclDataType::ACL_UINT64, &deqScale);

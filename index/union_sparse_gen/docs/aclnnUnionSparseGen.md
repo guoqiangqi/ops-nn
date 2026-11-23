@@ -67,7 +67,7 @@ U&=\min\bigl(W(K+R),L_{\max}\bigr).
 \end{aligned}
 $$
 
-无请求时$G=0$、$L_{\max}=1$。ACLNN直调使用预分配输出的$G$、$U$；GE图模式根据输入shape和属性推导，具体规则见约束说明，均不回读设备长度值。每组只在前$C$个位置写入$D$，其余块索引填-1；额外输出组的count及未使用、越界KV位置的掩码填0。有效长度的来源和组合要求见约束说明。
+无请求时$G=0$、$L_{\max}=1$。ACLNN直调使用调用方预分配的输出，并按约束说明校验$G$和$U$。GE图模式根据输入shape和属性推导$G$和$U$。每组只在前$C$个位置写入$D$，其余块索引填-1；额外输出组的count及未使用、越界KV位置的掩码填0。有效长度的来源和组合要求见约束说明。
 
 ## 函数原型
 
@@ -126,8 +126,8 @@ aclnnStatus aclnnUnionSparseGen(
 | layoutSparsePattern（int64_t） | 输入 | 稀疏模式布局，表示输入采用[H,T,K]布局。 | 仅支持4。 | - | - | - | - |
 | isInputIdxSorted（bool） | 输入 | 对构造$S_i$的输入有效前缀的排序承诺。 | 支持true或false；true表示有效前缀非降序。 | - | - | - | - |
 | residualBlockMode（int64_t） | 输入 | 选中块集合$S_i$的来源模式。 | 对应$R$，支持0（显式列表）或1（筛选完整可见块并补尾）。 | - | - | - | - |
-| totalqUnionNum（int64_t） | 输入 | 图模式的输出组数提示。 | ACLNN直调忽略此参数，使用预分配输出shape中的$G$。 | - | - | - | - |
-| maxLogicalBlocks（int64_t） | 输入 | 图模式的输出容量提示。 | ACLNN直调忽略此参数，使用预分配输出shape中的$U$。 | - | - | - | - |
+| totalqUnionNum（int64_t） | 输入 | 输出组数$G$提示。 | 取-1时使用预分配输出的$G$，其他值须与$G$一致。 | - | - | - | - |
+| maxLogicalBlocks（int64_t） | 输入 | 排序及成员表的逻辑块上限$L$。 | 支持-1或[1, INT32_MAX]。ACLNN按$U=\min(W(K+R),L)$校验输出容量；推导规则见约束说明。 | - | - | - | - |
 | unionSparseIdx（aclTensor*） | 输出 | 升序去重并集，对应$D$。 | 预分配shape为[H,G,U]，支持空Tensor，补齐值为-1。 | INT32 | ND | 3 | √ |
 | unionSparseCount（aclTensor*） | 输出 | 每个输出组的实际并集块数，对应$C$。 | 预分配shape为[H,G]，支持空Tensor。 | INT32 | ND | 2 | √ |
 | exactMask（aclTensor*） | 输出 | 逐KV位置的查询位掩码，对应$M$。 | 预分配shape为[H,G,UY]，支持空Tensor；第$i$位对应组内查询$i$。 | INT32 | ND | 3 | √ |
@@ -182,8 +182,10 @@ aclnnStatus：返回状态码，参见[aclnn返回码](../../../docs/zh/context/
 - 有效长度非负；实际长度与前缀同时提供时不得超过对应差分容量。定长KV须满足ceil(maxKV/Y)不大于INT32_MAX。不要求有效KV长度大于或等于有效Q长度。默认max=-1仅在被忽略时合法。
 
 - 公共Torch入口使用功能说明中的G、Lmax、U公式，按实际长度分配输出；低层Torch及Fake/Meta仍须显式提供准确的G和Lmax，几何默认值-1仅用于检测遗漏，不请求自动推导。
-- ACLNN直调从unionSparseIdx的shape取得G/U，校验另两个输出的shape一致；忽略totalqUnionNum、maxLogicalBlocks的所有int64值。U是输出存储容量，不是合法块编号上限。
-- GE图模式的InferShape只读取Host上的输入shape和属性，不读取长度Tensor内容，不引入Device到Host同步。totalq_union_num>0时直接作为G，否则G=floor((T+7B)/8)；max_logical_blocks>0时直接作为U，否则U=W(K+R)。B由长度Tensor的shape或定长Q规则确定。GE的max_logical_blocks此时表示容量提示，不等同于Torch中的Lmax。
+- ACLNN直调以 `unionSparseIdx.shape[1]` 为输出组数 $G$。`totalqUnionNum=-1` 时使用该组数，其他值须等于 $G$。
+- `maxLogicalBlocks` 为排序及成员表规划上限 $L$。正值须在 `[1, INT32_MAX]` 内并覆盖有效KV逻辑域。取 `-1` 时，提供KV长度Tensor则使用 `INT32_MAX`，定长KV使用 `max(1, ceil(maxKvSeqlen/Y))`。
+- ACLNN按 `U=min(W*(K+R),L)` 在GetWorkspaceSize阶段校验预分配的三个输出形状 `[H,G,U]`、`[H,G]`、`[H,G,U*Y]`，包括 $G=0$ 的情况。$U$ 表示输出存储容量。
+- GE图模式的InferShape只读取Host上的输入shape和属性，不读取长度Tensor内容，不引入Device到Host同步。totalq_union_num>0时直接作为G，否则G=floor((T+7B)/8)；max_logical_blocks>0时直接作为U，否则U=W(K+R)。B由长度Tensor的shape或定长Q规则确定。GE的 `max_logical_blocks` 正值同时用作 $U$ 和规划上限 $L$。传入 `-1` 时，$U$ 使用上述默认公式，$L$ 按变长或定长KV规则推导。tiling使用输出 $G$ 处理 `totalq_union_num=-1`，其他取值须与输出 $G$ 一致。
 - G须覆盖全部实际有效组，U须覆盖每组实际并集。额外输出组填idx=-1、count=0、mask=0。G不足不保证报错，可能遗漏有效组；kernel检测到实际并集超过U时触发设备错误，可能在执行或流同步时暴露，不能保证在GetWorkspaceSize阶段拦截。该检查不校验G。
 
 各属性实参按C函数签名传入；GE的属性默认值不表示可省略C实参。
