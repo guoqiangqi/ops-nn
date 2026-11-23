@@ -77,11 +77,10 @@ static ge::graphStatus CheckOutBackpropShapeForConv2DBackpropFilter(gert::InferS
 
 static ge::graphStatus InferShape4Conv2DBackpropFilter(gert::InferShapeContext* context)
 {
-    auto ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv2dDimSizeLimit, kMinAttrNumForLayout);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    ret = InferShapeForConv2DBackpropFilter(context);
+    OP_CHECK_IF(CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv2dDimSizeLimit, kMinAttrNumForLayout) !=
+                    ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "check output_padding failed."), return ge::GRAPH_FAILED);
+    auto ret = InferShapeForConv2DBackpropFilter(context);
     if (ret == ge::GRAPH_SUCCESS) {
         ret = CheckOutBackpropShapeForConv2DBackpropFilter(context);
     }

@@ -74,11 +74,9 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
-    auto output_padding_ret = CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit,
-                                                         kMinAttrNumForLayout);
-    if (output_padding_ret != ge::GRAPH_SUCCESS) {
-        return output_padding_ret;
-    }
+    OP_CHECK_IF(CheckOutputPaddingListSize(context, kOutputPaddingAttrIdx, kConv3dDimSizeLimit, kMinAttrNumForLayout) !=
+                    ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "check output_padding failed."), return ge::GRAPH_FAILED);
     auto const_tensor = context->GetInputTensor(1);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
