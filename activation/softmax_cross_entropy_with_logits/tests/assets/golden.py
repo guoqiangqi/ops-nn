@@ -26,8 +26,8 @@
     4D：本参考沿 dim1 计算，与 InferShape 的 loss 形状一致；arch35 非广播路径沿末轴计算。
     标准 ACLNN 仅支持 2D，不能用于裁定 4D 语义。在算子契约统一前，不将任一轴作为验收依据。
 
-dtype 合同：FP16/BF16/FP32；低精度输入提升 FP32 计算（kernel 侧同为高精度累加），
-输出回 cast 输出 dtype；溢出/NaN/Inf 自然传播（不造 0、不限幅）。
+dtype 合同：FP16/BF16/FP32。Kernel/GEIR 的 CPU 参考使用 FP64，以避免长归约中的抵消误差；
+返回请求的参考 dtype。ACLNN 遵循 TTK 的输入精度提升，独立校验设备输出 dtype。
 
 通路注册（GOLDEN.01/1、GOLDEN.13/1、GOLDEN.16/1 整改）：
     Kernel/GEIR : softmax_cross_entropy_with_logits（numpy 入/出；GEIR 复用）
@@ -99,16 +99,6 @@ def _output_dtype_names(kwargs, fallback_tensor, output_count):
         else:
             names.append(str(raw).split(".")[-1] if "." in str(raw) else str(raw))
     return names
-
-
-def _as_torch_dtype(value):
-    """把 output_dtypes 元素（torch dtype / 字符串）归一为 torch dtype；失败返回 None。"""
-    if value is None:
-        return None
-    if isinstance(value, torch.dtype):
-        return value
-    name = str(value).split(".")[-1]
-    return getattr(torch, name, None)
 
 
 def _scewl_core(features, labels):
@@ -312,7 +302,7 @@ def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
     """Kernel/GEIR 旧式 golden：numpy 入/出，双输出 [loss, backprop]。"""
     f_t = _np_to_torch(features)
     l_t = _np_to_torch(labels)
-    loss, backprop = _scewl_core(_promote_for_compute(f_t), _promote_for_compute(l_t))
+    loss, backprop = _scewl_core(f_t.double(), l_t.double())
     loss_name, bp_name = _output_dtype_names(kwargs, f_t, 2)
     return [_torch_to_np(loss, loss_name), _torch_to_np(backprop, bp_name)]
 
@@ -346,7 +336,7 @@ class ScewlAclnnSpec:
     """ACLNN 流程 TestSpec（torch 入/出，双输出）。
 
     参数跟随 aclnnSoftmaxCrossEntropyWithLogitsGetWorkspaceSize（不含 workspaceSize/executor）；
-    loss/backprop 为纯输出，仅用于读取输出 dtype。
+    loss/backprop 为设备输出缓冲，不决定 Promote 模式下参考值的精度。
     """
 
     @staticmethod
@@ -354,22 +344,7 @@ class ScewlAclnnSpec:
         g_loss, g_backprop = _scewl_core(
             _promote_for_compute(features), _promote_for_compute(labels)
         )
-        out_dtypes = kwargs.get("output_dtypes") or ()
-        # 输出 dtype 优先取纯输出张量的 dtype（op 合同：输出 dtype 与输入一致），其次 output_dtypes
-        loss_dt = (
-            loss.dtype
-            if isinstance(loss, torch.Tensor)
-            else _as_torch_dtype(out_dtypes[0] if len(out_dtypes) > 0 else None)
-        )
-        bp_dt = (
-            backprop.dtype
-            if isinstance(backprop, torch.Tensor)
-            else _as_torch_dtype(out_dtypes[1] if len(out_dtypes) > 1 else None)
-        )
-        return [
-            g_loss.to(loss_dt or features.dtype),
-            g_backprop.to(bp_dt or features.dtype),
-        ]
+        return [g_loss.to(features.dtype), g_backprop.to(features.dtype)]
 
     pre_compare = staticmethod(ScewlKernelSpec.pre_compare)
     third_party = {
