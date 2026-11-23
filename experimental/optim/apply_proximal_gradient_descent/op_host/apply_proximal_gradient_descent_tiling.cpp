@@ -20,6 +20,7 @@
 
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "graph/utils/type_utils.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../op_kernel/apply_proximal_gradient_descent_tiling_data.h"
@@ -41,6 +42,12 @@ constexpr int64_t UB_RESERVE_BYTES = 8 * 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
 
+static const char* GetNodeNameSafe(gert::TilingContext* context)
+{
+    return (context == nullptr || context->GetNodeName() == nullptr) ? "ApplyProximalGradientDescent" :
+                                                                       context->GetNodeName();
+}
+
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 {
     if (in_shape.GetDimNum() == 0) {
@@ -52,12 +59,23 @@ static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    OP_CHECK_IF(
+        platformInfoPtr == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                            "GetPlatformInfo is null; Tiling cannot continue"})),
+        return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(GetNodeNameSafe(context), "coreNum", "0",
+                                                      "coreNum must be greater than 0"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubSize == 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(GetNodeNameSafe(context), "ubSize", "0", "ubSize must be greater than 0"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -67,32 +85,45 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalIdx, ge::DataType& dataType)
 {
     auto varStorage = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varStorage);
+    OP_CHECK_IF(varStorage == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "var"),
+                return ge::GRAPH_FAILED);
     auto varShape = EnsureNotScalar(varStorage->GetStorageShape());
 
     auto deltaStorage = context->GetInputShape(4);
-    OP_CHECK_NULL_WITH_CONTEXT(context, deltaStorage);
+    OP_CHECK_IF(deltaStorage == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "delta"),
+                return ge::GRAPH_FAILED);
     auto deltaShape = EnsureNotScalar(deltaStorage->GetStorageShape());
 
     auto outStorage = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outStorage);
+    OP_CHECK_IF(
+        outStorage == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                            "GetOutputShape(0) is null; Tiling cannot continue"})),
+        return ge::GRAPH_FAILED);
     auto outShape = EnsureNotScalar(outStorage->GetStorageShape());
 
     OP_CHECK_IF(
         varShape.GetShapeSize() != deltaShape.GetShapeSize() || varShape.GetShapeSize() != outShape.GetShapeSize(),
-        OP_LOGE(context,
-                "ApplyProximalGradientDescent: var/delta/varOut shape size mismatch: var=%ld, delta=%ld, varOut=%ld",
-                varShape.GetShapeSize(), deltaShape.GetShapeSize(), outShape.GetShapeSize()),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            GetNodeNameSafe(context), "var, delta, varOut",
+            (std::to_string(varShape.GetShapeSize()) + ", " + std::to_string(deltaShape.GetShapeSize()) + ", " +
+             std::to_string(outShape.GetShapeSize()))
+                .c_str(),
+            "the shape sizes of var, delta and varOut must be the same"),
         return ge::GRAPH_FAILED);
 
     totalIdx = varShape.GetShapeSize();
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
     auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(GetNodeNameSafe(context), "var"),
+                return ge::GRAPH_FAILED);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "invalid dtype: %d", static_cast<int>(dataType));
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(GetNodeNameSafe(context), "var",
+                                              ge::TypeUtils::DataTypeToSerialString(dataType).c_str(),
+                                              "dtype must be float or float16");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -101,7 +132,12 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    OP_CHECK_IF(
+        currentWorkspace == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                            "GetWorkspaceSizes(1) is null; Tiling cannot continue"})),
+        return ge::GRAPH_FAILED);
     currentWorkspace[0] = WS_SYS_SIZE;
     return ge::GRAPH_SUCCESS;
 }
@@ -111,21 +147,32 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     ApplyProximalGradientDescentTilingData* tiling = context->GetTilingData<ApplyProximalGradientDescentTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ApplyProximalGradientDescentTilingData), 0,
-                         sizeof(ApplyProximalGradientDescentTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "GetTilingData is null; Tiling cannot continue"})),
+                return ge::GRAPH_FAILED);
+    auto memsetRet = memset_s(tiling, sizeof(ApplyProximalGradientDescentTilingData), 0,
+                              sizeof(ApplyProximalGradientDescentTilingData));
+    OP_CHECK_IF(
+        memsetRet != EOK,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                            (std::string("Failed to memset tiling data, ret is ") +
+                                                             std::to_string(memsetRet) + "; Tiling cannot continue")
+                                                                .c_str()})),
+        return ge::GRAPH_FAILED);
 
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
     tiling->totalNum = totalIdx;
