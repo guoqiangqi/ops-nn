@@ -6778,7 +6778,9 @@ TEST_F(MatMulV3StreamKTilingDirectTest, DoOpTiling_BiasReserve_SetsStepKaStepKb3
     EXPECT_EQ(tiling->GetRunInfoDepthB1(), 8UL);       // 2*stepKb(CalL1Tiling)=8，未被bias分支修改
 }
 
+// clang-format off
 // 瑙﹁揪鏂瑰紡锛氳绫讳粎娉ㄥ唽浜嶥AV_3510锛圡ATMUL_INPUT_K_EQUAL_ZERO锛夛紝鐢熶骇璺敱涓嬩粎k==0鏃惰閫変腑锛?//   鍏ㄩ噺tiling娴佺▼瀵归潪k0杈撳叆涓嶄細杩涘叆鍏禗oOpTiling锛涙晠娌跨敤鏈粨 batch_mat_mul_v3 鐩磋皟鑼冨紡锛?//   TilingContextFaker 鏋勯€犱笂涓嬫枃 + ForTest 娲剧敓绫绘毚闇?protected 鍏ュ彛锛屼互 kValue=0/闈? 鐨?//   args 鐩磋皟鍚勫叆鍙ｅ苟鏂█绮剧‘鍊笺€?// =================================================================================================
+// clang-format on
 // MatMulV3UnderfilledOutputSplitKTiling Route C white-box tests.
 //
 // Contract:
@@ -6899,20 +6901,19 @@ protected:
     void RebuildViewContext(const gert::Stride& aStride, int64_t aOffset, int64_t aStorageElements,
                             uint64_t deterministicLevel = 0UL)
     {
-        aShape_ =
-            gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
-                               {aStorageElements});
+        aShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.kValue)},
+                                     {aStorageElements});
         bShape_ = gert::StorageShape({static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)},
                                      {static_cast<int64_t>(args_.kValue), static_cast<int64_t>(args_.nValue)});
         yShape_ = gert::StorageShape({static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)},
                                      {static_cast<int64_t>(args_.mValue), static_cast<int64_t>(args_.nValue)});
 
         aTensor_ = std::make_unique<gert::TensorV2>(
-            aShape_, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
-            TensorPlacement::kOnHost, args_.aType, nullptr, nullptr, aStride, aOffset);
-        bTensor_ = std::make_unique<gert::TensorV2>(
-            bShape_, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
-            TensorPlacement::kOnHost, args_.bType, nullptr, nullptr);
+            aShape_, gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()), TensorPlacement::kOnHost,
+            args_.aType, nullptr, nullptr, aStride, aOffset);
+        bTensor_ = std::make_unique<gert::TensorV2>(bShape_,
+                                                    gert::StorageFormat(ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()),
+                                                    TensorPlacement::kOnHost, args_.bType, nullptr, nullptr);
         std::vector<gert::TensorV2*> inputTensors = {aTensor_.get(), bTensor_.get()};
 
         tilingDataBuf_ = gert::TilingData::CreateCap(2048);
@@ -6957,8 +6958,7 @@ protected:
 
 TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, StrategyPriorityIsBeforeGenericStreamK)
 {
-    const auto& priorities =
-        optiling::matmul_v3_advanced::strategy::MatMulV3PrioritiesMap.at(Ops::Base::DAV_3510);
+    const auto& priorities = optiling::matmul_v3_advanced::strategy::MatMulV3PrioritiesMap.at(Ops::Base::DAV_3510);
     auto routeIt = std::find(priorities.begin(), priorities.end(),
                              optiling::matmul_v3_advanced::strategy::UNDERFILLED_OUTPUT_SPLIT_K);
     auto streamKIt = std::find(priorities.begin(), priorities.end(),
@@ -7022,8 +7022,7 @@ TEST_F(MatMulV3UnderfilledOutputSplitKDirectTest, DoOpTiling_SerializedDenseCont
     const uint64_t tilingKey = tiling->GetTilingKeyPublic();
     EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetModel(tilingKey),
               MatMulV3Model::UNDERFILLED_OUTPUT_SPLIT_K);
-    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetApiLevel(tilingKey),
-              MatMulV3ApiLevel::TENSOR_LEVEL);
+    EXPECT_EQ(optiling::matmul_v3_advanced::MatMulV3TilingKey::GetApiLevel(tilingKey), MatMulV3ApiLevel::TENSOR_LEVEL);
 
     optiling::TilingResult tilingResult{};
     ASSERT_EQ(tiling->GetTilingDataPublic(tilingResult), ge::GRAPH_SUCCESS);
