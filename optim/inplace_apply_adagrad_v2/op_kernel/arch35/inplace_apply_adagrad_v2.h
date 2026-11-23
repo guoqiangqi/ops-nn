@@ -18,12 +18,12 @@
  * \file inplace_apply_adagrad_v2.h
  * \brief InplaceApplyAdagradV2Kernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
- * 对齐 CANNDEV ApplyAdagradV2D：2 输出（var, accum），仅支持 FLOAT。
+ * 2 输出（var, accum），仅支持 FLOAT。
  * lr 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取（DataCopyPad + GetValue），
  * 不存入 TilingData。epsilon 为 REQUIRED_ATTR(Float)，存入 TilingData。
  *
  * 模板参数：
- *   - T: 数据类型（float，对齐 CANNDEV ApplyAdagradV2D 仅支持 float32）
+ *   - T: 数据类型（float，仅支持 float32）
  *   - UPDATE_SLOTS: 是否更新 accum（编译期 bool，编码到 TilingKey）
  *
  * 计算公式：
@@ -299,7 +299,14 @@ __aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::ComputeFP32
 
     // Step 7: outVarLocal = var - update
     AscendC::Sub(outVarLocal, varLocal, gradLocal, tileSize);
-    AscendC::DataCopy(outAccumLocal, accumLocal, tileSize);
+    // UB→UB DataCopy 按 32B 块搬运, 元素数非 32B 整数倍时按 32B 向下取整, 尾部
+    // tileSize%8 个元素被丢弃（out_accum 尾块静默数据错误）。对齐安全形态: 搬运长度
+    // 向上取整到 32B 块, 尾部元素不丢; 多搬运的元素仅落在 UB 队列缓冲区内部
+    // （容量 ubFormer, 64 元素对齐, 不小于取整后长度）, CopyOut 仍按 tileSize 字节
+    // 精确回写 GM, 与 CopyIn/CopyOut 的 DataCopyPad 尾块口径一致。
+    const int64_t elemsPerBlock = MTE2_MIN_BLOCK_SIZE / static_cast<int64_t>(sizeof(T));
+    const int64_t alignedLen = (tileSize + elemsPerBlock - 1) / elemsPerBlock * elemsPerBlock;
+    AscendC::DataCopy(outAccumLocal, accumLocal, static_cast<uint32_t>(alignedLen));
 
     outVarQueue.template EnQue<T>(outVarLocal);
     outAccumQueue.template EnQue<T>(outAccumLocal);
