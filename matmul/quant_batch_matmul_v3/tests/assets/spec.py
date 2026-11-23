@@ -1389,7 +1389,7 @@ def _fp4_axes_and_k(x1, x2, a, b, a_dtype, b_dtype, pertoken, scale):
 
 
 class QuantMatmulGraph(torch.nn.Module):
-    """Expose matrix and paired perblock scale transposes for GE fusion."""
+    """Expose matrix and paired scale transposes for GE fusion."""
 
     def __init__(self, x1, x2, scale, pertoken_scale=None, group_sizes=None):
         super().__init__()
@@ -1405,15 +1405,30 @@ class QuantMatmulGraph(torch.nn.Module):
         )
         plain_input_dtypes = (torch.int8, torch.float8_e4m3fn, torch.float8_e5m2)
         is_plain = scale.ndim == 1 and x1.dtype in plain_input_dtypes and x2.dtype in plain_input_dtypes
-        keep_transpose = is_perblock or is_plain
+        is_mx_fp8 = (
+            x1.dtype in (torch.float8_e4m3fn, torch.float8_e5m2)
+            and x2.dtype in (torch.float8_e4m3fn, torch.float8_e5m2)
+            and scale.dtype == torch.float8_e8m0fnu
+            and pertoken_scale is not None
+            and pertoken_scale.dtype == scale.dtype
+        )
+        keep_transpose = is_perblock or is_plain or is_mx_fp8 or x1.dtype == x2.dtype == torch.int32
+        self.scale_axes = (-3, -2) if is_mx_fp8 else (-1, -2)
         self.transpose_x1 = keep_transpose and x1.stride(-2) == 1 and x1.stride(-1) == x1.shape[-2]
         self.transpose_x2 = keep_transpose and x2.stride(-2) == 1 and x2.stride(-1) == x2.shape[-2]
         # Plain tensor attributes become graph inputs. Recover their physical
         # views before capture, then express the paired transposes in forward.
         self.x1_storage = x1.transpose(-1, -2) if self.transpose_x1 else None
         self.x2_storage = x2.transpose(-1, -2) if self.transpose_x2 else None
-        self.scale_storage = scale.transpose(-1, -2) if is_perblock and self.transpose_x2 else None
-        self.pertoken_storage = pertoken_scale.transpose(-1, -2) if is_perblock and self.transpose_x1 else None
+        paired_scales = is_perblock or is_mx_fp8
+        self.scale_storage = scale.transpose(*self.scale_axes) if paired_scales and self.transpose_x2 else None
+        self.pertoken_storage = pertoken_scale.transpose(*self.scale_axes) if paired_scales and self.transpose_x1 else None
+        if is_mx_fp8:
+            # GE can transpose the uint8 carrier before bitcasting it to E8M0.
+            if self.scale_storage is not None:
+                self.scale_storage = self.scale_storage.view(torch.uint8)
+            if self.pertoken_storage is not None:
+                self.pertoken_storage = self.pertoken_storage.view(torch.uint8)
 
     def forward(
         self, x1, x2, scale, *, offset=None, pertoken_scale=None, bias=None,
@@ -1423,11 +1438,11 @@ class QuantMatmulGraph(torch.nn.Module):
         if self.transpose_x1:
             x1 = self.x1_storage.transpose(-1, -2)
             if self.pertoken_storage is not None:
-                pertoken_scale = self.pertoken_storage.transpose(-1, -2)
+                pertoken_scale = self.pertoken_storage.transpose(*self.scale_axes)
         if self.transpose_x2:
             x2 = self.x2_storage.transpose(-1, -2)
             if self.scale_storage is not None:
-                scale = self.scale_storage.transpose(-1, -2)
+                scale = self.scale_storage.transpose(*self.scale_axes)
         return self.api(
             x1, x2, scale, offset=offset, pertoken_scale=pertoken_scale, bias=bias,
             output_dtype=output_dtype, x1_dtype=x1_dtype, x2_dtype=x2_dtype,
