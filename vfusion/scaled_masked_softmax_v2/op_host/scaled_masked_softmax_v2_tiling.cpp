@@ -95,7 +95,11 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputDtype()
     auto inputDtype = context->GetInputDesc(X_INDEX)->GetDataType();
     xDtypeSize = getDataTypeSize(inputDtype);
 
-    OP_CHECK_IF(xDtypeSize == 0, OP_LOGE(context, "[ScaledMaskedSoftmaxV2Tiling] X Dtype invalid."), return false);
+    OP_CHECK_IF(
+        xDtypeSize == 0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(Ops::Base::GetOpInfo(context), "x", Ops::Base::ToString(inputDtype),
+                                              "Supported data types are float16, float32 and bfloat16"),
+        return false);
 
     return true;
 }
@@ -133,8 +137,8 @@ ge::graphStatus ScaledMaskedSoftmaxV2Tiling::Init()
 {
     OP_CHECK_IF(!InitPlatformInfo(), OP_LOGE(context, "InitPlatformInfo failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(!InitAttr(), OP_LOGE(context, "InitAttr failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!InitInputDtype(), OP_LOGE(context, "InitInputDtype failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!InitInputShape(), OP_LOGE(context, "InitInputShape failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InitInputDtype(), OP_LOGE_WITHOUT_REPORT(context, "InitInputDtype failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InitInputShape(), OP_LOGE_WITHOUT_REPORT(context, "InitInputShape failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -145,8 +149,13 @@ bool ScaledMaskedSoftmaxV2Tiling::InitInputShape()
     auto const maskShape = context->GetInputShape(MASK_INDEX);
     auto maskShapeVal = maskShape->GetStorageShape();
 
-    OP_CHECK_IF(xShapeVal.GetDimNum() != DIM_NUM || maskShapeVal.GetDimNum() != DIM_NUM,
-                OP_LOGE(context, "x or mask DimNum is not 4."), return false);
+    const bool invalidXRank = xShapeVal.GetDimNum() != DIM_NUM;
+    if (invalidXRank || maskShapeVal.GetDimNum() != DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(Ops::Base::GetOpInfo(context), invalidXRank ? "x" : "mask",
+                                              Ops::Base::ToString(invalidXRank ? xShapeVal : maskShapeVal),
+                                              "The tensor must have four dimensions");
+        return false;
+    }
 
     batch = xShapeVal.GetDim(DIM_0);
     channel = xShapeVal.GetDim(DIM_1);

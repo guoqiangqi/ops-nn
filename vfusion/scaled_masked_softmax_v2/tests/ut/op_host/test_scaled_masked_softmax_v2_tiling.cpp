@@ -17,6 +17,7 @@
 #include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
@@ -472,7 +473,7 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastN
     }
 }
 
-TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
+static void CheckInvalidTiling(gert::StorageShape xShape, gert::StorageShape maskShape, ge::DataType xType)
 {
     std::string op_type("ScaledMaskedSoftmaxV2");
     string compile_info_string = R"({
@@ -501,9 +502,7 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
     ASSERT_NE(param, nullptr);
 
-    gert::StorageShape xShape = {{1, 32, 32, 128}, {1, 32, 32, 128}};
-    gert::StorageShape maskShape = {{2, 32, 32, 128}, {2, 32, 32, 128}};
-    gert::StorageShape yShape = {{1, 32, 32, 128}, {1, 32, 32, 128}};
+    gert::StorageShape yShape = xShape;
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
@@ -511,7 +510,7 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
                       .OutputShapes({&yShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, xType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"scale", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
@@ -529,6 +528,34 @@ TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
     platform->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, invalid_mask_batch_must_fail_tiling)
+{
+    CheckInvalidTiling({{1, 32, 32, 128}, {1, 32, 32, 128}}, {{2, 32, 32, 128}, {2, 32, 32, 128}}, ge::DT_FLOAT);
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_unsupported_dtype)
+{
+    gert::StorageShape shape = {{1, 1, 2, 8}, {1, 1, 2, 8}};
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    CheckInvalidTiling(shape, shape, ge::DT_INT32);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0020");
+    EXPECT_NE(errors[0].error_message.find("x"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("INT32"), std::string::npos) << errors[0].error_message;
+}
+
+TEST_F(ScaledMaskedSoftmaxV2Tiling, reports_invalid_mask_rank)
+{
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
+    CheckInvalidTiling({{1, 1, 2, 8}, {1, 1, 2, 8}}, {{2, 8}, {2, 8}}, ge::DT_FLOAT);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0009");
+    EXPECT_NE(errors[0].error_message.find("mask"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("four dimensions"), std::string::npos) << errors[0].error_message;
 }
 
 TEST_F(ScaledMaskedSoftmaxV2Tiling, test_scaled_masked_softmax_tiling_broadcastNC)

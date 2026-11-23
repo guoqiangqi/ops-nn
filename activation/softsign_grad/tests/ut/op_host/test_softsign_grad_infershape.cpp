@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/softsign_grad_proto.h"
@@ -146,7 +147,14 @@ TEST_F(SoftsignGradNegativeTest, infershape_rank9_rejected)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("gradients"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("9"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("8"), std::string::npos) << errors[0].error_message;
 }
 
 // shape 具体值冲突
@@ -184,7 +192,14 @@ TEST_F(SoftsignGradNegativeTest, infershape_rank_mismatch_rejected)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
+    (void)ErrorManager::GetInstance().GetRawErrorMessages();
     ASSERT_EQ(func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
+    ASSERT_EQ(errors.size(), 1U);
+    EXPECT_EQ(errors[0].error_id, "EZ0012");
+    EXPECT_NE(errors[0].error_message.find("features"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("3"), std::string::npos) << errors[0].error_message;
+    EXPECT_NE(errors[0].error_message.find("gradients (2)"), std::string::npos) << errors[0].error_message;
 }
 
 // 动态 shape 相容（-1 与具体值合并）→ 保护性正例
@@ -224,8 +239,3 @@ TEST_F(SoftsignGradNegativeTest, infershape_unknown_rank_propagate)
                       .Build();
     ASSERT_EQ(func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
-
-// InferDataType 负例 UT 暂缺：InferDataType 经 op_graph/graph_infer.cpp 的 IMPL_OP 注册，
-// op_host UT 链接链不含 op_graph 目标，infer_datatype 函数指针在 UT 环境中为 nullptr。
-// InferDataType 校验由设备端 L2 套件（a5-exceptions 19 例全过）覆盖。
-// 如需主机级 UT，需创建 tests/ut/op_graph/ 或将注册移回 op_host（GEIR.01/1 修复决定在 op_graph）。
