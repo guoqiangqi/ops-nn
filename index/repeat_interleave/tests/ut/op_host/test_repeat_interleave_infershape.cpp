@@ -48,7 +48,7 @@ void ExpectFlattenShape(const std::vector<int64_t>& xDims, const std::vector<T>&
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("RepeatInterleave")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
-    gert::StorageShape xShape = {xDims, xDims};
+    gert::StorageShape xShape = {gert::Shape(xDims), gert::Shape(xDims)};
     gert::StorageShape yShape = {{}, {}};
     std::unique_ptr<uint8_t[]> repeatsTensorHolder;
     auto repeatsTensor = CreateConstTensor(repeats, repeatsDtype, repeatsTensorHolder);
