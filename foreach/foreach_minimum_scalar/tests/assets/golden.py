@@ -9,13 +9,30 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""foreach_minimum_scalar 三方 Golden — 逐元素最小值。
+"""
+foreach_minimum_scalar 两方 Golden（无 GPU 版）
 
-公式：y[i] = minimum(x[i], scalar)
+由用户 golden 适配而来，用于"NPU vs CPU golden"两方精度比对：
+来源: /data/w50064389/SIMT-LongTails/ForeachMinimumScalar/deliverables/thirdparty_golden/golden.py
 
-- Kernel/ACLNN：scalar 按名绑定（Kernel/GEIR 经 attributes、ACLNN V1 为同名张量输入、V2 为 aclScalar）。
-- E2E：bare API 名下覆盖 Scalar / ScalarList / List.List 三种重载，按池中实到参数分派。
-- 低精度张量叠加超范围标量时回退 fp32 计算，并按原 dtype 回写。
+适配内容（相对原文件）：
+1. tolerance: 浮点 cross_check/L1（生态统一口径，需三方参考），整型 binary_equal
+2. kernel golden 增加 bf16 (ml_dtypes 载体 / numpy 'V' dtype) 处理：
+   view 还原 → fp32 计算 → 输出按用例 output_dtypes 转回；修复原版 bf16 TypeError
+3. 补充 aclnnForeachMinimumScalarV2 注册（原版只注册 V1）
+4. third_party 保留并按名绑定类形式声明（Kernel/ACLNN/E2E 三通路均有 torch 第三方参考；
+   浮点 cross_check 轮次消费三方输出，需具备 XPU endpoint）
+5. E2E 参考增加超范围标量回退：bf16/低精度张量 + 超出该精度的标量时 torch CPU 直接调用会
+   RuntimeError（a5-torch-route L0_019 已复现），回退为 fp32 上采样计算后按原 dtype 回写，
+   与 kernel 的 fp32 计算路径一致；正常可调用场景行为不变
+6. E2E 类形态 third_party 按池中参数分派 torch._foreach_minimum 的三种重载：bare api 名下
+   torchapi/torchair 用例同时覆盖 Scalar（attributes.scalar）/ ScalarList（attributes.scalars）
+   / List.List（第二输入 other）；原先 __init__ 强制要求 scalar，另两种重载在远端按名绑定时
+   直接 400（parameter 'scalar' of __init__ has no value，仅 int32 因 binary_equal 不走三方
+   而通过）。函数形态 golden 经 ParamPlan 位置传参，scalar 槽可透传标量/标量列表/张量列表，
+   三种重载本就一致，无需改动
+
+公式: y[i] = minimum(x[i], scalar)
 """
 
 __spec__ = {
