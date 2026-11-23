@@ -89,6 +89,12 @@ private:
     __aicore__ inline void ComputeMax(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
     __aicore__ inline void ComputeSoftAndSmooth(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb,
                                                 LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb);
+    // labelS==0 两遍式路径：pass1 在线融合 max+sumexp（逐块 m_k/s_k 缩放），pass2 输出 logProb，行批后单次标量段 gather
+    __aicore__ inline void ComputeOnlineMaxSum(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb,
+                                               LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb);
+    __aicore__ inline void ComputeLseEpilogue(int32_t j, LocalTensor<float>& maxUb);
+    __aicore__ inline void ComputeLogProbOut(int64_t nOffset, int32_t j, LocalTensor<float>& maxUb);
+    __aicore__ inline void GatherLossBatch(int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb);
 
 private:
     GlobalTensor<T1> inputGm_;
@@ -1262,6 +1268,207 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     }
 }
 
+// labelS==0 pass1：在线融合行 max 与 sumexp。每块先经 GetRowMax 更新运行最大值 m_k，再以 exp(x-m_k)
+// 求块内和 s_k（ReduceSum AR），按逐块 m_k/s_k 缩放维护运行和 S = S*exp(m_prev-m_k)+s_k；
+// S 与 m_prev 复用 cacheUb_ 槽位：cacheStart_ 块第 0 元素为 S，前一块（cacheStart_-1，labelS==0 路径
+// 不经 UpdateCache，为空闲 scratch，且 cacheStart_>=1 恒成立）第 0 元素为 m_prev；不得落在 cacheUb_
+// 末尾之后（紧邻 lossUb_，会别名 row0 的 lse 暂存）。x 每块仅读一次。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeOnlineMaxSum(
+    int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<float>& sumUb)
+{
+    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
+    auto cacheUbAddr = (__ubuf__ float*)cacheUb.GetPhyAddr();
+    auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
+    auto sumUbAddr = (__ubuf__ float*)sumUb.GetPhyAddr();
+    __ubuf__ float* sSlot = cacheUbAddr + cacheStart_ * ONE_BLOCK_NUM_B32;
+    __ubuf__ float* mSlot = sSlot - ONE_BLOCK_NUM_B32;
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> initReg;
+            MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+            AscendC::Reg::Duplicate(initReg, 0.0f);
+            AscendC::Reg::StoreAlign(sSlot, initReg, pOne);
+            AscendC::Reg::Duplicate(initReg, MIN_FP32);
+            AscendC::Reg::StoreAlign(mSlot, initReg, pOne);
+        }
+    }
+    for (int32_t k = 0; k < cLoopTimes_; k++) {
+        int32_t tailC = (k == (cLoopTimes_ - 1) && (cTail_ != 0)) ? cTail_ : onceC_;
+        int32_t alignC = (tailC + ONE_BLOCK_NUM_B32 - 1) / ONE_BLOCK_NUM_B32 * ONE_BLOCK_NUM_B32;
+        int64_t offset = (nOffset + j) * c_ + k * onceC_;
+        LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
+        DataCopyInputx(tailC, offset, inputUB);
+        inputQueue_.EnQue(inputUB);
+        inputUB = inputQueue_.DeQue<T1>();
+        GetRowMax<T1>(tailC, maxUb, inputUB);
+        ComputeSubExpTail<T1>(inputUB, maxUb, tmpUb, tailC, alignC);
+        inputQueue_.FreeTensor(inputUB);
+        uint32_t srcShape[2] = {1, static_cast<uint32_t>(alignC)};
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, tmpUb, srcShape, false);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> sReg, mPrevReg, mCurReg, sNewReg, subReg, expReg, mulReg, addReg;
+            MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+            AscendC::Reg::LoadAlign(sNewReg, sumUbAddr);
+            AscendC::Reg::LoadAlign(mPrevReg, mSlot);
+            AscendC::Reg::LoadAlign(mCurReg, maxUbAddr);
+            AscendC::Reg::LoadAlign(sReg, sSlot);
+            AscendC::Reg::Sub(subReg, mPrevReg, mCurReg, pOne);
+            AscendC::Reg::Exp(expReg, subReg, pOne);
+            AscendC::Reg::Mul(mulReg, sReg, expReg, pOne);
+            AscendC::Reg::Add(addReg, mulReg, sNewReg, pOne);
+            AscendC::Reg::StoreAlign(sSlot, addReg, pOne);
+            AscendC::Reg::StoreAlign(mSlot, mCurReg, pOne);
+        }
+    }
+}
+
+// labelS==0 行尾 epilogue：S 已就位于 cacheStart_ 槽（供 pass2 的 ComputeSubLast 广播读取），
+// 此处仅向 lossUb[j] 暂存该行 lse = m + log(S)，供行批末尾标量段 gather 使用。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLseEpilogue(
+    int32_t j, LocalTensor<float>& maxUb)
+{
+    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
+    LocalTensor<float> lossUb = lossUb_.Get<float>();
+    auto cacheUbAddr = (__ubuf__ float*)cacheUb.GetPhyAddr();
+    auto maxUbAddr = (__ubuf__ float*)maxUb.GetPhyAddr();
+    auto lossUbAddr = (__ubuf__ float*)lossUb.GetPhyAddr();
+    __ubuf__ float* sSlot = cacheUbAddr + cacheStart_ * ONE_BLOCK_NUM_B32;
+    __VEC_SCOPE__
+    {
+        RegTensor<float> sReg, mReg, logReg, lseReg;
+        MaskReg pOne = CreateMask<float, MaskPattern::VL1>();
+        AscendC::Reg::LoadAlign(sReg, sSlot);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(mReg, maxUbAddr);
+        AscendC::Reg::Log(logReg, sReg, pOne);
+        AscendC::Reg::Add(lseReg, mReg, logReg, pOne);
+        // lossUb+j 为 4B 粒度任意偏移，StoreAlign 要求 32B 对齐（否则 AI Core errcode 340），
+        // 改用非对齐 Store（vstu）写 1 个元素。
+        AscendC::Reg::Store(lossUbAddr + j, lseReg, 1);
+    }
+}
+
+// labelS==0 pass2：输出遍重读 x（第 2 遍 GM 读），逐元素运算次序保持基线 ComputeSubLast 的 (x-max)-log(S)；
+// fp32 直接经冻结的 ComputeSubLast 写输出队列；b16 在寄存器完成 Cast(RINT) 后以 DIST_PACK_B32 折叠写入
+// 输出队列，取消独立 AscendC::Cast 的 UB 往返。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeLogProbOut(
+    int64_t nOffset, int32_t j, LocalTensor<float>& maxUb)
+{
+    LocalTensor<float> cacheUb = cacheUb_.Get<float>();
+    int32_t vfLenB32 = VF_LEN_B32;
+    for (int32_t kk = 0; kk < cLoopTimes_; kk++) {
+        int32_t onceC = (kk == (cLoopTimes_ - 1) && (cTail_ != 0)) ? cTail_ : onceC_;
+        int64_t offset = (nOffset + j) * c_ + kk * onceC_;
+        LocalTensor<T1> inputUB = inputQueue_.AllocTensor<T1>();
+        DataCopyInputx(onceC, offset, inputUB);
+        inputQueue_.EnQue(inputUB);
+        inputUB = inputQueue_.DeQue<T1>();
+        LocalTensor<T1> yLocal = outQueue_.AllocTensor<T1>();
+        if constexpr (sizeof(T1) == sizeof(float)) {
+            LocalTensor<float> yLocalB32 = yLocal.template ReinterpretCast<float>();
+            ComputeSubLast(inputUB, yLocalB32, maxUb, cacheUb, onceC);
+        } else {
+            uint16_t repeatTimes = CeilDivision(onceC, vfLenB32);
+            uint32_t sreg = onceC;
+            auto xMaxPtr = (__ubuf__ float*)maxUb.GetPhyAddr();
+            auto xSumPtr = (__ubuf__ float*)cacheUb.GetPhyAddr() + cacheStart_ * ONE_BLOCK_NUM_B32;
+            auto srcUbAddr = (__ubuf__ T1*)inputUB.GetPhyAddr();
+            auto yAddrT1 = (__ubuf__ T1*)yLocal.GetPhyAddr();
+            __VEC_SCOPE__
+            {
+                RegTensor<float> maxReg, sumReg, logReg, srcRegFp32, subMaxReg, dstReg;
+                RegTensor<T1> srcReg, dstRegB16;
+                MaskReg maskAll = Reg::CreateMask<float, MaskPattern::ALL>();
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
+                AscendC::Reg::Log(logReg, sumReg, maskAll);
+                MaskReg pMask;
+                for (uint16_t t = 0; t < repeatTimes; ++t) {
+                    pMask = UpdateMask<float>(sreg);
+                    AddrReg srcOffsetJ = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
+                    AscendC::Reg::LoadAlign<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(srcReg, srcUbAddr, srcOffsetJ);
+                    AscendC::Reg::Cast<float, T1, castB16ToB32>(srcRegFp32, srcReg, pMask);
+                    AscendC::Reg::Sub(subMaxReg, srcRegFp32, maxReg, pMask);
+                    AscendC::Reg::Sub(dstReg, subMaxReg, logReg, pMask);
+                    AscendC::Reg::Cast<T1, float, castB32ToB16>(dstRegB16, dstReg, pMask);
+                    AddrReg dstOffset = AscendC::Reg::CreateAddrReg<T1>(t, vfLenB32);
+                    AscendC::Reg::StoreAlign<T1, AscendC::Reg::StoreDist::DIST_PACK_B32>(yAddrT1, dstRegB16, dstOffset,
+                                                                                        pMask);
+                }
+            }
+        }
+        inputQueue_.FreeTensor(inputUB);
+        outQueue_.EnQue<T1>(yLocal);
+        yLocal = outQueue_.DeQue<T1>();
+        DataCopyOut1(onceC, offset, yLocal);
+        outQueue_.FreeTensor(yLocal);
+    }
+}
+
+// labelS==0 行批末尾单次标量段：一次 VToS 读 targetUb 与 lossUb 中暂存的各行 lse，每行一次 inputGm_ 标量读
+// x[row,t_j]，得 loss = x - lse 后写回 lossUb；weight/ignore 权重同段写回 weightUb；一次 SToV 返回向量域。
+// 取代旧 GatherLoss 的每(行,块) VToS/SToV 对。
+template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
+__aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::GatherLossBatch(
+    int32_t nOnceCore, int64_t nOffset, LocalTensor<T2>& targetUb)
+{
+    LocalTensor<float> lossUb = lossUb_.Get<float>();
+    VToS();
+    for (int32_t jj = 0; jj < nOnceCore; jj++) {
+        T2 index = targetUb.GetValue(jj);
+        ASSERT((0 <= index && index < c_) && "Target is not in [0, C)");
+        if constexpr (isWeight == 1) {
+            LocalTensor<float> weightUb = weightUb_.Get<float>();
+            float weightValue = 0.0f;
+            if (index != ignoreData_) {
+                weightValue = weightGm_.GetValue(index);
+            }
+            weightUb.SetValue(jj, weightValue);
+        }
+        if constexpr (reduction == 1 && isWeight == 0) {
+            LocalTensor<float> weightUb = weightUb_.Get<float>();
+            float weightValue = 1.0f;
+            if (index == ignoreData_) {
+                weightValue = 0.0f;
+            }
+            weightUb.SetValue(jj, weightValue);
+        }
+        if (index != ignoreData_) {
+            int64_t xOffset = (nOffset + jj) * c_ + index;
+            float xValue = 0.0f;
+            if constexpr (std::is_same_v<T1, float>) {
+                xValue = inputGm_.GetValue(xOffset);
+            } else if constexpr (std::is_same_v<T1, half>) {
+                xValue = static_cast<float>(inputGm_.GetValue(xOffset));
+            } else {
+                // BF16 位转换：后端不支持 bf16→fp32 标量 cast（"not support bf16 type cast"），
+                // bfloat16_t 即等价 fp32 的高 16 位（与仓内 apply_centered_rms_prop 同模式）。
+                auto bf16ToF32 = [](bfloat16_t v) -> float {
+                    union {
+                        uint16_t u;
+                        bfloat16_t b;
+                    } src;
+                    src.b = v;
+                    union {
+                        uint32_t u;
+                        float f;
+                    } dst;
+                    dst.u = static_cast<uint32_t>(src.u) << 16;
+                    return dst.f;
+                };
+                xValue = bf16ToF32(inputGm_.GetValue(xOffset));
+            }
+            float lseValue = lossUb.GetValue(jj);
+            lossUb.SetValue(jj, xValue - lseValue);
+        }
+    }
+    SToV();
+}
+
 template <typename T1, typename T2, uint64_t reduction, uint64_t isWeight, uint64_t labelS, uint64_t ignorex>
 __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS, ignorex>::ComputeSoftAndSmooth(
     int64_t nOffset, int32_t j, LocalTensor<float>& maxUb, LocalTensor<float>& tmpUb, LocalTensor<T2>& targetUb)
@@ -1306,10 +1513,20 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         targetUb = targetInQueue_.DeQue<T2>();
         for (int32_t j = 0; j < nOnceCore; j++) {
             CleanMaxUb(maxUb);
-            ComputeMax(nOffset, j, maxUb);
-            ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
-            ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
-            ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
+            if constexpr (labelS == 0) {
+                // 两遍式：pass1 在线 max+sumexp（x 第 1 遍 GM 读）→ 行尾 lse epilogue → pass2 logProb 输出（x 第 2 遍 GM 读）
+                ComputeOnlineMaxSum(nOffset, j, maxUb, tmpUb, sumUb);
+                ComputeLseEpilogue(j, maxUb);
+                ComputeLogProbOut(nOffset, j, maxUb);
+            } else {
+                ComputeMax(nOffset, j, maxUb);
+                ComputeReduceTail(nOffset, j, maxUb, tmpUb, sumUb);
+                ComputeReduceAfter(nOffset, j, maxUb, tmpUb, sumUb);
+                ComputeSoftAndSmooth(nOffset, j, maxUb, tmpUb, targetUb);
+            }
+        }
+        if constexpr (labelS == 0) {
+            GatherLossBatch(nOnceCore, nOffset, targetUb);
         }
         if constexpr (labelS != 0) {
             SToV();
