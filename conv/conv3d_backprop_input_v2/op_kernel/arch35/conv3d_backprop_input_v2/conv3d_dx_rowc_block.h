@@ -16,6 +16,7 @@
 #define CONV3D_DX_ROWC_BLOCK_ADVANCE_H
 
 #include "conv3d_dx_block_base.h"
+#include "../convolution_3d_backprop/impl/conv_bp_input_sub_func_coresplit_reduce.h"
 #include "../../../inc/macro.h"
 
 namespace AscendC {
@@ -25,6 +26,10 @@ constexpr uint8_t LOOP_MDN = 3;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
 constexpr int BLOCK_CUBE_ALIGN_BITS = 4;
+// 核间切K：模式（与 host coreKSplitMode 对齐）
+constexpr uint8_t CORE_KSPLIT_MODE_OFF = 0;
+constexpr uint8_t CORE_KSPLIT_MODE_U = 1;
+constexpr uint8_t CORE_KSPLIT_MODE_T = 2;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode,
@@ -41,15 +46,18 @@ public:
                                 GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         InitTilingData(tilingData);
+        // 核间切K：切片区基址取未偏移的 usrWsp（vecTrans 会把 workSpace 前移，splitK 段偏移仅服务基线路径）
+        this->dedx_.ctx.kSplitWspGm_.SetGlobalBuffer((__gm__ float*)workSpace);
 
         if (!enableC04Flag && !Convolution3DBackpropFunc::EnableVecGroupEnlarge(this->tiling_) &&
-            !this->useUbAccumForSplitK_) {
+            !this->useUbAccumForSplitK_ && !this->enableCoreKSplit_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
         }
 
-        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+        // 核间切K需要两个 AIV subblock 全部存活（mode0 barrier 的参与者必须齐全）
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0 && !this->enableCoreKSplit_) {
             return;
         }
 
@@ -102,13 +110,13 @@ public:
     __aicore__ inline void Process()
     {
         if (!enableC04Flag && !Convolution3DBackpropFunc::EnableVecGroupEnlarge(this->tiling_) &&
-            !this->useUbAccumForSplitK_) {
+            !this->useUbAccumForSplitK_ && !this->enableCoreKSplit_) {
             if ASCEND_IS_AIV_SHOULD_RETURN {
                 return;
             }
         }
 
-        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+        if (this->useUbAccumForSplitK_ && GetSubBlockIdx() != 0 && !this->enableCoreKSplit_) {
             return;
         }
 
@@ -139,6 +147,12 @@ protected:
     uint64_t preOffsetB_ = 0;
     uint8_t preEnableFullLoad = 0;
     uint8_t useUbAccumForSplitK_ = 0;
+    // 核间切K（Cout 轴）
+    uint8_t enableCoreKSplit_ = 0;
+    uint8_t coreKSplitMode_ = CORE_KSPLIT_MODE_OFF;
+    uint32_t kSplit_ = 1;
+    uint32_t coreKSplitTailBlocks_ = 0;
+    uint64_t sliceCout_ = 0;
 
     __aicore__ inline void CrossCoreWaitVecTrans()
     {
@@ -205,6 +219,20 @@ protected:
 
         this->calRound_ = this->usedCoreNum_ == 0 ? 0 : this->totalCnt_ / this->usedCoreNum_;
         this->tailCnt_ = this->usedCoreNum_ == 0 ? 0 : this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
+
+        // 核间切K：由新调度替换基线尾轮（尾块改由全部 blockDim 按 K 切片协作）
+        if (this->enableCoreKSplit_ != 0) {
+            const uint64_t blk = static_cast<uint64_t>(tiling->coreKSplitUsedCore);
+            if (blk > 0) {
+                if (this->coreKSplitMode_ == CORE_KSPLIT_MODE_U) {
+                    this->calRound_ = 1;
+                } else {
+                    this->calRound_ = this->totalCnt_ / blk; // = R
+                }
+                this->tailCnt_ = 0; // 抑制基线「前 tailCnt_ 个核多算一轮」
+                this->usedCoreNum_ = blk;
+            }
+        }
     }
 
     __aicore__ inline void InitBasicBlockLoopDirect()
@@ -310,6 +338,11 @@ protected:
         this->singleShapeDin_ = tiling->singleCoreDin;
         this->enableVecTrans_ = tiling->enableVecTrans;
         this->useUbAccumForSplitK_ = tiling->useUbAccumForSplitK;
+        this->enableCoreKSplit_ = (tiling->enableCoreKSplit == 1 && tiling->coreKSplitNum >= 2) ? 1 : 0;
+        this->coreKSplitMode_ = tiling->coreKSplitMode;
+        this->kSplit_ = tiling->coreKSplitNum;
+        this->coreKSplitTailBlocks_ = tiling->coreKSplitTailBlocks;
+        this->sliceCout_ = tiling->coreKSplitSliceCout;
         this->CalBasicBlockCnt();
         this->InitBasicBlockLoopDirect();
         this->InitBlockStride();
@@ -428,16 +461,164 @@ protected:
         }
     }
 
+    // 核间切K：K 切片相（U 类唯一相；T 类尾轮相）
+    __aicore__ inline void CoreKSplitPhase(uint64_t blockIdx)
+    {
+        const auto* tiling = this->tiling_;
+        const uint64_t kSplit = static_cast<uint64_t>(this->kSplit_);
+        uint64_t t = 0;
+        uint64_t kIdx = 0;
+        bool laneActive = false;
+        if (this->coreKSplitMode_ == CORE_KSPLIT_MODE_U) {
+            laneActive = true;
+            kIdx = blockIdx % kSplit;
+        } else {
+            t = blockIdx / kSplit;
+            kIdx = blockIdx % kSplit;
+            laneActive = (t < static_cast<uint64_t>(this->coreKSplitTailBlocks_)); // Z-5：t>=r 的 lane 不搬不算
+        }
+        uint64_t yOffset = 0;
+        uint64_t sliceBaseElems = 0;
+        uint32_t singleCoreMRows = 0;
+
+        if (laneActive) {
+            const uint64_t b = (this->coreKSplitMode_ == CORE_KSPLIT_MODE_U) ?
+                                   (blockIdx / kSplit) :
+                                   (this->totalCnt_ - static_cast<uint64_t>(this->coreKSplitTailBlocks_) + t);
+            this->CalBasicBlockIdx(b);
+
+            const uint64_t coutG = tiling->coutG;
+            const uint64_t kStart = kIdx * static_cast<uint64_t>(this->sliceCout_);
+            uint64_t kEnd = kStart + static_cast<uint64_t>(this->sliceCout_);
+            if (kEnd > coutG) {
+                kEnd = coutG;
+            }
+
+            uint64_t mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+            uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+            uint64_t dinCoreUse =
+                (this->dCoreIdx_ == (this->dinCnt_ - 1)) ? this->dinCoreTail_ : this->singleShapeDin_;
+            uint64_t coutCoreUse = this->singleShapeK_;
+            const uint32_t group = tiling->group;
+            bool doCompute = true;
+            if (unlikely(group > 1)) {
+                coutCoreUse = (this->groupCoreIdx_ == (group - 1)) ? this->coutGroupTail_ : coutCoreUse;
+                if (unlikely(tiling->cin % tiling->cinG != 0 && this->groupCoreIdx_ == (group - 1))) {
+                    if (this->nCoreIdx_ == this->nTailCnt_ - 1) {
+                        nCoreUse = this->nGroupCoreTail_;
+                    } else if (this->nCoreIdx_ > this->nTailCnt_ - 1) {
+                        doCompute = false;
+                    }
+                }
+            }
+
+            if (doCompute) {
+                const uint64_t sliceLen = kEnd - kStart;
+                const uint64_t segStep = tiling->enableSplitK ?
+                                             ((tiling->kSegment < sliceLen) ? tiling->kSegment : sliceLen) :
+                                             sliceLen;
+                // 片内 K = 片内 Cout 段长 × 单次 K 方向的 HkWk 视图（随 loadB1Condition 变化，hkWkMode 不阻断切K）
+                const uint64_t sliceK = segStep * this->dedx_.ctx.singleShapeHWk_;
+
+                this->dedx_.SetBatchCoreIdx(this->batchCoreIdx_);
+                this->dedx_.SetSingleShape(mCoreUse, sliceK, nCoreUse, dinCoreUse);
+                this->dedx_.SetStartIdx(this->dCoreIdx_ * this->singleShapeDin_,
+                                        this->mCoreIdx_ * tiling->singleCoreM,
+                                        static_cast<int32_t>(this->nCoreIdx_ * tiling->singleCoreCin),
+                                        static_cast<int32_t>(kStart));
+                this->CalBasicBlockOffset();
+                this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+                this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+
+                auto& ctx = this->dedx_.ctx;
+                ctx.enableCoreKSplit_ = 1;
+                ctx.coreKSplitMode_ = this->coreKSplitMode_;
+                ctx.kSplitNum_ = this->kSplit_;
+                ctx.isTailSlice_ = 1;
+                const uint64_t sliceIdx = (this->coreKSplitMode_ == CORE_KSPLIT_MODE_U) ?
+                                              blockIdx :
+                                              (t * kSplit + kIdx);
+                ctx.kSplitBaseElems_ = (static_cast<uint64_t>(tiling->coreKSplitWspOffset) >> 2) +
+                                       sliceIdx * ctx.kSplitSliceStride_;
+#ifdef __CCE_KT_TEST__
+                const uint64_t nSlices = static_cast<uint64_t>(tiling->coreKSplitTailBlocks) * kSplit;
+                ascendc_assert((sliceIdx < nSlices), "coreKSplit sliceIdx out of range");
+                ascendc_assert((static_cast<uint64_t>(tiling->coreKSplitUsedCore) ==
+                                static_cast<uint64_t>(GetBlockNum())),
+                               "coreKSplit usedCore must equal blockDim");
+#endif
+                yOffset = this->offsetC_;
+                sliceBaseElems = ctx.kSplitBaseElems_;
+                singleCoreMRows = static_cast<uint32_t>(mCoreUse);
+
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+
+                // 恢复干净状态，避免污染主轮/后续逻辑
+                ctx.isTailSlice_ = 0;
+                ctx.enableCoreKSplit_ = 1;
+                ctx.kSplitBaseElems_ = 0;
+            } else {
+                this->dedx_.ctx.isTailSlice_ = 0;
+            }
+        } else {
+            this->dedx_.ctx.isTailSlice_ = 0;
+        }
+
+        // AIC -> AIV handoff：无论 laneActive 都发（否则 inactive lane 的 AIV 永远等不到 -> 死锁）
+        if ASCEND_IS_AIC_SCALAR {
+            CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                Convolution3DBackpropFunc::KSPLIT_AIC2AIV_AIV0);
+            CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_FIX>(
+                Convolution3DBackpropFunc::KSPLIT_AIC2AIV_AIV1);
+        }
+
+        Convolution3DBackpropFunc::CoreKSplitReduceArgs<decltype(this->dedx_)> args;
+        args.yGlobal = this->yGm_;
+        args.sliceBaseElems = sliceBaseElems;
+        args.yOffsetElems = yOffset;
+        args.kIdx = static_cast<uint32_t>(kIdx);
+        args.laneActive = laneActive && (singleCoreMRows > 0);
+        // v1.4 §5.2 / §7.3.1：行段认领（laneIdx = kIdx×2 + subBlockIdx）
+        const uint32_t laneChunkM = this->dedx_.ctx.kSplitChunkM_;
+        const uint64_t sliceMAlign = this->dedx_.ctx.kSplitSliceM_;
+        // P1-1：行段按**块真实 M** 裁剪（M 尾块 mCoreUse < sliceM 时不得越界写 y）
+        const uint64_t realM = (static_cast<uint64_t>(singleCoreMRows) < sliceMAlign)
+                                   ? static_cast<uint64_t>(singleCoreMRows) : sliceMAlign;
+        args.chunkM = laneChunkM;
+        args.laneIdx = static_cast<uint32_t>(kIdx) * 2U + static_cast<uint32_t>(GetSubBlockIdx());
+        args.rowLo = args.laneIdx * laneChunkM;
+        const uint64_t rowHi = static_cast<uint64_t>(args.rowLo) + laneChunkM;
+        args.rowCnt = (args.rowLo >= realM) ? 0U :
+                      static_cast<uint32_t>(((rowHi < realM ? rowHi : realM) - args.rowLo));
+        // P2-1：读长度同时受 sliceM 约束（不读越本片尾部的 [sliceM, …) 区）
+        args.readCnt = (args.rowLo >= sliceMAlign) ? 0U :
+                       static_cast<uint32_t>(((rowHi < sliceMAlign ? rowHi : sliceMAlign) - args.rowLo));
+        args.realM = static_cast<uint32_t>(realM); // 分片循环收尾用（真实 M）
+        args.idle = (!args.laneActive) || (args.rowCnt == 0U);
+        Convolution3DBackpropFunc::CoreKSplitReducePhase(&this->dedx_, args);
+    }
+
     __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
-        if (blockIdx < this->tailCnt_) {
-            ++this->calRound_;
+        if (this->enableCoreKSplit_ != 0) {
+            if (this->coreKSplitMode_ == CORE_KSPLIT_MODE_U) {
+                // U 类：只有切片相
+                CoreKSplitPhase(blockIdx);
+            } else {
+                // T 类：主轮整 K 直写 y（isTailSlice_ 恒 0），再跑尾轮切片相。
+                // 注：v1.5 D5' 限定 mode==U，host 不会下发 mode=2 ⇒ 该分支当前不可达，保留以维持 decode 结构完整性；
+                // store 侧已加 isTailSlice_ 门，即使进入 T 类主轮也会走 y 直写路径（语义自洽）。
+                CalBasicBlockCore(blockIdx, this->usedCoreNum_);
+                CoreKSplitPhase(blockIdx);
+            }
+        } else {
+            // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
+            if (blockIdx < this->tailCnt_) {
+                ++this->calRound_;
+            }
+            CalBasicBlockCore(blockIdx, this->usedCoreNum_);
         }
-
-        uint64_t blockNum = this->usedCoreNum_;
-        CalBasicBlockCore(blockIdx, blockNum);
 
         if ASCEND_IS_AIC_SCALAR {
             // 当b1全载且dk=1时，只需要加载一次b1，在循环结束后释放

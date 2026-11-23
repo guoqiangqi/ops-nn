@@ -198,6 +198,32 @@ protected:
     bool ChooseLocalWTile(const L0TilingParams& l0Params);
     bool RunLocalWRecompute(L0TilingParams& l0Params, L1TilingParams& l1Params, CoreTilingParams& coreParams);
     bool TryJointLocalWSplit(uint64_t baselineCriticalWork);
+    // 核间切 K（Cout 轴）：判定 + 落值 + workspace 预算
+    struct CoreKSplitPlan {
+        bool enabled = false;
+        uint8_t mode = 0;          // 1=U(整轮), 2=T(尾轮)
+        uint8_t kSplit = 1;
+        uint8_t rounds = 0;
+        uint32_t usedCore = 0;
+        uint32_t tailBlocks = 0;
+        uint32_t sliceCout = 0;
+        uint64_t wspBytes = 0;
+        uint64_t totalCnt = 0;
+        uint64_t tailR = 0;
+        uint32_t chunkM = 0;   // v1.4 归约行段（日志/校准用）
+        uint32_t xfer = 0;     // v1.4 每 lane 搬运指令数（kSplit+1）
+        double estGain = 0.0;
+    };
+    bool TryCalcCoreKSplit(CoreKSplitPlan& plan);
+    void CalcCoreKSplit();
+    // A-3：与 kernel 同判据（enable==1 && coreKSplitNum>=2）。
+    // 其它 3 个共用本 tiling data 的 op 因 Reset() 用 memset(...,1,...) 会读到 enable=1/num=1，
+    // 单看 enable 会把 coreKSplitUsedCore(=0x01010101) 误当 blockDim。
+    bool CoreKSplitEnabled();
+    // D7 门 2（usr 总申报 >256MB）回退：清回 D0 默认值（不缩 baseM/baseN）
+    void RollbackCoreKSplit();
+    uint64_t CalcSplitKUsrWorkspaceSize();
+    uint64_t CalcUsrWorkspaceSizeWithoutCoreKSplit(bool includeSplitKRegion);
     uint64_t GetLocalWSplitL1Width(uint64_t baseM) const;
     uint64_t GetStrategyCriticalWork(uint64_t baseM, uint64_t singleCoreCin, uint64_t singleCoreM) const;
     bool IsBalancedMSplitCapable();
@@ -241,6 +267,7 @@ protected:
     int32_t isBiasFullLoad_ = 0;
     uint32_t singleIterateDk_ = 1;
     uint64_t usrSpaceSize = 0;
+    uint64_t coreKSplitWspBytes_ = 0;
 
     int32_t blockSize_ = 16;
     uint32_t dtypeByteL0a_ = 2;

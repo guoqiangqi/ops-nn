@@ -345,6 +345,10 @@ static __aicore__ inline void CalcInWorkspace(Intf* self, const GlobalTensor<typ
     if (!self->ctx.useUbAccumForSplitK_) {
         return;
     }
+    // 核间切K：部分和由统一的归约阶段处理，抑制既有 splitK 的 workspace 累加链
+    if (self->ctx.enableCoreKSplit_) {
+        return;
+    }
     // 无需计算场景不需要搬出
     if (!self->ctx.needComputeFlag_) {
         return;
@@ -410,6 +414,21 @@ static __aicore__ inline void CalcSplitK_(Intf* self, uint8_t& enAtomic,
         self->ctx.isFirstIter_ = true;
     }
     CalcInWorkspace<Intf>(self, output);
+}
+
+// 核间切K：本核 ksplit 片内的 K 计算（仅在 isTailSlice_ 为真时被驱动）
+// v1.5：D8 命中后恒 enableSplitK=0 ⇒ 片内就是「整片一段」（singleShapeCout_=sliceCout、一次 while(Iterate())、
+//       一次 Fixpipe、enAtomic=0）。原「片内按 kSegment 分段 + 片内 atomic」子路径已删除（不可达）。
+template <class Intf, bool sync>
+static __aicore__ inline void CalcCoreKSplit_(Intf* self, uint8_t& enAtomic,
+                                              const GlobalTensor<typename Intf::DstT>& output, bool hasBias)
+{
+    enAtomic = 0;
+    uint32_t iterCnt = 0;
+    while (self->template Iterate<sync>(false, hasBias)) {
+        self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
+        self->template GetTensorC<sync>(output, enAtomic);
+    }
 }
 
 } // namespace Convolution3DBackpropFunc

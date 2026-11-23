@@ -331,7 +331,10 @@ struct IterateAll {
         }
         SetDequantScale<Intf>(self);
         if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if (self->ctx.enableSplitK_) {
+            // C-1: phase 门不可省——enableCoreKSplit_ 是全 launch 常量，isTailSlice_ 才标定本块是否切 K
+            if (self->ctx.enableCoreKSplit_ && self->ctx.isTailSlice_) {
+                CalcCoreKSplit_<Intf, sync>(self, enAtomic, output, hasBias);
+            } else if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
                 while (self->template Iterate<sync>(false, hasBias)) {
@@ -413,8 +416,8 @@ struct VecPostProcess {
                 CvCrossCoreSet<Intf, PIPE_MTE3, PIPE_FIX>(self, FLAG_FIXP_ID);
             }
         }
-        // workSpace累加UB cast搬出
-        if (self->ctx.useUbAccumForSplitK_) {
+        // workSpace累加UB cast搬出（核间切K时由统一归约阶段接管，此处抑制）
+        if (self->ctx.useUbAccumForSplitK_ && !self->ctx.enableCoreKSplit_) {
             if ASCEND_IS_AIC_SCALAR {
                 // splitK场景最后一段KSegment且需要计算搬出
                 if (self->ctx.isLastKSegment_ && self->ctx.needComputeFlag_) {
