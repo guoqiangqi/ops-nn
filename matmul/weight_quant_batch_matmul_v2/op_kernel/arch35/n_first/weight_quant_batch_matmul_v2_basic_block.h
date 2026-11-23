@@ -174,7 +174,7 @@ __aicore__ inline void
 WeightQuantMatmulBasicBlock<xType, wType, antiQuantScaleType, biasType, yType, wqmmConfig,
                             vecConfig>::ComputeBasicBlockAivNdKn(const BasicBlockOffsetParam& offsetParam)
 {
-// nd-kn场景下，搬运消费比为1:1
+    // nd-kn场景下，搬运消费比为1:1
     // 此时c:v为1：2, cube所需数据由两个v提供
     uint64_t kMte2BaseSize = offsetParam.kbL1Size >> 1;
 

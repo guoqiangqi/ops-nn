@@ -520,9 +520,10 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTilingInA16W4Nz()
  */
 bool WeightQuantBatchMatmulV2TilingAS::CheckHighPerfScene() const
 {
-    const bool a16w8w4NdHighPerfScene = matmulInfoPtr_->transB && matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL;
-    const bool a16MxFp4NdHighPerfScene =
-        weightMxFp4Flag_ && matmulInfoPtr_->transB && matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ;
+    const bool a16w8w4NdHighPerfScene = matmulInfoPtr_->transB &&
+                                        matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL;
+    const bool a16MxFp4NdHighPerfScene = weightMxFp4Flag_ && matmulInfoPtr_->transB &&
+                                         matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ;
 
     // DAV_9201/DAV_9202 的输入已由 Host checker 校验，且仅接受 ND 八位权重。
     const bool transACDtypeRestriction = isDav92_ || (!matmulInfoPtr_->transA && matmulInfoPtr_->cDtype != ge::DT_INT8);
@@ -841,7 +842,7 @@ void WeightQuantBatchMatmulV2TilingAS::ComputeBasicTiling()
 
         // step 2. 判定内轴(k)的核内切分规则
         mte2Config_ = isDav92_ ? Mte2Configuration::MTE2_INNER_SIZE_256_BUF_NUM_2 :
-                                Mte2Configuration::MTE2_INNER_SIZE_256_BUF_NUM_4;
+                                 Mte2Configuration::MTE2_INNER_SIZE_256_BUF_NUM_4;
     }
 }
 

@@ -47,8 +47,9 @@ gert::StorageShape MakeStorageShape(const CheckerTensor& tensor)
 
 BlazeB8Status CheckBlazeB8(const BlazeB8Contract& testCase)
 {
-    const std::array<const CheckerTensor*, 7> tensors = {&testCase.x, &testCase.weight, &testCase.scale, &testCase.offset,
-                                                         &testCase.quantScale, &testCase.quantOffset, &testCase.bias};
+    const std::array<const CheckerTensor*, 7> tensors = {&testCase.x,      &testCase.weight,     &testCase.scale,
+                                                         &testCase.offset, &testCase.quantScale, &testCase.quantOffset,
+                                                         &testCase.bias};
     std::array<gert::StorageShape, tensors.size()> shapes;
     std::vector<gert::StorageShape*> inputs;
     std::vector<const CheckerTensor*> inputDescriptors;
@@ -498,9 +499,8 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, NtHostEmitsAllSupportedMte2Configs)
         uint64_t buffers;
     };
     const ShapeCase cases[] = {
-        {17, 4096, 1025, false, 0, 512, 2}, {17, 64, 1025, false, 1, 512, 4},
-        {1024, 64, 2049, false, 2, 1024, 2}, {17, 4096, 1024, false, 3, 256, 4},
-        {17, 4096, 1025, true, 4, 512, 2},
+        {17, 4096, 1025, false, 0, 512, 2}, {17, 64, 1025, false, 1, 512, 4},  {1024, 64, 2049, false, 2, 1024, 2},
+        {17, 4096, 1024, false, 3, 256, 4}, {17, 4096, 1025, true, 4, 512, 2},
     };
     for (const auto& c : cases) {
         SCOPED_TRACE(c.custom);
@@ -601,10 +601,10 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, Int8NnPerGroupKeepsAswGeneral)
 {
     for (int32_t arch : {9201, 9202}) {
         SCOPED_TRACE(arch);
-        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_INT8, false, false, 256,
-                                     true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
-        const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, ge::DT_INT8, false, false, 256,
-                                  true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
+        const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, ge::DT_INT8, false, false, 256, true,
+                                     376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
+        const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, ge::DT_INT8, false, false, 256, true,
+                                  376 * 1024, false, ge::DT_UNDEFINED, 64, 128, 64);
         ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
         ASSERT_EQ(asw.status, ge::GRAPH_SUCCESS);
         EXPECT_EQ(result.key, asw.key);
@@ -631,8 +631,8 @@ TEST(WeightQuantBatchMatmulV2Dav9201Blaze, Float8NtPerGroupKeepsAsw)
             SCOPED_TRACE(weightType);
             const auto result = RunRoute(arch, true, true, ge::DT_FLOAT16, false, 32, weightType, true, false, 256,
                                          true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 256, 64);
-            const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, weightType, true, false, 256,
-                                      true, 376 * 1024, false, ge::DT_UNDEFINED, 64, 256, 64);
+            const auto asw = RunRoute(arch, true, true, ge::DT_FLOAT16, true, 32, weightType, true, false, 256, true,
+                                      376 * 1024, false, ge::DT_UNDEFINED, 64, 256, 64);
             ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
             ASSERT_EQ(asw.status, ge::GRAPH_SUCCESS);
             EXPECT_EQ(result.key, asw.key);

@@ -83,9 +83,8 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::IsBlazeB8Candidate(const gert::Til
     const auto* yShape = context->GetOutputShape(0);
     return xShape != nullptr && weightShape != nullptr && yShape != nullptr &&
            xShape->GetStorageShape().GetDimNum() == MM_SHAPE_LEN_ND &&
-           weightShape->GetStorageShape().GetDimNum() == MM_SHAPE_LEN_ND &&
-           !HasEmptyDim(xShape->GetStorageShape()) && !HasEmptyDim(weightShape->GetStorageShape()) &&
-           !HasEmptyDim(yShape->GetStorageShape());
+           weightShape->GetStorageShape().GetDimNum() == MM_SHAPE_LEN_ND && !HasEmptyDim(xShape->GetStorageShape()) &&
+           !HasEmptyDim(weightShape->GetStorageShape()) && !HasEmptyDim(yShape->GetStorageShape());
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2CheckerFor920R1::CheckContext()
@@ -190,13 +189,14 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckDtype()
         bool w4Nz = inputParams_.bFormat == ge::Format::FORMAT_FRACTAL_NZ && inputParams_.bDtype == ge::DT_INT4 &&
                     !inputParams_.transB;
         if (w4Nz || w8Nd) {
-            OP_TILING_CHECK(inputParams_.antiQuantScaleDtype != inputParams_.aDtype,
-                            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                                inputParams_.opName, "antiquantScale",
-                                ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
-                                "When the dtype of weight is INT8, HIFLOAT8 or FLOAT8_E4M3FN with ND format, or INT4 with "
-                                "non-transposed NZ format, the dtype of antiquantScale must equal the dtype of x"),
-                            return false);
+            OP_TILING_CHECK(
+                inputParams_.antiQuantScaleDtype != inputParams_.aDtype,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    inputParams_.opName, "antiquantScale",
+                    ge::TypeUtils::DataTypeToSerialString(inputParams_.antiQuantScaleDtype).c_str(),
+                    "When the dtype of weight is INT8, HIFLOAT8 or FLOAT8_E4M3FN with ND format, or INT4 with "
+                    "non-transposed NZ format, the dtype of antiquantScale must equal the dtype of x"),
+                return false);
         } else {
             OP_TILING_CHECK(
                 inputParams_.antiQuantScaleDtype != ge::DT_UINT64,
@@ -538,8 +538,8 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
                        inputParams_.groupSize > 0;
     bool isA16W8C016PerG = inputParams_.bDtype == ge::DT_INT8 && isNZC016_ && inputParams_.groupSize > 0;
     // 判定是否存在antiquantOffset
-    const bool hasAntiquantOffset =
-        isBlazeB8_ ? CheckOptionalInputByShape(antiQuantOffsetShape) : antiQuantOffsetShape != nullptr;
+    const bool hasAntiquantOffset = isBlazeB8_ ? CheckOptionalInputByShape(antiQuantOffsetShape) :
+                                                 antiQuantOffsetShape != nullptr;
     if ((inputParams_.bDtype == ge::DT_FLOAT4_E2M1 && isNZC016_) ||
         (inputParams_.bFormat == ge::Format::FORMAT_FRACTAL_NZ && !isNZC016_) ||
         ((inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_HIFLOAT8) &&
@@ -664,10 +664,11 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
         // PerTensor 量化
         // A16W8 FLOAT8_E4M3FN/HIFLOAT8
         OP_TILING_CHECK(
-            isBlazeB8_ && (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_HIFLOAT8) && inputParams_.nSize != 1,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                inputParams_.opName, "antiquantScale", Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
-                "FLOAT8_E4M3FN and HIFLOAT8 weights only support perchannel"),
+            isBlazeB8_ && (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_HIFLOAT8) &&
+                inputParams_.nSize != 1,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(inputParams_.opName, "antiquantScale",
+                                                  Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(),
+                                                  "FLOAT8_E4M3FN and HIFLOAT8 weights only support perchannel"),
             return false);
         inputParams_.antiQuantType = QuantType::PER_TENSOR;
     }
@@ -677,13 +678,13 @@ bool WeightQuantBatchMatmulV2CheckerFor920R1::CheckAntiQuantShape(const gert::St
         (isBlazeB8_ || (antiQuantScaleShapeSize != 1 && antiQuantScaleDimNum == maxAntiQuantScaleShapeLen))) {
         const auto& scaleShape = antiQuantScaleShape->GetStorageShape();
         const auto& offsetShape = antiQuantOffsetShape->GetStorageShape();
-        OP_TILING_CHECK(
-            offsetShape != scaleShape,
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                inputParams_.opName, "antiquantOffset", Ops::Base::ToString(offsetShape).c_str(),
-                Ops::NN::FormatString("the shape of antiquantOffset must equal antiquantScale shape %s",
-                                      Ops::Base::ToString(scaleShape).c_str()).c_str()),
-            return false);
+        OP_TILING_CHECK(offsetShape != scaleShape,
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            inputParams_.opName, "antiquantOffset", Ops::Base::ToString(offsetShape).c_str(),
+                            Ops::NN::FormatString("the shape of antiquantOffset must equal antiquantScale shape %s",
+                                                  Ops::Base::ToString(scaleShape).c_str())
+                                .c_str()),
+                        return false);
     }
 
     return true;
