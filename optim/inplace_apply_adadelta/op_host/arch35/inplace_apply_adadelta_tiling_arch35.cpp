@@ -174,6 +174,11 @@ static const char* OutputName(size_t idx)
     return idx < kOutputCount ? kNames[idx] : "output";
 }
 
+static std::string OriginAndStorage(const gert::Shape& origin, const gert::Shape& storage)
+{
+    return Ops::Base::ToString(origin) + " (origin) / " + Ops::Base::ToString(storage) + " (storage)";
+}
+
 // All inputs and outputs are registered as ND-only. Check both the logical
 // origin format and the physical storage format because GE may normalize a
 // contiguous NCHW tensor to ND storage before invoking tiling.
@@ -222,8 +227,8 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
                     !ShapeEqual(varShape->GetStorageShape(), accumShape->GetStorageShape()),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "var, accum",
-                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
-                     Ops::Base::ToString(accumShape->GetOriginShape()))
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(accumShape->GetOriginShape(), accumShape->GetStorageShape()))
                         .c_str(),
                     "shape of accum must equal shape of var"),
                 return ge::GRAPH_FAILED);
@@ -231,8 +236,8 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
                     !ShapeEqual(varShape->GetStorageShape(), accumUpdateShape->GetStorageShape()),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "var, accum_update",
-                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
-                     Ops::Base::ToString(accumUpdateShape->GetOriginShape()))
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(accumUpdateShape->GetOriginShape(), accumUpdateShape->GetStorageShape()))
                         .c_str(),
                     "shape of accum_update must equal shape of var"),
                 return ge::GRAPH_FAILED);
@@ -240,8 +245,8 @@ static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::St
                     !ShapeEqual(varShape->GetStorageShape(), gradShape->GetStorageShape()),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     context->GetNodeName(), "var, grad",
-                    (Ops::Base::ToString(varShape->GetOriginShape()) + ", " +
-                     Ops::Base::ToString(gradShape->GetOriginShape()))
+                    (OriginAndStorage(varShape->GetOriginShape(), varShape->GetStorageShape()) + ", " +
+                     OriginAndStorage(gradShape->GetOriginShape(), gradShape->GetStorageShape()))
                         .c_str(),
                     "shape of grad must equal shape of var"),
                 return ge::GRAPH_FAILED);

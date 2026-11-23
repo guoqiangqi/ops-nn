@@ -381,7 +381,7 @@ ge::graphStatus ScaledMaskedSoftmaxGradV2Tiling::DoTiling()
     OP_LOGD(context, "Start running Tiling4ScaledMaskedSoftmaxGradV2.");
     OP_CHECK_IF((CheckInputShape() != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputShape is invalid."),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputShape is invalid."),
+    OP_CHECK_IF((CheckInputDtype() != ge::GRAPH_SUCCESS), OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "InputDtype is invalid."),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((CheckCoreInfo() != ge::GRAPH_SUCCESS),
                 OP_LOGE(context->GetNodeName(), "CoreNum or ubSize is invalid."), return ge::GRAPH_FAILED);

@@ -756,8 +756,8 @@ ge::graphStatus MVNV2Tiling::Run()
         OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         context->GetNodeName(), "axes", std::to_string(axesVec[i]).c_str(),
-                        (std::string("axes elements must be in [-") + std::to_string(rank) + ", " +
-                         std::to_string(rank) + ")")
+                        (std::string("axes elements must be in [0, ") + std::to_string(rank) +
+                         ") after normalization")
                             .c_str()),
                     return ge::GRAPH_FAILED);
     }
