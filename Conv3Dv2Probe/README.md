@@ -1,0 +1,131 @@
+# Conv3Dv2Probe 说明
+
+> **排障时先看 [DIAGNOSTICS.md](DIAGNOSTICS.md)**：编译失败/运行失败/err.log 解读/
+> 硬件嫌疑收证的完整决策树与速查命令。
+
+## 1. 工程定位
+
+conv3dv2 通路拆解探针工程：**AscendC `<<<>>>` kernel 直调**（不经 aclnn/libopapi，
+规避公共 so 依赖与版本串扰），把 conv3dv2 (int8 dequant, arch35) 的数据流拆成独立
+观测点，用于硬件电路问题定位（SDC / 电压敏感 / 坏核筛查）。
+
+设计原则（与 `Conv3Dv2Quant` aclnn 直调工程的区别）：
+
+| 维度 | Conv3Dv2Quant (aclnn) | Conv3Dv2Probe (kernel 直调) |
+|---|---|---|
+| 调用方式 | aclnnQuantConvolution 两段式 | `<<<>>>` 直接 launch kernel |
+| 依赖 | libopapi/libopapi_nn + 新包 | 仅 ascendcl + 驱动（无算子包依赖） |
+| 观测粒度 | 整算子黑盒 | 搬入 / 装载 / 计算 / 搬出 分别观测 |
+| 核维度 | 共享输出难以归因 | **每核独立数据区**，一次 launch 全核并行，逐核健康矩阵 |
+| 核号口径 | — | **逻辑核 blockIdx**（物理核映射暂不做） |
+
+工程模板：`AicStlPort/demo_addop`（已在 950PR + CANN 9.3.0 验证）；cube 直调先例：
+`examples/fast_kernel_launch_example/csrc/conv3d_custom/`（launch 语法同形）。
+
+## 2. 探针表（5 个，分层观测）
+
+| case | 探针 | 观测通路 | API 组合（复刻自 conv3d_v2 arch35 源码） | golden |
+|---|---|---|---|---|
+| 0 | dma_loopback | MTE2/MTE3 搬运 | `DataCopyPad` GM→UB→GM 环回，零计算 | 输入原样（字节精确） |
+| 1 | vector_dequant | Vector 计算 | `Cast<int32→fp32>` → `Mul`(scale 广播) → `Add`(bias) → `Cast<fp32→fp16>` | host 同序浮点 + fp16_t |
+| 2 | cube_mmad | Cube 乘累加 | `DataCopy` GM→L1 → `LoadData`(A2/B2) → `Mmad`(int8) → `Fixpipe`，A/B 任意 | host 整数精确 |
+| 3 | cube_load_echo | MTE1 装载 + FIX 搬出 | 同 case2 但 **B=单位矩阵**：Mmad 退化为恒等读出 C=A，与乘累加解耦 | A 符号扩展（精确） |
+| 4 | nd2nz_load | ND→NZ 布局转换电路 | 同 case3 但 **A 的 GM→L1 改走 `DataCopy+Nd2NzParams`**（硬件转换） | 同 case3 |
+
+分层技巧：case3 用 B=I 把 Mmad 变成"装载数据的读出器"——装载/搬出错误会直接暴露为
+C≠A，而乘累加被恒等映射旁路；case2 与 case3 的差集就是纯乘累加问题；case4 与 case3
+的差集就是纯 Nd2Nz 转换问题。单分形（16×32/16×16）使所有 stride 退化，规避参数推断风险。
+
+### 诊断矩阵（组合判读）
+
+| 现象组合 | 结论 |
+|---|---|
+| case0 FAIL | GM↔UB 搬运通路（MTE2/MTE3，vector 侧） |
+| case1 FAIL | Vector ALU（Cast/Mul/Add） |
+| case3 FAIL（case0/1 不受影响） | L1→L0 装载（MTE1）或 L0C→GM 搬出（FIX） |
+| case3 OK + case2 FAIL | **Cube 阵列乘累加（Mmad 计算）** |
+| case3 OK + case4 FAIL | **Nd2Nz 硬件布局转换电路** |
+| 全部 OK 但某核逐轮漂移 | 该核硬件不稳（电压/时序敏感），配 dvfs/逐核屏蔽定位 |
+
+## 3. 判定口径（关键）
+
+每轮每核双重比对，**区分"软件口径差异"与"硬件问题"**：
+
+```
+vs golden   : 软件逻辑正确性(布局假设/host 计算口径是否成立)
+vs 基线(第0轮输出): 逐轮自一致性 —— 硬件信号
+```
+
+| golden | 基线 | 结论 |
+|---|---|---|
+| 一致 | 一致 | 该核该通路 OK |
+| 一致 | 漂移 | **硬件不稳（逐轮翻转）** —— 电压扫描/坏核定位的直接证据 |
+| 不一致 | 一致 | 各轮错得一样 → host golden 口径/布局假设问题（软件），**不是硬件结论** |
+| 不一致 | 漂移 | 数据本身错且不稳定 → 先查软件再压硬件 |
+
+全部不一致明细（按 round/core/元素，含 golden 与基线 hex）落盘 `err.log`。
+
+## 4. 实现分支（排障免重编）
+
+| 参数 | 作用 | 取值 |
+|---|---|---|
+| `--variant` | cube 分支（case2/3） | 0=unitFlag 翻转协议（**conv 口径默认**，Mmad→Fixpipe 的硬件同步即靠此协议）/ 1=关闭翻转（实验分支，M/FIX 无同步可能 hang/错值） |
+| `--fix-dstride` | Fixpipe dstStride 口径（case2/3/4） | 0=32B 块单位 / 1=元素单位 |
+
+unitFlag 翻转协议是 **Mmad(M 流水)→Fixpipe(FIX 流水) 的同步机制**（conv 同款），
+非可选优化——关闭后两流水访问 L0C 无排序保障。注意该架构 `PipeBarrier` 合法参数
+范围 [4,6]（V/M 等计算流水），**FIX 不在内**，即不能对 FIX 做 barrier。分支是
+编译期模板双入口（`probe_mmad_kernel` / `probe_mmad_kernel_al2`），host 参数选择
+launch 对象；dstStride 口径为运行时 tiling 字段。A2 装载已统一为 `Load2DBitModeParam`
+（原 LoadDataPermuteParam 形态在该 CANN 版本不存在，编译错误已实证）。
+
+## 5. 编译与运行
+
+```bash
+# 编译机(有完整 CANN + cmake >= 3.16 + ASC 编译器)
+source /path/to/cann/set_env.sh
+bash run.sh -c 0                       # ① DMA 环回(零风险, 先建立环境信心)
+bash run.sh -c 1 -r 20                 # ② Vector dequant
+bash run.sh -c 3 --cores 1 -r 1        # ③ 装载环回: 先单核单轮最小化
+bash run.sh -c 3 -r 20                 #    通过后放开全核
+bash run.sh -c 2 --cores 1 -r 1        # ④ 全链乘累加: 先单核
+bash run.sh -c 2 -r 20                 #    通过后放开
+bash run.sh -c 4 --cores 1 -r 1        # ⑤ Nd2Nz 转换: 先单核
+# 目标机(无编译器): 编译机拷走 build/conv3dprobe + run.sh 后
+PREBUILT=1 bash run.sh -c 0
+```
+
+参数：`-d <device>`（默认 0）、`-c <0..4>`、`-r <rounds>`（默认 10）、
+`--repeat <n>`（kernel 内重复，默认 100）、`--cores <n>`（小规模验证覆盖核数）。
+
+case 0/1 跑 Vector 核（`ACL_DEV_ATTR_VECTOR_CORE_NUM`），case 2/3/4 跑 AI/Cube 核
+（`ACL_DEV_ATTR_AI_CORE_NUM`）。
+
+## 6. Cube 探针（case2/3/4）已知风险清单（上机首验关注）
+
+1. ~~`ACL_DEV_ATTR_AI_CORE_NUM`~~ **已实证不存在**：已改用 `PlatformAscendCManager::GetInstance()->GetCoreNumAic()`
+   查询（`conv3d_v2_torch.cpp:293-299` 同款直调先例，`#include "tiling/platform/platform_ascendc.h"`，
+   libplatform 已链接）；查询失败时退回 950PR 默认 28，`--cores <n>` 可覆盖
+2. ~~A2 普通装载 `LoadDataPermuteParam`~~ **已实证不存在**（首编报错），已统一改用
+   `Load2DBitModeParam`（与 B2 同构）；后续 A 装载若仍报错，走 Load3D 路径（conv 滑窗形态，
+   规划中的 probe_conv_mini）
+3. `Fixpipe` 直出 GM 的 `dstStride` 单位：两种口径已做成 `--fix-dstride 0/1` 分支，
+   输出错乱时直接切换重跑
+4. `Mmad`/`Fixpipe` 的 `unitFlag=0`（保守关闭翻转）：若 hang/输出空，把
+   `probe_mmad_k.asc` 里两处 `unitFlag` 改 3（`UNIT_FLAG_ENABLE_WITH_FLIP`）重编
+5. `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY)` / `SetSysWorkspace`：若编译报
+   未定义，删除这两行（demo_addop 无此调用也能跑）
+6. 分形内元素序假设：A=[16][32]、B=[16][32]（n×k）行主序。若 golden **全核一致地**
+   错（自一致），优先怀疑 ZZ/ZN 分形转置关系——调整 host 侧 B 构造（改 [k][n] 排布）
+   或对 A 做转置重排再验
+7. `Nd2NzParams` 字段名/赋值（case4）：字段名来自 conv 源码提取但纯 2D 赋值为推断；
+   若 case4 编译报错或输出错，与 case3 差分确认后按 `conv3d_v2_instr_base_impl.h`
+   的字段逐个核对
+8. cube 探针首验一律 `--cores 1 -r 1` 单核单轮，golden 比对定位布局问题后再放开全核
+
+## 7. 后续扩展（未实现，规划）
+
+- probe_conv_mini：Load3D 滑窗（Load3DBitModeParam + FMatrix）+ Mmad + dequant 全链
+- 合作式分核 case：各核算同一输出不同 D-tile（覆盖核间 L2/同步通路）
+- B 侧 Dn2Nz / FZ3D DataCopyPad 装载变体
+- 物理核映射校准：`msnpureport` 逐核屏蔽 × blockIdx 消失关系（复用 loop_run 思路）
