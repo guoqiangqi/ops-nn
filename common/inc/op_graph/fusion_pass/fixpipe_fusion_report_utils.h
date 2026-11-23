@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef COMMON_GRAPH_FUSION_PASS_GRAPH_FUSE_INSPECTOR_UTILS_H_
-#define COMMON_GRAPH_FUSION_PASS_GRAPH_FUSE_INSPECTOR_UTILS_H_
+#ifndef COMMON_GRAPH_FUSION_PASS_FIXPIPE_FUSION_REPORT_UTILS_H_
+#define COMMON_GRAPH_FUSION_PASS_FIXPIPE_FUSION_REPORT_UTILS_H_
 
 #include <vector>
 
@@ -19,10 +19,11 @@
 #if GE_COMPILER_VERSION_NUM >= 90100000U
 namespace ge {
 namespace fusion {
-// Weak mirror of ge/fusion/graph_fuse_inspector_utils.h, the single maintenance point of the
-// fixpipe common passes: the fusion pass plugin still loads when the runtime libge does not
-// export these symbols. Keep signatures in sync with the GE header and check the address
-// against nullptr before calling.
+// Weak mirror of ge/fusion/graph_fuse_inspector_utils.h (the fusion_result.json report api),
+// the single maintenance point of the fixpipe common passes: the header name is prefixed with
+// the fixpipe domain so it never duplicates the conv domain mirror, the plugin still loads
+// when the runtime libge does not export these symbols. Keep signatures in sync with the GE
+// header and check the address against nullptr before calling.
 class GraphFuseInspectorUtils {
 public:
     static Status ReportFuse(const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNode>& nodesAfterFuse,
@@ -70,4 +71,4 @@ inline ge::Status ReportFuseNodes(const std::vector<ge::GNode>& nodesBeforeFuse,
 }
 } // namespace fusion
 } // namespace ops
-#endif // COMMON_GRAPH_FUSION_PASS_GRAPH_FUSE_INSPECTOR_UTILS_H_
+#endif // COMMON_GRAPH_FUSION_PASS_FIXPIPE_FUSION_REPORT_UTILS_H_

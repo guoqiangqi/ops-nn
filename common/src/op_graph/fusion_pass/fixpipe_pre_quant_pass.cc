@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include "fusion_pass/graph_fuse_inspector_utils.h"
+#include "fusion_pass/fixpipe_fusion_report_utils.h"
 #include "graph/operator_factory.h"
 #include "version/ge-compiler_version.h"
 
