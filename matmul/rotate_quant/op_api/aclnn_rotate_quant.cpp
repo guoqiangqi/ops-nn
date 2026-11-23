@@ -291,7 +291,8 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
     return true;
 }
 
-// MX/HIF4输出共用: yOut与x同shape(仅dtype位宽不同); scaleOut为(*, CeilDiv(N,64), scaleLastDim)
+// Shared by MX/HIF4 outputs: yOut has the same shape as x (only the dtype bit width differs); scaleOut is
+// (*, CeilDiv(N,64), scaleLastDim).
 static bool CheckOutputShape(const aclTensor* x, const aclTensor* yOut, const aclTensor* scaleOut, int64_t scaleLastDim)
 {
     auto xShape = x->GetViewShape();
@@ -829,7 +830,12 @@ aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(const aclTensor* x, const aclTens
     L2_DFX_PHASE_1(aclnnRotateQuantV2,
                    DFX_IN(x, rotation, alpha, groupList, groupListType, axis, roundMode, scaleAlg, dstTypeMax, trans),
                    DFX_OUT(yOut, scaleOut));
-    CHECK_RET(groupListType == 0 || groupListType == 1, ACLNN_ERR_PARAM_INVALID);
+    if (groupListType != 0 && groupListType != 1) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "groupListType",
+                                              Ops::NN::FormatString("%ld", groupListType).c_str(),
+                                              "groupListType must be 0 or 1.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
