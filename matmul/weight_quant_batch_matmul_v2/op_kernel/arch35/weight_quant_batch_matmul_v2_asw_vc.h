@@ -317,7 +317,8 @@ private:
     // scale/offset 共用搬运逻辑：非转置为 [G,N]，转置为 [N,G] 并转换为 UB group-major 布局
     __aicore__ inline void CopyScaleOffsetGmToUb(const GlobalTensor<scaleType>& paramGlobal,
                                                  const LocalTensor<scaleType>& ubParam, uint64_t kGmOffset,
-                                                 uint64_t curK, uint64_t nStart, uint64_t nLen);
+                                                 uint64_t curK, uint64_t nStart, uint64_t nLen, 
+                                                 uint64_t batchBOffset);
 
     uint32_t blockIdx_;
     const VCTiling* tiling_ = nullptr;
@@ -392,10 +393,23 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     if constexpr (bTrans) {
         // GM NZ (k1, n1, n0, k0)：按输出 k0=16 收拢每个 N 行的数据，UB 为紧凑 16x16 分形
         const uint64_t inputK0Blocks = weightC0_ / BLOCK_CUBE;
+        const uint64_t batchOffset = batchBOffset * nAlignTotal_ * kAlignTotal_;
+        if (weightC0_ == BLOCK_CUBE) {
+            intriParams.blockCount = 1;
+            intriParams.blockLen = static_cast<uint32_t>(nLen * ASWVC_BYTES_PER_KROW_INT4);
+            intriParams.srcStride = 0;
+            for (uint64_t k1Idx = 0; k1Idx < kAlignCur / BLOCK_CUBE; ++k1Idx) {
+                gmOffset = batchOffset + (kGmOffset + k1Idx * weightC0_) * nAlignTotal_ + nStart * weightC0_;
+                const uint64_t ubOffset = 
+                    (vecLoopCnt_ & 1) * (nMax_ * kL1_ / 2) + k1Idx * nLen * ASWVC_BYTES_PER_KROW_INT4;
+                DataCopyPad(ubWeightLowBit_[ubOffset].template ReinterpretCast<wType>(), wGlobal_[gmOffset],
+                            intriParams, padParams);
+            }
+            return;
+        }
         intriParams.blockCount = static_cast<uint16_t>(nLen);
         intriParams.blockLen = ASWVC_BYTES_PER_KROW_INT4;
         intriParams.srcStride = (weightC0_ - BLOCK_CUBE) / 2;
-        const uint64_t batchOffset = batchBOffset * nAlignTotal_ * kAlignTotal_;
         for (uint64_t k1Idx = 0; k1Idx < kAlignCur / BLOCK_CUBE; ++k1Idx) {
             const uint64_t inputK1Idx = k1Idx / inputK0Blocks;
             const uint64_t inputK0Offset = (k1Idx % inputK0Blocks) * BLOCK_CUBE;
@@ -421,23 +435,26 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::CopyScaleOffsetGmToUb(
     const GlobalTensor<scaleType>& paramGlobal, const LocalTensor<scaleType>& ubParam, uint64_t kGmOffset,
-    uint64_t curK, uint64_t nStart, uint64_t nLen)
+    uint64_t curK, uint64_t nStart, uint64_t nLen, uint64_t batchBOffset)
 {
     const uint64_t gLo = DivAsU32(kGmOffset, groupSize_);
     const uint64_t groupCnt = CeilDivAsU32(kGmOffset + curK, groupSize_) - gLo;
     const uint64_t groupNumTotal = CeilDivAsU32(tiling_->k, groupSize_);
+    const uint64_t scaleBatchOffset = batchBOffset * nSize_ * groupNumTotal;
     const uint64_t ubBufOffset = (vecLoopCnt_ & 1) * scaleSingleElems_;
     DataCopyPadExtParams<scaleType> padParams;
     if constexpr (bTrans) {
         // GM 为 [N, G]，逐 group 将 N 向离散数据收拢为 UB 的 [groupCnt, nLen]
-        DataCopyExtParams intriParams;
-        intriParams.blockCount = static_cast<uint16_t>(Min(nLen, nSize_ - nStart));
-        intriParams.blockLen = sizeof(scaleType);
-        intriParams.srcStride = (groupNumTotal - 1) * sizeof(scaleType);
-        intriParams.dstStride = 0;
+        const uint64_t nValid = Min(nLen, nSize_ - nStart);
+        const uint64_t gmBase = scaleBatchOffset + nStart * groupNumTotal + gLo;
         for (uint64_t groupIdx = 0; groupIdx < groupCnt; ++groupIdx) {
-            const uint64_t gmOffset = nStart * groupNumTotal + gLo + groupIdx;
-            DataCopyPad(ubParam[ubBufOffset + groupIdx * nLen], paramGlobal[gmOffset], intriParams, padParams);
+            const uint64_t ubRow = ubBufOffset + groupIdx * nLen;
+            for (uint64_t n = 0; n < nValid; ++n) {
+                ubParam.SetValue(ubRow + n, paramGlobal.GetValue(gmBase + n * groupNumTotal + groupIdx));
+            }
+            for (uint64_t n = nValid; n < nLen; ++n) {
+                ubParam.SetValue(ubRow + n, static_cast<scaleType>(0));
+            }
         }
     } else {
         // GM 为 [G, N]，搬本 chunk 覆盖的 group 行段，UB 行内连续
@@ -446,7 +463,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
         intriParams.blockLen = nLen * sizeof(scaleType);
         intriParams.srcStride = (nSize_ - nLen) * sizeof(scaleType);
         intriParams.dstStride = 0;
-        const uint64_t gmOffset = gLo * nSize_ + nStart;
+        const uint64_t gmOffset = scaleBatchOffset + gLo * nSize_ + nStart;
         DataCopyPad(ubParam[ubBufOffset], paramGlobal[gmOffset], intriParams, padParams);
     }
 }
@@ -469,9 +486,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     }
     // 2. MTE2：weight NZ 块条带与 scale/offset 行段搬入 UB
     CopyWeightNzGmToUb(kGmOffset, kAlignCur, nOffset, nLen, batchBOffset);
-    CopyScaleOffsetGmToUb(scaleGlobal_, ubScale_, kGmOffset, curK, nOffset, nLen);
+    CopyScaleOffsetGmToUb(scaleGlobal_, ubScale_, kGmOffset, curK, nOffset, nLen, batchBOffset);
     if constexpr (hasAntiQuantOffset) {
-        CopyScaleOffsetGmToUb(offsetGlobal_, ubOffset_, kGmOffset, curK, nOffset, nLen);
+        CopyScaleOffsetGmToUb(offsetGlobal_, ubOffset_, kGmOffset, curK, nOffset, nLen, batchBOffset);
     }
     AscendC::SetFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
     AscendC::WaitFlag<HardEvent::MTE2_V>(ASWVC_EVT_MTE2_V);
